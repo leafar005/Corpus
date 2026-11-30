@@ -464,6 +464,21 @@ class IGDBService {
     return 'https://images.igdb.com/igdb/image/upload/t_cover_big/$imageId.jpg';
   }
 
+  /// Eleva una URL de portada de IGDB (`t_thumb`, `t_cover_small`, `t_cover_big`)
+  /// a `t_cover_big_2x` (528x748) para vistas destacadas (como HeroShowcase),
+  /// respetando URLs que ya están en alta resolución o provienen de fuentes externas.
+  static String getHighResCoverUrl(String? coverUrl) {
+    final trimmed = coverUrl?.trim() ?? '';
+    if (trimmed.isEmpty) return '';
+    if (!trimmed.contains('images.igdb.com/igdb/image/upload/')) {
+      return trimmed;
+    }
+    return trimmed.replaceFirst(
+      RegExp(r'/t_(?:cover_big|cover_small|thumb)/'),
+      '/t_cover_big_2x/',
+    );
+  }
+
   // 6. Obtener URL de una captura de pantalla a 1080p
   static String getScreenshotUrl(String? imageId) {
     if (imageId == null) return '';

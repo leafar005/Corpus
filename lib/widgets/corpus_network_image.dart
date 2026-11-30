@@ -25,6 +25,8 @@ class CorpusNetworkImage extends StatelessWidget {
     this.placeholder,
     this.cacheWidth,
     this.alignment = Alignment.center,
+    this.filterQuality = FilterQuality.low,
+    @visibleForTesting this.debugForceWebBranch,
   });
 
   final String? url;
@@ -34,12 +36,20 @@ class CorpusNetworkImage extends StatelessWidget {
   final Widget? placeholder;
   final int? cacheWidth;
   final Alignment alignment;
+  final FilterQuality filterQuality;
+  final bool? debugForceWebBranch;
 
   static const Duration _fadeDuration = Duration(milliseconds: 300);
 
-  Widget _empty(BuildContext context) =>
-      placeholder ??
-      Container(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+  Widget _empty(BuildContext context) {
+    final content =
+        placeholder ??
+        Container(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+    if (width != null || height != null) {
+      return SizedBox(width: width, height: height, child: content);
+    }
+    return content;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,13 +65,15 @@ class CorpusNetworkImage extends StatelessWidget {
 
     // Web: CachedNetworkImage usa sqflite que no soporta web.
     // El navegador ya cachea automáticamente las respuestas HTTP.
-    if (kIsWeb) {
+    final useWebBranch = debugForceWebBranch ?? kIsWeb;
+    if (useWebBranch) {
       return Image.network(
         src,
         fit: fit,
         width: width,
         height: height,
         alignment: alignment,
+        filterQuality: filterQuality,
         cacheWidth: effectiveCacheWidth,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
@@ -78,6 +90,7 @@ class CorpusNetworkImage extends StatelessWidget {
       width: width,
       height: height,
       alignment: alignment,
+      filterQuality: filterQuality,
       memCacheWidth: effectiveCacheWidth,
       fadeInDuration: _fadeDuration,
       fadeOutDuration: const Duration(milliseconds: 100),

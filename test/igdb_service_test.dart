@@ -11,6 +11,47 @@ void main() {
       expect(IGDBService.getCoverUrl(null), '');
     });
 
+    test('getHighResCoverUrl eleva portadas IGDB a t_cover_big_2x y respeta externas', () {
+      expect(
+        IGDBService.getHighResCoverUrl(
+          'https://images.igdb.com/igdb/image/upload/t_cover_big/co123.jpg',
+        ),
+        'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co123.jpg',
+      );
+      expect(
+        IGDBService.getHighResCoverUrl(
+          'https://images.igdb.com/igdb/image/upload/t_cover_small/co123.jpg',
+        ),
+        'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co123.jpg',
+      );
+      expect(
+        IGDBService.getHighResCoverUrl(
+          'https://images.igdb.com/igdb/image/upload/t_thumb/co123.jpg',
+        ),
+        'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co123.jpg',
+      );
+      expect(
+        IGDBService.getHighResCoverUrl(
+          'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co123.jpg',
+        ),
+        'https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co123.jpg',
+      );
+      expect(
+        IGDBService.getHighResCoverUrl(
+          'https://images.igdb.com/igdb/image/upload/t_1080p/sc456.jpg',
+        ),
+        'https://images.igdb.com/igdb/image/upload/t_1080p/sc456.jpg',
+      );
+      expect(
+        IGDBService.getHighResCoverUrl(
+          'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1245620/library_600x900.jpg',
+        ),
+        'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1245620/library_600x900.jpg',
+      );
+      expect(IGDBService.getHighResCoverUrl(null), '');
+      expect(IGDBService.getHighResCoverUrl('   '), '');
+    });
+
     test('getScreenshotUrl genera la URL correcta a 1080p', () {
       expect(
         IGDBService.getScreenshotUrl('sc456'),

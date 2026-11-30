@@ -31,6 +31,11 @@ class TypewriterText extends StatefulWidget {
   )?
   customBuilder;
 
+  /// Solo para pruebas: permite inyectar un [Stopwatch] controlado para
+  /// verificar recuperación ante retrasos de frames/timers.
+  @visibleForTesting
+  final Stopwatch Function()? stopwatchFactory;
+
   const TypewriterText({
     super.key,
     required this.spans,
@@ -43,6 +48,7 @@ class TypewriterText extends StatefulWidget {
     this.instant = false,
     this.onComplete,
     this.customBuilder,
+    this.stopwatchFactory,
   });
 
   @override
@@ -56,6 +62,8 @@ class _TypewriterTextState extends State<TypewriterText>
   int _visibleChars = 0;
   int _totalChars = 0;
   bool _finished = false;
+  int _carryOverMs = 0;
+  int? _pendingDelayMs;
 
   List<TextSpan> _currentSpans = [];
 
@@ -63,6 +71,8 @@ class _TypewriterTextState extends State<TypewriterText>
 
   String get _plainText => widget.spans.map((s) => s.text ?? '').join();
   String get _currentPlainText => _currentSpans.map((s) => s.text ?? '').join();
+
+  Stopwatch _createStopwatch() => widget.stopwatchFactory?.call() ?? Stopwatch();
 
   @override
   void initState() {
@@ -89,26 +99,16 @@ class _TypewriterTextState extends State<TypewriterText>
     }
   }
 
-  void _scheduleNext() {
-    if (!mounted) return;
-    if (_visibleChars >= _totalChars) {
-      if (!_finished) {
-        _finished = true;
-        _cursorController.stop();
-        widget.onComplete?.call();
-      }
-      return;
-    }
-
+  int _computeNextCharDelayMs(int charIndex) {
     final baseMs = widget.baseCharDuration.inMilliseconds;
     double factor = 0.4 + _random.nextDouble() * 1.2; // 40%–160% de la base
 
-    final nextChar = _currentPlainText[_visibleChars];
+    final nextChar = _currentPlainText[charIndex];
 
     // Pequeña pausa extra tras un espacio o salto de línea.
-    if (_visibleChars > 0 &&
-        (_currentPlainText[_visibleChars - 1] == ' ' ||
-            _currentPlainText[_visibleChars - 1] == '\n')) {
+    if (charIndex > 0 &&
+        (_currentPlainText[charIndex - 1] == ' ' ||
+            _currentPlainText[charIndex - 1] == '\n')) {
       factor += _random.nextDouble() * 1.5;
     }
 
@@ -122,11 +122,52 @@ class _TypewriterTextState extends State<TypewriterText>
       factor += 0.8;
     }
 
-    final delayMs = (baseMs * factor).clamp(8, baseMs * 8).round();
+    return (baseMs * factor).clamp(8, baseMs * 8).round();
+  }
 
-    _timer = Timer(Duration(milliseconds: delayMs), () {
+  int _deleteCharDelayMs() =>
+      (widget.baseCharDuration.inMilliseconds * 0.4).clamp(5, 20).round();
+
+  void _scheduleNext() {
+    if (!mounted) return;
+    if (_visibleChars >= _totalChars) {
+      _carryOverMs = 0;
+      _pendingDelayMs = null;
+      if (!_finished) {
+        _finished = true;
+        _cursorController.stop();
+        widget.onComplete?.call();
+      }
+      return;
+    }
+
+    final stepDelay = _pendingDelayMs ?? _computeNextCharDelayMs(_visibleChars);
+    final waitMs = max(1, stepDelay - _carryOverMs);
+    final sw = _createStopwatch()..start();
+
+    _timer = Timer(Duration(milliseconds: waitMs), () {
       if (!mounted) return;
-      setState(() => _visibleChars++);
+      var budgetMs = _carryOverMs + max<int>(waitMs, sw.elapsedMilliseconds);
+      var nextVisible = _visibleChars;
+      var currentDelay = stepDelay;
+
+      while (nextVisible < _totalChars && budgetMs >= currentDelay) {
+        budgetMs -= currentDelay;
+        nextVisible++;
+        if (nextVisible < _totalChars) {
+          currentDelay = _computeNextCharDelayMs(nextVisible);
+        }
+      }
+
+      if (nextVisible >= _totalChars) {
+        _carryOverMs = 0;
+        _pendingDelayMs = null;
+      } else {
+        _carryOverMs = budgetMs;
+        _pendingDelayMs = currentDelay;
+      }
+
+      setState(() => _visibleChars = nextVisible);
       _scheduleNext();
     });
   }
@@ -134,6 +175,8 @@ class _TypewriterTextState extends State<TypewriterText>
   void _scheduleDelete([int targetChars = 0]) {
     if (!mounted) return;
     if (_visibleChars <= targetChars) {
+      _carryOverMs = 0;
+      _pendingDelayMs = null;
       _currentSpans = widget.spans;
       _totalChars = _plainText.length;
       _finished = false;
@@ -150,13 +193,22 @@ class _TypewriterTextState extends State<TypewriterText>
     }
 
     // El borrado es más rápido y constante que el tipeo
-    final delayMs = (widget.baseCharDuration.inMilliseconds * 0.4)
-        .clamp(5, 20)
-        .round();
+    final stepDelay = _deleteCharDelayMs();
+    final waitMs = max(1, stepDelay - _carryOverMs);
+    final sw = _createStopwatch()..start();
 
-    _timer = Timer(Duration(milliseconds: delayMs), () {
+    _timer = Timer(Duration(milliseconds: waitMs), () {
       if (!mounted) return;
-      setState(() => _visibleChars--);
+      var budgetMs = _carryOverMs + max<int>(waitMs, sw.elapsedMilliseconds);
+      var nextVisible = _visibleChars;
+
+      while (nextVisible > targetChars && budgetMs >= stepDelay) {
+        budgetMs -= stepDelay;
+        nextVisible--;
+      }
+
+      _carryOverMs = nextVisible <= targetChars ? 0 : budgetMs;
+      setState(() => _visibleChars = nextVisible);
       _scheduleDelete(targetChars);
     });
   }
@@ -167,6 +219,8 @@ class _TypewriterTextState extends State<TypewriterText>
     final oldText = oldWidget.spans.map((s) => s.text ?? '').join();
     if (oldText != _plainText) {
       _timer?.cancel();
+      _carryOverMs = 0;
+      _pendingDelayMs = null;
       if (!widget.instant && _visibleChars > 0) {
         // Buscar prefijo común para no borrar lo que es igual
         int commonPrefixLen = 0;
