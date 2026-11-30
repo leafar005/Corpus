@@ -142,6 +142,13 @@ class _FilterScreenState extends State<FilterScreen> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
+        leading: BackButton(
+          onPressed: () {
+            Navigator.pop(context);
+            AppNavigationController.instance
+                .syncBrowserHistoryAfterProgrammaticPop();
+          },
+        ),
         title: const CorpusScreenTitle('Filtros'),
         actions: [
           TextButton(

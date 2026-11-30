@@ -191,5 +191,35 @@ void main() {
         expect(unknownStyle['icon'], isNull);
       },
     );
+
+    test(
+      'platformDbNamesForId resuelve alias reales de BD para PC, NES, SNES y Mega Drive',
+      () {
+        expect(
+          IgdbConstants.platformDbNamesForId(6),
+          const ['PC (Microsoft Windows)', 'PC (Windows)'],
+        );
+        expect(
+          IgdbConstants.platformDbNamesForId(18),
+          const ['Nintendo Entertainment System', 'Nintendo (NES)'],
+        );
+        expect(
+          IgdbConstants.platformDbNamesForId(19),
+          const [
+            'Super Nintendo Entertainment System',
+            'Super Nintendo (SNES)',
+          ],
+        );
+        expect(
+          IgdbConstants.platformDbNamesForId(29),
+          const ['Sega Mega Drive/Genesis', 'Sega Mega Drive / Genesis'],
+        );
+        expect(
+          IgdbConstants.platformDbNamesForId(130),
+          const ['Nintendo Switch'],
+        );
+        expect(IgdbConstants.platformDbNamesForId(999999), isEmpty);
+      },
+    );
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/routes/app_navigation_controller.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../utils/igdb_constants.dart';
 
@@ -126,6 +127,13 @@ class _FilterOptionScreenState extends State<FilterOptionScreen> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
+        leading: BackButton(
+          onPressed: () {
+            Navigator.pop(context);
+            AppNavigationController.instance
+                .syncBrowserHistoryAfterProgrammaticPop();
+          },
+        ),
         title: Text(widget.title),
         actions: [
           TextButton(
@@ -137,7 +145,11 @@ class _FilterOptionScreenState extends State<FilterOptionScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton(
-              onPressed: () => Navigator.pop(context, _selected.toList()),
+              onPressed: () {
+                Navigator.pop(context, _selected.toList());
+                AppNavigationController.instance
+                    .syncBrowserHistoryAfterProgrammaticPop();
+              },
               style: FilledButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: ext.radiusMedium),
               ),

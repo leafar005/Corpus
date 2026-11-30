@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/utils/shelf_platforms.dart';
 
 class IgdbConstants {
   // ============================================================
@@ -303,6 +303,26 @@ class IgdbConstants {
     {"id": 39, "name": "iOS"},
   ];
 
+  static const Map<int, List<String>> _platformDbAliasesById = {
+    6: ['PC (Microsoft Windows)', 'PC (Windows)'],
+    18: ['Nintendo Entertainment System', 'Nintendo (NES)'],
+    19: ['Super Nintendo Entertainment System', 'Super Nintendo (SNES)'],
+    29: ['Sega Mega Drive/Genesis', 'Sega Mega Drive / Genesis'],
+  };
+
+  /// Devuelve los nombres exactos con los que la plataforma [id] puede estar
+  /// almacenada en `public.games.platforms` (incluyendo alias históricos de IGDB).
+  static List<String> platformDbNamesForId(int id) {
+    final aliases = _platformDbAliasesById[id];
+    if (aliases != null) return aliases;
+    for (final p in popularPlatforms) {
+      if (p['id'] == id) {
+        return [p['name'] as String];
+      }
+    }
+    return const [];
+  }
+
   // ============================================================
   // FORMATTERS
   // ============================================================
@@ -364,127 +384,12 @@ class IgdbConstants {
   }
 
   static Map<String, dynamic> getPlatformStyle(String platform) {
-    final lower = platform.toLowerCase();
-    if (lower.contains('pc') || lower.contains('windows')) {
-      return {
-        'color': Colors.blue.shade700,
-        'icon': 'assets/images/windows.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('linux')) {
-      return {
-        'color': Colors.orangeAccent.shade700,
-        'icon': 'assets/images/linux.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('playstation') ||
-        lower == 'psn' ||
-        lower == 'ps2' ||
-        lower == 'ps3' ||
-        lower == 'ps4' ||
-        lower == 'ps5' ||
-        lower.contains('vita')) {
-      return {
-        'color': const Color(0xFF003791),
-        'icon': 'assets/images/playstation.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('xbox')) {
-      return {
-        'color': const Color(0xFF107C10),
-        'icon': 'assets/images/xbox.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('wii u')) {
-      return {
-        'color': const Color(0xFF009AC7),
-        'icon': 'assets/images/wiiu.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('wii')) {
-      return {
-        'color': Colors.grey.shade400,
-        'icon': 'assets/images/wii.png',
-        'textColor': Colors.black87,
-      };
-    }
-    if (lower.contains('3ds')) {
-      return {
-        'color': const Color(0xFFCE181E),
-        'icon': 'assets/images/3ds.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('ds')) {
-      return {
-        'color': Colors.grey.shade400,
-        'icon': 'assets/images/ds.png',
-        'textColor': Colors.black87,
-      };
-    }
-    if (lower.contains('switch 2')) {
-      return {
-        'color': const Color(0xFFE60012),
-        'icon': 'assets/images/switch2.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('switch') || lower.contains('nintendo')) {
-      return {
-        'color': const Color(0xFFE60012),
-        'icon': 'assets/images/switch.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('mac') ||
-        lower.contains('ios') ||
-        lower.contains('apple')) {
-      return {
-        'color': Colors.grey.shade800,
-        'icon': 'assets/images/mac.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('android')) {
-      return {
-        'color': const Color(0xFF3DDC84),
-        'icon': 'assets/images/android.png',
-        'textColor': Colors.black87,
-      };
-    }
-    if (lower.contains('google') || lower.contains('stadia')) {
-      return {
-        'color': Colors.deepOrange,
-        'icon': 'assets/images/google.png',
-        'textColor': Colors.white,
-      };
-    }
-    if (lower.contains('vr') ||
-        lower.contains('oculus') ||
-        lower.contains('cardboard')) {
-      return {
-        'color': Colors.grey.shade300,
-        'icon': 'assets/images/vr.png',
-        'textColor': Colors.black87,
-      };
-    }
-    if (lower.contains('fire tv') || lower.contains('amazon')) {
-      return {
-        'color': Colors.orange,
-        'icon': null,
-        'fallbackIcon': CorpusIconKind.Tv,
-        'textColor': Colors.black87,
-      };
-    }
+    final resolved = ShelfPlatforms.resolveStyle(platform);
     return {
-      'color': Colors.blueGrey.withValues(alpha: 0.3),
-      'icon': null,
-      'textColor': Colors.white,
+      'color': resolved.color,
+      'icon': resolved.iconAsset,
+      if (resolved.fallbackIcon != null) 'fallbackIcon': resolved.fallbackIcon,
+      'textColor': resolved.textColor,
     };
   }
 }
