@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/utils/igdb_constants.dart';
@@ -31,8 +30,7 @@ class GroupsTabState extends State<GroupsTab> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
-  bool get _isOwner =>
-      Supabase.instance.client.auth.currentUser?.id == widget.userId;
+  bool get _isOwner => _controller.currentUserId == widget.userId;
 
   bool get _canCreate => widget.allowCreate && _isOwner;
 

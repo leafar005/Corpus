@@ -7,6 +7,7 @@
 export 'game.dart';
 export 'game_status.dart';
 export 'review.dart';
+export 'user_game.dart';
 export 'user_profile.dart';
 export 'achievement.dart';
 export 'game_filters.dart';

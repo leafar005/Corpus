@@ -8,9 +8,9 @@ import '../repositories/profile_repository.dart';
 import '../utils/genre_radar_calculator.dart';
 import '../utils/igdb_constants.dart';
 
+import 'package:corpus/routes/corpus_router.dart';
 import 'genre_radar_chart.dart';
 import 'corpus_network_image.dart';
-import '../screens/library/game_details_screen.dart';
 
 class GenreRadarSection extends StatefulWidget {
   final String userId;
@@ -142,10 +142,10 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
     );
   }
 
-  void _showGamesDialog(BuildContext context, dynamic stat) {
+  void _showGamesDialog(BuildContext outerContext, dynamic stat) {
     showDialog(
-      context: context,
-      builder: (context) {
+      context: outerContext,
+      builder: (dialogContext) {
         return AlertDialog(
           title: Text(IgdbConstants.formatGenreWithEmoji(stat.genre)),
           content: SizedBox(
@@ -160,7 +160,7 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
                     0.75, // Proporción típica de portadas de juegos
               ),
               itemCount: stat.games.length,
-              itemBuilder: (context, index) {
+              itemBuilder: (itemContext, index) {
                 final game = stat.games[index];
 
                 final tileContent =
@@ -174,7 +174,7 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
                       )
                     : Container(
                         decoration: BoxDecoration(
-                          color: Theme.of(context).primaryColorDark,
+                          color: Theme.of(itemContext).primaryColorDark,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Center(
@@ -193,21 +193,13 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
 
                 return GestureDetector(
                   onTap: () {
-                    // Cierra el modal primero
-                    Navigator.pop(context);
-                    // Navega a GameDetailsScreen pasándole los datos básicos que tenemos
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => GameDetailsScreen(
-                          gameData: Game.fromMap({
-                            'igdb_id': game.gameId,
-                            'title': game.gameTitle,
-                            if (game.coverUrl != null)
-                              'cover_url': game.coverUrl,
-                          }),
-                        ),
-                      ),
+                    Navigator.pop(dialogContext);
+                    outerContext.openGameDetailsAdaptive(
+                      Game.fromMap({
+                        'igdb_id': game.gameId,
+                        'title': game.gameTitle,
+                        if (game.coverUrl != null) 'cover_url': game.coverUrl,
+                      }),
                     );
                   },
                   child: tileContent,
@@ -217,7 +209,7 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cerrar'),
             ),
           ],

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
@@ -24,6 +24,7 @@ class GroupDetailScreen extends StatefulWidget {
     required this.initialName,
     this.isRanked = false,
     this.onChanged,
+    this.repository,
   });
 
   final String userId;
@@ -31,13 +32,15 @@ class GroupDetailScreen extends StatefulWidget {
   final String initialName;
   final bool isRanked;
   final VoidCallback? onChanged;
+  final GameGroupRepository? repository;
 
   @override
   State<GroupDetailScreen> createState() => _GroupDetailScreenState();
 }
 
 class _GroupDetailScreenState extends State<GroupDetailScreen> {
-  final _repository = GameGroupRepository();
+  late final GameGroupRepository _repository =
+      widget.repository ?? GameGroupRepository();
 
   GameGroup? _group;
   bool _loading = true;
@@ -46,8 +49,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
-  bool get _isOwner =>
-      Supabase.instance.client.auth.currentUser?.id == widget.userId;
+  bool get _isOwner => _repository.currentUserId == widget.userId;
 
   bool get _isRanked => _group?.isRanked ?? widget.isRanked;
 
@@ -607,7 +609,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     final allGroupItems = _group?.items ?? [];
 
     return ValueListenableBuilder<int>(
-      valueListenable: mobileGridColumnsNotifier,
+      valueListenable: SessionScope.of(context).mobileGridColumns,
       builder: (context, columns, _) {
         return GridView.builder(
           padding: EdgeInsets.fromLTRB(

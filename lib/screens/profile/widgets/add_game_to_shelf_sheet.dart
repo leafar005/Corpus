@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
@@ -101,7 +102,7 @@ class _AddGameToShelfSheetState extends State<_AddGameToShelfSheet> {
       maxChildSize: 0.95,
       builder: (context, scrollController) {
         return ValueListenableBuilder<bool>(
-          valueListenable: floatingMobileNavNotifier,
+          valueListenable: SessionScope.of(context).floatingMobileNav,
           builder: (context, _, _) => Padding(
             padding: EdgeInsets.fromLTRB(
               20,

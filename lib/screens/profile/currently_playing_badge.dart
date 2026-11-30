@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/models.dart';
+import '../../repositories/auth_repository.dart';
+import '../../repositories/profile_repository.dart';
+import '../../repositories/review_repository.dart';
 import 'package:corpus/routes/corpus_router.dart';
 
 class CurrentlyPlayingBadge extends StatefulWidget {
@@ -16,12 +18,17 @@ class CurrentlyPlayingBadge extends StatefulWidget {
   /// Cuando se usa inline (al lado del @) elimina el margin top.
   final bool inline;
 
+  final ProfileRepository? profileRepository;
+  final ReviewRepository? reviewRepository;
+
   const CurrentlyPlayingBadge({
     super.key,
     required this.userId,
     required this.initialProfile,
     this.compact = false,
     this.inline = false,
+    this.profileRepository,
+    this.reviewRepository,
   });
 
   @override
@@ -31,17 +38,14 @@ class CurrentlyPlayingBadge extends StatefulWidget {
 class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
   static int _nextChannelId = 0;
 
-  RealtimeChannel? _subscription;
+  late final ProfileRepository _profileRepo =
+      widget.profileRepository ?? ProfileRepository();
+  late final ReviewRepository _reviewRepo =
+      widget.reviewRepository ?? ReviewRepository();
+
+  RealtimeUnsubscribe? _unsubscribeRealtime;
   int? _appId;
   String? _appName;
-
-  SupabaseClient? _supabaseOrNull() {
-    try {
-      return Supabase.instance.client;
-    } catch (_) {
-      return null;
-    }
-  }
 
   void _syncFromInitialProfile() {
     _appId = (widget.initialProfile['currently_playing_appid'] as num?)?.toInt();
@@ -49,59 +53,32 @@ class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
   }
 
   void _unsubscribe() {
-    final channel = _subscription;
-    _subscription = null;
-    final client = _supabaseOrNull();
-    if (channel != null && client != null) {
-      try {
-        unawaited(
-          client
-              .removeChannel(channel)
-              .then<void>(
-                (_) {},
-                onError: (Object e) {
-                  debugPrint(
-                    '[CurrentlyPlayingBadge] Error removing channel: $e',
-                  );
-                },
-              ),
-        );
-      } catch (e) {
-        debugPrint('[CurrentlyPlayingBadge] Error removing channel: $e');
-      }
+    final unsubscribe = _unsubscribeRealtime;
+    _unsubscribeRealtime = null;
+    if (unsubscribe != null) {
+      unawaited(
+        unsubscribe().catchError((Object e) {
+          debugPrint('[CurrentlyPlayingBadge] Error removing channel: $e');
+        }),
+      );
     }
   }
 
   void _subscribe() {
     _unsubscribe();
     if (widget.userId.isEmpty) return;
-    final client = _supabaseOrNull();
-    if (client == null) return;
 
-    final channelName = 'public:users:${widget.userId}:${_nextChannelId++}';
-    _subscription = client
-        .channel(channelName)
-        .onPostgresChanges(
-          event: PostgresChangeEvent.update,
-          schema: 'public',
-          table: 'users',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'id',
-            value: widget.userId,
-          ),
-          callback: (payload) {
-            if (mounted) {
-              setState(() {
-                _appId = (payload.newRecord['currently_playing_appid'] as num?)
-                    ?.toInt();
-                _appName = payload.newRecord['currently_playing_name']
-                    ?.toString();
-              });
-            }
-          },
-        )
-        .subscribe();
+    _unsubscribeRealtime = _profileRepo.subscribeUserCurrentlyPlaying(
+      userId: widget.userId,
+      channelSuffix: '${_nextChannelId++}',
+      onChanged: (appId, appName) {
+        if (!mounted) return;
+        setState(() {
+          _appId = appId;
+          _appName = appName;
+        });
+      },
+    );
   }
 
   @override
@@ -136,15 +113,9 @@ class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
     // Pulse animation logic could go here, or we just keep it simple with colors
     return GestureDetector(
       onTap: () async {
-        final client = _supabaseOrNull();
-        if (client == null) return;
         try {
           // Find if we have the game in our db
-          final res = await client
-              .from('games')
-              .select('igdb_id, steam_app_id, title')
-              .eq('steam_app_id', appId)
-              .maybeSingle();
+          final res = await _reviewRepo.fetchCatalogGameBySteamAppId(appId);
 
           if (res != null && context.mounted) {
             context.pushGameDetails(Game.fromMap(res));

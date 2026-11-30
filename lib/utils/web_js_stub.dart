@@ -1,3 +1,5 @@
+void configureWebUrlStrategyImpl() {}
+
 void dispatchCorpusReadyImpl() {}
 
 Future<bool> ensureCropperJsLoadedImpl() async => true;

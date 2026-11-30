@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/models/models.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/game_card.dart';
 
 /// Widget de cuadrícula de juegos reutilizable para Corpus.
@@ -110,7 +111,7 @@ class CorpusGameGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
-      valueListenable: mobileGridColumnsNotifier,
+      valueListenable: SessionScope.of(context).mobileGridColumns,
       builder: (context, columns, _) {
         return GridView.builder(
           padding: padding ?? const EdgeInsets.all(8),
@@ -169,7 +170,7 @@ class CorpusGameGridSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
-      valueListenable: mobileGridColumnsNotifier,
+      valueListenable: SessionScope.of(context).mobileGridColumns,
       builder: (context, columns, _) {
         return SliverGrid(
           gridDelegate: getCorpusGridDelegate(

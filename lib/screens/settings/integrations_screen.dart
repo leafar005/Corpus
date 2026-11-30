@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import '../../repositories/integrations_repository.dart';
 import 'steam_import_setup_screen.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:corpus/services/import_service.dart';
@@ -15,7 +15,9 @@ import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 
 class IntegrationsScreen extends StatefulWidget {
-  const IntegrationsScreen({super.key});
+  const IntegrationsScreen({super.key, this.repository});
+
+  final IntegrationsRepository? repository;
 
   @override
   State<IntegrationsScreen> createState() => _IntegrationsScreenState();
@@ -24,6 +26,8 @@ class IntegrationsScreen extends StatefulWidget {
 class _IntegrationsScreenState extends State<IntegrationsScreen> {
   static const int _maxStashImportBytes = 25 * 1024 * 1024; // 25 MB
 
+  late final IntegrationsRepository _repo =
+      widget.repository ?? IntegrationsRepository();
   final _steamInputController = TextEditingController();
   bool _isLinkingSteam = false;
   String? _steamId;
@@ -45,12 +49,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   }
 
   Future<void> _fetchUserData({bool fromInitState = false}) async {
-    String? userId;
-    try {
-      userId = Supabase.instance.client.auth.currentUser?.id;
-    } catch (_) {
-      userId = null;
-    }
+    final userId = _repo.currentUserId;
     if (userId == null) {
       if (fromInitState) {
         _isGuest = true;
@@ -76,15 +75,11 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     }
 
     try {
-      final res = await Supabase.instance.client
-          .from('users')
-          .select('steam_id, steam_name')
-          .eq('id', userId)
-          .maybeSingle();
+      final status = await _repo.fetchSteamLinkStatus(userId);
       if (mounted) {
         setState(() {
-          _steamId = res?['steam_id'];
-          _steamName = res?['steam_name'];
+          _steamId = status.steamId;
+          _steamName = status.steamName;
           _isLoading = false;
         });
       }
@@ -104,16 +99,12 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     if (input.isEmpty) return;
     setState(() => _isLinkingSteam = true);
     try {
-      final res = await Supabase.instance.client.functions.invoke(
-        'resolve-steam-id',
-        body: {'urlOrId': input},
-      );
+      final res = await _repo.linkSteam(input);
       if (!mounted) return;
-      final data = res.data;
-      if (data is Map && data['success'] == true) {
+      if (res.success) {
         setState(() {
-          _steamId = data['steamId']?.toString();
-          _steamName = data['steamName']?.toString();
+          _steamId = res.steamId;
+          _steamName = res.steamName;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -121,17 +112,16 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
           ),
         );
       } else {
-        final msg = (data is Map && data['error'] != null)
-            ? data['error'].toString()
-            : 'No se pudo vincular la cuenta de Steam.';
+        final msg =
+            res.errorMessage ?? 'No se pudo vincular la cuenta de Steam.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg)),
         );
       }
-    } on FunctionException catch (e) {
+    } on IntegrationException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.details ?? e.toString()}')),
+          SnackBar(content: Text('Error: ${e.message}')),
         );
       }
     } catch (e) {
@@ -146,15 +136,11 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   }
 
   Future<void> _unlinkSteam() async {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
+    if (_repo.currentUserId == null) return;
 
     setState(() => _isLinkingSteam = true);
     try {
-      await Supabase.instance.client
-          .from('users')
-          .update({'steam_id': null, 'steam_name': null})
-          .eq('id', userId);
+      await _repo.unlinkSteam();
       if (!mounted) return;
 
       setState(() {

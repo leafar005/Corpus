@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/repositories/home_repository.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
+import 'package:corpus/state/session_state.dart';
 import '../../utils/debouncer.dart';
-import '../../utils/postgrest_utils.dart';
 import '../../services/igdb_service.dart';
 import '../../widgets/game_card.dart';
 import '../../widgets/corpus_section_title.dart';
@@ -22,10 +22,12 @@ export '../../routes/explore_navigation.dart';
 class SearchScreen extends StatefulWidget {
   final String? initialQuery;
   final bool isSelectionMode;
+  final HomeRepository? homeRepository;
   const SearchScreen({
     super.key,
     this.initialQuery,
     this.isSelectionMode = false,
+    this.homeRepository,
   });
 
   @override
@@ -33,6 +35,8 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
+  late final HomeRepository _homeRepo = widget.homeRepository ?? HomeRepository();
+  late final SessionState _session = SessionScope.of(context);
   final TextEditingController _searchController = TextEditingController();
   final _debouncer = Debouncer();
 
@@ -76,7 +80,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
     ExploreNavigation.targetQuery.addListener(_onExternalSearch);
     // Solo la instancia raíz del tab Explorar escucha la señal de scroll-al-inicio.
     if (widget.initialQuery == null && !widget.isSelectionMode) {
-      tabScrollToTopNotifiers[1].addListener(_onScrollToTop);
+      _session.scrollToTopFor(CorpusTab.explore).addListener(_onScrollToTop);
     }
   }
 
@@ -101,7 +105,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   void dispose() {
     ExploreNavigation.targetQuery.removeListener(_onExternalSearch);
     if (widget.initialQuery == null && !widget.isSelectionMode) {
-      tabScrollToTopNotifiers[1].removeListener(_onScrollToTop);
+      _session.scrollToTopFor(CorpusTab.explore).removeListener(_onScrollToTop);
     }
     disposePagination();
     _searchController.dispose();
@@ -180,13 +184,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
     });
 
     try {
-      final response = await Supabase.instance.client
-          .from('active_bundles')
-          .select(kActiveBundleColumns)
-          .order('end_date', ascending: true)
-          .limit(50);
-
-      final newBundles = List<Map<String, dynamic>>.from(response);
+      final newBundles = await _homeRepo.fetchActiveBundles();
       final now = DateTime.now();
       newBundles.retainWhere((b) {
         if (b['end_date'] == null) return true;
@@ -223,30 +221,10 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   }
 
   Future<void> _fetchUserGamesCache() async {
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
-      if (mounted) {
-        setState(() {
-          _userGamesCache = {};
-        });
-      }
-      return;
-    }
-
-    final userId = user.id;
-    final response = await Supabase.instance.client
-        .from('user_games')
-        .select('game_id, rating')
-        .eq('user_id', userId);
-
-    final List<dynamic> data = response;
-
+    final map = await _homeRepo.fetchUserGameRatingsMap();
     if (mounted) {
       setState(() {
-        _userGamesCache = {
-          for (var item in data)
-            item['game_id'] as int: (item['rating'] ?? 0).toDouble(),
-        };
+        _userGamesCache = map;
       });
     }
   }
@@ -274,11 +252,20 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
       ),
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         _filters = result;
+        if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+          _searchVersion++;
+          _results = [];
+          _isInitialSearchLoading = false;
+          isLoadingMore = false;
+          hasMore = _hasMorePopularGamesCache;
+        }
       });
-      _performSearch(isInitial: true);
+      if (_searchController.text.trim().isNotEmpty || _filters.hasFilters) {
+        _performSearch(isInitial: true);
+      }
     }
   }
 
@@ -615,7 +602,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
       slivers: [
         SliverToBoxAdapter(child: _buildFiltersHeader()),
         ValueListenableBuilder<int>(
-          valueListenable: mobileGridColumnsNotifier,
+          valueListenable: SessionScope.of(context).mobileGridColumns,
           builder: (context, columns, child) {
             return SliverPadding(
               padding: EdgeInsets.only(

@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'forgot_password_screen.dart';
+import '../../repositories/auth_repository.dart';
+import '../../services/user_settings_service.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../theme/corpus_theme_extension.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.authRepository, this.settingsService});
+
+  final AuthRepository? authRepository;
+  final UserSettingsService? settingsService;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  late final AuthRepository _authRepo = widget.authRepository ?? AuthRepository();
+  late final UserSettingsService _settingsService =
+      widget.settingsService ?? UserSettingsService();
+
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
@@ -22,10 +28,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _signIn() async {
     setState(() => _isLoading = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt('main_tab_index', 0);
+      await _settingsService.setMainTabIndex(0);
 
-      await Supabase.instance.client.auth.signInWithPassword(
+      await _authRepo.signInWithPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
@@ -37,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
-    } on AuthException catch (error) {
+    } on AuthRepositoryException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -135,12 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ForgotPasswordScreen(),
-                      ),
-                    );
+                    context.pushForgotPassword();
                   },
                   child: const Text('¿Olvidaste tu contraseña?'),
                 ),

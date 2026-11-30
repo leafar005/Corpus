@@ -4,9 +4,9 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
-import 'package:corpus/globals.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import '../../repositories/social_repository.dart';
+import '../../state/session_state.dart';
 import '../../utils/debouncer.dart';
 
 /// Pantalla de gestión de amigos: buscar por username, ver solicitudes,
@@ -59,7 +59,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     // Resetear badge de solicitudes al abrir la pantalla (post-frame para no
     // disparar rebuilds de ValueListenableBuilder durante el build actual).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unreadFriendRequestsCount.value = 0;
+      if (mounted) SessionScope.of(context).unreadFriendRequestsCount.value = 0;
     });
     _loadAll();
   }

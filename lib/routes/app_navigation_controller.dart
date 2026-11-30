@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/routes/app_routes.dart';
 import 'package:corpus/routes/deep_route_resolver.dart';
 import 'package:corpus/routes/nav_history_frame.dart';
@@ -122,13 +122,19 @@ class AppNavigationController {
     }
   }
 
+  TabDeepRoute? _effectiveSubRouteForFrames(List<NavHistoryFrame> frames) {
+    for (var i = frames.length - 1; i >= 0; i--) {
+      final sub = deepRouteFromRouteSettings(frames[i].settings);
+      if (sub != null) return sub;
+    }
+    return null;
+  }
+
   String _publicPathForStack(int stackIndex, [TabDeepRoute? subRoute]) {
     if (stackIndex == rootStackIndex) {
-      final activeTab = currentTabIndexNotifier.value;
+      final activeTab = SessionState.instance.currentTabIndex.value;
       final activeFrames = _stacks[activeTab] ?? const [];
-      final activeSub = activeFrames.isNotEmpty
-          ? deepRouteFromRouteSettings(activeFrames.last.settings)
-          : null;
+      final activeSub = _effectiveSubRouteForFrames(activeFrames);
       return publicPathForTabRoute(activeTab, activeSub);
     }
     return publicPathForTabRoute(stackIndex, subRoute);
@@ -149,7 +155,7 @@ class AppNavigationController {
     final frames = _stacks[tab] ?? const [];
     if (frames.isEmpty) return;
     final last = frames.last;
-    final subRoute = deepRouteFromRouteSettings(last.settings);
+    final subRoute = _effectiveSubRouteForFrames(frames);
     setWebPath(
       _publicPathForStack(tab, subRoute),
       replace: true,
@@ -161,14 +167,25 @@ class AppNavigationController {
     );
   }
 
-  void onNavigatorPush(int stackIndex, Route<dynamic> route) {
+  void onNavigatorPush(
+    int stackIndex,
+    Route<dynamic> route, {
+    bool isInitialRoute = false,
+  }) {
     if (kIsWeb && route.settings.name == 'loading_dialog') return;
 
     final token = _nextToken++;
-    _stacks[stackIndex] = [
-      ...(_stacks[stackIndex] ?? []),
-      NavHistoryFrame(token: token, settings: route.settings, route: route),
-    ];
+    final frame = NavHistoryFrame(
+      token: token,
+      settings: route.settings,
+      route: route,
+    );
+    _stacks[stackIndex] = isInitialRoute
+        ? [frame]
+        : [
+            ...(_stacks[stackIndex] ?? []),
+            frame,
+          ];
 
     if (_replaying) return;
 
@@ -178,24 +195,36 @@ class AppNavigationController {
     }
 
     if (stackIndex != rootStackIndex &&
-        stackIndex != currentTabIndexNotifier.value) {
+        stackIndex != SessionState.instance.currentTabIndex.value) {
       return;
     }
 
-    final depth = _stacks[stackIndex]!.length - 1;
-    final subRoute = deepRouteFromRouteSettings(route.settings);
+    final frames = _stacks[stackIndex]!;
+    final depth = frames.length - 1;
+    final isPendingTabSwitch =
+        depth == 0 && _pendingTabSwitches.remove(stackIndex);
+    final effectiveSubRoute = _effectiveSubRouteForFrames(frames);
 
     final String path;
     if (stackIndex == rootStackIndex) {
-      path = getWebPathname() ?? _publicPathForStack(rootStackIndex);
-    } else if (subRoute != null) {
-      path = publicPathForTabRoute(stackIndex, subRoute);
+      path = _publicPathForStack(rootStackIndex);
+    } else if (effectiveSubRoute != null) {
+      path = publicPathForTabRoute(stackIndex, effectiveSubRoute);
+    } else if (depth == 0 && !isPendingTabSwitch) {
+      final currentPath = getWebPathname();
+      final currentPathTab = currentPath != null
+          ? AppRoutes.tabIndexFromPublicPath(currentPath)
+          : null;
+      final hasSubSegments =
+          currentPath != null &&
+          AppRoutes.subSegmentsFromPublicPath(currentPath).isNotEmpty;
+      path = (currentPathTab == stackIndex && hasSubSegments)
+          ? currentPath
+          : publicPathForTabRoute(stackIndex, null);
     } else {
-      path = getWebPathname() ?? publicPathForTabRoute(stackIndex, null);
+      path = publicPathForTabRoute(stackIndex, null);
     }
 
-    final isPendingTabSwitch =
-        depth == 0 && _pendingTabSwitches.remove(stackIndex);
     setWebPath(
       path,
       replace: depth == 0 && !isPendingTabSwitch,
@@ -228,12 +257,12 @@ class AppNavigationController {
     if (!kIsWeb || _replaying) return;
 
     if (stackIndex == rootStackIndex ||
-        stackIndex == currentTabIndexNotifier.value) {
+        stackIndex == SessionState.instance.currentTabIndex.value) {
       final rootFrames = _stacks[rootStackIndex] ?? const [];
       if (rootFrames.length > 1) {
         final last = rootFrames.last;
         setWebPath(
-          getWebPathname() ?? '/',
+          _publicPathForStack(rootStackIndex),
           replace: true,
           state: {
             'tab': rootStackIndex,
@@ -242,11 +271,11 @@ class AppNavigationController {
           },
         );
       } else {
-        final activeTab = currentTabIndexNotifier.value;
+        final activeTab = SessionState.instance.currentTabIndex.value;
         final activeFrames = _stacks[activeTab] ?? const [];
         if (activeFrames.isNotEmpty) {
           final last = activeFrames.last;
-          final subRoute = deepRouteFromRouteSettings(last.settings);
+          final subRoute = _effectiveSubRouteForFrames(activeFrames);
           setWebPath(
             publicPathForTabRoute(activeTab, subRoute),
             replace: true,
@@ -279,7 +308,7 @@ class AppNavigationController {
     if (kIsWeb &&
         !_replaying &&
         (stackIndex == rootStackIndex ||
-            stackIndex == currentTabIndexNotifier.value)) {
+            stackIndex == SessionState.instance.currentTabIndex.value)) {
       final subRoute = deepRouteFromRouteSettings(newRoute.settings);
       final path = stackIndex == rootStackIndex
           ? (getWebPathname() ?? _publicPathForStack(rootStackIndex))
@@ -364,6 +393,25 @@ class AppNavigationController {
   }) async {
     if (generation != _popStateGeneration) return;
 
+    if (!isNativeBrowserBack) {
+      final rootFrames = _stacks[rootStackIndex] ?? const [];
+      if (rootFrames.length > 1) {
+        final last = rootFrames.last;
+        setWebPath(
+          _publicPathForStack(rootStackIndex),
+          replace: true,
+          state: {
+            'tab': rootStackIndex,
+            'depth': rootFrames.length - 1,
+            'token': last.token,
+          },
+        );
+      } else {
+        _syncUrlForCurrentTop(SessionState.instance.currentTabIndex.value);
+      }
+      return;
+    }
+
     try {
       final tokenObj = state?['token'];
       final tabObj = state?['tab'];
@@ -422,7 +470,32 @@ class AppNavigationController {
     if (generation != _popStateGeneration) return;
     _replaying = true;
     try {
-      if (tab != rootStackIndex && tab != currentTabIndexNotifier.value) {
+      var poppedRootOverlay = false;
+      if (tab != rootStackIndex) {
+        final rootFrames = _stacks[rootStackIndex] ?? const [];
+        final rootNav = _navigatorFor(rootStackIndex);
+        if (rootFrames.length > 1 && rootNav != null) {
+          while ((_stacks[rootStackIndex]?.length ?? 0) > 1 &&
+              rootNav.canPop()) {
+            final topRootRoute = _stacks[rootStackIndex]!.last.route;
+            if (topRootRoute != null &&
+                topRootRoute.isActive &&
+                !topRootRoute.isFirst &&
+                topRootRoute.navigator == rootNav &&
+                topRootRoute.popDisposition != RoutePopDisposition.doNotPop) {
+              rootNav.removeRoute(topRootRoute);
+              poppedRootOverlay = true;
+            } else {
+              final popped = await rootNav.maybePop();
+              if (!popped) break;
+              poppedRootOverlay = true;
+            }
+          }
+        }
+      }
+
+      if (tab != rootStackIndex &&
+          tab != SessionState.instance.currentTabIndex.value) {
         onTabSwitchedByBrowser?.call(tab);
       }
 
@@ -465,14 +538,12 @@ class AppNavigationController {
           _syncUrlForCurrentTop(tab);
         }
       } else if (depth == currentDepth && targetFrameStillAlive) {
-        if (isNativeBrowserBack) {
+        if (isNativeBrowserBack && !poppedRootOverlay) {
           goBackInBrowserHistory();
         }
       } else if (depth > currentDepth) {
         final last = frames.isNotEmpty ? frames.last : null;
-        final subRoute = last != null
-            ? deepRouteFromRouteSettings(last.settings)
-            : null;
+        final subRoute = _effectiveSubRouteForFrames(frames);
         setWebPath(
           _publicPathForStack(tab, subRoute),
           replace: true,
@@ -571,7 +642,7 @@ class AppNavigationController {
     _replaying = true;
     try {
       final tab = AppRoutes.tabIndexFromPublicPath(pathname) ?? 0;
-      if (tab != currentTabIndexNotifier.value) {
+      if (tab != SessionState.instance.currentTabIndex.value) {
         onTabSwitchedByBrowser?.call(tab);
       }
 
@@ -626,7 +697,7 @@ class AppNavigationController {
   }
 
   void recordTabSwitch(int toTab, {int retries = 0}) {
-    if (toTab != currentTabIndexNotifier.value) {
+    if (toTab != SessionState.instance.currentTabIndex.value) {
       _pendingTabSwitches.remove(toTab);
       return;
     }

@@ -1,6 +1,8 @@
 /// Utilities for ordering and displaying threaded review comments.
 library;
 
+import 'package:corpus/services/igdb_service.dart';
+
 final RegExp _mentionPrefixRegex = RegExp(r'^@(\w+)');
 final DateTime _epochUtc = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
@@ -153,4 +155,14 @@ String? _inferMentionedUsername(Map<String, dynamic> comment) {
   final content = comment['content']?.toString().trim() ?? '';
   final mentionMatch = _mentionPrefixRegex.firstMatch(content);
   return mentionMatch?.group(1);
+}
+
+/// Resuelve la URL de carátula de un juego adjuntado en un comentario,
+/// usando `cover_url` directa o construyéndola desde `cover.image_id`.
+String? resolveAttachedGameCoverUrl(Map<String, dynamic> gameData) {
+  final direct = gameData['cover_url'] as String?;
+  if (direct != null && direct.isNotEmpty) return direct;
+  final cover = gameData['cover'];
+  final imageId = cover is Map ? cover['image_id'] as String? : null;
+  return imageId != null ? IGDBService.getCoverUrl(imageId) : null;
 }

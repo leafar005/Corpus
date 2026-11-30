@@ -2,19 +2,17 @@ import 'package:flutter/material.dart';
 import '../../../utils/igdb_constants.dart';
 import '../../../widgets/corpus_network_image.dart';
 import '../../../models/models.dart';
-import '../../library/game_details_screen.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import '../profile_controller.dart';
 
 /// Widget del Hall of Fame del perfil: 5 carátulas de juegos favoritos.
 class ProfileHallOfFame extends StatelessWidget {
-  final List<Map<String, dynamic>?> hallOfFame;
-  final ProfileController controller;
+  final List<Game?> hallOfFame;
+  final VoidCallback? onReturn;
 
   const ProfileHallOfFame({
     super.key,
     required this.hallOfFame,
-    required this.controller,
+    this.onReturn,
   });
 
   @override
@@ -70,47 +68,9 @@ class ProfileHallOfFame extends StatelessWidget {
                                 child: GestureDetector(
                                   onTap: () {
                                     if (game != null) {
-                                      final isDesktop =
-                                          MediaQuery.of(context).size.width >
-                                          800;
-                                      if (isDesktop) {
-                                        context
-                                            .pushGameDetails(Game.fromMap(game))
-                                            .then(
-                                              (_) => controller
-                                                  .fetchProfileData(),
-                                            );
-                                      } else {
-                                        showModalBottomSheet(
-                                          context: context,
-                                          isScrollControlled: true,
-                                          useSafeArea: false,
-                                          enableDrag: true,
-                                          builder: (context) =>
-                                              DraggableScrollableSheet(
-                                                initialChildSize: 1.0,
-                                                minChildSize: 0.5,
-                                                maxChildSize: 1.0,
-                                                expand: false,
-                                                snap: true,
-                                                builder:
-                                                    (
-                                                      context,
-                                                      scrollController,
-                                                    ) {
-                                                      return GameDetailsScreen(
-                                                        gameData: Game.fromMap(
-                                                          game,
-                                                        ),
-                                                        scrollController:
-                                                            scrollController,
-                                                      );
-                                                    },
-                                              ),
-                                        ).then(
-                                          (_) => controller.fetchProfileData(),
-                                        );
-                                      }
+                                      context
+                                          .openGameDetailsAdaptive(game)
+                                          .then((_) => onReturn?.call());
                                     }
                                   },
                                   child: Container(
@@ -122,13 +82,13 @@ class ProfileHallOfFame extends StatelessWidget {
                                     ),
                                     child:
                                         game != null &&
-                                            game['cover_url'] != null
+                                            (game.coverUrl?.isNotEmpty == true)
                                         ? ClipRRect(
                                             borderRadius: BorderRadius.circular(
                                               7,
                                             ),
                                             child: CorpusNetworkImage(
-                                              url: game['cover_url']?.toString(),
+                                              url: game.coverUrl,
                                               cacheWidth: 280,
                                               fit: BoxFit.cover,
                                               width: double.infinity,

@@ -16,6 +16,7 @@ import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/routes/tab_deep_route.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/models/models.dart';
+import 'package:corpus/utils/web_js.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 String? _currentUserId() {
@@ -104,13 +105,21 @@ TabDeepRoute? deepRouteFromRouteSettings(RouteSettings settings) {
 }
 
 class TabUrlSyncObserver extends NavigatorObserver {
-  TabUrlSyncObserver(this.stackIndex);
+  TabUrlSyncObserver(this.stackIndex) {
+    if (stackIndex == AppNavigationController.rootStackIndex) {
+      configureWebUrlStrategy();
+    }
+  }
 
   final int stackIndex;
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    AppNavigationController.instance.onNavigatorPush(stackIndex, route);
+    AppNavigationController.instance.onNavigatorPush(
+      stackIndex,
+      route,
+      isInitialRoute: previousRoute == null,
+    );
   }
 
   @override

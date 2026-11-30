@@ -354,7 +354,6 @@ abstract final class ShelfPlatforms {
       shortLabel: 'Linux',
       color: Color(0xFFE65100),
       iconAsset: 'assets/images/linux.png',
-      textColor: Color(0xFF212121),
       group: 'PC y digital',
     ),
 
@@ -629,6 +628,7 @@ abstract final class ShelfPlatforms {
       'playstation 3': 'PS3',
       'playstation 2': 'PS2',
       'playstation': 'PS1',
+      'psn': 'PS4',
       'playstation vita': 'PS Vita',
       'ps vita': 'PS Vita',
       'playstation portable': 'PSP',
@@ -637,11 +637,15 @@ abstract final class ShelfPlatforms {
       'xbox series s': 'Xbox Series',
       'xbox one': 'Xbox One',
       'xbox 360': 'Xbox 360',
+      'xbox': 'Xbox',
       'nintendo switch 2': 'Nintendo Switch 2',
       'switch 2': 'Nintendo Switch 2',
+      'switch2': 'Nintendo Switch 2',
       'nintendo switch': 'Nintendo Switch',
       'switch': 'Nintendo Switch',
+      'nintendo': 'Nintendo Switch',
       'wii u': 'Wii U',
+      'wiiu': 'Wii U',
       'wii': 'Wii',
       'nintendo 3ds': 'Nintendo 3DS',
       '3ds': 'Nintendo 3DS',
@@ -680,10 +684,16 @@ abstract final class ShelfPlatforms {
       'battle.net': 'Battle.net',
       'battlenet': 'Battle.net',
       'mac': 'Mac',
+      'apple': 'Mac',
       'linux': 'Linux',
       'android': 'Android',
       'ios': 'iOS',
       'iphone': 'iOS',
+      'vr': 'VR',
+      'oculus': 'VR',
+      'cardboard': 'VR',
+      'vive': 'VR',
+      'quest': 'VR',
     };
 
     if (exactAliases.containsKey(lower)) return exactAliases[lower];
@@ -696,15 +706,30 @@ abstract final class ShelfPlatforms {
       'ps1': 'PS1',
       'psp': 'PSP',
       'vita': 'PS Vita',
+      'playstation': 'PS4',
       'xbox series': 'Xbox Series',
       'xbox one': 'Xbox One',
       'xbox 360': 'Xbox 360',
+      'xbox': 'Xbox',
       'switch 2': 'Nintendo Switch 2',
+      'switch2': 'Nintendo Switch 2',
       'switch': 'Nintendo Switch',
+      'nintendo': 'Nintendo Switch',
       'wii u': 'Wii U',
+      'wiiu': 'Wii U',
+      'wii': 'Wii',
       '3ds': 'Nintendo 3DS',
       'steam': 'Steam',
       'epic': 'Epic Games',
+      'windows': 'PC',
+      'linux': 'Linux',
+      'android': 'Android',
+      'mac': 'Mac',
+      'apple': 'Mac',
+      'ios': 'iOS',
+      'oculus': 'VR',
+      'cardboard': 'VR',
+      'vr': 'VR',
     };
 
     for (final entry in containsAliases.entries) {
@@ -733,6 +758,57 @@ abstract final class ShelfPlatforms {
           : platformName,
       color: Colors.blueGrey.shade700,
       fallbackIcon: CorpusIconKind.SportsEsports,
+    );
+  }
+
+  /// Resuelve un [ShelfPlatform] unificado para tarjetas, detalles de juego,
+  /// diario y perfil (incluyendo alias externos como Stadia o Fire TV).
+  static ShelfPlatform resolveStyle(String platformName) {
+    final trimmed = platformName.trim();
+    final lower = trimmed.toLowerCase();
+
+    if (lower.contains('google') || lower.contains('stadia')) {
+      return const ShelfPlatform(
+        id: 'Stadia',
+        label: 'Google Stadia',
+        shortLabel: 'Stadia',
+        color: Colors.deepOrange,
+        iconAsset: 'assets/images/google.png',
+        group: 'Otras',
+      );
+    }
+    if (lower.contains('firetv') ||
+        lower.contains('fire tv') ||
+        lower.contains('amazon')) {
+      return const ShelfPlatform(
+        id: 'FireTV',
+        label: 'Amazon Fire TV',
+        shortLabel: 'Fire TV',
+        color: Colors.orange,
+        fallbackIcon: CorpusIconKind.Tv,
+        textColor: Colors.black87,
+        group: 'Otras',
+      );
+    }
+
+    final normalized = normalizeToId(trimmed);
+    if (normalized != null) {
+      return _byId[normalized]!;
+    }
+
+    // Evitar falso positivo de subcadena 'ds' dentro de palabras genéricas; solo exacto o ' dsi'.
+    if (lower.contains('ds')) {
+      return _byId['Nintendo DS']!;
+    }
+
+    return ShelfPlatform(
+      id: trimmed,
+      label: trimmed,
+      shortLabel: trimmed.length > 12
+          ? '${trimmed.substring(0, 10)}…'
+          : trimmed,
+      color: Colors.blueGrey.withValues(alpha: 0.3),
+      fallbackIcon: CorpusIconKind.DeviceUnknown,
     );
   }
 

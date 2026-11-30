@@ -5,21 +5,23 @@ import '../../services/igdb_service.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
-import '../../widgets/p5r_styled_panel.dart';
+import '../../widgets/design/corpus_card.dart';
 import '../../widgets/p5r_dynamic_frame.dart';
 import '../../widgets/corpus_network_image.dart';
-import '../../globals.dart';
+import '../../state/session_state.dart';
 
 class AnticipatedGamesSection extends StatefulWidget {
   final List<dynamic> games;
   final String countdownStyle;
   final String title;
+  final bool? enableAutoTick;
 
   const AnticipatedGamesSection({
     super.key,
     required this.games,
     this.countdownStyle = 'full',
     this.title = 'Juegos más anticipados',
+    this.enableAutoTick,
   });
 
   @override
@@ -37,7 +39,9 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
   void initState() {
     super.initState();
     _now = DateTime.now();
-    if (!kDisableCarouselForTests) {
+    final shouldTick =
+        widget.enableAutoTick ?? SessionScope.of(context).enablePeriodicAnimations;
+    if (shouldTick) {
       _timer = Timer.periodic(const Duration(seconds: 30), (timer) {
         if (!mounted || !TickerMode.valuesOf(context).enabled) return;
         setState(() {
@@ -197,9 +201,10 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
                   );
                 }
               },
-              child: CorpusStyledPanel(
+              child: CorpusCard(
+                bordered: true,
                 padding: EdgeInsets.zero,
-                backgroundColor: const Color(0xFF0A0A0A),
+                color: const Color(0xFF0A0A0A),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

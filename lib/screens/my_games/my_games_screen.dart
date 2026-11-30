@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:corpus/globals.dart';
+import 'package:corpus/repositories/auth_repository.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/guest_login_prompt.dart';
@@ -10,13 +10,18 @@ import 'collection_tab.dart';
 import 'groups_tab.dart';
 
 class MyGamesScreen extends StatefulWidget {
-  const MyGamesScreen({super.key});
+  const MyGamesScreen({super.key, this.authRepository});
+
+  final AuthRepository? authRepository;
 
   @override
   State<MyGamesScreen> createState() => _MyGamesScreenState();
 }
 
 class _MyGamesScreenState extends State<MyGamesScreen> {
+  late final AuthRepository _authRepo =
+      widget.authRepository ?? AuthRepository();
+  late final SessionState _session = SessionScope.of(context);
   int _selectedTab = 0;
   int _refreshSeed = 0;
   final ScrollController _scrollController = ScrollController();
@@ -26,21 +31,21 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
       GlobalKey<CollectionTabState>();
   final GlobalKey<GroupsTabState> _groupsTabKey = GlobalKey<GroupsTabState>();
 
-  bool get _isGuest => Supabase.instance.client.auth.currentUser == null;
+  bool get _isGuest => _authRepo.isGuest;
 
   @override
   void initState() {
     super.initState();
     if (!_isGuest) {
-      libraryUpdateNotifier.addListener(_onLibraryUpdated);
+      _session.libraryUpdate.addListener(_onLibraryUpdated);
     }
-    tabScrollToTopNotifiers[3].addListener(_onScrollToTop);
+    _session.scrollToTopFor(CorpusTab.myGames).addListener(_onScrollToTop);
   }
 
   @override
   void dispose() {
-    libraryUpdateNotifier.removeListener(_onLibraryUpdated);
-    tabScrollToTopNotifiers[3].removeListener(_onScrollToTop);
+    _session.libraryUpdate.removeListener(_onLibraryUpdated);
+    _session.scrollToTopFor(CorpusTab.myGames).removeListener(_onScrollToTop);
     _scrollController.dispose();
     super.dispose();
   }
@@ -95,7 +100,7 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
     }
 
     final isDesktop = MediaQuery.of(context).size.width > 800;
-    final userId = Supabase.instance.client.auth.currentUser!.id;
+    final userId = _authRepo.currentUserId!;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

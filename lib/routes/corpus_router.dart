@@ -8,6 +8,7 @@ import '../screens/activity/grouped_post_details_screen.dart';
 import '../screens/activity/review_details_screen.dart';
 import '../screens/appearance_screen.dart';
 import '../screens/design/design_screen.dart';
+import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/info_screen.dart';
@@ -32,6 +33,7 @@ import '../screens/social/friends_screen.dart';
 import '../screens/bundles/bundle_details_screen.dart';
 import '../services/import_service.dart';
 import '../utils/corpus_logger.dart';
+import '../globals.dart';
 import 'package:corpus/routes/app_routes.dart';
 
 // ── Argumentos de rutas ──────────────────────────────────────────────────────
@@ -429,6 +431,12 @@ abstract final class CorpusRouter {
           builder: (_) => const RegisterScreen(),
         );
 
+      case AppRoutes.forgotPassword:
+        return MaterialPageRoute<T>(
+          settings: settings,
+          builder: (_) => const ForgotPasswordScreen(),
+        );
+
       case AppRoutes.steamImportProgress:
         if (rawArgs is! SteamImportProgressArgs) {
           return _invalidArgumentsRoute<T>(settings);
@@ -567,6 +575,38 @@ extension CorpusNavigation on BuildContext {
         gameData: gameData,
         autoOpenReview: autoOpenReview,
         scrollController: scrollController,
+      ),
+    );
+  }
+
+  /// Abre la ficha de juego como ruta completa en escritorio o hoja modal en móvil.
+  Future<T?> openGameDetailsAdaptive<T>(
+    Game gameData, {
+    bool autoOpenReview = false,
+  }) {
+    final isDesktop = MediaQuery.sizeOf(this).width > kDesktopBreakpoint;
+    if (isDesktop) {
+      return pushGameDetails<T>(
+        gameData,
+        autoOpenReview: autoOpenReview,
+      );
+    }
+    return showModalBottomSheet<T>(
+      context: this,
+      isScrollControlled: true,
+      useSafeArea: false,
+      enableDrag: true,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 1.0,
+        minChildSize: 0.5,
+        maxChildSize: 1.0,
+        expand: false,
+        snap: true,
+        builder: (sheetContext, scrollController) => GameDetailsScreen(
+          gameData: gameData,
+          scrollController: scrollController,
+          autoOpenReview: autoOpenReview,
+        ),
       ),
     );
   }
@@ -718,6 +758,8 @@ extension CorpusNavigation on BuildContext {
   Future<T?> pushLogin<T>() => pushRoute<T>(AppRoutes.login);
 
   Future<T?> pushRegister<T>() => pushRoute<T>(AppRoutes.register);
+
+  Future<T?> pushForgotPassword<T>() => pushRoute<T>(AppRoutes.forgotPassword);
 
   Future<T?> pushSteamImportProgress<T>(int minPlaytimeMinutes) {
     return pushRoute<T>(

@@ -1,19 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../repositories/auth_repository.dart';
+import '../../services/user_settings_service.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.authRepository, this.settingsService});
+
+  final AuthRepository? authRepository;
+  final UserSettingsService? settingsService;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  late final AuthRepository _authRepo = widget.authRepository ?? AuthRepository();
+  late final UserSettingsService _settingsService =
+      widget.settingsService ?? UserSettingsService();
+
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -30,20 +37,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt('main_tab_index', 0);
+      await _settingsService.setMainTabIndex(0);
 
-      final response = await Supabase.instance.client.auth.signUp(
+      final hasSession = await _authRepo.signUp(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
-        // ¡Atención aquí! Este 'data' es exactamente lo que atrapa nuestro Trigger en Supabase (new.raw_user_meta_data)
-        data: {'username': username},
+        username: username,
         emailRedirectTo: 'https://corpus-games.vercel.app',
       );
 
       if (!mounted) return;
 
-      if (response.session != null) {
+      if (hasSession) {
         // Sesión activa: el usuario ya está logueado.
         // El AuthGate detectará el cambio y mostrará MainScreen.
         // Solo hacemos pop si esta pantalla fue empujada encima de otra.
@@ -63,7 +68,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         );
         Navigator.pop(context);
       }
-    } on AuthException catch (error) {
+    } on AuthRepositoryException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

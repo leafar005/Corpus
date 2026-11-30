@@ -7,8 +7,9 @@ import 'library/search_screen.dart';
 import 'activity/activity_screen.dart';
 import 'profile/profile_screen.dart';
 import 'my_games/my_games_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import '../services/user_settings_service.dart';
+import '../state/session_state.dart';
 import '../theme/corpus_theme_extension.dart';
 import '../theme/style_pack.dart';
 import '../widgets/p5r_dynamic_frame.dart';
@@ -22,6 +23,7 @@ import 'package:corpus/globals.dart';
 import '../widgets/edge_swipe_back_detector.dart';
 import '../routes/app_navigation_controller.dart';
 import '../widgets/corpus_nav_icon.dart';
+import '../widgets/corpus_liquid_glass_nav.dart';
 import 'package:flutter/rendering.dart';
 import 'main/main_screen_controller.dart';
 
@@ -103,7 +105,8 @@ class _MainScreenState extends State<MainScreen>
       DeepLinkService.navigatorKey,
     );
     _badgeController = MainScreenController(
-      isOnActivityTab: () => _currentIndex == 2,
+      isOnActivityTab: () => _currentIndex == CorpusTab.activity.index,
+      sessionState: SessionScope.of(context),
     );
     AppNavigationController.instance.onTabSwitchedByBrowser = (newTab) {
       if (!mounted) return;
@@ -112,12 +115,12 @@ class _MainScreenState extends State<MainScreen>
         _currentIndex = newTab;
         _initializedTabs.add(newTab);
       });
-      currentTabIndexNotifier.value = newTab;
-      if (newTab == 2) _badgeController.markActivityRead();
+      SessionScope.of(context).currentTabIndex.value = newTab;
+      if (newTab == CorpusTab.activity.index) {
+        _badgeController.markActivityRead();
+      }
       if (MainScreenController.shouldPersistTab) {
-        SharedPreferences.getInstance().then(
-          (p) => p.setInt('main_tab_index', newTab),
-        );
+        unawaited(UserSettingsService().setMainTabIndex(newTab));
       }
     };
     // Pre-instanciamos la primera pantalla
@@ -196,8 +199,10 @@ class _MainScreenState extends State<MainScreen>
               _currentIndex = fromUrl;
               _initializedTabs.add(fromUrl);
             });
-            currentTabIndexNotifier.value = fromUrl;
-            if (fromUrl == 2) _badgeController.markActivityRead();
+            SessionScope.of(context).currentTabIndex.value = fromUrl;
+            if (fromUrl == CorpusTab.activity.index) {
+              _badgeController.markActivityRead();
+            }
             if (subRoute != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) async {
                 await _resolveAndPushSubRoute(fromUrl, subRoute);
@@ -215,19 +220,20 @@ class _MainScreenState extends State<MainScreen>
     }
 
     if (!MainScreenController.shouldPersistTab) return;
-    final prefs = await SharedPreferences.getInstance();
+    final savedIndex = await UserSettingsService().getMainTabIndex();
     if (!mounted) return;
     if (DeepLinkService.pendingTab.value != null) {
       _onPendingTab();
       return;
     }
-    final savedIndex = prefs.getInt('main_tab_index') ?? 0;
-      setState(() {
-        _currentIndex = savedIndex;
-        _initializedTabs.add(savedIndex);
-      });
-      currentTabIndexNotifier.value = savedIndex;
-      if (savedIndex == 2) _badgeController.markActivityRead();
+    setState(() {
+      _currentIndex = savedIndex;
+      _initializedTabs.add(savedIndex);
+    });
+    SessionScope.of(context).currentTabIndex.value = savedIndex;
+    if (savedIndex == CorpusTab.activity.index) {
+      _badgeController.markActivityRead();
+    }
       if (kIsWeb) {
         final rootToken =
             AppNavigationController.instance
@@ -256,7 +262,8 @@ class _MainScreenState extends State<MainScreen>
     final nav = _navigatorKeys[tabIndex].currentState;
     if (nav == null) return;
     if (route == null) {
-      if (kIsWeb && currentTabIndexNotifier.value == tabIndex) {
+      if (kIsWeb &&
+          SessionScope.of(context).currentTabIndex.value == tabIndex) {
         final rootToken =
             AppNavigationController.instance
                 .framesFor(tabIndex)
@@ -275,6 +282,7 @@ class _MainScreenState extends State<MainScreen>
   }
 
   void _onTabTapped(int index) {
+    final session = SessionScope.of(context);
     if (index == _currentIndex) {
       final truncated =
           AppNavigationController.instance.framesFor(index).length > 1;
@@ -286,36 +294,35 @@ class _MainScreenState extends State<MainScreen>
 
       // Señal a la pantalla raíz para que haga scroll al inicio y, si aplica,
       // resetee su estado interno (p. ej. sub-pestaña del perfil).
-      tabScrollToTopNotifiers[index].value++;
+      session.triggerScrollToTopIndex(index);
 
       // Si ya estamos en Actividad y el badge quedó "pegado" por cualquier
       // motivo (p. ej. llegó actividad nueva mientras estábamos aquí y no se
       // marcó como leída), volver a tocar el icono también lo limpia.
-      if (index == 2 && unreadActivityCount.value != 0) {
+      if (index == CorpusTab.activity.index &&
+          session.unreadActivityCount.value != 0) {
         _badgeController.markActivityRead();
       }
       return;
     }
 
-    if (index == 2) {
+    if (index == CorpusTab.activity.index) {
       // Al entrar a Actividad, reseteamos badge y lo persistimos en servidor.
       _badgeController.markActivityRead();
     }
 
-    if (index == 4) {
+    if (index == CorpusTab.profile.index) {
       // Al abrir la pestaña Perfil, reseteamos el badge de solicitudes.
-      unreadFriendRequestsCount.value = 0;
+      session.unreadFriendRequestsCount.value = 0;
     }
 
     setState(() {
       _currentIndex = index;
       _initializedTabs.add(index); // Marca la pestaña como inicializada
     });
-    currentTabIndexNotifier.value = index;
+    session.currentTabIndex.value = index;
     if (MainScreenController.shouldPersistTab) {
-      SharedPreferences.getInstance().then(
-        (p) => p.setInt('main_tab_index', index),
-      );
+      unawaited(UserSettingsService().setMainTabIndex(index));
     }
 
     AppNavigationController.instance.recordTabSwitch(index);
@@ -665,10 +672,11 @@ class _MainScreenState extends State<MainScreen>
       );
     }
 
+    final session = SessionScope.of(context);
     return Stack(
       children: [
-        badge(2, unreadActivityCount),
-        badge(4, unreadFriendRequestsCount),
+        badge(2, session.unreadActivityCount),
+        badge(4, session.unreadFriendRequestsCount),
       ],
     );
   }
@@ -789,7 +797,7 @@ class _MainScreenState extends State<MainScreen>
 
   Widget _buildSolidNavBar(BuildContext context) {
     return ValueListenableBuilder<bool>(
-      valueListenable: floatingMobileNavNotifier,
+      valueListenable: SessionScope.of(context).floatingMobileNav,
       builder: (context, isFloating, _) {
         if (!isFloating) {
           return BottomNavigationBar(
@@ -934,9 +942,10 @@ class _MainScreenState extends State<MainScreen>
   /// - índice 2 (Actividad): badge con unreadActivityCount
   /// - índice 4 (Perfil): badge con unreadFriendRequestsCount
   Widget _withNavBadge(int tabIndex, Widget child) {
-    if (tabIndex == 2) {
+    final session = SessionScope.of(context);
+    if (tabIndex == CorpusTab.activity.index) {
       return ValueListenableBuilder<int>(
-        valueListenable: unreadActivityCount,
+        valueListenable: session.unreadActivityCount,
         builder: (context, count, _) {
           if (count == 0) return child;
           return Stack(
@@ -949,9 +958,9 @@ class _MainScreenState extends State<MainScreen>
         },
       );
     }
-    if (tabIndex == 4) {
+    if (tabIndex == CorpusTab.profile.index) {
       return ValueListenableBuilder<int>(
-        valueListenable: unreadFriendRequestsCount,
+        valueListenable: session.unreadFriendRequestsCount,
         builder: (context, count, _) {
           if (count == 0) return child;
           return Stack(
@@ -1050,7 +1059,7 @@ class _MainScreenState extends State<MainScreen>
       },
       child: EdgeSwipeBackDetector(
         child: ValueListenableBuilder<bool>(
-          valueListenable: floatingMobileNavNotifier,
+          valueListenable: SessionScope.of(context).floatingMobileNav,
           builder: (context, isFloatingNav, _) {
             final ext = Theme.of(context).extension<CorpusThemeExtension>();
             final navStyle = ext?.navBarStyle ?? NavBarStyle.solid;

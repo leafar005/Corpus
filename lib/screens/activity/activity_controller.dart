@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/models.dart';
 import '../../repositories/activity_repository.dart';
+import '../../repositories/auth_repository.dart';
 import '../../utils/safe_change_notifier.dart';
 
 /// Controller para el feed de actividad social.
 ///
 /// Gestiona el estado de datos (actividades, franja de amigos, stories,
-/// paginación, likes) y delega queries al [ActivityRepository].
+/// paginación, likes) y delega queries y Realtime al [ActivityRepository].
 ///
 /// **Nota sobre `PaginatedScrollMixin`**: el mixin sigue viviendo en
 /// `_ActivityScreenState` porque depende de `ScrollController` y del
@@ -16,19 +16,18 @@ import '../../utils/safe_change_notifier.dart';
 /// el mixin detecta que el usuario ha scrolleado hasta el fondo.
 class ActivityController extends SafeChangeNotifier {
   ActivityController({
-    SupabaseClient? client,
     ActivityRepository? repo,
     this.realtimeDebounceDuration = const Duration(milliseconds: 700),
-  }) : _supabase = client ?? Supabase.instance.client {
-    _repo = repo ?? ActivityRepository(client: _supabase);
-    _userId = _supabase.auth.currentUser?.id;
+  }) : _injectedRepo = repo {
+    _userId = _repo.currentUserId;
   }
 
-  final SupabaseClient _supabase;
-  late final ActivityRepository _repo;
+  final ActivityRepository? _injectedRepo;
+  late final ActivityRepository _repo = _injectedRepo ?? ActivityRepository();
   final Duration realtimeDebounceDuration;
 
   String? _userId;
+  String? get currentUserId => _userId ?? _repo.currentUserId;
 
   // ── Estado del feed ──────────────────────────────────────────────────
   List<Map<String, dynamic>> _activities = [];
@@ -60,8 +59,8 @@ class ActivityController extends SafeChangeNotifier {
   bool get isGuest => _userId == null;
 
   // ── Realtime ─────────────────────────────────────────────────────────
-  RealtimeChannel? _realtimeChannel;
-  StreamSubscription<AuthState>? _authSub;
+  RealtimeUnsubscribe? _realtimeUnsub;
+  StreamSubscription<CorpusAuthChangeEvent>? _authSub;
   Timer? _realtimeDebounceTimer;
 
   // ── Ciclo de vida ────────────────────────────────────────────────────
@@ -79,11 +78,11 @@ class ActivityController extends SafeChangeNotifier {
     }
 
     // Si el invitado inicia sesión, cargamos el feed.
-    _authSub = _supabase.auth.onAuthStateChange.listen((_) {
+    _authSub = _repo.onAuthEvent.listen((_) {
       if (isDisposed) return;
-      _userId = _supabase.auth.currentUser?.id;
+      _userId = _repo.currentUserId;
       if (_userId == null) return;
-      if (_realtimeChannel != null) return; // Ya activo.
+      if (_realtimeUnsub != null) return; // Ya activo.
       _isLoading = true;
       notifyListeners();
       fetchActivity(isRefresh: true);
@@ -96,21 +95,14 @@ class ActivityController extends SafeChangeNotifier {
   void dispose() {
     _realtimeDebounceTimer?.cancel();
     _realtimeDebounceTimer = null;
-    final channel = _realtimeChannel;
-    _realtimeChannel = null;
-    if (channel != null) {
-      try {
-        unawaited(
-          _supabase.removeChannel(channel).then<void>(
-            (_) {},
-            onError: (Object e) {
-              debugPrint('[ActivityController] Error removing channel: $e');
-            },
-          ),
-        );
-      } catch (e) {
-        debugPrint('[ActivityController] Error removing channel: $e');
-      }
+    final unsub = _realtimeUnsub;
+    _realtimeUnsub = null;
+    if (unsub != null) {
+      unawaited(
+        unsub().catchError((Object e) {
+          debugPrint('[ActivityController] Error removing channel: $e');
+        }),
+      );
     }
     _authSub?.cancel();
     _authSub = null;
@@ -377,18 +369,14 @@ class ActivityController extends SafeChangeNotifier {
     fetchFriendsStrip();
   }
 
+  Future<Map<String, dynamic>?> fetchLatestReviewForUserAndGame(
+    String userId,
+    int gameId,
+  ) =>
+      _repo.fetchLatestReviewForUserAndGame(userId, gameId);
+
   void _subscribeRealtime() {
-    if (isDisposed || _realtimeChannel != null) return;
-    _realtimeChannel = _supabase
-        .channel('activity_feed_changes')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'activity_feed',
-          callback: (payload) {
-            onRealtimeEvent();
-          },
-        )
-        .subscribe();
+    if (isDisposed || _realtimeUnsub != null) return;
+    _realtimeUnsub = _repo.subscribeToActivityFeedInserts(onRealtimeEvent);
   }
 }

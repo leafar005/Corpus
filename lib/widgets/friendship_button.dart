@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../utils/postgrest_utils.dart';
+import '../repositories/social_repository.dart';
 
 class FriendshipButton extends StatefulWidget {
   final String targetUserId;
   final bool isIconOnly;
   final FriendshipStatus? initialStatus;
   final void Function(FriendshipStatus newStatus)? onStatusChanged;
+  final SocialRepository? socialRepository;
 
   const FriendshipButton({
     super.key,
@@ -16,6 +16,7 @@ class FriendshipButton extends StatefulWidget {
     this.isIconOnly = false,
     this.initialStatus,
     this.onStatusChanged,
+    this.socialRepository,
   });
 
   @override
@@ -25,11 +26,12 @@ class FriendshipButton extends StatefulWidget {
 enum FriendshipStatus { loading, none, friends, sent, received, me }
 
 class _FriendshipButtonState extends State<FriendshipButton> {
-  final _supabase = Supabase.instance.client;
+  late final SocialRepository _socialRepo =
+      widget.socialRepository ?? SocialRepository();
   FriendshipStatus _status = FriendshipStatus.loading;
   bool _isProcessing = false;
 
-  String get _myId => _supabase.auth.currentUser?.id ?? '';
+  String get _myId => _socialRepo.currentUserId ?? '';
 
   @override
   void initState() {
@@ -74,36 +76,20 @@ class _FriendshipButtonState extends State<FriendshipButton> {
     }
 
     try {
-      final safeMyId = requireValidUuid(_myId, name: 'myId');
-      final safeTargetId = requireValidUuid(
+      final relation = await _socialRepo.fetchFriendshipRelation(
         widget.targetUserId,
-        name: 'targetUserId',
       );
-      final res = await _supabase
-          .from('friendships')
-          .select('requester_id, addressee_id, status')
-          .or(
-            'and(requester_id.eq.$safeMyId,addressee_id.eq.$safeTargetId),'
-            'and(requester_id.eq.$safeTargetId,addressee_id.eq.$safeMyId)',
-          )
-          .maybeSingle();
 
       if (!mounted) return;
 
-      if (res == null) {
+      if (relation.status == null) {
         setState(() => _status = FriendshipStatus.none);
+      } else if (relation.status == 'accepted') {
+        setState(() => _status = FriendshipStatus.friends);
+      } else if (relation.iSent) {
+        setState(() => _status = FriendshipStatus.sent);
       } else {
-        final status = res['status'] as String?;
-        if (status == 'accepted') {
-          setState(() => _status = FriendshipStatus.friends);
-        } else {
-          // pending
-          if (res['requester_id'] == _myId) {
-            setState(() => _status = FriendshipStatus.sent);
-          } else {
-            setState(() => _status = FriendshipStatus.received);
-          }
-        }
+        setState(() => _status = FriendshipStatus.received);
       }
     } catch (e) {
       debugPrint('Error checking friendship: $e');
@@ -115,11 +101,7 @@ class _FriendshipButtonState extends State<FriendshipButton> {
     if (_myId.isEmpty) return;
     setState(() => _isProcessing = true);
     try {
-      await _supabase.from('friendships').insert({
-        'requester_id': _myId,
-        'addressee_id': widget.targetUserId,
-        'status': 'pending',
-      });
+      await _socialRepo.sendFriendRequest(widget.targetUserId);
       if (mounted) {
         setState(() => _status = FriendshipStatus.sent);
         widget.onStatusChanged?.call(FriendshipStatus.sent);
@@ -135,10 +117,7 @@ class _FriendshipButtonState extends State<FriendshipButton> {
     if (_myId.isEmpty) return;
     setState(() => _isProcessing = true);
     try {
-      await _supabase.from('friendships').delete().match({
-        'requester_id': _myId,
-        'addressee_id': widget.targetUserId,
-      });
+      await _socialRepo.cancelSentRequest(widget.targetUserId);
       if (mounted) {
         setState(() => _status = FriendshipStatus.none);
         widget.onStatusChanged?.call(FriendshipStatus.none);
@@ -154,10 +133,7 @@ class _FriendshipButtonState extends State<FriendshipButton> {
     if (_myId.isEmpty) return;
     setState(() => _isProcessing = true);
     try {
-      await _supabase.from('friendships').update({'status': 'accepted'}).match({
-        'requester_id': widget.targetUserId,
-        'addressee_id': _myId,
-      });
+      await _socialRepo.acceptFriendRequest(widget.targetUserId);
       if (mounted) {
         setState(() => _status = FriendshipStatus.friends);
         widget.onStatusChanged?.call(FriendshipStatus.friends);
@@ -173,18 +149,7 @@ class _FriendshipButtonState extends State<FriendshipButton> {
     if (_myId.isEmpty) return;
     setState(() => _isProcessing = true);
     try {
-      final safeMyId = requireValidUuid(_myId, name: 'myId');
-      final safeTargetId = requireValidUuid(
-        widget.targetUserId,
-        name: 'targetUserId',
-      );
-      await _supabase
-          .from('friendships')
-          .delete()
-          .or(
-            'and(requester_id.eq.$safeMyId,addressee_id.eq.$safeTargetId),'
-            'and(requester_id.eq.$safeTargetId,addressee_id.eq.$safeMyId)',
-          );
+      await _socialRepo.removeFriend(widget.targetUserId);
       if (mounted) {
         setState(() => _status = FriendshipStatus.none);
         widget.onStatusChanged?.call(FriendshipStatus.none);

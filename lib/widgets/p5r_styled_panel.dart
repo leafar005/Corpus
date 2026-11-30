@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/corpus_theme_extension.dart';
 import 'p5r_dynamic_frame.dart';
 
 /// Collage-style panel: offset shadow layers + animated jagged fill, static content.
@@ -96,54 +95,6 @@ class P5rTextBadge extends StatelessWidget {
           height: 1.15,
         ),
       ),
-    );
-  }
-}
-
-/// Card/panel that switches between Material surface and P5R styled panel.
-class CorpusStyledPanel extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry? padding;
-  final EdgeInsetsGeometry? margin;
-  final Color? backgroundColor;
-
-  const CorpusStyledPanel({
-    super.key,
-    required this.child,
-    this.padding,
-    this.margin,
-    this.backgroundColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = CorpusThemeExtension.of(context);
-    final cs = Theme.of(context).colorScheme;
-
-    if (ext.useDynamicFrames) {
-      return P5rStyledPanel(
-        margin: margin is EdgeInsets ? margin as EdgeInsets : EdgeInsets.zero,
-        padding: padding is EdgeInsets
-            ? padding as EdgeInsets
-            : const EdgeInsets.all(16),
-        backgroundColor: backgroundColor ?? P5rStyledPanel.defaultBackground,
-        child: child,
-      );
-    }
-
-    return Container(
-      margin: margin,
-      padding: padding ?? const EdgeInsets.all(16),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: ext.radiusLarge,
-      ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: ext.radiusLarge,
-        border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
-      ),
-      child: child,
     );
   }
 }

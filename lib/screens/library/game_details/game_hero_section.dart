@@ -1,5 +1,3 @@
-import 'dart:async';
-import 'dart:math';
 import 'package:corpus/widgets/corpus_section_title.dart';
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
@@ -9,30 +7,20 @@ import 'game_details_controller.dart';
 import 'game_reviews_card.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../../models/models.dart';
-import '../../../services/igdb_service.dart';
-import '../../../repositories/review_repository.dart';
 import '../../../widgets/full_screen_gallery.dart';
 import '../../../theme/corpus_theme_extension.dart';
-import '../../../widgets/corpus_primary_button.dart';
 import '../../../widgets/corpus_network_image.dart';
-import '../../../utils/igdb_constants.dart';
+import '../../../widgets/design/corpus_button.dart';
+import 'package:corpus/utils/game_status_ui.dart';
+import 'package:corpus/utils/igdb_constants.dart';
 import '../../../widgets/p5r_dynamic_frame.dart';
-import '../../../globals.dart';
+import '../../../state/session_state.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 
-class GameHeroSection extends StatefulWidget {
+class GameHeroSection extends StatelessWidget {
   final Game gameData;
   final GameDetailsController controller;
   final bool isDesktop;
-
-  final bool inLibrary;
-  final String status;
-  final List<Review> reviews;
-  final UserProfile? userData;
-  final List<UserProfile> partnersData;
-  final List<Map<String, dynamic>> friendsWithGame;
-  final bool isGuest;
-  final Map<String, dynamic> enrichedData;
 
   final VoidCallback onShowReviewModal;
   final void Function(Review review) onEditReview;
@@ -51,14 +39,6 @@ class GameHeroSection extends StatefulWidget {
     required this.gameData,
     required this.controller,
     required this.isDesktop,
-    required this.inLibrary,
-    required this.status,
-    required this.reviews,
-    required this.userData,
-    required this.partnersData,
-    required this.friendsWithGame,
-    required this.isGuest,
-    required this.enrichedData,
     required this.onShowReviewModal,
     required this.onEditReview,
     required this.onDeleteReview,
@@ -70,94 +50,15 @@ class GameHeroSection extends StatefulWidget {
     required this.tabContentSliver,
   });
 
-  @override
-  State<GameHeroSection> createState() => _GameHeroSectionState();
-}
-
-class _GameHeroSectionState extends State<GameHeroSection> {
-  String? _selectedScreenshotUrl;
-  Timer? _carouselTimer;
-
-  // Función auxiliar para extraer las capturas priorizando siempre gameData pero cayendo en enrichedData
-  List _getScreenshots(Game game, Map<String, dynamic> enriched) {
-    return game.screenshots.isNotEmpty
-        ? game.screenshots
-        : (enriched['screenshots'] as List? ?? []);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _startCarousel(_getScreenshots(widget.gameData, widget.enrichedData));
-  }
-
-  @override
-  void didUpdateWidget(covariant GameHeroSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    final oldSc = _getScreenshots(oldWidget.gameData, oldWidget.enrichedData);
-    final newSc = _getScreenshots(widget.gameData, widget.enrichedData);
-
-    // Si las capturas cambian (por ejemplo, cuando _enrichGameData termina de cargar), reiniciamos el carrusel
-    if (oldSc.toString() != newSc.toString()) {
-      _startCarousel(newSc);
-    }
-  }
-
-  @override
-  void dispose() {
-    _carouselTimer?.cancel();
-    super.dispose();
-  }
-
-  void _selectRandomScreenshot(dynamic screenshotsData) {
-    if (screenshotsData != null &&
-        screenshotsData is List &&
-        screenshotsData.isNotEmpty) {
-      final randomItem =
-          screenshotsData[Random().nextInt(screenshotsData.length)];
-      String imageId = '';
-      if (randomItem is Map) {
-        imageId = randomItem['image_id']?.toString() ?? '';
-      } else {
-        imageId = randomItem.toString();
-      }
-
-      if (imageId.isNotEmpty) {
-        final url = IGDBService.getScreenshotUrl(imageId);
-        if (mounted) {
-          setState(() {
-            _selectedScreenshotUrl = url;
-          });
-        }
-      }
-    }
-  }
-
-  void _startCarousel(dynamic screenshotsData, {bool forceInitialSwap = true}) {
-    if (screenshotsData != null &&
-        screenshotsData is List &&
-        screenshotsData.isNotEmpty) {
-      if (forceInitialSwap) {
-        _selectRandomScreenshot(screenshotsData);
-      }
-      if (!kDisableCarouselForTests && screenshotsData.length > 1) {
-        _carouselTimer?.cancel();
-        _carouselTimer = Timer.periodic(const Duration(seconds: 10), (timer) {
-          _selectRandomScreenshot(screenshotsData);
-        });
-      }
-    }
-  }
-
   Future<void> _showFriendGameActivity(
+    BuildContext context,
     Map<String, dynamic> user,
     String status,
   ) async {
     final friendId = user['id'];
     if (friendId == null) return;
 
-    final igdbId = widget.gameData.igdbId;
+    final igdbId = gameData.igdbId;
     if (igdbId == 0) return;
 
     showDialog(
@@ -168,18 +69,17 @@ class _GameHeroSectionState extends State<GameHeroSection> {
     );
 
     try {
-      final repo = ReviewRepository();
-      final data = await repo.fetchFriendActivityForGame(
+      final data = await controller.fetchFriendActivityForGame(
         userId: friendId,
         gameId: igdbId,
       );
 
-      if (!mounted) return;
+      if (!context.mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
 
       if (data.review != null) {
         context.pushReviewDetails(
-          widget.gameData,
+          gameData,
           user,
           data.review!,
           postId: PostStats.fromDynamic(data.review!['_post'])?.postId,
@@ -192,7 +92,7 @@ class _GameHeroSectionState extends State<GameHeroSection> {
         );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!context.mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error al cargar la actividad: $e')),
@@ -200,70 +100,19 @@ class _GameHeroSectionState extends State<GameHeroSection> {
     }
   }
 
-  Color _friendStatusColor(String status) {
-    switch (status) {
-      case 'beaten':
-        return Theme.of(context).colorScheme.secondary;
-      case 'playing':
-        return Colors.blueAccent;
-      case 'wishlist':
-        return Theme.of(context).colorScheme.primary;
-      case 'to_play':
-        return Colors.green;
-      default:
-        return Theme.of(context).colorScheme.onSurfaceVariant;
-    }
-  }
-
-  CorpusIconKind _friendStatusIcon(String status) {
-    switch (status) {
-      case 'beaten':
-        return CorpusIconKind.CheckCircle;
-      case 'playing':
-        return CorpusIconKind.SportsEsports;
-      case 'wishlist':
-        return CorpusIconKind.Bookmark;
-      case 'to_play':
-        return CorpusIconKind.Bookmark;
-      case 'abandoned':
-        return CorpusIconKind.Cancel;
-      case 'on_hold':
-        return CorpusIconKind.PauseCircle;
-      default:
-        return CorpusIconKind.HelpOutline;
-    }
-  }
-
-  String _friendStatusLabel(String status) {
-    switch (status) {
-      case 'beaten':
-        return 'Terminado';
-      case 'playing':
-        return 'Jugando';
-      case 'wishlist':
-        return 'Lo quiere';
-      case 'to_play':
-        return 'Por jugar';
-      case 'abandoned':
-        return 'Abandonado';
-      case 'on_hold':
-        return 'En pausa';
-      default:
-        return 'Desconocido';
-    }
-  }
-
   Widget _buildFriendsWithGame(BuildContext context) {
-    if (widget.friendsWithGame.isEmpty) {
+    final friendsWithGame = controller.friendsWithGame;
+    if (friendsWithGame.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
+
     return SliverToBoxAdapter(
       child: Padding(
         padding: EdgeInsets.only(
           top: 12,
           bottom: 8,
-          left: widget.isDesktop ? 0 : 24,
-          right: widget.isDesktop ? 0 : 24,
+          left: isDesktop ? 0 : 24,
+          right: isDesktop ? 0 : 24,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,7 +125,7 @@ class _GameHeroSectionState extends State<GameHeroSection> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: widget.friendsWithGame.map((f) {
+              children: friendsWithGame.map((f) {
                 final user = f['users'] as Map<String, dynamic>? ?? {};
                 final avatarUrl = user['avatar_url'] as String?;
                 final displayName =
@@ -294,12 +143,15 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                       : rating.toStringAsFixed(1);
                 }
 
-                final statusColor = _friendStatusColor(status);
-                final statusIcon = _friendStatusIcon(status);
+                final statusColor = GameStatusUi.colorForString(context, status);
+                final statusIcon = GameStatusUi.iconForString(status);
+                final statusLabel = status == 'wishlist'
+                    ? 'Lo quiere'
+                    : GameStatus.labelForString(status);
                 return GestureDetector(
-                  onTap: () => _showFriendGameActivity(user, status),
+                  onTap: () => _showFriendGameActivity(context, user, status),
                   child: Tooltip(
-                    message: '$displayName · ${_friendStatusLabel(status)}',
+                    message: '$displayName · $statusLabel',
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -377,8 +229,8 @@ class _GameHeroSectionState extends State<GameHeroSection> {
     );
   }
 
-  void _openEditOrFallbackReview() {
-    if (widget.controller.isLoadingUserData) {
+  void _openEditOrFallbackReview(BuildContext context) {
+    if (controller.isLoadingUserData) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Cargando tus datos, inténtalo en un momento.'),
@@ -386,14 +238,14 @@ class _GameHeroSectionState extends State<GameHeroSection> {
       );
       return;
     }
-    if (widget.reviews.isNotEmpty) {
-      widget.onEditReview(widget.reviews.first);
+    if (controller.reviews.isNotEmpty) {
+      onEditReview(controller.reviews.first);
       return;
     }
-    widget.onShowReviewModal();
+    onShowReviewModal();
   }
 
-  Future<void> _confirmAndDeleteFromLibrary() async {
+  Future<void> _confirmAndDeleteFromLibrary(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -420,25 +272,25 @@ class _GameHeroSectionState extends State<GameHeroSection> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !context.mounted) return;
 
     try {
-      await widget.controller.deleteFromLibrary();
-      libraryUpdateNotifier.value++;
-      if (!mounted) return;
+      await controller.deleteFromLibrary();
+      if (!context.mounted) return;
+      SessionScope.of(context).notifyLibraryUpdated();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Juego eliminado de la biblioteca')),
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error al eliminar de la biblioteca: $e')),
       );
     }
   }
 
-  Widget _buildStatusButton() {
-    if (widget.isGuest) {
+  Widget _buildStatusButton(BuildContext context) {
+    if (controller.isGuest) {
       return const SizedBox(
         width: double.infinity,
         child: ElevatedButton(
@@ -448,36 +300,19 @@ class _GameHeroSectionState extends State<GameHeroSection> {
       );
     }
 
-    final color = widget.inLibrary
-        ? _friendStatusColor(widget.status)
+    final inLibrary = controller.inLibrary;
+    final status = controller.status;
+
+    final color = inLibrary
+        ? GameStatusUi.colorForString(context, status)
         : Theme.of(context).colorScheme.primary;
 
-    String btnText = 'Añadir a Biblioteca';
-    if (widget.inLibrary) {
-      switch (widget.status) {
-        case 'beaten':
-          btnText = 'Terminado';
-          break;
-        case 'playing':
-          btnText = 'Jugando';
-          break;
-        case 'to_play':
-          btnText = 'Por jugar';
-          break;
-        case 'wishlist':
-          btnText = GameStatus.wishlist.shortLabel;
-          break;
-        case 'abandoned':
-          btnText = 'Abandonado';
-          break;
-        case 'on_hold':
-          btnText = 'En Pausa';
-          break;
-      }
-    }
+    final btnText = inLibrary
+        ? GameStatus.labelForString(status)
+        : 'Añadir a Biblioteca';
 
-    final icon = widget.inLibrary
-        ? _friendStatusIcon(widget.status)
+    final icon = inLibrary
+        ? GameStatusUi.iconForString(status)
         : CorpusIconKind.Add;
     final textColor = color == Theme.of(context).colorScheme.secondary
         ? Theme.of(context).scaffoldBackgroundColor
@@ -486,12 +321,12 @@ class _GameHeroSectionState extends State<GameHeroSection> {
     return Row(
       children: [
         Expanded(
-          child: CorpusPrimaryButton(
+          child: CorpusButton(
             onPressed: () {
-              if (widget.inLibrary) {
-                _openEditOrFallbackReview();
+              if (inLibrary) {
+                _openEditOrFallbackReview(context);
               } else {
-                widget.onShowReviewModal();
+                onShowReviewModal();
               }
             },
             icon: icon,
@@ -500,10 +335,9 @@ class _GameHeroSectionState extends State<GameHeroSection> {
             foregroundColor: textColor,
             expand: true,
             height: 50,
-            elevation: widget.inLibrary ? 0 : 2,
           ),
         ),
-        if (widget.inLibrary) ...[
+        if (inLibrary) ...[
           const SizedBox(width: 8),
           PopupMenuButton<String>(
             tooltip: 'Opciones',
@@ -539,7 +373,7 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                   return Material(
                     color: menuBgColor,
                     borderRadius: ext.radiusMedium,
-                    elevation: widget.inLibrary ? 0 : 2,
+                    elevation: inLibrary ? 0 : 2,
                     child: const SizedBox(
                       width: 50,
                       height: 50,
@@ -557,11 +391,11 @@ class _GameHeroSectionState extends State<GameHeroSection> {
             ),
             onSelected: (value) async {
               if (value == 'add') {
-                widget.onShowReviewModal();
+                onShowReviewModal();
               } else if (value == 'edit') {
-                _openEditOrFallbackReview();
+                _openEditOrFallbackReview(context);
               } else if (value == 'delete') {
-                await _confirmAndDeleteFromLibrary();
+                await _confirmAndDeleteFromLibrary(context);
               }
             },
             itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -612,38 +446,40 @@ class _GameHeroSectionState extends State<GameHeroSection> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final enrichedData = controller.enrichedData;
+    final selectedScreenshotUrl = controller.selectedScreenshotUrl;
 
     final String? coverUrl =
-        widget.gameData.coverUrl ?? widget.enrichedData['cover_url'];
+        gameData.coverUrl ?? enrichedData['cover_url'];
 
-    final String name = widget.gameData.title.isNotEmpty
-        ? widget.gameData.title
-        : (widget.enrichedData['title'] ??
-              widget.enrichedData['name'] ??
+    final String name = gameData.title.isNotEmpty
+        ? gameData.title
+        : (enrichedData['title'] ??
+              enrichedData['name'] ??
               'Desconocido');
 
     final hasDeveloper =
-        widget.gameData.developer != null &&
-        widget.gameData.developer != 'Desconocido' &&
-        widget.gameData.developer != 'Desarrollador desconocido';
+        gameData.developer != null &&
+        gameData.developer != 'Desconocido' &&
+        gameData.developer != 'Desarrollador desconocido';
     final developer = hasDeveloper
-        ? widget.gameData.developer!
-        : (widget.enrichedData['developer'] ?? 'Desconocido');
+        ? gameData.developer!
+        : (enrichedData['developer'] ?? 'Desconocido');
     final developerId =
-        widget.gameData.developerId ?? widget.enrichedData['developer_id'];
+        gameData.developerId ?? enrichedData['developer_id'];
 
     final hasPublisher =
-        widget.gameData.publisher != null &&
-        widget.gameData.publisher!.isNotEmpty;
+        gameData.publisher != null &&
+        gameData.publisher!.isNotEmpty;
     final publisher = hasPublisher
-        ? widget.gameData.publisher!
-        : widget.enrichedData['publisher'];
+        ? gameData.publisher!
+        : enrichedData['publisher'];
     final publisherId =
-        widget.gameData.publisherId ?? widget.enrichedData['publisher_id'];
+        gameData.publisherId ?? enrichedData['publisher_id'];
 
     String releaseDate = 'Fecha desconocida';
     final rawReleaseDate =
-        widget.gameData.releaseDate ?? widget.enrichedData['release_date'];
+        gameData.releaseDate ?? enrichedData['release_date'];
     if (rawReleaseDate != null) {
       try {
         final date = DateTime.parse(rawReleaseDate.toString());
@@ -780,8 +616,8 @@ class _GameHeroSectionState extends State<GameHeroSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        if (widget.resolvedCategory != null &&
-            !IgdbConstants.isMainGame(widget.resolvedCategory))
+        if (resolvedCategory != null &&
+            !IgdbConstants.isMainGame(resolvedCategory))
           Padding(
             padding: const EdgeInsets.only(bottom: 8.0),
             child: Wrap(
@@ -796,14 +632,14 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                   ),
                   decoration: BoxDecoration(
                     color: IgdbConstants.getCategoryColor(
-                      widget.resolvedCategory!,
+                      resolvedCategory!,
                       themeSecondary: theme.colorScheme.secondary,
                     ),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    widget.categoryLabel ??
-                        IgdbConstants.getCategoryName(widget.resolvedCategory!),
+                    categoryLabel ??
+                        IgdbConstants.getCategoryName(resolvedCategory!),
                     style: const TextStyle(
                       fontSize: 12,
                       color: Colors.black87,
@@ -811,7 +647,7 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                     ),
                   ),
                 ),
-                if (widget.originalGame != null)
+                if (originalGame != null)
                   ActionChip(
                     label: const Text('Ver juego original'),
                     avatar: const CorpusTablerIcon(
@@ -819,8 +655,8 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                       size: 16,
                     ),
                     onPressed: () {
-                      if (widget.onNavigateToGame != null) {
-                        widget.onNavigateToGame!(widget.originalGame!);
+                      if (onNavigateToGame != null) {
+                        onNavigateToGame!(originalGame!);
                       }
                     },
                     backgroundColor: theme.colorScheme.surface.withValues(
@@ -853,7 +689,7 @@ class _GameHeroSectionState extends State<GameHeroSection> {
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: widget.isDesktop
+          child: isDesktop
               ? Row(
                   children: [
                     Flexible(child: developerWidget),
@@ -913,15 +749,15 @@ class _GameHeroSectionState extends State<GameHeroSection> {
     final interactiveWidget = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildStatusButton(),
+        _buildStatusButton(context),
         GameReviewsCard(
-          reviews: widget.reviews,
-          gameData: widget.gameData,
-          userData: widget.userData,
-          partnersData: widget.partnersData,
-          isDesktop: widget.isDesktop,
-          onEditReview: widget.onEditReview,
-          onDeleteReview: widget.onDeleteReview,
+          reviews: controller.reviews,
+          gameData: gameData,
+          userData: controller.userData,
+          partnersData: controller.partnersData,
+          isDesktop: isDesktop,
+          onEditReview: onEditReview,
+          onDeleteReview: onDeleteReview,
           onShowFullScreenGallery: (context, urls, index) =>
               showFullScreenGallery(context, urls, index),
         ),
@@ -949,10 +785,10 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                 Positioned.fill(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 1000),
-                    child: _selectedScreenshotUrl != null
+                    child: selectedScreenshotUrl != null
                         ? CorpusNetworkImage(
-                            url: _selectedScreenshotUrl!,
-                            key: ValueKey(_selectedScreenshotUrl),
+                            url: selectedScreenshotUrl,
+                            key: ValueKey(selectedScreenshotUrl),
                             fit: BoxFit.cover,
                             width: double.infinity,
                             height: double.infinity,
@@ -1004,7 +840,7 @@ class _GameHeroSectionState extends State<GameHeroSection> {
             ),
           ),
         ),
-        if (widget.isDesktop)
+        if (isDesktop)
           SliverPadding(
             padding: const EdgeInsets.symmetric(
               horizontal: 40.0,
@@ -1047,8 +883,8 @@ class _GameHeroSectionState extends State<GameHeroSection> {
                           ],
                         ),
                       ),
-                      widget.tabsSliver,
-                      widget.tabContentSliver,
+                      tabsSliver,
+                      tabContentSliver,
                     ],
                   ),
                 ),
@@ -1085,8 +921,8 @@ class _GameHeroSectionState extends State<GameHeroSection> {
               ),
               _buildFriendsWithGame(context),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
-              widget.tabsSliver,
-              widget.tabContentSliver,
+              tabsSliver,
+              tabContentSliver,
             ],
           ),
       ],

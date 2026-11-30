@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:corpus/globals.dart';
+import '../../models/models.dart';
 import '../../widgets/guest_login_prompt.dart';
 import '../../widgets/corpus_network_image.dart';
 import '../../widgets/friendship_button.dart';
@@ -13,6 +13,8 @@ import 'widgets/profile_mobile_header.dart';
 import '../../widgets/activity_story_ring.dart';
 import '../activity/activity_story_viewer.dart';
 import '../../repositories/activity_repository.dart';
+import '../../repositories/social_repository.dart';
+import '../../state/session_state.dart';
 
 import 'profile_achievements_tab.dart';
 import 'profile_journal_tab.dart';
@@ -47,13 +49,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool get _isLoading => _controller.isLoading;
   Map<String, dynamic>? get _userProfile => _controller.userProfile;
-  List<Map<String, dynamic>> get _wishlistGames => _controller.wishlistGames;
-  List<Map<String, dynamic>> get _playingGames => _controller.playingGames;
-  List<Map<String, dynamic>> get _toPlayGames => _controller.toPlayGames;
-  List<Map<String, dynamic>> get _beatenGames => _controller.beatenGames;
-  List<Map<String, dynamic>> get _platinumGames => _controller.platinumGames;
+  UserProfile? get _typedUserProfile => _controller.typedUserProfile;
+  List<UserGame> get _wishlistGames => _controller.typedWishlistGames;
+  List<UserGame> get _playingGames => _controller.typedPlayingGames;
+  List<UserGame> get _toPlayGames => _controller.typedToPlayGames;
+  List<UserGame> get _beatenGames => _controller.typedBeatenGames;
+  List<UserGame> get _platinumGames => _controller.typedPlatinumGames;
   List<double> get _ratings => _controller.ratings;
   List<Map<String, dynamic>?> get _hallOfFame => _controller.hallOfFame;
+  List<Game?> get _typedHallOfFame => _controller.typedHallOfFame;
 
   bool get _isOwnProfile => _controller.isOwnProfile;
   bool get _isGuestProfile => _controller.isGuestProfile;
@@ -89,25 +93,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  late final SessionState _session;
+
   @override
   void initState() {
     super.initState();
-    _controller = ProfileController(userId: widget.userId);
+    _session = SessionScope.of(context);
+    _controller = ProfileController(
+      userId: widget.userId,
+      sessionState: _session,
+    );
     if (!_controller.isGuestProfile) {
-      libraryUpdateNotifier.addListener(_onLibraryUpdated);
+      _session.libraryUpdate.addListener(_onLibraryUpdated);
     }
     // Solo la instancia raíz del tab Perfil (perfil propio) reacciona
     // a la señal de scroll-al-inicio emitida desde MainScreen.
     if (widget.userId == null) {
-      tabScrollToTopNotifiers[4].addListener(_onScrollToTop);
+      _session.scrollToTopFor(CorpusTab.profile).addListener(_onScrollToTop);
     }
   }
 
   @override
   void dispose() {
-    libraryUpdateNotifier.removeListener(_onLibraryUpdated);
+    _session.libraryUpdate.removeListener(_onLibraryUpdated);
     if (widget.userId == null) {
-      tabScrollToTopNotifiers[4].removeListener(_onScrollToTop);
+      _session.scrollToTopFor(CorpusTab.profile).removeListener(_onScrollToTop);
     }
     _controller.dispose();
     _scrollController.dispose();
@@ -146,7 +156,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       activities: _controller.stories,
     );
 
-    final viewedIds = viewedStoryIdsNotifier.value;
+    final viewedIds = _session.viewedStoryIds.value;
     final initialActivityIndex = ActivityRepository.firstUnseenIndex(
       group.activities,
       viewedIds,
@@ -267,9 +277,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [ProfileSidebarInfo(
-                      userProfile: _userProfile,
+                      userProfile: _typedUserProfile,
                       ratings: _ratings,
-                      resolvedUserId: _userProfile?['id'] as String? ?? widget.userId ?? Supabase.instance.client.auth.currentUser?.id,
+                      resolvedUserId: _userProfile?['id'] as String? ?? widget.userId ?? _controller.currentUserId,
                     )],
                                   ),
                                 ),
@@ -303,7 +313,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               _userProfile?['currently_playing_appid'] != null,
                           profileBuilder: (collapseProgress) =>
                               ProfileMobileHeader(
-                                userProfile: _userProfile,
+                                userProfile: _typedUserProfile,
                                 collapseProgress: collapseProgress,
                                 openOwnStory: _openOwnStory,
                                 stories: _controller.stories,
@@ -311,12 +321,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 onLevelTapped: () {
                                   final userId =
                                       _userProfile?['id'] ??
-                                      Supabase
-                                          .instance
-                                          .client
-                                          .auth
-                                          .currentUser
-                                          ?.id;
+                                      _controller.currentUserId;
                                   if (userId == null) return;
                                   context
                                       .pushAchievements(
@@ -350,7 +355,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final bannerUrl = _userProfile?['banner_url'];
     final isMe =
         _userProfile?['id'] != null &&
-        _userProfile!['id'] == Supabase.instance.client.auth.currentUser?.id;
+        _userProfile!['id'] == _controller.currentUserId;
     // Misma altura de layout y de imagen: no pintar fuera de la caja
     // (eso tapaba el avatar/nombre del header sticky).
     const bannerHeight = 150.0;
@@ -466,7 +471,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final bannerUrl = _userProfile?['banner_url'];
     final isMe =
         _userProfile?['id'] != null &&
-        _userProfile!['id'] == Supabase.instance.client.auth.currentUser?.id;
+        _userProfile!['id'] == _controller.currentUserId;
 
     // Altura de LAYOUT calculada para mantener siempre un aspecto 3:1
     // Limitamos la altura máxima en PC para que no ocupe media pantalla.
@@ -637,7 +642,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 GestureDetector(
                   onTap: _openOwnStory,
                   child: ValueListenableBuilder<Set<String>>(
-                    valueListenable: viewedStoryIdsNotifier,
+                    valueListenable: _session.viewedStoryIds,
                     builder: (context, viewedIds, _) {
                       final hasStory = _controller.stories.isNotEmpty;
                       final hasUnseenStory =
@@ -726,12 +731,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ? () {
                                     final userId =
                                         _userProfile?['id'] ??
-                                        Supabase
-                                            .instance
-                                            .client
-                                            .auth
-                                            .currentUser
-                                            ?.id;
+                                        _controller.currentUserId;
                                     if (userId == null) return;
                                     context
                                         .pushAchievements(
@@ -894,7 +894,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final userId =
         _userProfile?['id'] ??
         widget.userId ??
-        Supabase.instance.client.auth.currentUser?.id;
+        _controller.currentUserId;
     if (userId == null) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
@@ -909,17 +909,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ProfileSidebarInfo(
-                userProfile: _userProfile,
+                userProfile: _typedUserProfile,
                 ratings: _ratings,
-                resolvedUserId: _userProfile?['id'] as String? ?? widget.userId ?? Supabase.instance.client.auth.currentUser?.id,
+                resolvedUserId: _userProfile?['id'] as String? ?? widget.userId ?? _controller.currentUserId,
                 isMobile: true,
               ),
               ),
               const SizedBox(height: 24),
             ],
             ProfileHallOfFame(
-              hallOfFame: _hallOfFame,
-              controller: _controller,
+              hallOfFame: _typedHallOfFame,
+              onReturn: _controller.fetchProfileData,
             ),
             const SizedBox(height: 32),
             ProfileGiantStats(
@@ -1112,16 +1112,11 @@ class _FriendsBadgeButtonState extends State<_FriendsBadgeButton> {
 
   Future<void> _loadPendingCount() async {
     try {
-      final myId = Supabase.instance.client.auth.currentUser?.id;
-      if (myId == null) return;
-      final res = await Supabase.instance.client
-          .from('friendships')
-          .select('requester_id')
-          .eq('addressee_id', myId)
-          .eq('status', 'pending')
-          .count(CountOption.exact);
+      final socialRepo = SocialRepository();
+      if (socialRepo.currentUserId == null) return;
+      final count = await socialRepo.fetchPendingReceivedCount();
       if (mounted) {
-        setState(() => _pendingCount = res.count);
+        setState(() => _pendingCount = count);
       }
     } catch (e) {
       debugPrint('[ProfileScreen] Error fetching pending friend requests: $e');

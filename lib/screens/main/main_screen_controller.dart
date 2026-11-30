@@ -1,35 +1,58 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:corpus/globals.dart';
+
+import '../../repositories/activity_repository.dart';
+import '../../repositories/auth_repository.dart';
+import '../../repositories/notifications_repository.dart';
+import '../../repositories/social_repository.dart';
+import '../../state/session_state.dart';
 
 /// Controller para [MainScreen].
 ///
 /// Gestiona los tres canales Realtime (amistad, actividad, notificaciones) y
-/// los contadores de badge correspondientes. La UI solo llama a los métodos
-/// públicos; nunca accede a Supabase directamente.
+/// los contadores de badge correspondientes mediante repositorios inyectables.
 class MainScreenController {
-  MainScreenController({required this.isOnActivityTab, SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+  MainScreenController({
+    required this.isOnActivityTab,
+    SocialRepository? socialRepo,
+    ActivityRepository? activityRepo,
+    NotificationsRepository? notificationsRepo,
+    SessionState? sessionState,
+  }) : _injectedSocialRepo = socialRepo,
+       _injectedActivityRepo = activityRepo,
+       _injectedNotificationsRepo = notificationsRepo,
+       _session = sessionState;
 
   /// Devuelve true cuando el usuario está en la pestaña Actividad.
   /// Se usa para evitar incrementar el badge mientras ya la tiene abierta.
   final bool Function() isOnActivityTab;
 
-  final SupabaseClient _client;
+  final SocialRepository? _injectedSocialRepo;
+  final ActivityRepository? _injectedActivityRepo;
+  final NotificationsRepository? _injectedNotificationsRepo;
+  final SessionState? _session;
+
+  late final SocialRepository _socialRepo =
+      _injectedSocialRepo ?? SocialRepository();
+  late final ActivityRepository _activityRepo =
+      _injectedActivityRepo ?? ActivityRepository();
+  late final NotificationsRepository _notificationsRepo =
+      _injectedNotificationsRepo ?? NotificationsRepository();
+
+  SessionState get _sessionState => _session ?? SessionState.instance;
+
   bool _disposed = false;
 
-  RealtimeChannel? _friendshipsChannel;
-  RealtimeChannel? _activityFeedChannel;
-  RealtimeChannel? _notificationsChannel;
-  bool _activitySubscribedOnce = false;
-  bool _notificationsSubscribedOnce = false;
+  RealtimeUnsubscribe? _friendshipsUnsub;
+  RealtimeUnsubscribe? _activityFeedUnsub;
+  RealtimeUnsubscribe? _notificationsUnsub;
 
   final Set<String> _recentActivityGames = <String>{};
   final Set<String> _countedPostIds = <String>{};
 
-  String? get _myId => _client.auth.currentUser?.id;
+  String? get _myId => _socialRepo.currentUserId;
 
   // ──────────────────────────────────────────────────────────────────────────
   // Ciclo de vida
@@ -47,24 +70,22 @@ class MainScreenController {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    for (final ch in [
-      _friendshipsChannel,
-      _activityFeedChannel,
-      _notificationsChannel,
+    for (final unsub in [
+      _friendshipsUnsub,
+      _activityFeedUnsub,
+      _notificationsUnsub,
     ]) {
-      if (ch != null) {
-        try {
-          unawaited(_client.removeChannel(ch));
-        } catch (e) {
-          debugPrint('[MainScreenController] Error removiendo canal: $e');
-        }
+      if (unsub != null) {
+        unawaited(
+          unsub().catchError((Object e) {
+            debugPrint('[MainScreenController] Error removiendo canal: $e');
+          }),
+        );
       }
     }
-    _friendshipsChannel = null;
-    _activityFeedChannel = null;
-    _notificationsChannel = null;
-    _activitySubscribedOnce = false;
-    _notificationsSubscribedOnce = false;
+    _friendshipsUnsub = null;
+    _activityFeedUnsub = null;
+    _notificationsUnsub = null;
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -81,14 +102,9 @@ class MainScreenController {
     await Future.wait([
       () async {
         try {
-          final res = await _client
-              .from('friendships')
-              .select('requester_id')
-              .eq('addressee_id', myId)
-              .eq('status', 'pending')
-              .count(CountOption.exact);
+          final count = await _socialRepo.fetchPendingReceivedCount();
           if (_disposed) return;
-          unreadFriendRequestsCount.value = res.count;
+          _sessionState.unreadFriendRequestsCount.value = count;
         } catch (e) {
           debugPrint(
             '[MainScreenController] Error cargando solicitudes de amistad: $e',
@@ -97,10 +113,9 @@ class MainScreenController {
       }(),
       () async {
         try {
-          final res = await _client.rpc('get_unread_activity_summary').single();
+          final count = await _activityRepo.fetchUnreadActivityCount();
           if (_disposed) return;
-          unreadActivityCount.value =
-              (res['unread_count'] as num?)?.toInt() ?? 0;
+          _sessionState.unreadActivityCount.value = count;
         } catch (e) {
           debugPrint('[MainScreenController] Error fetch activity summary: $e');
         }
@@ -116,11 +131,11 @@ class MainScreenController {
     final myId = _myId;
     if (myId == null) return;
 
-    unreadActivityCount.value = 0; // Optimista — no revertir aunque falle.
+    _sessionState.unreadActivityCount.value = 0;
     _recentActivityGames.clear();
     _countedPostIds.clear();
     try {
-      await _client.rpc('mark_activity_read');
+      await _activityRepo.markActivityRead();
     } catch (e) {
       debugPrint(
         '[MainScreenController] Error marcando actividad como leída: $e',
@@ -134,9 +149,9 @@ class MainScreenController {
     final myId = _myId;
     if (myId == null) return;
     try {
-      final res = await _client.rpc('get_unread_notifications_count');
+      final count = await _notificationsRepo.fetchUnreadCount();
       if (_disposed) return;
-      unreadNotificationsCount.value = (res as num?)?.toInt() ?? 0;
+      _sessionState.unreadNotificationsCount.value = count;
     } catch (e) {
       debugPrint('[MainScreenController] Error fetch notifications count: $e');
     }
@@ -150,125 +165,76 @@ class MainScreenController {
     final myId = _myId;
     if (myId == null) return;
 
-    _friendshipsChannel = _client
-        .channel('pending_friend_requests:$myId')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'friendships',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'addressee_id',
-            value: myId,
-          ),
-          callback: (payload) {
-            if (_disposed) return;
-            final status = payload.newRecord['status'];
-            if (status == 'pending') {
-              unreadFriendRequestsCount.value++;
-            }
-          },
-        )
-        .subscribe();
+    _friendshipsUnsub = _socialRepo.subscribePendingFriendRequests(
+      userId: myId,
+      onNewPendingRequest: () {
+        if (_disposed) return;
+        _sessionState.unreadFriendRequestsCount.value++;
+      },
+    );
   }
 
   void _subscribeActivityFeed() {
     final myId = _myId;
     if (myId == null) return;
 
-    _activitySubscribedOnce = false;
-    fetchInitialBadges();
+    unawaited(fetchInitialBadges());
 
-    _activityFeedChannel = _client
-        .channel('main_activity_feed_badge:$myId')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'activity_feed',
-          callback: (payload) {
-            if (_disposed) return;
-            final record = payload.newRecord;
-            final userId = record['user_id'];
-            if (userId == myId) return; // Ignorar posts propios.
+    _activityFeedUnsub = _activityRepo.subscribeActivityFeedBadge(
+      userId: myId,
+      onInsert: (record) {
+        if (_disposed) return;
+        final userId = record['user_id'];
+        if (userId == myId) return; // Ignorar posts propios.
 
-            final gameId = record['game_id'];
-            if (gameId != null) {
-              final key = '${userId}_$gameId';
-              if (_recentActivityGames.contains(key)) return;
-              _recentActivityGames.add(key);
-              if (_recentActivityGames.length > 50) {
-                _recentActivityGames.clear();
-              }
-            }
-
-            // Todos los ítems que comparten `post_id` (posts agrupados o fusión
-            // reviewed + status_change) incrementan el contador solo una vez.
-            final postId = record['post_id'] as String?;
-            if (postId != null) {
-              if (_countedPostIds.contains(postId)) return;
-              _countedPostIds.add(postId);
-              if (_countedPostIds.length > 100) {
-                _countedPostIds.clear();
-                _countedPostIds.add(postId);
-              }
-            }
-
-            if (!isOnActivityTab()) {
-              unreadActivityCount.value++;
-            }
-          },
-        )
-        .subscribe((status, error) {
-          if (_disposed) return;
-          if (status == RealtimeSubscribeStatus.subscribed) {
-            // Re-fetch solo en reconexiones posteriores (no duplicar la carga inicial).
-            if (_activitySubscribedOnce) {
-              fetchInitialBadges();
-            } else {
-              _activitySubscribedOnce = true;
-            }
+        final gameId = record['game_id'];
+        if (gameId != null) {
+          final key = '${userId}_$gameId';
+          if (_recentActivityGames.contains(key)) return;
+          _recentActivityGames.add(key);
+          if (_recentActivityGames.length > 50) {
+            _recentActivityGames.clear();
           }
-          if (status == RealtimeSubscribeStatus.channelError ||
-              status == RealtimeSubscribeStatus.timedOut) {
-            debugPrint(
-              '[MainScreenController] Canal actividad con problemas: $status / $error',
-            );
+        }
+
+        // Todos los ítems que comparten `post_id` (posts agrupados o fusión
+        // reviewed + status_change) incrementan el contador solo una vez.
+        final postId = record['post_id'] as String?;
+        if (postId != null) {
+          if (_countedPostIds.contains(postId)) return;
+          _countedPostIds.add(postId);
+          if (_countedPostIds.length > 100) {
+            _countedPostIds.clear();
+            _countedPostIds.add(postId);
           }
-        });
+        }
+
+        if (!isOnActivityTab()) {
+          _sessionState.unreadActivityCount.value++;
+        }
+      },
+      onReconnected: () {
+        if (_disposed) return;
+        unawaited(fetchInitialBadges());
+      },
+    );
   }
 
   void _subscribeNotifications() {
     final myId = _myId;
     if (myId == null) return;
 
-    _notificationsSubscribedOnce = false;
-
-    _notificationsChannel = _client
-        .channel('unread_notifications_badge:$myId')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'notifications',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'recipient_id',
-            value: myId,
-          ),
-          callback: (_) {
-            if (_disposed) return;
-            fetchNotificationsCount();
-          },
-        )
-        .subscribe((status, error) {
-          if (_disposed) return;
-          if (status == RealtimeSubscribeStatus.subscribed) {
-            if (_notificationsSubscribedOnce) {
-              fetchNotificationsCount();
-            } else {
-              _notificationsSubscribedOnce = true;
-            }
-          }
-        });
+    _notificationsUnsub = _notificationsRepo.subscribeNotificationsBadge(
+      userId: myId,
+      onChanged: () {
+        if (_disposed) return;
+        unawaited(fetchNotificationsCount());
+      },
+      onReconnected: () {
+        if (_disposed) return;
+        unawaited(fetchNotificationsCount());
+      },
+    );
   }
 
   // ──────────────────────────────────────────────────────────────────────────

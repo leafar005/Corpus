@@ -3,6 +3,32 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../utils/appearance_sections_config.dart';
+
+/// Handle ligero sobre [SharedPreferences] para pantallas de ajustes sin que
+/// `lib/screens/` importe `package:shared_preferences/shared_preferences.dart`.
+class LocalPreferencesHandle {
+  LocalPreferencesHandle(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  bool get localizeLinks =>
+      _prefs.getBool('localize_links') ?? UserSettingsService.defaultLocalizeLinks;
+
+  String get timeSourcePref =>
+      _prefs.getString('time_source_pref') ??
+      UserSettingsService.defaultTimeSourcePref;
+
+  Future<void> setLocalizeLinks(bool value) async {
+    await _prefs.setBool('localize_links', value);
+    UserSettingsService().push({'localize_links': value});
+  }
+
+  Future<void> setTimeSourcePref(String value) async {
+    await _prefs.setString('time_source_pref', value);
+    UserSettingsService().push({'time_source_pref': value});
+  }
+}
 
 class UserSettingsService {
   UserSettingsService._internal();
@@ -183,6 +209,162 @@ class UserSettingsService {
     } catch (_) {
       // Ignorar fallos de red y usar caché local
     }
+  }
+
+  /// Devuelve el índice de la última pestaña visitada (`main_tab_index`).
+  Future<int> getMainTabIndex() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt('main_tab_index') ?? 0;
+  }
+
+  /// Persiste el índice de pestaña actual (`main_tab_index`).
+  Future<void> setMainTabIndex(int index) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('main_tab_index', index);
+  }
+
+  /// Persiste la preferencia de columnas en cuadrícula móvil localmente y en nube.
+  Future<void> setMobileGridColumns(int columns) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('mobile_grid_columns', columns);
+    push({'mobile_grid_columns': columns});
+  }
+
+  /// Persiste la preferencia de barra de navegación flotante localmente y en nube.
+  Future<void> setFloatingMobileNav(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('floating_mobile_nav', value);
+    push({'floating_mobile_nav': value});
+  }
+
+  /// Carga un handle síncrono de preferencias locales para pantallas de ajustes.
+  Future<LocalPreferencesHandle> loadPreferencesHandle() async {
+    final prefs = await SharedPreferences.getInstance();
+    return LocalPreferencesHandle(prefs);
+  }
+
+  /// Lee las preferencias de secciones y contadores de la pantalla Inicio.
+  Future<({
+    List<String> order,
+    Set<String> hidden,
+    String anticipatedStyle,
+    String wishlistStyle,
+    int bundlesDays,
+  })> loadHomeAppearanceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedOrder = prefs.getStringList(HomeSectionsConfig.orderKey);
+    final savedHidden =
+        prefs.getStringList(HomeSectionsConfig.hiddenKey) ?? const <String>[];
+    final anticipatedStyle =
+        prefs.getString('anticipated_countdown_style') ??
+        defaultAnticipatedCountdownStyle;
+    final wishlistStyle =
+        prefs.getString('wishlist_countdown_style') ??
+        prefs.getString('anticipated_countdown_style') ??
+        defaultWishlistCountdownStyle;
+    final bundlesDays =
+        prefs.getInt('home_bundles_ending_soon_days') ??
+        defaultHomeBundlesEndingSoonDays;
+
+    return (
+      order: normalizeSectionOrder(savedOrder, HomeSectionsConfig.defaultOrder),
+      hidden: savedHidden.toSet(),
+      anticipatedStyle: anticipatedStyle,
+      wishlistStyle: wishlistStyle,
+      bundlesDays: bundlesDays,
+    );
+  }
+
+  /// Guarda las preferencias de la pantalla Inicio localmente y en Supabase.
+  Future<void> saveHomeAppearanceSettings({
+    required List<String> order,
+    required Iterable<String> hidden,
+    required String anticipatedCountdownStyle,
+    required String wishlistCountdownStyle,
+    required int bundlesEndingSoonDays,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final hiddenList = hidden.toList();
+    await prefs.setStringList(HomeSectionsConfig.orderKey, order);
+    await prefs.setStringList(HomeSectionsConfig.hiddenKey, hiddenList);
+    await prefs.setString(
+      'anticipated_countdown_style',
+      anticipatedCountdownStyle,
+    );
+    await prefs.setString('wishlist_countdown_style', wishlistCountdownStyle);
+    await prefs.setInt(
+      'home_bundles_ending_soon_days',
+      bundlesEndingSoonDays,
+    );
+
+    push({
+      HomeSectionsConfig.orderKey: order,
+      HomeSectionsConfig.hiddenKey: hiddenList,
+      'anticipated_countdown_style': anticipatedCountdownStyle,
+      'wishlist_countdown_style': wishlistCountdownStyle,
+      'home_bundles_ending_soon_days': bundlesEndingSoonDays,
+    });
+  }
+
+  /// Lee las preferencias de la pestaña Información de `GameDetailsScreen`.
+  Future<({
+    List<String> order,
+    Set<String> hidden,
+    bool localizeLinks,
+    String timeSourcePref,
+  })> loadGameDetailsPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedOrder = prefs.getStringList(InfoTabSectionsConfig.orderKey);
+    final savedHidden =
+        prefs.getStringList(InfoTabSectionsConfig.hiddenKey) ??
+        const <String>[];
+    final localizeLinks =
+        prefs.getBool('localize_links') ?? defaultLocalizeLinks;
+    final timeSourcePref =
+        prefs.getString('time_source_pref') ?? defaultTimeSourcePref;
+
+    return (
+      order: normalizeSectionOrder(
+        savedOrder,
+        InfoTabSectionsConfig.defaultOrder,
+      ),
+      hidden: savedHidden.toSet(),
+      localizeLinks: localizeLinks,
+      timeSourcePref: timeSourcePref,
+    );
+  }
+
+  /// Lee únicamente el orden y secciones ocultas de la pestaña Información.
+  Future<({List<String> order, Set<String> hidden})>
+      loadInfoTabAppearanceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedOrder = prefs.getStringList(InfoTabSectionsConfig.orderKey);
+    final savedHidden =
+        prefs.getStringList(InfoTabSectionsConfig.hiddenKey) ??
+        const <String>[];
+    return (
+      order: normalizeSectionOrder(
+        savedOrder,
+        InfoTabSectionsConfig.defaultOrder,
+      ),
+      hidden: savedHidden.toSet(),
+    );
+  }
+
+  /// Guarda el orden y visibilidad de las secciones de la pestaña Información.
+  Future<void> saveInfoTabAppearance({
+    required List<String> order,
+    required Iterable<String> hidden,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final hiddenList = hidden.toList();
+    await prefs.setStringList(InfoTabSectionsConfig.orderKey, order);
+    await prefs.setStringList(InfoTabSectionsConfig.hiddenKey, hiddenList);
+
+    push({
+      InfoTabSectionsConfig.orderKey: order,
+      InfoTabSectionsConfig.hiddenKey: hiddenList,
+    });
   }
 
   /// Registra un cambio local para sincronizar con debounce.

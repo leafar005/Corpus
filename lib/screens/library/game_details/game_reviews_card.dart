@@ -165,30 +165,7 @@ class GameReviewsCard extends StatelessWidget {
         final dateStr = createdAt != null
             ? formatDateLong(createdAt.toIso8601String())
             : '';
-        final rStatus = review.status.dbValue;
-        String statusText;
-        switch (rStatus) {
-          case 'playing':
-            statusText = 'Jugando';
-            break;
-          case 'beaten':
-            statusText = 'Terminado';
-            break;
-          case 'abandoned':
-            statusText = 'Abandonado';
-            break;
-          case 'on_hold':
-            statusText = 'En Pausa';
-            break;
-          case 'wishlist':
-            statusText = GameStatus.wishlist.shortLabel;
-            break;
-          case 'to_play':
-            statusText = GameStatus.toPlay.shortLabel;
-            break;
-          default:
-            statusText = 'Desconocido';
-        }
+        final statusText = review.status.shortLabel;
 
         return GestureDetector(
           onTap: () {
@@ -325,7 +302,7 @@ class GameReviewsCard extends StatelessWidget {
                           username: partner.effectiveName,
                           avatarUrl: partner.avatarUrl,
                           size: 20,
-                          status: rStatus,
+                          status: review.status.dbValue,
                           userId: partner.id,
                         );
                       }).toList(),

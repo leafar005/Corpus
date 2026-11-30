@@ -3,7 +3,6 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../../services/igdb_service.dart';
-import '../game_details_screen.dart';
 import 'game_details_controller.dart';
 import '../../../models/models.dart';
 import '../../../widgets/corpus_network_image.dart';
@@ -12,11 +11,9 @@ class GameRelatedTab extends StatelessWidget {
   const GameRelatedTab({
     super.key,
     required this.controller,
-    required this.onNavigateToGame,
   });
 
   final GameDetailsController controller;
-  final void Function(int id, String? name) onNavigateToGame;
 
   @override
   Widget build(BuildContext context) {
@@ -133,29 +130,7 @@ class GameRelatedTab extends StatelessWidget {
                         .map((gen) => gen is Map ? gen['name'] : gen)
                         .toList();
                   }
-                  if (MediaQuery.of(context).size.width >= 800) {
-                    context.pushGameDetails(Game.fromMap(cleanData));
-                  } else {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      useSafeArea: false,
-                      enableDrag: true,
-                      builder: (_) => DraggableScrollableSheet(
-                        initialChildSize: 1.0,
-                        minChildSize: 0.5,
-                        maxChildSize: 1.0,
-                        expand: false,
-                        snap: true,
-                        builder: (context, scrollController) {
-                          return GameDetailsScreen(
-                            gameData: Game.fromMap(cleanData),
-                            scrollController: scrollController,
-                          );
-                        },
-                      ),
-                    );
-                  }
+                  context.openGameDetailsAdaptive(Game.fromMap(cleanData));
                 },
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

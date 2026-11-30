@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:corpus/models/models.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import 'package:corpus/services/igdb_service.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
+import 'package:corpus/utils/comment_thread_utils.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
@@ -332,11 +332,7 @@ class _SelectedGameChipPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final coverUrl =
-        gameData['cover_url'] as String? ??
-        (gameData['cover']?['image_id'] != null
-            ? IGDBService.getCoverUrl(gameData['cover']['image_id'])
-            : null);
+    final coverUrl = resolveAttachedGameCoverUrl(gameData);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8, left: 8),

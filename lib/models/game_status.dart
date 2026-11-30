@@ -1,6 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_icon_kind.dart';
 
 // lib/models/game_status.dart
 //
@@ -101,20 +99,13 @@ enum GameStatus {
     }
   }
 
-  /// Helper estático para obtener el color desde una cadena raw de BD.
-  static Color colorForString(BuildContext context, String? statusStr) {
-    return fromStringOrDefault(statusStr).color(context);
-  }
-
   /// Helper estático para obtener el texto desde una cadena raw de BD.
   static String labelForString(String? statusStr) {
     return fromStringOrDefault(statusStr).shortLabel;
   }
 
-  /// Helper estático para obtener el icono desde una cadena raw de BD.
-  static CorpusIconKind iconForString(String? statusStr) {
-    return fromStringOrDefault(statusStr).icon;
-  }
+  /// Indica si el estado cuenta como juego completado (`beaten` o `completed`).
+  bool get isFinished => this == GameStatus.beaten || this == GameStatus.completed;
 
   /// Representación para enviar a Supabase (coincide con el valor del enum en BD).
   String get dbValue => switch (this) {
@@ -147,28 +138,6 @@ enum GameStatus {
     GameStatus.completed => 'Platino',
     GameStatus.abandoned => 'Abandonado',
     GameStatus.onHold => 'En Pausa',
-  };
-
-  /// Icono representativo para UI.
-  CorpusIconKind get icon => switch (this) {
-    GameStatus.wishlist => CorpusIconKind.Favorite,
-    GameStatus.toPlay => CorpusIconKind.Bookmark,
-    GameStatus.playing => CorpusIconKind.VideogameAsset,
-    GameStatus.beaten => CorpusIconKind.CheckCircle,
-    GameStatus.completed => CorpusIconKind.EmojiEvents,
-    GameStatus.abandoned => CorpusIconKind.CancelOutlined,
-    GameStatus.onHold => CorpusIconKind.PauseCircleOutline,
-  };
-
-  /// Color del estado contextual al tema de Flutter.
-  Color color(BuildContext context) => switch (this) {
-    GameStatus.wishlist => Theme.of(context).colorScheme.primary,
-    GameStatus.toPlay => Colors.green,
-    GameStatus.playing => Colors.blueAccent,
-    GameStatus.beaten => Theme.of(context).colorScheme.secondary,
-    GameStatus.completed => Colors.amber,
-    GameStatus.abandoned => Theme.of(context).colorScheme.error,
-    GameStatus.onHold => Colors.orange,
   };
 
   /// Icono emoji representativo para UI compacta.

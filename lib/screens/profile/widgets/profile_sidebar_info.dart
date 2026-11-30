@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/models/models.dart';
+import 'package:corpus/utils/shelf_platforms.dart';
+import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import '../../../theme/corpus_theme_extension.dart';
 import '../../../widgets/genre_radar_section.dart';
 import 'profile_ratings_histogram.dart';
 
 /// Sidebar del perfil: bio, histograma de ratings, plataformas, radar de géneros.
 class ProfileSidebarInfo extends StatelessWidget {
-  final Map<String, dynamic>? userProfile;
+  final UserProfile? userProfile;
   final List<double> ratings;
   final String? resolvedUserId;
   final bool isMobile;
@@ -20,8 +24,8 @@ class ProfileSidebarInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bio = userProfile?['bio'];
-    final platforms = List<String>.from(userProfile?['platforms'] ?? []);
+    final bio = userProfile?.bio;
+    final platforms = userProfile?.platforms ?? const <String>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -62,84 +66,40 @@ class ProfileSidebarInfo extends StatelessWidget {
   }
 
   Widget _buildPlatformIcon(BuildContext context, String platform) {
-    String? imagePath;
-    IconData? icon;
-    Color color;
-    switch (platform) {
-      case 'pc':
-        icon = Icons.computer;
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-      case 'linux':
-        imagePath = 'assets/images/linux.png';
-        color = Colors.orangeAccent.shade700;
-        break;
-      case 'playstation':
-        imagePath = 'assets/images/playstation.png';
-        color = Colors.blue;
-        break;
-      case 'xbox':
-        imagePath = 'assets/images/xbox.png';
-        color = Colors.green;
-        break;
-      case 'switch':
-        imagePath = 'assets/images/switch.png';
-        color = Colors.red;
-        break;
-      case 'switch2':
-        imagePath = 'assets/images/switch2.png';
-        color = Colors.red;
-        break;
-      case 'wii':
-        imagePath = 'assets/images/wii.png';
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-      case 'wiiu':
-        imagePath = 'assets/images/wiiu.png';
-        color = const Color(0xFF009AC7);
-        break;
-      case '3ds':
-        imagePath = 'assets/images/3ds.png';
-        color = const Color(0xFFCE181E);
-        break;
-      case 'ds':
-        imagePath = 'assets/images/ds.png';
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-      case 'mac':
-        imagePath = 'assets/images/mac.png';
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-      case 'android':
-        imagePath = 'assets/images/android.png';
-        color = const Color(0xFF3DDC84);
-        break;
-      case 'vr':
-        imagePath = 'assets/images/vr.png';
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-      case 'firetv':
-        icon = Icons.tv;
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-      case 'nintendo':
-        imagePath = 'assets/images/switch.png';
-        color = Colors.red;
-        break;
-      default:
-        icon = Icons.device_unknown;
-        color = Theme.of(context).colorScheme.onSurfaceVariant;
-        break;
-    }
+    final style = ShelfPlatforms.resolveStyle(platform);
+    final lower = platform.trim().toLowerCase();
+    final isNeutralTint =
+        lower == 'pc' ||
+        lower == 'mac' ||
+        lower == 'wii' ||
+        lower == 'ds' ||
+        lower == 'vr' ||
+        lower == 'firetv' ||
+        style.fallbackIcon == CorpusIconKind.DeviceUnknown;
+    final tint = isNeutralTint
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : style.color;
+    final fallbackIcon = lower == 'pc'
+        ? CorpusIconKind.Computer
+        : (style.fallbackIcon ?? CorpusIconKind.Devices);
+    final imagePath = lower == 'pc' ? null : style.iconAsset;
+
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
+        color: tint.withValues(alpha: 0.2),
         borderRadius: CorpusThemeExtension.of(context).radiusSmall,
       ),
       child: imagePath != null
-          ? Image.asset(imagePath, width: 24, height: 24, color: color)
-          : Icon(icon, color: color, size: 24),
+          ? Image.asset(
+              imagePath,
+              width: 24,
+              height: 24,
+              color: tint,
+              errorBuilder: (_, _, _) =>
+                  CorpusTablerIcon(fallbackIcon, color: tint, size: 24),
+            )
+          : CorpusTablerIcon(fallbackIcon, color: tint, size: 24),
     );
   }
 }

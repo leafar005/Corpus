@@ -7,6 +7,7 @@ import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/widgets/design/corpus_badge.dart';
 
 class GameCard extends StatefulWidget {
   final Game game;
@@ -257,7 +258,7 @@ class _GameCardState extends State<GameCard> {
 
                                   if (hasRating && hasStatus) {
                                     final (
-                                      IconData icon,
+                                      CorpusIconKind icon,
                                       Color color,
                                     ) = _getSubstatusConfig(
                                       context,
@@ -342,7 +343,7 @@ class _GameCardState extends State<GameCard> {
                                                   ),
                                                 ),
                                                 const SizedBox(height: 3),
-                                                Icon(
+                                                CorpusTablerIcon(
                                                   icon,
                                                   size: 13,
                                                   color: color,
@@ -458,25 +459,8 @@ class _GameCardState extends State<GameCard> {
                   Positioned(
                     top: 8,
                     left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getMetacriticColor(
-                          widget.game.metacriticScore!,
-                        ),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        '${widget.game.metacriticScore}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
+                    child: CorpusBadge.metacritic(
+                      widget.game.metacriticScore!,
                     ),
                   ),
               ],
@@ -487,32 +471,36 @@ class _GameCardState extends State<GameCard> {
     );
   }
 
-  Color _getMetacriticColor(int score) {
-    if (score >= 75) return Colors.green;
-    if (score >= 50) return Colors.orange;
-    return Colors.red;
-  }
-
-  (IconData, Color) _getSubstatusConfig(BuildContext context, String type) {
+  (CorpusIconKind, Color) _getSubstatusConfig(
+    BuildContext context,
+    String type,
+  ) {
     return switch (type) {
-      'on_hold' => (Icons.pause_rounded, Colors.orange),
-      'endless' => (Icons.all_inclusive_rounded, Colors.teal),
+      'on_hold' => (CorpusIconKind.PauseRounded, Colors.orange),
+      'endless' => (CorpusIconKind.AllInclusiveRounded, Colors.teal),
       'story' => (
-        Icons.auto_stories_rounded,
+        CorpusIconKind.AutoStoriesRounded,
         Theme.of(context).colorScheme.primary,
       ),
-      'story_extras' => (Icons.extension_rounded, Colors.purple),
-      '100_percent' => (Icons.emoji_events_rounded, const Color(0xFFFFD700)),
-      _ => (Icons.flag_rounded, Theme.of(context).colorScheme.primary),
+      'story_extras' => (CorpusIconKind.ExtensionRounded, Colors.purple),
+      '100_percent' => (
+        CorpusIconKind.EmojiEventsRounded,
+        const Color(0xFFFFD700),
+      ),
+      _ => (CorpusIconKind.FlagRounded, Theme.of(context).colorScheme.primary),
     };
   }
 
   Widget _buildSubstatusBadge(BuildContext context, String type) {
-    final (IconData icon, Color color) = _getSubstatusConfig(context, type);
+    final (CorpusIconKind icon, Color color) = _getSubstatusConfig(
+      context,
+      type,
+    );
 
     return Container(
       width: 22,
       height: 22,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
         shape: BoxShape.circle,
@@ -524,7 +512,7 @@ class _GameCardState extends State<GameCard> {
           ),
         ],
       ),
-      child: Icon(icon, size: 13, color: color),
+      child: CorpusTablerIcon(icon, size: 13, color: color),
     );
   }
 }

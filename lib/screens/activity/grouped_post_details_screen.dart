@@ -1,12 +1,13 @@
 import 'package:corpus/models/models.dart';
+import 'package:corpus/utils/game_status_ui.dart';
 import 'package:corpus/repositories/activity_repository.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/screens/activity/activity_formatters.dart';
 import 'package:corpus/screens/activity/widgets/comment_composer.dart';
 import 'package:corpus/screens/activity/widgets/comment_thread_section.dart';
+import 'package:corpus/screens/activity/widgets/post_action_bar.dart';
 import 'package:corpus/screens/activity/widgets/post_thread_controller.dart';
-import 'package:corpus/screens/library/game_details_screen.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
@@ -15,7 +16,6 @@ import 'package:corpus/widgets/corpus_section_title.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Pantalla de detalle para publicaciones agrupadas (varios juegos en un
 /// mismo `feed_post`), con cuadrícula de juegos e hilo propio de likes y
@@ -30,6 +30,7 @@ class GroupedPostDetailsScreen extends StatefulWidget {
     this.initialGames,
     this.initialStats,
     this.focusComment = false,
+    this.repository,
   });
 
   final String postId;
@@ -39,6 +40,7 @@ class GroupedPostDetailsScreen extends StatefulWidget {
   final List<Map<String, dynamic>>? initialGames;
   final PostStats? initialStats;
   final bool focusComment;
+  final ActivityRepository? repository;
 
   @override
   State<GroupedPostDetailsScreen> createState() =>
@@ -46,7 +48,7 @@ class GroupedPostDetailsScreen extends StatefulWidget {
 }
 
 class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
-  final ActivityRepository _repo = ActivityRepository();
+  late final ActivityRepository _repo = widget.repository ?? ActivityRepository();
   late final PostThreadController _threadController;
   final TextEditingController _commentController = TextEditingController();
   final FocusNode _commentFocusNode = FocusNode();
@@ -59,8 +61,6 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
 
   XFile? _commentImage;
   Map<String, dynamic>? _selectedGameForComment;
-  String? _replyToCommentId;
-  String? _replyToUsername;
 
   @override
   void initState() {
@@ -152,15 +152,12 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
         content: content,
         commentImage: _commentImage,
         attachedGame: _selectedGameForComment,
-        parentCommentId: _replyToCommentId,
       );
       if (!mounted || !sent) return;
       setState(() {
         _commentController.clear();
         _commentImage = null;
         _selectedGameForComment = null;
-        _replyToCommentId = null;
-        _replyToUsername = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -185,42 +182,10 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
     }
   }
 
-  void _startReply(Map<String, dynamic> comment) {
-    final user = comment['users'] as Map<String, dynamic>?;
-    final targetUsername = user?['username']?.toString() ?? 'Usuario';
-    final prefix = '@$targetUsername ';
-    final withoutOldPrefix = _commentController.text.replaceFirst(
-      RegExp(r'^@\w+\s*'),
-      '',
-    );
-
-    setState(() {
-      _replyToCommentId = comment['id'] as String?;
-      _replyToUsername = targetUsername;
-      _commentController.text = prefix + withoutOldPrefix;
-      _commentController.selection = TextSelection.fromPosition(
-        TextPosition(offset: _commentController.text.length),
-      );
-    });
-    _commentFocusNode.requestFocus();
-  }
-
-  void _clearReplyTarget() {
-    if (_replyToCommentId == null) return;
-    setState(() {
-      _replyToCommentId = null;
-      _replyToUsername = null;
-      _commentController.text = _commentController.text.replaceFirst(
-        RegExp(r'^@\w+\s*'),
-        '',
-      );
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _repo.currentUserId;
     final actor = _actorData;
     final actorName = actor != null
         ? ActivityFormatters.displayName(actor)
@@ -237,7 +202,7 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               CorpusTablerIcon(
-                GameStatus.iconForString(status ?? ''),
+                GameStatusUi.iconForString(status ?? ''),
                 size: 18,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -393,77 +358,14 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
                               const SizedBox(height: 8),
 
                               // Like and Comment Buttons
-                              Row(
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: _toggleLike,
-                                    icon: CorpusTablerIcon(
-                                      _threadController.hasLiked
-                                          ? CorpusIconKind.ThumbUp
-                                          : CorpusIconKind.ThumbUpAltOutlined,
-                                      size: 18,
-                                      color: _threadController.hasLiked
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface,
-                                    ),
-                                    label: Text(
-                                      _threadController.likesCount.toString(),
-                                      style: TextStyle(
-                                        color: _threadController.hasLiked
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor:
-                                          theme.colorScheme.onSurface,
-                                      side: BorderSide(
-                                        color: _threadController.hasLiked
-                                            ? theme.colorScheme.primary
-                                            : theme
-                                                  .colorScheme
-                                                  .surfaceContainerHighest,
-                                      ),
-                                      backgroundColor:
-                                          _threadController.hasLiked
-                                          ? theme.colorScheme.primary
-                                                .withValues(alpha: 0.1)
-                                          : null,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: CorpusThemeExtension.of(
-                                          context,
-                                        ).radiusLarge,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _commentFocusNode.requestFocus(),
-                                    icon: const CorpusTablerIcon(
-                                      CorpusIconKind.ChatBubbleOutline,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      _threadController.comments.length
-                                          .toString(),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor:
-                                          theme.colorScheme.onSurface,
-                                      side: BorderSide(
-                                        color: theme
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: CorpusThemeExtension.of(
-                                          context,
-                                        ).radiusLarge,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              PostActionBar(
+                                outlined: true,
+                                likesCount: _threadController.likesCount,
+                                commentsCount: _threadController.comments.length,
+                                likedByMe: _threadController.hasLiked,
+                                onLikeTap: _toggleLike,
+                                onCommentTap: () =>
+                                    _commentFocusNode.requestFocus(),
                               ),
                               const SizedBox(height: 24),
 
@@ -474,7 +376,12 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
                                   isPreThreaded: true,
                                   currentUserId: currentUserId,
                                   authorId: actor?['id'] as String?,
-                                  onReply: _startReply,
+                                  onReply: (comment) =>
+                                      _threadController.startReply(
+                                        comment,
+                                        _commentController,
+                                        _commentFocusNode,
+                                      ),
                                   onDeleteComment: _deleteComment,
                                 ),
                                 const SizedBox(height: 24),
@@ -490,9 +397,11 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
                         focusNode: _commentFocusNode,
                         isSubmitting: _threadController.isSubmitting,
                         onSubmit: _submitComment,
-                        replyToCommentId: _replyToCommentId,
-                        replyToUsername: _replyToUsername,
-                        onClearReply: _clearReplyTarget,
+                        replyToCommentId: _threadController.replyToCommentId,
+                        replyToUsername: _threadController.replyToUsername,
+                        onClearReply: () => _threadController.clearReplyTarget(
+                          _commentController,
+                        ),
                         selectedImage: _commentImage,
                         onImageChanged: (img) =>
                             setState(() => _commentImage = img),
@@ -515,28 +424,7 @@ class _GroupedGameTile extends StatelessWidget {
   final Map<String, dynamic> gameData;
 
   void _openGame(BuildContext context, Game game) {
-    final isDesktop = MediaQuery.of(context).size.width > 800;
-    if (isDesktop) {
-      context.pushGameDetails(game);
-    } else {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: false,
-        enableDrag: true,
-        builder: (context) => DraggableScrollableSheet(
-          initialChildSize: 1.0,
-          minChildSize: 0.5,
-          maxChildSize: 1.0,
-          expand: false,
-          snap: true,
-          builder: (context, scrollController) => GameDetailsScreen(
-            gameData: game,
-            scrollController: scrollController,
-          ),
-        ),
-      );
-    }
+    context.openGameDetailsAdaptive(game);
   }
 
   @override

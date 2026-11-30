@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../repositories/auth_repository.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 
 /// Pantalla para solicitar el restablecimiento de contraseña.
 /// El usuario introduce su correo y Supabase envía un enlace mágico.
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({super.key});
+  const ForgotPasswordScreen({super.key, this.authRepository});
+
+  final AuthRepository? authRepository;
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  late final AuthRepository _authRepo = widget.authRepository ?? AuthRepository();
+
   final _emailController = TextEditingController();
   bool _isLoading = false;
   bool _sent = false;
@@ -32,12 +36,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _isLoading = true);
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
+      await _authRepo.resetPasswordForEmail(
         email,
         redirectTo: _appUrl,
       );
       if (mounted) setState(() => _sent = true);
-    } on AuthException catch (e) {
+    } on AuthRepositoryException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

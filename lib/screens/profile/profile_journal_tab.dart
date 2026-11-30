@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../models/models.dart';
+import '../../utils/game_status_ui.dart';
 import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../repositories/review_repository.dart';
@@ -446,7 +447,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
     );
   }
 
-  CorpusIconKind _getStatusIcon(String status) => GameStatus.iconForString(status);
+  CorpusIconKind _getStatusIcon(String status) => GameStatusUi.iconForString(status);
 
   Widget _buildJournalRow(Map<String, dynamic> review) {
     final gameData = review['games'] as Map<String, dynamic>?;

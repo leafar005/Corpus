@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../repositories/collection_repository.dart';
 
 import '../my_games/collection_tab.dart';
 
 /// Pantalla de depuración: estantería virtual de juegos por plataforma.
 /// Ruta: `/private/collection`
 class CollectionShelfScreen extends StatefulWidget {
-  const CollectionShelfScreen({super.key});
+  const CollectionShelfScreen({super.key, this.repository});
+
+  final CollectionRepository? repository;
 
   @override
   State<CollectionShelfScreen> createState() => _CollectionShelfScreenState();
@@ -16,8 +18,10 @@ class CollectionShelfScreen extends StatefulWidget {
 
 class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
   final _tabKey = GlobalKey<CollectionTabState>();
+  late final CollectionRepository _repo =
+      widget.repository ?? CollectionRepository();
 
-  String? get _userId => Supabase.instance.client.auth.currentUser?.id;
+  String? get _userId => _repo.currentUserId;
 
   Future<void> _reload() => _tabKey.currentState?.reload() ?? Future.value();
 

@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/globals.dart';
+import '../../../models/models.dart';
 import '../../../widgets/activity_story_ring.dart';
 import '../../../repositories/activity_repository.dart';
+import '../../../state/session_state.dart';
 import '../currently_playing_badge.dart';
 import '../../../widgets/level_progress_bar.dart';
 
 class ProfileMobileHeader extends StatelessWidget {
-  final Map<String, dynamic>? userProfile;
+  final UserProfile? userProfile;
   final double collapseProgress;
   final VoidCallback openOwnStory;
   final List<Map<String, dynamic>> stories; // from _controller.stories
@@ -32,9 +33,14 @@ class ProfileMobileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final username = userProfile?['username'] ?? 'Jugador';
-    final displayName = userProfile?['display_name'] ?? username;
-    final avatarUrl = userProfile?['avatar_url'];
+    final profile = userProfile;
+    final username = profile?.username.isNotEmpty == true
+        ? profile!.username
+        : 'Jugador';
+    final displayName = profile != null && profile.effectiveName.isNotEmpty
+        ? profile.effectiveName
+        : username;
+    final avatarUrl = profile?.avatarUrl;
     final t = collapseProgress.clamp(0.0, 1.0);
 
     final nameFontSize = 22.0 - (4.0 * t);
@@ -57,7 +63,7 @@ class ProfileMobileHeader extends StatelessWidget {
           GestureDetector(
             onTap: openOwnStory,
             child: ValueListenableBuilder<Set<String>>(
-              valueListenable: viewedStoryIdsNotifier,
+              valueListenable: SessionScope.of(context).viewedStoryIds,
               builder: (context, viewedIds, _) {
                 final hasStory = stories.isNotEmpty;
                 final hasUnseenStory =
@@ -122,8 +128,7 @@ class ProfileMobileHeader extends StatelessWidget {
                         height: 1.1,
                       ),
                     ),
-                    if (userProfile != null &&
-                        (userProfile!['id']?.toString() ?? '').isNotEmpty)
+                    if (profile != null && profile.id.isNotEmpty)
                       Flexible(
                         child: Visibility(
                           visible: showPlaying,
@@ -131,8 +136,8 @@ class ProfileMobileHeader extends StatelessWidget {
                           child: Padding(
                             padding: const EdgeInsets.only(left: 8),
                             child: CurrentlyPlayingBadge(
-                              userId: userProfile!['id'].toString(),
-                              initialProfile: userProfile!,
+                              userId: profile.id,
+                              initialProfile: profile.toMap(),
                               compact: true,
                             ),
                           ),
@@ -143,7 +148,7 @@ class ProfileMobileHeader extends StatelessWidget {
                 if (showLevel) ...[
                   SizedBox(height: 4.0 - (1.0 * t)),
                   LevelProgressBar(
-                    xp: (userProfile?['xp'] as num?)?.toInt() ?? 0,
+                    xp: profile?.xp ?? 0,
                     compact: t > 0.25,
                     onTap: isOwnProfile ? onLevelTapped : null,
                   ),

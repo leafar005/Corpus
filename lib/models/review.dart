@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'game_status.dart';
+import 'rating_utils.dart';
 import 'user_profile.dart';
 
 const Object _sentinel = Object();
@@ -77,28 +78,13 @@ class Review {
 
   /// Rating global calculado como promedio de los ratings individuales,
   /// o el rating global si no hay individuales.
-  double? get effectiveRating {
-    var sum = 0.0;
-    var count = 0;
-    if (ratingGameplay != null) {
-      sum += ratingGameplay!;
-      count++;
-    }
-    if (ratingNarrative != null) {
-      sum += ratingNarrative!;
-      count++;
-    }
-    if (ratingSoundtrack != null) {
-      sum += ratingSoundtrack!;
-      count++;
-    }
-    if (ratingVisuals != null) {
-      sum += ratingVisuals!;
-      count++;
-    }
-    if (count > 0) return sum / count;
-    return rating;
-  }
+  double? get effectiveRating => computeEffectiveRating(
+    rating: rating,
+    ratingGameplay: ratingGameplay,
+    ratingNarrative: ratingNarrative,
+    ratingSoundtrack: ratingSoundtrack,
+    ratingVisuals: ratingVisuals,
+  );
 
   /// Construye un [Review] desde una fila de Supabase.
   factory Review.fromMap(Map<String, dynamic> map) {

@@ -11,29 +11,19 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../../widgets/guest_login_prompt.dart';
 import '../../../theme/corpus_theme_extension.dart';
 import '../../../utils/format_utils.dart';
+import 'game_details_controller.dart';
 
-class GameStashTab extends StatefulWidget {
+class GameStashTab extends StatelessWidget {
   const GameStashTab({
     super.key,
-    required this.isGuest,
-    required this.isLoadingStashReviews,
-    required this.stashReviews,
+    required this.controller,
   });
 
-  final bool isGuest;
-  final bool isLoadingStashReviews;
-  final List<Map<String, dynamic>> stashReviews;
-
-  @override
-  State<GameStashTab> createState() => _GameStashTabState();
-}
-
-class _GameStashTabState extends State<GameStashTab> {
-  int _stashReviewLimit = 5;
+  final GameDetailsController controller;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isGuest) {
+    if (controller.isGuest) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
         child: GuestLoginPrompt(
@@ -43,14 +33,14 @@ class _GameStashTabState extends State<GameStashTab> {
       );
     }
 
-    if (widget.isLoadingStashReviews && widget.stashReviews.isEmpty) {
+    if (controller.isLoadingStashReviews && controller.stashReviews.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 48),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (widget.stashReviews.isEmpty) {
+    if (controller.stashReviews.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 48),
         child: Center(
@@ -64,7 +54,8 @@ class _GameStashTabState extends State<GameStashTab> {
       );
     }
 
-    final visibleReviews = widget.stashReviews.take(_stashReviewLimit).toList();
+    final visibleReviews =
+        controller.stashReviews.take(controller.stashReviewLimit).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,14 +138,10 @@ class _GameStashTabState extends State<GameStashTab> {
           );
         }),
 
-        if (widget.stashReviews.length > _stashReviewLimit)
+        if (controller.stashReviews.length > controller.stashReviewLimit)
           Center(
             child: TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _stashReviewLimit += 5;
-                });
-              },
+              onPressed: controller.loadMoreStashReviews,
               icon: const CorpusTablerIcon(CorpusIconKind.ExpandMore),
               label: const Text('Ver más reseñas'),
             ),

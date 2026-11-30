@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../repositories/activity_repository.dart';
 import '../../../repositories/review_repository.dart';
@@ -11,9 +12,11 @@ class ReviewDetailsController extends SafeChangeNotifier {
     required Map<String, dynamic> initialReviewData,
     required this.game,
     String? postId,
+    ActivityRepository? activityRepo,
+    ReviewRepository? reviewRepo,
   }) : currentReviewData = Map<String, dynamic>.from(initialReviewData),
-       _activityRepo = ActivityRepository(),
-       _reviewRepo = ReviewRepository() {
+       _activityRepo = activityRepo ?? ActivityRepository(),
+       _reviewRepo = reviewRepo ?? ReviewRepository() {
     final initialStats = PostStats.fromDynamic(initialReviewData['_post']);
     postThread = PostThreadController(
       initialPostId: postId ?? initialStats?.postId,
@@ -30,7 +33,8 @@ class ReviewDetailsController extends SafeChangeNotifier {
   late final PostThreadController postThread;
 
   /// ID del usuario actual, obtenido vía el repo (evita acoplar a Supabase).
-  String? get _currentUserId => _reviewRepo.client.auth.currentUser?.id;
+  String? get currentUserId => _reviewRepo.currentUserId;
+  String? get _currentUserId => _reviewRepo.currentUserId;
 
   Map<String, dynamic> currentReviewData;
   bool _isSavingReview = false;
@@ -44,6 +48,18 @@ class ReviewDetailsController extends SafeChangeNotifier {
   List<Map<String, dynamic>> get threadedComments =>
       postThread.threadedComments;
   bool get isSubmitting => _isSavingReview || postThread.isSubmitting;
+  String? get replyToCommentId => postThread.replyToCommentId;
+  String? get replyToUsername => postThread.replyToUsername;
+
+  void startReply(
+    Map<String, dynamic> comment,
+    TextEditingController textController, [
+    FocusNode? focusNode,
+  ]) =>
+      postThread.startReply(comment, textController, focusNode);
+
+  void clearReplyTarget([TextEditingController? textController]) =>
+      postThread.clearReplyTarget(textController);
 
   @override
   void dispose() {

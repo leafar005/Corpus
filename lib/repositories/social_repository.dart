@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/postgrest_utils.dart';
+import 'auth_repository.dart';
+import 'shared/friend_pairs_data_source.dart';
 
 /// Repositorio para toda la lógica social: amigos, solicitudes de amistad
 /// y búsqueda de usuarios.
@@ -9,12 +12,37 @@ import '../utils/postgrest_utils.dart';
 ///
 /// See: audit hallazgo C-01 (Fase 2).
 class SocialRepository {
-  SocialRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  SocialRepository({
+    SupabaseClient? client,
+    FriendPairsDataSource? friendPairsDataSource,
+  }) : _injectedClient = client,
+       _friendPairs = friendPairsDataSource;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
+  final FriendPairsDataSource? _friendPairs;
 
-  String? get currentUserId => _client.auth.currentUser?.id;
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  FriendPairsDataSource get _friendPairsDs =>
+      _friendPairs ?? FriendPairsDataSource(client: _client);
+
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   // ── Búsqueda de usuarios ─────────────────────────────────────────────────
 
@@ -185,38 +213,10 @@ class SocialRepository {
     final trimmedUserId = userId.trim();
     if (trimmedUserId.isEmpty) return [];
 
-    final results = await Future.wait([
-      _client
-          .from('friendships')
-          .select(
-            'requester_id, addressee_id, status, created_at, '
-            'friend:addressee_id($kPublicUserBasicColumns)',
-          )
-          .eq('requester_id', trimmedUserId)
-          .eq('status', 'accepted')
-          .limit(500),
-      _client
-          .from('friendships')
-          .select(
-            'requester_id, addressee_id, status, created_at, '
-            'friend:requester_id($kPublicUserBasicColumns)',
-          )
-          .eq('addressee_id', trimmedUserId)
-          .eq('status', 'accepted')
-          .limit(500),
-    ]);
-
-    return [
-      for (final list in results)
-        ...(list as List)
-            .whereType<Map>()
-            .where((e) => e['friend'] is Map)
-            .map((e) {
-              final copy = Map<String, dynamic>.from(e);
-              copy['friend'] = Map<String, dynamic>.from(e['friend'] as Map);
-              return copy;
-            }),
-    ];
+    return _friendPairsDs.fetchAcceptedFriendshipRows(
+      trimmedUserId,
+      flattenFriendOnly: false,
+    );
   }
 
   /// Devuelve los estados de amistad del usuario actual con [targetUserIds]
@@ -308,5 +308,78 @@ class SocialRepository {
         .or(
           'and(requester_id.eq.$safeMyId,addressee_id.eq.$safeFriendId),and(requester_id.eq.$safeFriendId,addressee_id.eq.$safeMyId)',
         );
+  }
+
+  /// Consulta la relación bilateral con un único usuario [targetUserId].
+  Future<({String? status, bool iSent})> fetchFriendshipRelation(
+    String targetUserId,
+  ) async {
+    final myId = currentUserId;
+    if (myId == null || myId.isEmpty) {
+      return (status: null, iSent: false);
+    }
+    final safeMyId = requireValidUuid(myId, name: 'myId');
+    final safeTargetId = requireValidUuid(targetUserId, name: 'targetUserId');
+    final res = await _client
+        .from('friendships')
+        .select('requester_id, addressee_id, status')
+        .or(
+          'and(requester_id.eq.$safeMyId,addressee_id.eq.$safeTargetId),'
+          'and(requester_id.eq.$safeTargetId,addressee_id.eq.$safeMyId)',
+        )
+        .maybeSingle();
+
+    if (res == null) {
+      return (status: null, iSent: false);
+    }
+    return (
+      status: res['status']?.toString(),
+      iSent: res['requester_id']?.toString() == myId,
+    );
+  }
+
+  /// Devuelve el conteo exacto de solicitudes de amistad pendientes recibidas.
+  Future<int> fetchPendingReceivedCount() async {
+    final myId = currentUserId;
+    if (myId == null) return 0;
+    final res = await _client
+        .from('friendships')
+        .select('requester_id')
+        .eq('addressee_id', myId)
+        .eq('status', 'pending')
+        .count(CountOption.exact);
+    return res.count;
+  }
+
+  /// Suscribe en tiempo real a nuevas solicitudes de amistad dirigidas a [userId].
+  RealtimeUnsubscribe? subscribePendingFriendRequests({
+    required String userId,
+    required VoidCallback onNewPendingRequest,
+  }) {
+    final client = _clientOrNull;
+    if (client == null) return null;
+
+    final channel = client
+        .channel('pending_friend_requests:$userId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'friendships',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'addressee_id',
+            value: userId,
+          ),
+          callback: (payload) {
+            if (payload.newRecord['status'] == 'pending') {
+              onNewPendingRequest();
+            }
+          },
+        )
+        .subscribe();
+
+    return () async {
+      await client.removeChannel(channel);
+    };
   }
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'corpus_tabler_icon.dart';
 
 /// Tabler filled SVG icons for the main bottom/top navigation bar.
@@ -29,30 +28,4 @@ class CorpusNavIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _icon;
-}
-
-LiquidGlassGlyphBuilder corpusNavGlyphBuilder(
-  int tabIndex, {
-  bool exploreAsSearch = false,
-}) {
-  return (context, glyph) => CorpusNavIcon(
-    tabIndex: tabIndex,
-    exploreAsSearch: exploreAsSearch,
-    color: glyph.color,
-    size: glyph.size,
-  );
-}
-
-LiquidGlassTabBarItem corpusNavTabItem(
-  int tabIndex,
-  String label, {
-  bool exploreAsSearch = false,
-}) {
-  return LiquidGlassTabBarItem.custom(
-    label: label,
-    iconBuilder: corpusNavGlyphBuilder(
-      tabIndex,
-      exploreAsSearch: exploreAsSearch,
-    ),
-  );
 }

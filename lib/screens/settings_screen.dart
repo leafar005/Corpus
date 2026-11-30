@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/repositories/auth_repository.dart';
+import 'package:corpus/repositories/profile_repository.dart';
+import 'package:corpus/repositories/review_repository.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:corpus/screens/profile/edit_profile_screen.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_section_title.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
@@ -13,11 +16,19 @@ import '../services/user_settings_service.dart';
 class SettingsScreen extends StatefulWidget {
   final Map<String, dynamic> userProfile;
   final List<Map<String, dynamic>?> hallOfFame;
+  final AuthRepository? authRepository;
+  final ReviewRepository? reviewRepository;
+  final ProfileRepository? profileRepository;
+  final UserSettingsService? settingsService;
 
   const SettingsScreen({
     super.key,
     required this.userProfile,
     required this.hallOfFame,
+    this.authRepository,
+    this.reviewRepository,
+    this.profileRepository,
+    this.settingsService,
   });
 
   @override
@@ -25,13 +36,58 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final Future<SharedPreferences> _prefsFuture;
+  late final AuthRepository _authRepo =
+      widget.authRepository ?? AuthRepository();
+  late final ReviewRepository _reviewRepo =
+      widget.reviewRepository ?? ReviewRepository();
+  late final ProfileRepository _profileRepo =
+      widget.profileRepository ?? ProfileRepository();
+  late final UserSettingsService _settingsService =
+      widget.settingsService ?? UserSettingsService();
+  late final Future<LocalPreferencesHandle> _prefsFuture;
+  late Map<String, dynamic> _userProfile;
+  late List<Map<String, dynamic>?> _hallOfFame;
   bool _isSigningOut = false;
 
   @override
   void initState() {
     super.initState();
-    _prefsFuture = SharedPreferences.getInstance();
+    _prefsFuture = _settingsService.loadPreferencesHandle();
+    _userProfile = Map<String, dynamic>.from(widget.userProfile);
+    _hallOfFame = List<Map<String, dynamic>?>.from(widget.hallOfFame);
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userProfile != widget.userProfile) {
+      _userProfile = Map<String, dynamic>.from(widget.userProfile);
+    }
+    if (oldWidget.hallOfFame != widget.hallOfFame) {
+      _hallOfFame = List<Map<String, dynamic>?>.from(widget.hallOfFame);
+    }
+  }
+
+  Future<void> _refreshProfileFromRepo() async {
+    final userId = _authRepo.currentUserId;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      final results = await Future.wait<dynamic>([
+        _profileRepo.fetchUserProfile(userId, isOwnProfile: true),
+        _profileRepo.fetchParsedHallOfFame(userId),
+      ]);
+      if (!mounted) return;
+      final refreshedProfile = results[0] as Map<String, dynamic>?;
+      final refreshedHof = results[1] as List<Map<String, dynamic>?>;
+      setState(() {
+        if (refreshedProfile != null) {
+          _userProfile = Map<String, dynamic>.from(refreshedProfile);
+        }
+        _hallOfFame = List<Map<String, dynamic>?>.from(refreshedHof);
+      });
+    } catch (e) {
+      debugPrint('[SettingsScreen] Error refreshing profile: $e');
+    }
   }
 
   Future<void> _handleSignOut() async {
@@ -39,7 +95,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _isSigningOut = true);
     try {
       try {
-        await UserSettingsService().flushNow();
+        await _settingsService.flushNow();
       } catch (e) {
         debugPrint('[SettingsScreen] Error flushing settings on signOut: $e');
       }
@@ -49,12 +105,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         debugPrint('[SettingsScreen] Error deleting FCM token on signOut: $e');
       }
       try {
-        final prefs = await _prefsFuture;
-        await prefs.setInt('main_tab_index', 0);
+        await _settingsService.setMainTabIndex(0);
       } catch (e) {
         debugPrint('[SettingsScreen] Error resetting main_tab_index: $e');
       }
-      await Supabase.instance.client.auth.signOut();
+      await _authRepo.signOut();
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.pop(context);
       }
@@ -101,9 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (confirm != true || !mounted) return;
 
-    final supabase = Supabase.instance.client;
-    final userId = supabase.auth.currentUser?.id;
-    if (userId == null) {
+    if (_reviewRepo.currentUserId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No hay sesión activa.'),
@@ -126,43 +179,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     Object? deleteError;
     try {
-      Future<void> batchDelete(String table) async {
-        while (true) {
-          final response = await supabase
-              .from(table)
-              .select('id')
-              .eq('user_id', userId)
-              .limit(50);
-          if (response.isEmpty) break;
-
-          final ids = (response as List).map((e) => e['id']).toList();
-          await supabase.from(table).delete().inFilter('id', ids);
-        }
+      await _reviewRepo.debugClearCurrentAccountData();
+      if (mounted) {
+        SessionScope.of(context).notifyLibraryUpdated();
       }
-
-      // Eliminar en lotes para evitar statement timeout por los triggers de XP
-      await batchDelete('reviews');
-
-      Future<void> batchDeleteUserGames() async {
-        while (true) {
-          final response = await supabase
-              .from('user_games')
-              .select('game_id')
-              .eq('user_id', userId)
-              .limit(50);
-          if (response.isEmpty) break;
-
-          final gameIds = (response as List).map((e) => e['game_id']).toList();
-          await supabase
-              .from('user_games')
-              .delete()
-              .eq('user_id', userId)
-              .inFilter('game_id', gameIds);
-        }
-      }
-
-      await batchDeleteUserGames();
-      libraryUpdateNotifier.value++; // Refrescar biblioteca
     } catch (e) {
       deleteError = e;
     } finally {
@@ -214,8 +234,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const CorpusTablerIcon.userFilled(size: 20),
             title: 'Cuenta',
             subtitle: 'Editar perfil, nombre de usuario',
-            onTap: () {
-              context.pushEditProfile(widget.userProfile, widget.hallOfFame);
+            onTap: () async {
+              final result = await context.pushEditProfile<Object?>(
+                _userProfile,
+                _hallOfFame,
+              );
+              if (!mounted) return;
+              if (result is EditProfileResult) {
+                setState(() {
+                  _userProfile = Map<String, dynamic>.from(result.userProfile);
+                  _hallOfFame = List<Map<String, dynamic>?>.from(
+                    result.hallOfFame,
+                  );
+                });
+              }
+              await _refreshProfileFromRepo();
             },
           ),
           _buildSettingsTile(
@@ -225,7 +258,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: 'Modo, color principal',
             onTap: () {
               context.pushAppearance().then((_) {
-                libraryUpdateNotifier.value++;
+                if (mounted) {
+                  SessionScope.of(context).notifyLibraryUpdated();
+                }
               });
             },
           ),
@@ -277,7 +312,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          FutureBuilder<SharedPreferences>(
+          FutureBuilder<LocalPreferencesHandle>(
             future: _prefsFuture,
             builder: (context, snapshot) {
               if (!snapshot.hasData) {
@@ -289,10 +324,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               final prefs = snapshot.data!;
               return StatefulBuilder(
                 builder: (context, setLocalState) {
-                  final localizeLinks = prefs.getBool('localize_links') ?? true;
+                  final localizeLinks = prefs.localizeLinks;
                   final duracionDeEnabled =
-                      (prefs.getString('time_source_pref') ?? 'igdb') ==
-                      'duracionde';
+                      prefs.timeSourcePref == 'duracionde';
                   return Column(
                     children: [
                       SwitchListTile(
@@ -304,8 +338,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: localizeLinks,
                         activeThumbColor: Theme.of(context).colorScheme.primary,
                         onChanged: (bool value) {
-                          prefs.setBool('localize_links', value);
-                          UserSettingsService().push({'localize_links': value});
+                          prefs.setLocalizeLinks(value);
                           setLocalState(() {});
                         },
                       ),
@@ -319,10 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         activeThumbColor: Theme.of(context).colorScheme.primary,
                         onChanged: (bool value) {
                           final prefValue = value ? 'duracionde' : 'igdb';
-                          prefs.setString('time_source_pref', prefValue);
-                          UserSettingsService().push({
-                            'time_source_pref': prefValue,
-                          });
+                          prefs.setTimeSourcePref(prefValue);
                           setLocalState(() {});
                         },
                       ),

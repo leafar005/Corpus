@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../repositories/profile_repository.dart';
 import '../../theme/corpus_theme_extension.dart';
+import '../../utils/igdb_constants.dart';
 import '../../widgets/corpus_section_title.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
-import 'package:corpus/utils/igdb_constants.dart';
-import '../../utils/postgrest_utils.dart';
 import '../../utils/validation_utils.dart';
 import '../../widgets/corpus_network_image.dart';
 
 class HallOfFameSelectorScreen extends StatefulWidget {
   final int pinOrder;
+  final ProfileRepository? profileRepository;
 
-  const HallOfFameSelectorScreen({super.key, required this.pinOrder});
+  const HallOfFameSelectorScreen({
+    super.key,
+    required this.pinOrder,
+    this.profileRepository,
+  });
 
   @override
   State<HallOfFameSelectorScreen> createState() =>
@@ -21,6 +25,8 @@ class HallOfFameSelectorScreen extends StatefulWidget {
 }
 
 class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
+  late final ProfileRepository _profileRepo =
+      widget.profileRepository ?? ProfileRepository();
   bool _isLoading = true;
   List<Map<String, dynamic>> _beatenGames = [];
   String _searchQuery = '';
@@ -32,26 +38,13 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
   }
 
   Future<void> _fetchBeatenGames() async {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final userId = _profileRepo.currentUserId;
     if (userId == null) {
       if (mounted) setState(() => _isLoading = false);
       return;
     }
     try {
-      final response = await Supabase.instance.client
-          .from('user_games')
-          .select('games($kGameCardColumns)')
-          .eq('user_id', userId)
-          .eq('status', 'beaten')
-          .order('updated_at', ascending: false)
-          .limit(2000);
-
-      final gamesList = <Map<String, dynamic>>[];
-      for (var row in response) {
-        if (row['games'] != null) {
-          gamesList.add(row['games']);
-        }
-      }
+      final gamesList = await _profileRepo.fetchBeatenGamesForHallOfFame();
 
       if (mounted) {
         setState(() {
@@ -73,18 +66,16 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
       return;
     }
     setState(() => _isLoading = true);
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) {
+    if (_profileRepo.currentUserId == null) {
       if (mounted) setState(() => _isLoading = false);
       return;
     }
 
     try {
-      await Supabase.instance.client.from('hall_of_fame').upsert({
-        'user_id': userId,
-        'game_id': gameId,
-        'pin_order': widget.pinOrder,
-      }, onConflict: 'user_id, pin_order');
+      await _profileRepo.upsertHallOfFameSlot(
+        pinOrder: widget.pinOrder,
+        gameId: gameId,
+      );
 
       if (mounted) {
         Navigator.pop(context, true);
@@ -112,18 +103,13 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
   Future<void> _removeGame() async {
     if (widget.pinOrder < 1 || widget.pinOrder > 5) return;
     setState(() => _isLoading = true);
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) {
+    if (_profileRepo.currentUserId == null) {
       if (mounted) setState(() => _isLoading = false);
       return;
     }
 
     try {
-      await Supabase.instance.client
-          .from('hall_of_fame')
-          .delete()
-          .eq('user_id', userId)
-          .eq('pin_order', widget.pinOrder);
+      await _profileRepo.removeHallOfFameSlot(widget.pinOrder);
 
       if (mounted) {
         Navigator.pop(context, true);

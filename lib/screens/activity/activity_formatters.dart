@@ -1,39 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/models/game_status.dart';
+import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 
 /// Utilidades compartidas para formatear eventos del feed de actividad.
 class ActivityFormatters {
   ActivityFormatters._();
 
-  static String formatRelativeDate(String isoString) {
-    try {
-      final date = DateTime.parse(isoString).toLocal();
-      const months = [
-        'Ene',
-        'Feb',
-        'Mar',
-        'Abr',
-        'May',
-        'Jun',
-        'Jul',
-        'Ago',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dic',
-      ];
-      final now = DateTime.now();
-      final diff = now.difference(date);
-      if (diff.inMinutes < 1) return 'Ahora mismo';
-      if (diff.inMinutes < 60) return 'Hace ${diff.inMinutes}m';
-      if (diff.inHours < 24) return 'Hace ${diff.inHours}h';
-      if (diff.inDays < 7) return 'Hace ${diff.inDays}d';
-      return '${date.day} ${months[date.month - 1]}. ${date.year}';
-    } catch (_) {
-      return '';
-    }
-  }
+  static String formatRelativeDate(String isoString) =>
+      formatDateRelative(isoString);
 
   static String actionText(
     String actionType,

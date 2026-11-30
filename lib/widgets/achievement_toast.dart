@@ -5,6 +5,7 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../routes/deep_route_resolver.dart';
 import '../routes/tab_deep_route.dart';
 import '../theme/corpus_theme_extension.dart';
+import '../utils/achievement_utils.dart';
 
 class AchievementToast {
   /// Muestra el banner emergente estilo Xbox en la parte superior de la pantalla.
@@ -105,7 +106,7 @@ class AchievementToast {
             onTap: aId.isEmpty
                 ? null
                 : () async {
-                    final groupId = aId.split('_').first;
+                    final groupId = AchievementUtils.extractSagaGroupId(aId);
                     final route = await DeepRouteResolver.buildRoute(
                       AchievementGamesDeepRoute(achievementId: groupId),
                     );

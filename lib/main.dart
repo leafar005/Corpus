@@ -16,15 +16,20 @@ import 'services/style_pack_music_service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'services/deep_link_service.dart';
 import 'screens/auth/reset_password_screen.dart';
+import 'services/duracionde_service.dart';
+import 'services/igdb_service.dart';
 import 'services/user_settings_service.dart';
+import 'state/session_state.dart';
 
 import 'package:corpus/globals.dart';
 import 'routes/app_root.dart';
+import 'utils/web_js.dart';
 import 'widgets/system_chrome_wrapper.dart';
 
 void main() async {
   // 1. Asegura que los motores de Flutter están listos
   WidgetsFlutterBinding.ensureInitialized();
+  configureWebUrlStrategy();
   if (!kIsWeb) {
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   }
@@ -232,6 +237,38 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   String? _fcmRegisteredUserId;
   bool _hasAuthSnapshot = false;
   Session? _currentSession;
+  late SessionState _sessionState;
+
+  void _swapSessionStateForAccountChange({required Session? nextAuthSession}) {
+    final oldSession = _sessionState;
+    final nextSession = SessionState(
+      enablePeriodicAnimations: oldSession.enablePeriodicAnimations,
+    );
+    SessionState.setCurrent(nextSession);
+    if (mounted) {
+      setState(() {
+        _sessionState = nextSession;
+        _hasAuthSnapshot = true;
+        _currentSession = nextAuthSession;
+      });
+    } else {
+      _sessionState = nextSession;
+      _hasAuthSnapshot = true;
+      _currentSession = nextAuthSession;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!identical(oldSession, SessionState.instance)) {
+        oldSession.dispose();
+      }
+    });
+  }
+
+  Future<void> _clearAccountCachesAfterReset() async {
+    IGDBService.clearCache();
+    DuracionDeService.clearCache();
+    await themeNotifier.resetToDefaults();
+    await UserSettingsService().resetLocalCacheToDefaults();
+  }
 
   SupabaseClient? get _supabaseOrNull {
     if (widget.supabaseClient != null) return widget.supabaseClient;
@@ -245,6 +282,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    final bootSession = SessionState.instance;
+    _sessionState =
+        SessionState(
+            enablePeriodicAnimations: bootSession.enablePeriodicAnimations,
+          )
+          ..mobileGridColumns.value = bootSession.mobileGridColumns.value
+          ..floatingMobileNav.value = bootSession.floatingMobileNav.value;
+    SessionState.setCurrent(_sessionState);
+
     // Registramos el observador del ciclo de vida de la app
     WidgetsBinding.instance.addObserver(this);
 
@@ -284,11 +330,6 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return;
     }
 
-    setState(() {
-      _hasAuthSnapshot = true;
-      _currentSession = data.session;
-    });
-
     final newUserId = data.session?.user.id;
     if (newUserId != null) {
       final userChanged = _lastUserId != null && _lastUserId != newUserId;
@@ -297,9 +338,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (userChanged) {
         _cleanupPresenceChannel();
         _fcmRegisteredUserId = null;
-        await NotificationService().deleteFcmToken();
         AppNavigationController.instance.resetForSessionChange();
-        await resetAllGlobalState();
+        _swapSessionStateForAccountChange(nextAuthSession: data.session);
+        await NotificationService().deleteFcmToken();
+        await _clearAccountCachesAfterReset();
+      } else {
+        setState(() {
+          _hasAuthSnapshot = true;
+          _currentSession = data.session;
+        });
       }
       if (!mounted || epoch != _authEpoch) return;
 
@@ -330,9 +377,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       _fcmRegisteredUserId = null;
       _cleanupPresenceChannel();
       if (wasLoggedIn) {
-        await NotificationService().deleteFcmToken();
         AppNavigationController.instance.resetForSessionChange();
-        await resetAllGlobalState();
+        _swapSessionStateForAccountChange(nextAuthSession: null);
+        await NotificationService().deleteFcmToken();
+        await _clearAccountCachesAfterReset();
+      } else {
+        setState(() {
+          _hasAuthSnapshot = true;
+          _currentSession = null;
+        });
       }
     }
   }
@@ -392,8 +445,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
               }
             }
 
-            // Actualizamos el notificador global con los amigos conectados
-            onlineUsersNotifier.value = onlineIds;
+            // Actualizamos el estado de sesión con los amigos conectados
+            _sessionState.onlineUsers.value = onlineIds;
           })
           .subscribe((status, [error]) async {
             if (status == RealtimeSubscribeStatus.subscribed &&
@@ -462,6 +515,21 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _cleanupPresenceChannel();
     _authSub?.cancel();
+    final session = _sessionState;
+    if (identical(session, SessionState.instance)) {
+      SessionState.setCurrent(
+        SessionState(
+            enablePeriodicAnimations: session.enablePeriodicAnimations,
+          )
+          ..mobileGridColumns.value = session.mobileGridColumns.value
+          ..floatingMobileNav.value = session.floatingMobileNav.value,
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!identical(session, SessionState.instance)) {
+        session.dispose();
+      }
+    });
     super.dispose();
   }
 
@@ -473,17 +541,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       return const SizedBox.shrink();
     }
     final session = _currentSession;
-    if (widget.mainBuilder != null) {
-      return KeyedSubtree(
-        key: ValueKey(session?.user.id ?? 'guest'),
-        child: widget.mainBuilder!(context, session),
-      );
-    }
-    if (session != null) {
-      return MainScreen(key: ValueKey(session.user.id));
-    } else {
-      return const MainScreen(key: ValueKey('guest'));
-    }
+    final subtreeKey = ValueKey(
+      '${session?.user.id ?? 'guest'}_${identityHashCode(_sessionState)}',
+    );
+    final child = widget.mainBuilder != null
+        ? KeyedSubtree(
+            key: subtreeKey,
+            child: widget.mainBuilder!(context, session),
+          )
+        : MainScreen(key: subtreeKey);
+    return SessionScope(state: _sessionState, child: child);
   }
 }
 

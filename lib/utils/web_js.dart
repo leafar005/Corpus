@@ -31,6 +31,11 @@ const Set<String> _kPreservedQueryKeys = <String>{
   'provider_token',
 };
 
+void configureWebUrlStrategy() {
+  if (!kIsWeb) return;
+  impl.configureWebUrlStrategyImpl();
+}
+
 void dispatchCorpusReady() {
   if (!kIsWeb) return;
   impl.dispatchCorpusReadyImpl();

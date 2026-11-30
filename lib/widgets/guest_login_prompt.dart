@@ -2,8 +2,8 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
 import 'package:corpus/routes/app_routes.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import 'corpus_primary_button.dart';
 import 'corpus_tabler_icon.dart';
+import 'design/corpus_button.dart';
 
 /// Aviso reutilizable para zonas de la app en "modo invitado":
 /// icono + mensaje + botón que abre la pantalla de login.
@@ -53,7 +53,7 @@ class GuestLoginPrompt extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          CorpusPrimaryButton(
+          CorpusButton(
             onPressed: () => openLoginScreen(context),
             icon: CorpusIconKind.Login,
             label: buttonLabel,
@@ -85,7 +85,7 @@ class GuestLoginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CorpusPrimaryButton(
+    return CorpusButton(
       onPressed: () => openLoginScreen(context),
       icon: CorpusIconKind.Login,
       label: label,

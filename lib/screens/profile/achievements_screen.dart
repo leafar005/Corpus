@@ -5,6 +5,7 @@ import 'package:corpus/utils/level_calculator.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
+import '../../utils/achievement_ui_utils.dart';
 import '../../utils/achievement_utils.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'achievements/achievements_controller.dart';
@@ -57,86 +58,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     super.dispose();
   }
 
-  CorpusIconKind _getIconData(String iconName) {
-    switch (iconName) {
-      case 'hourglass_empty':
-        return CorpusIconKind.HourglassEmpty;
-      case 'menu_book':
-        return CorpusIconKind.MenuBook;
-      case 'rocket_launch':
-        return CorpusIconKind.RocketLaunch;
-      case 'gamepad':
-        return CorpusIconKind.Gamepad;
-      case 'computer':
-        return CorpusIconKind.Computer;
-      case 'devices':
-        return CorpusIconKind.Devices;
-      case 'swords':
-        return CorpusIconKind.Colorize;
-      case 'category':
-        return CorpusIconKind.Category;
-      case 'person':
-        return CorpusIconKind.Person;
-      case 'visibility':
-        return CorpusIconKind.Visibility;
-      case 'psychology':
-        return CorpusIconKind.Psychology;
-      case 'fireplace':
-        return CorpusIconKind.Fireplace;
-      case 'sports_esports':
-        return CorpusIconKind.SportsEsports;
-      case 'pets':
-        return CorpusIconKind.Pets;
-      case 'explore':
-        return CorpusIconKind.Explore;
-      case 'local_police':
-        return CorpusIconKind.LocalPolice;
-      case 'science':
-        return CorpusIconKind.Science;
-      case 'shield':
-        return CorpusIconKind.Shield;
-      case 'plumbing':
-        return CorpusIconKind.Plumbing;
-      case 'catching_pokemon':
-        return CorpusIconKind.CatchingPokemon;
-      case 'biotech':
-        return CorpusIconKind.Biotech;
-      case 'local_fire_department':
-        return CorpusIconKind.LocalFireDepartment;
-      case 'visibility_off':
-        return CorpusIconKind.VisibilityOff;
-      case 'auto_awesome':
-        return CorpusIconKind.AutoAwesome;
-      case 'colorize':
-        return CorpusIconKind.Colorize;
-      default:
-        return CorpusIconKind.EmojiEvents;
-    }
-  }
-
-  Color _getRarityColor(String rarity) {
-    switch (rarity.trim().toLowerCase()) {
-      case 'legendario':
-        return Colors.cyanAccent;
-      case 'épico':
-      case 'epico':
-        return Colors.deepPurpleAccent;
-      case 'difícil':
-      case 'dificil':
-        return Colors.orange;
-      case 'medio':
-        return Colors.blue;
-      case 'fácil':
-      case 'facil':
-      case 'común':
-      case 'comun':
-      case 'raro':
-        return Colors.green;
-      default:
-        return Colors.grey;
-    }
-  }
-
   String _getNextMilestoneDescription(
     String groupId,
     int currentProgress,
@@ -163,66 +84,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       }
     }
     return (milestonesData.last['xp'] as int?) ?? fallback;
-  }
-
-  Map<String, dynamic> _getAchievementBadgeStyle(
-    Map<String, dynamic> achievement,
-    int currentProgress,
-    List<int> milestones,
-    bool isUnlocked,
-  ) {
-    final int totalStages = milestones.length;
-    if (totalStages <= 1) {
-      final Color color = _getRarityColor(achievement['rarity'] as String);
-      return {
-        'type': 'gem',
-        'label': achievement['rarity'] as String,
-        'color': isUnlocked ? color : Colors.grey,
-        'borderColor': isUnlocked
-            ? color.withValues(alpha: 0.5)
-            : Colors.transparent,
-        'bgColor': isUnlocked
-            ? color.withValues(alpha: 0.2)
-            : Colors.grey.withValues(alpha: 0.2),
-        'icon': _getIconData(achievement['icon_name'] as String),
-      };
-    }
-    int currentStageIndex = 0;
-    for (int i = 0; i < totalStages; i++) {
-      if (currentProgress >= milestones[i]) {
-        currentStageIndex = i + 1;
-      }
-    }
-    if (totalStages == 2 && currentStageIndex == 2) {
-      currentStageIndex = 3;
-    }
-    Color color;
-    String label;
-    if (currentStageIndex >= 3) {
-      label = 'Maestro (Oro)';
-      color = const Color(0xFFFFD700);
-    } else if (currentStageIndex == 2) {
-      label = 'Fanático (Plata)';
-      color = const Color(0xFFC0C0C0);
-    } else if (currentStageIndex == 1) {
-      label = 'Novato (Bronce)';
-      color = const Color(0xFFCD7F32);
-    } else {
-      label = 'Bloqueado';
-      color = Colors.grey;
-    }
-    return {
-      'type': 'medal',
-      'label': label,
-      'color': color,
-      'borderColor': isUnlocked
-          ? color.withValues(alpha: 0.5)
-          : Colors.transparent,
-      'bgColor': isUnlocked
-          ? color.withValues(alpha: 0.2)
-          : Colors.grey.withValues(alpha: 0.2),
-      'icon': _getIconData(achievement['icon_name'] as String),
-    };
   }
 
   Widget _buildLevelHeader() {
@@ -467,16 +328,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final achievement = filteredAchievements[index];
                       final String aId = achievement['id'] as String;
-                      String groupId = aId;
-                      final matchSuffix = RegExp(
-                        r'_(\d+|all)$',
-                      ).firstMatch(aId);
-                      if (matchSuffix != null) {
-                        groupId = aId.substring(
-                          0,
-                          aId.length - matchSuffix.group(0)!.length,
-                        );
-                      }
+                      final String groupId =
+                          AchievementUtils.extractSagaGroupId(aId);
                       final milestonesData =
                           _sagaMilestones[groupId] ??
                           <Map<String, dynamic>>[
@@ -518,18 +371,17 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         }
                       }
 
-                      final badgeStyle = _getAchievementBadgeStyle(
-                        achievement,
-                        currentProgress,
-                        milestones,
-                        isUnlocked,
+                      final badgeStyle = AchievementUiUtils.resolveBadgeStyle(
+                        achievement: achievement,
+                        currentProgress: currentProgress,
+                        milestones: milestones,
+                        isUnlocked: isUnlocked,
                       );
-                      final Color badgeColor = badgeStyle['color'] as Color;
-                      final Color borderColor =
-                          badgeStyle['borderColor'] as Color;
-                      final Color bgColor = badgeStyle['bgColor'] as Color;
-                      final CorpusIconKind badgeIcon = badgeStyle['icon'] as CorpusIconKind;
-                      final bool isMedal = badgeStyle['type'] == 'medal';
+                      final Color badgeColor = badgeStyle.color;
+                      final Color borderColor = badgeStyle.borderColor;
+                      final Color bgColor = badgeStyle.bgColor;
+                      final CorpusIconKind badgeIcon = badgeStyle.icon;
+                      final bool isMedal = badgeStyle.type == 'medal';
                       return Card(
                         margin: EdgeInsets.zero,
                         elevation: isUnlocked ? 4 : 0,
@@ -541,31 +393,21 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         child: InkWell(
                           borderRadius: CorpusThemeExtension.of(context).radiusLarge,
                           onTap: () {
-                            int? companyId;
-                            int? collectionId;
-                            int? franchiseId;
-                            int? collectionId2;
-                            int? franchiseId2;
-                            final String aId = achievement['id'] as String;
-                            for (final entry
-                                in AchievementUtils
-                                    .achievementIgdbIds
-                                    .entries) {
-                              if (aId.startsWith(entry.key)) {
-                                companyId = entry.value['companyId'];
-                                collectionId = entry.value['collectionId'];
-                                franchiseId = entry.value['franchiseId'];
-                                collectionId2 = entry.value['collectionId2'];
-                                franchiseId2 = entry.value['franchiseId2'];
-                                break;
-                              }
-                            }
+                            final igdbIds =
+                                AchievementUtils.resolveIgdbIdsForGroup(groupId);
+                            if (igdbIds == null) return;
+                            final int? companyId = igdbIds['companyId'];
+                            final int? collectionId = igdbIds['collectionId'];
+                            final int? franchiseId = igdbIds['franchiseId'];
+                            final int? collectionId2 = igdbIds['collectionId2'];
+                            final int? franchiseId2 = igdbIds['franchiseId2'];
                             if (companyId != null ||
                                 collectionId != null ||
                                 franchiseId != null) {
                               context
                                   .pushAchievementGames(
                                     AchievementGamesArgs(
+                                      userId: widget.userId,
                                       achievementId: groupId,
                                       achievementName:
                                           achievement['name'] as String,

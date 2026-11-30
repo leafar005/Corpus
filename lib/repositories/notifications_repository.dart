@@ -11,6 +11,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/postgrest_utils.dart';
+import 'auth_repository.dart';
+import 'shared/partners_data_source.dart';
 
 /// Resultado de cargar una página de notificaciones.
 class NotificationsPageResult {
@@ -41,13 +43,41 @@ class ReviewNavigationData {
 }
 
 class NotificationsRepository {
-  NotificationsRepository({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+  NotificationsRepository({
+    SupabaseClient? client,
+    PartnersDataSource? partnersDataSource,
+  }) : _injectedClient = client,
+       _partners = partnersDataSource;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
+  final PartnersDataSource? _partners;
+
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  PartnersDataSource get _partnersDs =>
+      _partners ?? PartnersDataSource(client: _client);
+
+  /// ID del usuario autenticado, o `null`.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Whether the current user is a guest (not logged in).
-  bool get isGuest => _client.auth.currentUser == null;
+  bool get isGuest => currentUserId == null;
 
   /// Página de notificaciones del usuario actual, más reciente primero,
   /// con los datos del autor (actor) embebidos.
@@ -173,33 +203,13 @@ class NotificationsRepository {
           ? Map<String, dynamic>.from(rawGames)
           : <String, dynamic>{};
 
-      final rawPartnerIds = reviewData['partner_ids'];
-      final partnerIds = rawPartnerIds is List
-          ? rawPartnerIds.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
-          : const <String>[];
-
-      if (partnerIds.isNotEmpty) {
-        try {
-          final partnersRes = await _client
-              .from('users')
-              .select(kPublicUserBasicColumns)
-              .inFilter('id', partnerIds);
-          final partnersById = <String, Map<String, dynamic>>{};
-          for (final p in (partnersRes as List).whereType<Map>()) {
-            final map = Map<String, dynamic>.from(p);
-            final pid = map['id']?.toString();
-            if (pid != null) partnersById[pid] = map;
-          }
-          reviewData['partners'] = [
-            for (final pid in partnerIds)
-              if (partnersById.containsKey(pid)) partnersById[pid]!,
-          ];
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint(
-              '[NotificationsRepository] Error cargando partners: $e',
-            );
-          }
+      try {
+        await _partnersDs.injectPartners([reviewData]);
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint(
+            '[NotificationsRepository] Error cargando partners: $e',
+          );
         }
       }
 
@@ -236,5 +246,87 @@ class NotificationsRepository {
       );
       return null;
     }
+  }
+
+  /// Carga las preferencias de notificaciones del usuario actual.
+  Future<Map<String, bool>> fetchNotificationPreferences() async {
+    const defaults = <String, bool>{
+      'friend_started_playing': true,
+      'friend_finished_game': true,
+      'friend_wishlisted_game': true,
+      'new_bundle': true,
+      'bundle_expiring': true,
+      'comment_on_review': true,
+      'reply_to_comment': true,
+    };
+
+    final userId = currentUserId;
+    if (userId == null) return Map<String, bool>.from(defaults);
+
+    final data = await _client
+        .from('notification_preferences')
+        .select(kNotificationPrefsColumns)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+    if (data == null) return Map<String, bool>.from(defaults);
+    return <String, bool>{
+      for (final entry in defaults.entries)
+        entry.key: (data[entry.key] as bool?) ?? entry.value,
+    };
+  }
+
+  /// Persiste las preferencias de notificaciones del usuario actual.
+  Future<void> saveNotificationPreferences(Map<String, bool> prefs) async {
+    final userId = requireAuthenticatedUserId(_client);
+    await _client.from('notification_preferences').upsert({
+      'user_id': userId,
+      'friend_started_playing': prefs['friend_started_playing'] ?? true,
+      'friend_finished_game': prefs['friend_finished_game'] ?? true,
+      'friend_wishlisted_game': prefs['friend_wishlisted_game'] ?? true,
+      'new_bundle': prefs['new_bundle'] ?? true,
+      'bundle_expiring': prefs['bundle_expiring'] ?? true,
+      'comment_on_review': prefs['comment_on_review'] ?? true,
+      'reply_to_comment': prefs['reply_to_comment'] ?? true,
+      'updated_at': DateTime.now().toIso8601String(),
+    }, onConflict: 'user_id');
+  }
+
+  /// Suscribe el badge de notificaciones no leídas en Realtime para [userId].
+  RealtimeUnsubscribe? subscribeNotificationsBadge({
+    required String userId,
+    required VoidCallback onChanged,
+    required VoidCallback onReconnected,
+  }) {
+    final client = _clientOrNull;
+    if (client == null) return null;
+
+    var subscribedOnce = false;
+    final channel = client
+        .channel('unread_notifications_badge:$userId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'recipient_id',
+            value: userId,
+          ),
+          callback: (_) => onChanged(),
+        )
+        .subscribe((status, error) {
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            if (subscribedOnce) {
+              onReconnected();
+            } else {
+              subscribedOnce = true;
+            }
+          }
+        });
+
+    return () async {
+      await client.removeChannel(channel);
+    };
   }
 }

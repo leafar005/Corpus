@@ -36,10 +36,31 @@ class LibraryGameOption {
 }
 
 class CollectionRepository {
-  CollectionRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  CollectionRepository({SupabaseClient? client}) : _injectedClient = client;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
+
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// ID del usuario actualmente autenticado, o `null`.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   final Map<String, Future<void>> _platformWriteLocks = {};
 
   Future<T> _runSerialized<T>(String key, Future<T> Function() action) {
@@ -408,5 +429,21 @@ class CollectionRepository {
     }
 
     return options;
+  }
+
+  /// Persiste la lista de plataformas resueltas desde IGDB en caché del catálogo
+  /// `games` (mejor esfuerzo, no lanza excepción).
+  Future<void> cacheResolvedGamePlatforms(
+    int gameId,
+    List<String> platformNames,
+  ) async {
+    try {
+      await _client
+          .from('games')
+          .update({'platforms': platformNames})
+          .eq('igdb_id', gameId);
+    } catch (e) {
+      debugPrint('[CollectionRepository] Error guardando plataformas cache: $e');
+    }
   }
 }

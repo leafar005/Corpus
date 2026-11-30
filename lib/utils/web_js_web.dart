@@ -1,9 +1,20 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
+
+void configureWebUrlStrategyImpl() {
+  try {
+    if (!ui_web.isCustomUrlStrategySet) {
+      ui_web.urlStrategy = null;
+    }
+  } catch (e) {
+    debugPrint('[WebJs] No se pudo desactivar urlStrategy por defecto: $e');
+  }
+}
 
 void dispatchCorpusReadyImpl() {
   try {

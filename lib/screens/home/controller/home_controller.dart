@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../repositories/auth_repository.dart';
+import '../../../repositories/home_repository.dart';
 import '../../../services/igdb_service.dart';
-import '../../../utils/postgrest_utils.dart';
+import '../../../services/user_settings_service.dart';
 import '../../../utils/safe_change_notifier.dart';
 
 // ─── Modelos de datos por fase ──────────────────────────────────────────────
@@ -48,17 +48,22 @@ class HomePhaseTwoData {
 
 /// Controller para [HomeScreen].
 ///
-/// Encapsula `_fetchPhaseOne` y `_fetchPhaseTwo`, que antes vivían directamente
-/// en `_HomeScreenState`. La pantalla se queda solo con los `ScrollController`
-/// y los `ValueNotifier` de scroll arrows (estado puramente de UI).
-///
-/// Expone las dos fases como [phaseOneFuture] (para el FutureBuilder existente)
-/// y las propiedades [phaseTwoData] / [phaseTwoLoaded] que se actualizan con
-/// `notifyListeners` cuando la fase 2 termina.
+/// Encapsula `_fetchPhaseOne` y `_fetchPhaseTwo` delegando todas las consultas
+/// de base de datos en [HomeRepository] y las preferencias locales/nube en
+/// [UserSettingsService].
 class HomeController extends SafeChangeNotifier {
-  HomeController();
+  HomeController({
+    HomeRepository? homeRepository,
+    UserSettingsService? settingsService,
+  }) : _injectedRepo = homeRepository,
+       _injectedSettings = settingsService;
 
-  final _client = Supabase.instance.client;
+  final HomeRepository? _injectedRepo;
+  final UserSettingsService? _injectedSettings;
+
+  late final HomeRepository _repo = _injectedRepo ?? HomeRepository();
+  late final UserSettingsService _settingsService =
+      _injectedSettings ?? UserSettingsService();
 
   // ── Estado público ─────────────────────────────────────────────────────────
 
@@ -71,8 +76,8 @@ class HomeController extends SafeChangeNotifier {
   bool phaseTwoLoaded = false;
   int _reloadGen = 0;
 
-  bool get isGuest => _client.auth.currentUser == null;
-
+  bool get isGuest => _repo.isGuest;
+  Stream<CorpusAuthChangeEvent> get onAuthEvent => _repo.onAuthEvent;
 
   // ── Ciclo de carga ─────────────────────────────────────────────────────────
 
@@ -122,132 +127,56 @@ class HomeController extends SafeChangeNotifier {
   // ── FASE 1 ─────────────────────────────────────────────────────────────────
 
   Future<HomePhaseOneData> _fetchPhaseOne() async {
-    final currentUser = _client.auth.currentUser;
-    final prefsFuture = SharedPreferences.getInstance();
+    final appearanceFuture = _settingsService.loadHomeAppearanceSettings();
+    final userData = await _repo.fetchUserPlayingPhaseOne();
+    final games = userData.playingGames;
 
-    String displayName = '';
-    List<Map<String, dynamic>> games = [];
-
-    if (currentUser != null) {
-      final userId = currentUser.id;
-
-      final results =
-          await Future.wait<dynamic>([
-            _client
-                .from('users')
-                .select('display_name, username')
-                .eq('id', userId)
-                .maybeSingle(),
-            _client
-                .from('user_games')
-                .select('$kUserGameColumns, games($kGameCardColumns)')
-                .eq('user_id', userId)
-                .eq('status', 'playing')
-                .limit(100),
-            _client
-                .from('reviews')
-                .select('game_id')
-                .eq('user_id', userId)
-                .eq('status', 'playing')
-                .eq('completion_type', 'on_hold'),
-          ]).timeout(
-            const Duration(seconds: 20),
-            onTimeout: () => throw TimeoutException(
-              'HomeController: timeout al cargar datos del usuario (>20s)',
-            ),
-          );
-
-      final userResp = results[0] as Map<String, dynamic>?;
-      displayName = (userResp?['display_name'] as String?)?.isNotEmpty == true
-          ? userResp!['display_name'] as String
-          : (userResp?['username'] as String?)?.isNotEmpty == true
-          ? userResp!['username'] as String
-          : (currentUser.email?.split('@').first ?? 'tu');
-
-      games = List<Map<String, dynamic>>.from(results[1] as List<dynamic>);
-
-      final onHoldReviews = results[2] as List<dynamic>;
-      if (onHoldReviews.isNotEmpty) {
-        final onHoldGameIds = onHoldReviews
-            .map((r) => (r['game_id'] as num).toInt())
-            .toSet();
-        games.removeWhere(
-          (g) => onHoldGameIds.contains((g['game_id'] as num).toInt()),
+    // Screenshots: batch único de IGDB
+    final igdbIds = games
+        .map((g) => (g['game_id'] as num?)?.toInt())
+        .whereType<int>()
+        .toList();
+    if (igdbIds.isNotEmpty) {
+      try {
+        final igdbData = await IGDBService.getGamesByIds(igdbIds);
+        final screenshotsMap = <int, List<String>>{};
+        for (final item in igdbData) {
+          final id = item['id'] as int;
+          final screenshots = item['screenshots'] as List<dynamic>? ?? [];
+          screenshotsMap[id] = screenshots
+              .map(
+                (s) => IGDBService.getScreenshotUrl(s['image_id'] as String?),
+              )
+              .where((url) => url.isNotEmpty)
+              .toList();
+        }
+        for (final game in games) {
+          final id = game['game_id'] as int;
+          game['screenshots_list'] = screenshotsMap[id] ?? [];
+        }
+      } catch (e) {
+        debugPrint(
+          '[HomeController] Error obteniendo capturas para inicio: $e',
         );
       }
-
-      // Screenshots: batch único de IGDB
-      final igdbIds = games.map((g) => g['game_id'] as int).toList();
-      if (igdbIds.isNotEmpty) {
-        try {
-          final igdbData = await IGDBService.getGamesByIds(igdbIds);
-          final screenshotsMap = <int, List<String>>{};
-          for (final item in igdbData) {
-            final id = item['id'] as int;
-            final screenshots = item['screenshots'] as List<dynamic>? ?? [];
-            screenshotsMap[id] = screenshots
-                .map(
-                  (s) => IGDBService.getScreenshotUrl(s['image_id'] as String?),
-                )
-                .where((url) => url.isNotEmpty)
-                .toList();
-          }
-          for (final game in games) {
-            final id = game['game_id'] as int;
-            game['screenshots_list'] = screenshotsMap[id] ?? [];
-          }
-        } catch (e) {
-          debugPrint(
-            '[HomeController] Error obteniendo capturas para inicio: $e',
-          );
-        }
-      }
     }
 
-    final prefs = await prefsFuture;
-    final savedOrder =
-        prefs.getStringList('home_sections_order') ??
-        ['hero', 'stash_activity', 'anticipated_games'];
-    final savedHidden = prefs.getStringList('home_sections_hidden') ?? [];
-    final anticipatedCountdownStyle =
-        prefs.getString('anticipated_countdown_style') ?? 'days_only';
-    final wishlistCountdownStyle =
-        prefs.getString('wishlist_countdown_style') ??
-        prefs.getString('anticipated_countdown_style') ??
-        'days_only';
-    final bundlesEndingSoonDays =
-        prefs.getInt('home_bundles_ending_soon_days') ?? 3;
-
-    const defaultOrder = [
-      'hero',
-      'bundles_ending_soon',
-      'stash_activity',
-      'wishlist_anticipated',
-      'anticipated_games',
-    ];
-    List<String> loadedOrder = List<String>.from(savedOrder);
-    for (int i = 0; i < defaultOrder.length; i++) {
-      if (!loadedOrder.contains(defaultOrder[i])) {
-        loadedOrder.insert(i.clamp(0, loadedOrder.length), defaultOrder[i]);
-      }
-    }
-    loadedOrder.removeWhere((key) => !defaultOrder.contains(key));
-
+    final appearance = await appearanceFuture;
     return HomePhaseOneData(
       games: games,
-      displayName: displayName,
-      sectionsOrder: loadedOrder,
-      sectionsHidden: savedHidden.toSet(),
-      anticipatedCountdownStyle: anticipatedCountdownStyle,
-      wishlistCountdownStyle: wishlistCountdownStyle,
-      bundlesEndingSoonDays: bundlesEndingSoonDays,
+      displayName: userData.displayName,
+      sectionsOrder: appearance.order,
+      sectionsHidden: appearance.hidden,
+      anticipatedCountdownStyle: appearance.anticipatedStyle,
+      wishlistCountdownStyle: appearance.wishlistStyle,
+      bundlesEndingSoonDays: appearance.bundlesDays,
     );
   }
 
   // ── FASE 2 ─────────────────────────────────────────────────────────────────
 
   Future<HomePhaseTwoData> _fetchPhaseTwo() async {
-    final currentUser = _client.auth.currentUser;
+    final userId = _repo.currentUserId;
 
     final anticipatedFuture = IGDBService.getMostAnticipatedGames().catchError((
       e,
@@ -256,31 +185,14 @@ class HomeController extends SafeChangeNotifier {
       return <dynamic>[];
     });
 
-    final reviewsFuture = currentUser != null
-        ? _client
-              .from('stash_community_reviews')
-              .select('*, games(title, cover_url)')
-              .eq('source_context', 'recent_activity_feed')
-              .order('stash_created_at', ascending: false)
-              .limit(25)
-              .then((r) => List<Map<String, dynamic>>.from(r))
-              .catchError((e) {
-                debugPrint('[HomeController] Error reseñas globales: $e');
-                return <Map<String, dynamic>>[];
-              })
+    final reviewsFuture = userId != null
+        ? _repo.fetchGlobalStashReviews()
         : Future.value(<Map<String, dynamic>>[]);
 
     Future<List<dynamic>> wishlistFuture() async {
-      if (currentUser == null) return [];
+      if (userId == null) return [];
       try {
-        final wishlistResp = await _client
-            .from('user_games')
-            .select('game_id')
-            .eq('user_id', currentUser.id)
-            .eq('status', 'wishlist');
-        final wishlistGameIds = List<Map<String, dynamic>>.from(
-          wishlistResp,
-        ).map((g) => g['game_id'] as int).toList();
+        final wishlistGameIds = await _repo.fetchWishlistGameIds(userId);
         if (wishlistGameIds.isEmpty) return [];
         return await IGDBService.getUpcomingGamesByIds(wishlistGameIds);
       } catch (e) {
@@ -298,14 +210,7 @@ class HomeController extends SafeChangeNotifier {
         final limitDate = DateTime.now().add(
           Duration(days: p1.bundlesEndingSoonDays),
         );
-        final resp = await _client
-            .from('active_bundles')
-            .select(kActiveBundleColumns)
-            .gte('end_date', DateTime.now().toIso8601String())
-            .lte('end_date', limitDate.toIso8601String())
-            .order('end_date', ascending: true)
-            .limit(50);
-        return List<Map<String, dynamic>>.from(resp);
+        return await _repo.fetchActiveBundles(endingBefore: limitDate);
       } catch (e) {
         debugPrint('[HomeController] Error bundles por terminar: $e');
         return [];

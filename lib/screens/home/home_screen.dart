@@ -4,8 +4,9 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../utils/igdb_constants.dart';
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import '../../repositories/auth_repository.dart';
+import '../../state/session_state.dart';
 import '../../widgets/corpus_network_image.dart';
 import '../../models/models.dart';
 import '../../widgets/game_card.dart';
@@ -14,6 +15,7 @@ import 'hero_showcase.dart';
 import 'anticipated_games_section.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
+import '../../widgets/design/corpus_card.dart';
 import '../../widgets/p5r_styled_panel.dart';
 import '../../widgets/system_chrome_wrapper.dart';
 
@@ -61,31 +63,33 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   late final HomeController _controller;
-  StreamSubscription<AuthState>? _authSub;
+  late final SessionState _session;
+  StreamSubscription<CorpusAuthChangeEvent>? _authSub;
 
   bool get _isGuest => _controller.isGuest;
 
   @override
   void initState() {
     super.initState();
+    _session = SessionScope.of(context);
     _controller = HomeController();
     _controller.addListener(() {
       if (mounted) setState(() {});
     });
     _controller.reload();
 
-    libraryUpdateNotifier.addListener(_onLibraryUpdated);
+    _session.libraryUpdate.addListener(_onLibraryUpdated);
     _latestReviewsScrollController.addListener(_updateScrollArrows);
     _bundlesScrollController.addListener(_updateBundlesScrollArrows);
-    tabScrollToTopNotifiers[0].addListener(_onScrollToTop);
+    _session.scrollToTopFor(CorpusTab.home).addListener(_onScrollToTop);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _updateScrollArrows();
       _updateBundlesScrollArrows();
     });
-    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+    _authSub = _controller.onAuthEvent.listen((event) {
       if (!mounted) return;
-      if (data.event == AuthChangeEvent.signedIn ||
-          data.event == AuthChangeEvent.signedOut) {
+      if (event == CorpusAuthChangeEvent.signedIn ||
+          event == CorpusAuthChangeEvent.signedOut) {
         _controller.reload(clearCache: true);
       }
     });
@@ -109,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _controller.dispose();
-    tabScrollToTopNotifiers[0].removeListener(_onScrollToTop);
+    _session.scrollToTopFor(CorpusTab.home).removeListener(_onScrollToTop);
     _mainScrollController.dispose();
     _latestReviewsScrollController.removeListener(_updateScrollArrows);
     _latestReviewsScrollController.dispose();
@@ -120,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _canScrollBundlesLeft.dispose();
     _canScrollBundlesRight.dispose();
     _currentBundlePage.dispose();
-    libraryUpdateNotifier.removeListener(_onLibraryUpdated);
+    _session.libraryUpdate.removeListener(_onLibraryUpdated);
     _authSub?.cancel();
     super.dispose();
   }
@@ -465,7 +469,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     );
 
-                    return CorpusStyledPanel(
+                    return CorpusCard(
+                      bordered: true,
                       margin: const EdgeInsets.symmetric(horizontal: 4),
                       padding: const EdgeInsets.all(16),
                       child: LayoutBuilder(
@@ -882,7 +887,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.only(right: 16),
                         child: SizedBox(
                           width: 280,
-                          child: CorpusStyledPanel(
+                          child: CorpusCard(
+                            bordered: true,
                             padding: const EdgeInsets.all(12),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

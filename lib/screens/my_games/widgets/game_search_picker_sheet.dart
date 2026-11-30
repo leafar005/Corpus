@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/models/models.dart';
+import 'package:corpus/repositories/review_repository.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import '../../../utils/igdb_constants.dart';
-import '../../../utils/postgrest_utils.dart';
 
 /// Modal para elegir un juego de los juegos terminados del usuario.
 Future<Game?> showGameSearchPicker(
@@ -65,54 +64,28 @@ class _GameSearchPickerSheetState extends State<GameSearchPickerSheet> {
   }
 
   Future<void> _loadBeatenGames() async {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _error = 'Inicia sesión para ver tus juegos terminados.';
-        });
-      }
-      return;
-    }
-
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
     try {
-      final rows = await Supabase.instance.client
-          .from('user_games')
-          .select('rating, status, games!inner($kGameCardColumns)')
-          .eq('user_id', userId)
-          .eq('status', 'beaten')
-          .order('updated_at', ascending: false)
-          .limit(2000);
+      final result = await ReviewRepository().fetchBeatenGamesForPicker(
+        excludeGameIds: widget.excludeGameIds,
+      );
 
       if (!mounted) return;
 
-      final list = <Game>[];
-      final ratings = <int, double>{};
-      for (final row in rows as List) {
-        final map = Map<String, dynamic>.from(row as Map);
-        final gameRaw = map['games'];
-        if (gameRaw == null) continue;
-        final gameMap = Map<String, dynamic>.from(gameRaw as Map);
-        final game = Game.fromMap(gameMap);
-        final rating = (map['rating'] as num?)?.toDouble();
-        if (rating != null && rating > 0) {
-          ratings[game.igdbId] = rating;
-        }
-        if (!widget.excludeGameIds.contains(game.igdbId)) {
-          list.add(game);
-        }
-      }
-
       setState(() {
-        _beatenGames = list;
-        _ratingsByGameId = ratings;
+        _beatenGames = result.games;
+        _ratingsByGameId = result.ratingsByGameId;
         _isLoading = false;
+      });
+    } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
       });
     } catch (e) {
       if (!mounted) return;

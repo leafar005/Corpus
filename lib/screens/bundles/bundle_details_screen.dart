@@ -7,6 +7,7 @@ import 'package:corpus/utils/url_utils.dart';
 import 'package:corpus/widgets/corpus_section_title.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 
 class BundleDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> bundleData;
@@ -202,7 +203,7 @@ class _BundleDetailsScreenState extends State<BundleDetailsScreen> {
                   if (allGames.isEmpty) return const SizedBox.shrink();
 
                   return ValueListenableBuilder<int>(
-                    valueListenable: mobileGridColumnsNotifier,
+                    valueListenable: SessionScope.of(context).mobileGridColumns,
                     builder: (context, columns, child) {
                       return GridView.builder(
                         shrinkWrap: true,
@@ -231,7 +232,7 @@ class _BundleDetailsScreenState extends State<BundleDetailsScreen> {
 
                 // Render normal por Tiers
                 return ValueListenableBuilder<int>(
-                  valueListenable: mobileGridColumnsNotifier,
+                  valueListenable: SessionScope.of(context).mobileGridColumns,
                   builder: (context, columns, child) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

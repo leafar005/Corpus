@@ -4,6 +4,7 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/services/import_service.dart';
 import 'package:corpus/services/igdb_service.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/screens/library/review_modal.dart';
 import 'package:corpus/widgets/corpus_section_title.dart';
 import 'package:corpus/utils/format_utils.dart';
@@ -95,7 +96,7 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
           context,
           rootNavigator: true,
         ).pop(); // Destruye el spinner de carga siempre
-        libraryUpdateNotifier.value++; // Refresca biblioteca y feed
+        SessionScope.of(context).notifyLibraryUpdated();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -444,7 +445,6 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
       context: context,
       gameData: row.igdbData ?? {},
       enrichedData: const {},
-      isSaving: false,
       currentRating: row.rating ?? 0.0,
       currentRatingGameplay: 0.0,
       currentRatingNarrative: 0.0,

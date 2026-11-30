@@ -2,8 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/repositories/auth_repository.dart';
+import 'package:corpus/repositories/integrations_repository.dart';
 import 'package:corpus/services/import_service.dart';
 import 'package:corpus/routes/app_routes.dart';
 import 'package:corpus/routes/corpus_router.dart';
@@ -11,10 +12,12 @@ import '../../widgets/corpus_section_title.dart';
 
 class SteamImportProgressScreen extends StatefulWidget {
   final int minPlaytimeMinutes;
+  final IntegrationsRepository? repository;
 
   const SteamImportProgressScreen({
     super.key,
     required this.minPlaytimeMinutes,
+    this.repository,
   });
 
   @override
@@ -23,7 +26,9 @@ class SteamImportProgressScreen extends StatefulWidget {
 }
 
 class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
-  RealtimeChannel? _subscription;
+  late final IntegrationsRepository _repo =
+      widget.repository ?? IntegrationsRepository();
+  RealtimeUnsubscribe? _unsubscribe;
 
   String _status = 'Iniciando importación...';
   int _processedGames = 0;
@@ -40,58 +45,36 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
   }
 
   void _subscribeToProgress() {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
-
-    _subscription = Supabase.instance.client
-        .channel('public:steam_import_jobs')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'steam_import_jobs',
-          filter: PostgresChangeFilter(
-            type: PostgresChangeFilterType.eq,
-            column: 'user_id',
-            value: userId,
-          ),
-          callback: (payload) {
-            final newRecord = payload.newRecord;
-            if (newRecord.isNotEmpty) {
-              if (mounted) {
-                setState(() {
-                  _processedGames = newRecord['processed_games'] as int? ?? 0;
-                  _totalGames = newRecord['total_games'] as int? ?? 0;
-                  final status = newRecord['status'] as String?;
-                  if (status == 'failed') {
-                    _isError = true;
-                    _status = newRecord['error_message'] == 'PRIVATE_PROFILE'
-                        ? 'Tu perfil de Steam es privado. Haz pública tu biblioteca.'
-                        : 'Error en la importación: ${newRecord['error_message']}';
-                  } else if (status == 'completed') {
-                    _isDone = true;
-                    _status = '¡Importación completada!';
-                  } else {
-                    _status =
-                        'Procesando $_processedGames de $_totalGames juegos...';
-                  }
-                });
-              }
-            }
-          },
-        )
-        .subscribe();
+    _unsubscribe = _repo.subscribeSteamImportJobs(
+      onRecord: (newRecord) {
+        if (!mounted) return;
+        setState(() {
+          _processedGames = newRecord['processed_games'] as int? ?? 0;
+          _totalGames = newRecord['total_games'] as int? ?? 0;
+          final status = newRecord['status'] as String?;
+          if (status == 'failed') {
+            _isError = true;
+            _status = newRecord['error_message'] == 'PRIVATE_PROFILE'
+                ? 'Tu perfil de Steam es privado. Haz pública tu biblioteca.'
+                : 'Error en la importación: ${newRecord['error_message']}';
+          } else if (status == 'completed') {
+            _isDone = true;
+            _status = '¡Importación completada!';
+          } else {
+            _status = 'Procesando $_processedGames de $_totalGames juegos...';
+          }
+        });
+      },
+    );
   }
 
   Future<void> _runImportLoop() async {
     bool done = false;
     while (!done && !_isError && mounted) {
       try {
-        final res = await Supabase.instance.client.functions.invoke(
-          'steam-library-import',
-          body: {'minPlaytimeMinutes': widget.minPlaytimeMinutes},
+        final data = await _repo.invokeSteamLibraryImportBatch(
+          minPlaytimeMinutes: widget.minPlaytimeMinutes,
         );
-
-        final data = res.data;
         if (data != null) {
           final catalogList = data['catalogGames'] as List<dynamic>? ?? [];
           final userList = data['userGames'] as List<dynamic>? ?? [];
@@ -144,17 +127,16 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
             });
           }
         }
-      } on FunctionException catch (e) {
+      } on IntegrationException catch (e) {
         done = true;
         if (mounted) {
           setState(() {
             _isError = true;
-            String msg = (e.details ?? e.toString()).toString();
-            if (msg.contains('PRIVATE_PROFILE')) {
+            if (e.isPrivateProfile || e.message.contains('PRIVATE_PROFILE')) {
               _status =
                   'Tu perfil de Steam es privado. Por favor, haz pública tu biblioteca en Steam y vuelve a intentarlo.';
             } else {
-              _status = 'Error en la Edge Function: $msg';
+              _status = 'Error en la Edge Function: ${e.message}';
             }
           });
         }
@@ -172,23 +154,10 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
 
   @override
   void dispose() {
-    final channel = _subscription;
-    _subscription = null;
-    if (channel != null) {
-      try {
-        unawaited(
-          Supabase.instance.client.removeChannel(channel).then<void>(
-            (_) {},
-            onError: (Object e) {
-              debugPrint(
-                '[SteamImportProgressScreen] Error removing channel: $e',
-              );
-            },
-          ),
-        );
-      } catch (e) {
-        debugPrint('[SteamImportProgressScreen] Error removing channel: $e');
-      }
+    final unsubscribe = _unsubscribe;
+    _unsubscribe = null;
+    if (unsubscribe != null) {
+      unawaited(unsubscribe());
     }
     super.dispose();
   }

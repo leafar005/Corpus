@@ -1,7 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/services/igdb_service.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 
@@ -85,12 +86,9 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
         if (names.isNotEmpty) {
           _gamePlatforms = names;
           // Persistir en Supabase para futuras consultas
-          Supabase.instance.client
-              .from('games')
-              .update({'platforms': names})
-              .eq('igdb_id', gameId)
-              .then((_) {})
-              .catchError((_) {});
+          unawaited(
+            CollectionRepository().cacheResolvedGamePlatforms(gameId, names),
+          );
         }
       }
     } catch (_) {
@@ -130,7 +128,7 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
       maxChildSize: 0.92,
       builder: (context, scrollController) {
         return ValueListenableBuilder<bool>(
-          valueListenable: floatingMobileNavNotifier,
+          valueListenable: SessionScope.of(context).floatingMobileNav,
           builder: (context, _, _) => Padding(
             padding: EdgeInsets.fromLTRB(
               20,

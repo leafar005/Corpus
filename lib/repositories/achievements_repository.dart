@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../utils/achievement_utils.dart';
 import '../utils/postgrest_utils.dart';
 
 /// Datos cargados en paralelo para la pantalla de logros.
@@ -33,10 +34,30 @@ class AchievementsData {
 /// Las queries se disparan en paralelo con [Future.wait]; el tiempo total
 /// de carga es el de la query más lenta en vez de la suma de todas.
 class AchievementsRepository {
-  AchievementsRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  AchievementsRepository({SupabaseClient? client}) : _injectedClient = client;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
+
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// ID del usuario actualmente autenticado, o `null` si es invitado o no inicializado.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Carga todos los datos necesarios para renderizar la pantalla de logros.
   Future<AchievementsData> fetchAll(String userId) async {
@@ -140,5 +161,30 @@ class AchievementsRepository {
       reviews: reviews,
       userGames: userGames,
     );
+  }
+
+  /// Carga y deduplica el catálogo jugado del usuario (`reviews` + `user_games`)
+  /// para calcular o mostrar los juegos asociados a un grupo/saga de logros.
+  Future<List<Map<String, dynamic>>> fetchUserGamesAndReviewsForSaga(
+    String? requestedUserId,
+  ) async {
+    final userId = requestedUserId ?? currentUserId;
+    if (userId == null || userId.trim().isEmpty) return [];
+
+    final results = await Future.wait<dynamic>([
+      _client
+          .from('reviews')
+          .select('status, games($kGameCardColumns)')
+          .eq('user_id', userId)
+          .limit(5000),
+      _client
+          .from('user_games')
+          .select('status, games($kGameCardColumns)')
+          .eq('user_id', userId)
+          .limit(5000),
+    ]);
+    final reviewsResp = results[0] as List<dynamic>;
+    final userGamesResp = results[1] as List<dynamic>;
+    return AchievementUtils.deduplicateLibraryItems(reviewsResp, userGamesResp);
   }
 }

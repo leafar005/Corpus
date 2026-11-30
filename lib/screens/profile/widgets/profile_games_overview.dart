@@ -6,11 +6,11 @@ import '../../../models/models.dart';
 
 /// Visión general de juegos en el perfil: carruseles por estado con títulos clicables.
 class ProfileGamesOverview extends StatelessWidget {
-  final List<Map<String, dynamic>> wishlistGames;
-  final List<Map<String, dynamic>> toPlayGames;
-  final List<Map<String, dynamic>> playingGames;
-  final List<Map<String, dynamic>> beatenGames;
-  final List<Map<String, dynamic>> platinumGames;
+  final List<UserGame> wishlistGames;
+  final List<UserGame> toPlayGames;
+  final List<UserGame> playingGames;
+  final List<UserGame> beatenGames;
+  final List<UserGame> platinumGames;
   final int wishlistCount;
   final int toPlayCount;
   final int playingCount;
@@ -185,7 +185,7 @@ class ProfileGamesOverview extends StatelessWidget {
 
   Widget _buildCarousel(
     BuildContext context,
-    List<Map<String, dynamic>> games,
+    List<UserGame> games,
   ) {
     return SizedBox(
       height: 190,
@@ -195,12 +195,12 @@ class ProfileGamesOverview extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         itemCount: games.length,
         itemBuilder: (context, index) {
-          final game = games[index];
+          final entry = games[index];
           return Padding(
             padding: const EdgeInsets.only(right: 12.0),
             child: AspectRatio(
               aspectRatio: IgdbConstants.coverAspectRatio,
-              child: _buildGameCard(game),
+              child: _buildGameCard(entry),
             ),
           );
         },
@@ -208,11 +208,13 @@ class ProfileGamesOverview extends StatelessWidget {
     );
   }
 
-  Widget _buildGameCard(Map<String, dynamic> game) {
-    final userRating = (game['user_rating'] ?? 0).toDouble();
-    final completionType = game['completion_type'] as String?;
+  Widget _buildGameCard(UserGame entry) {
+    final userRating = entry.rating ?? 0.0;
+    final completionType = entry.completionType;
+    final game =
+        entry.game ?? Game(igdbId: entry.gameId, title: 'Sin título');
     return GameCard(
-      game: Game.fromMap(game),
+      game: game,
       isInLibrary: true,
       userRating: userRating,
       completionType: completionType,

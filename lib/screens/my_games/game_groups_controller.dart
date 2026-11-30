@@ -14,6 +14,8 @@ class GameGroupsController extends SafeChangeNotifier {
   final String userId;
   final GameGroupRepository _repo;
 
+  String? get currentUserId => _repo.currentUserId;
+
   bool isLoading = true;
   bool hasError = false;
   String? errorMessage;

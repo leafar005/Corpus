@@ -1,6 +1,6 @@
 import 'package:corpus/models/models.dart';
+import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import 'package:corpus/services/igdb_service.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/utils/comment_thread_utils.dart';
 import 'package:corpus/utils/format_utils.dart';
@@ -99,11 +99,19 @@ class _CommentCard extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () {
+              Navigator.pop(dialogContext, false);
+              AppNavigationController.instance
+                  .syncBrowserHistoryAfterProgrammaticPop();
+            },
             child: const Text('Cancelar'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () {
+              Navigator.pop(dialogContext, true);
+              AppNavigationController.instance
+                  .syncBrowserHistoryAfterProgrammaticPop();
+            },
             style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
             child: const Text('Eliminar'),
           ),
@@ -344,11 +352,7 @@ class _AttachedGamePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final title = (gameData['name'] ?? gameData['title'])?.toString() ?? 'Juego';
-    final coverUrl =
-        gameData['cover_url'] as String? ??
-        (gameData['cover']?['image_id'] != null
-            ? IGDBService.getCoverUrl(gameData['cover']['image_id'])
-            : null);
+    final coverUrl = resolveAttachedGameCoverUrl(gameData);
 
     return GestureDetector(
       onTap: () => context.pushGameDetails(Game.fromMap(gameData)),

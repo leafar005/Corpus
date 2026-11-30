@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'game_details/game_details_controller.dart';
 import 'game_details/game_links_tab.dart';
@@ -8,17 +9,15 @@ import 'game_details/game_info_tab.dart';
 import 'game_details/game_hero_section.dart';
 
 import 'package:image_picker/image_picker.dart';
-import 'package:corpus/globals.dart';
 import '../../services/igdb_service.dart';
 import '../../utils/igdb_constants.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../library/review_modal.dart';
+import '../../state/session_state.dart';
 import '../../widgets/achievement_toast.dart';
 import '../../models/models.dart';
 import '../../utils/format_utils.dart';
-import '../../utils/postgrest_utils.dart';
 import '../../utils/validation_utils.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class GameDetailsScreen extends StatefulWidget {
   final Game gameData;
@@ -38,7 +37,6 @@ class GameDetailsScreen extends StatefulWidget {
 
 class _GameDetailsScreenState extends State<GameDetailsScreen> {
   late final GameDetailsController _controller;
-  bool _isSaving = false;
   bool _isDeletingReview = false;
   int _selectedMainTabIndex = 0;
 
@@ -48,18 +46,12 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
   late final ScrollController _scrollController;
 
   // Delegate getters & setters to _controller for UI backwards compatibility
-  bool get _isGuest => _controller.isGuest;
-  bool get _inLibrary => _controller.inLibrary;
-  String get _status => _controller.status;
   double get _rating => _controller.rating;
   double get _ratingGameplay => _controller.ratingGameplay;
   double get _ratingNarrative => _controller.ratingNarrative;
   double get _ratingSoundtrack => _controller.ratingSoundtrack;
   double get _ratingVisuals => _controller.ratingVisuals;
 
-  UserProfile? get _userData => _controller.userData;
-  List<UserProfile> get _partnersData => _controller.partnersData;
-  List<Review> get _reviews => _controller.reviews;
   bool get _isEnriching => _controller.isEnriching;
   Map<String, dynamic> get _enrichedData => _controller.enrichedData;
   Map<String, dynamic>? get _timeToBeat => _controller.timeToBeat;
@@ -70,12 +62,8 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
   int? get _metacriticUserRatingCount => _controller.metacriticUserRatingCount;
   bool get _isLoadingMetacritic => _controller.isLoadingMetacritic;
   List<dynamic> get _relatedGames => _controller.relatedGames;
-  List<Map<String, dynamic>> get _stashReviews => _controller.stashReviews;
-  bool get _isLoadingStashReviews => _controller.isLoadingStashReviews;
   Map<String, dynamic>? get _stashStats => _controller.stashStats;
   bool get _isLoadingStashStats => _controller.isLoadingStashStats;
-  List<Map<String, dynamic>> get _friendsWithGame =>
-      _controller.friendsWithGame;
   List<String> get _infoTabOrder => _controller.infoTabOrder;
   Set<String> get _infoTabHidden => _controller.infoTabHidden;
 
@@ -237,11 +225,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
     if (!foundInRam || !hasCover) {
       bool showingSpinner = false;
       try {
-        final localDbGame = await Supabase.instance.client
-            .from('games')
-            .select(kGameDetailColumns)
-            .eq('igdb_id', id)
-            .maybeSingle();
+        final localDbGame = await _controller.fetchCatalogGameById(id);
 
         if (localDbGame != null &&
             (localDbGame['cover_url'] as String?)?.isNotEmpty == true) {
@@ -268,13 +252,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
                 igdbGame['cover']['image_id'],
               );
               cleanData['cover_url'] = newCoverUrl;
-              Supabase.instance.client
-                  .from('games')
-                  .update({'cover_url': newCoverUrl})
-                  .eq('igdb_id', id)
-                  .isFilter('cover_url', null)
-                  .then((_) {})
-                  .catchError((_) {});
+              unawaited(_controller.backfillMissingCoverInCatalog(id, newCoverUrl));
             }
             if (igdbGame['summary'] != null) {
               cleanData['summary'] = igdbGame['summary'];
@@ -303,27 +281,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
 
     if (!mounted) return;
 
-    if (MediaQuery.of(context).size.width >= 800) {
-      context.pushGameDetails(Game.fromMap(cleanData));
-    } else {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: false,
-        enableDrag: true,
-        builder: (_) => DraggableScrollableSheet(
-          initialChildSize: 1.0,
-          minChildSize: 0.5,
-          maxChildSize: 1.0,
-          expand: false,
-          snap: true,
-          builder: (context, scrollController) => GameDetailsScreen(
-            gameData: Game.fromMap(cleanData),
-            scrollController: scrollController,
-          ),
-        ),
-      );
-    }
+    await context.openGameDetailsAdaptive(Game.fromMap(cleanData));
   }
 
   void _showReviewModal({Review? existingReview}) {
@@ -335,17 +293,17 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
           : widget.gameData.toMap(),
       existingReview: existingReview,
       currentPartnerIds:
-          existingReview?.partnerIds ?? _partnersData.map((e) => e.id).toList(),
-      isSaving: _isSaving,
+          existingReview?.partnerIds ??
+          _controller.partnersData.map((e) => e.id).toList(),
       currentRating: _rating,
       currentRatingGameplay: _ratingGameplay,
       currentRatingNarrative: _ratingNarrative,
       currentRatingSoundtrack: _ratingSoundtrack,
       currentRatingVisuals: _ratingVisuals,
-      currentStatus: _status,
+      currentStatus: _controller.status,
       initialComment: _commentController.text,
       onSave: _saveReview,
-      inLibrary: _inLibrary,
+      inLibrary: _controller.inLibrary,
     );
   }
 
@@ -404,7 +362,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
       }
 
       if (mounted) {
-        libraryUpdateNotifier.value++;
+        SessionScope.of(context).notifyLibraryUpdated();
       }
       return true;
     } catch (e) {
@@ -415,8 +373,6 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
         ).showSnackBar(SnackBar(content: Text('Error al guardar reseña: $e')));
       }
       return false;
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -450,7 +406,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
     try {
       final removedFromLibrary = await _controller.deleteReview(review);
       if (!mounted) return;
-      libraryUpdateNotifier.value++;
+      SessionScope.of(context).notifyLibraryUpdated();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -751,11 +707,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
           timeToBeat: _timeToBeat,
         );
       } else if (_selectedMainTabIndex == communityTabIdx) {
-        return GameStashTab(
-          isGuest: _isGuest,
-          isLoadingStashReviews: _isLoadingStashReviews,
-          stashReviews: _stashReviews,
-        );
+        return GameStashTab(controller: _controller);
       } else if (hasMedia && _selectedMainTabIndex == mediaTabIdx) {
         return GameMediaTab(
           screenshotsList: screenshotsList,
@@ -763,10 +715,7 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
           videosList: videosList,
         );
       } else if (_selectedMainTabIndex == relatedTabIdx) {
-        return GameRelatedTab(
-          controller: _controller,
-          onNavigateToGame: (id, name) => _navigateToOriginalGame(id, name),
-        );
+        return GameRelatedTab(controller: _controller);
       } else if (hasLinks && _selectedMainTabIndex == linksTabIdx) {
         return GameLinksTab(
           websitesList: websitesList,
@@ -787,14 +736,6 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
             gameData: widget.gameData,
             controller: _controller,
             isDesktop: isDesktop,
-            inLibrary: _inLibrary,
-            status: _status,
-            reviews: _reviews,
-            userData: _userData,
-            partnersData: _partnersData,
-            friendsWithGame: _friendsWithGame,
-            isGuest: _isGuest,
-            enrichedData: _enrichedData,
             resolvedCategory: resolvedCategory,
             categoryLabel: categoryLabel,
             originalGame: originalGame,

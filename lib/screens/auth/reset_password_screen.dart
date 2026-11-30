@@ -1,23 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../repositories/auth_repository.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 
 /// Pantalla que se muestra cuando el usuario vuelve a la app desde el
 /// enlace de restablecimiento de contraseña que Supabase mandó por email.
 /// Supabase valida automáticamente el token y emite un evento
-/// [AuthChangeEvent.passwordRecovery] en [onAuthStateChange]; el AuthGate
+/// `passwordRecovery` en el stream de auth; el AuthGate
 /// detecta ese evento y navega aquí.
 class ResetPasswordScreen extends StatefulWidget {
-  const ResetPasswordScreen({super.key});
+  const ResetPasswordScreen({super.key, this.authRepository});
+
+  final AuthRepository? authRepository;
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
 }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  late final AuthRepository _authRepo = widget.authRepository ?? AuthRepository();
+
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _isLoading = false;
@@ -43,9 +47,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     setState(() => _isLoading = true);
     try {
-      await Supabase.instance.client.auth.updateUser(
-        UserAttributes(password: password),
-      );
+      await _authRepo.updatePassword(password);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -57,7 +59,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         // El AuthGate mostrará MainScreen automáticamente.
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
-    } on AuthException catch (e) {
+    } on AuthRepositoryException catch (e) {
       if (mounted) _showError(e.message);
     } catch (e) {
       debugPrint('[ResetPasswordScreen] Unexpected error: $e');

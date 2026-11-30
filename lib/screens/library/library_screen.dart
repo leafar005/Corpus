@@ -2,34 +2,41 @@ import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/utils/igdb_constants.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:corpus/repositories/auth_repository.dart';
+import 'package:corpus/repositories/review_repository.dart';
 import 'package:corpus/routes/corpus_router.dart';
+import 'package:corpus/services/user_settings_service.dart';
 import 'package:corpus/widgets/game_card.dart';
 import 'package:corpus/models/models.dart';
-import 'package:corpus/utils/postgrest_utils.dart';
 import 'package:corpus/widgets/corpus_section_title.dart';
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({
+    super.key,
+    this.reviewRepository,
+    this.authRepository,
+    this.settingsService,
+  });
+
+  final ReviewRepository? reviewRepository;
+  final AuthRepository? authRepository;
+  final UserSettingsService? settingsService;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  // Función para obtener los juegos directamente de Supabase
-  Future<List<Map<String, dynamic>>> _fetchMyGames() async {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return [];
-    // Hacemos una consulta cruzada (JOIN) entre user_games y games
-    final response = await Supabase.instance.client
-        .from('user_games')
-        .select('$kUserGameColumns, games($kGameCardColumns)')
-        .eq('user_id', userId)
-        .limit(5000);
-    return List<Map<String, dynamic>>.from(response);
+  late final ReviewRepository _reviewRepo =
+      widget.reviewRepository ?? ReviewRepository();
+  late final AuthRepository _authRepo =
+      widget.authRepository ?? AuthRepository();
+  late final UserSettingsService _settingsService =
+      widget.settingsService ?? UserSettingsService();
+
+  Future<List<Map<String, dynamic>>> _fetchMyGames() {
+    return _reviewRepo.fetchAllUserLibraryGames();
   }
 
   @override
@@ -51,9 +58,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           IconButton(
             icon: const CorpusTablerIcon(CorpusIconKind.Logout),
             onPressed: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setInt('main_tab_index', 0);
-              await Supabase.instance.client.auth.signOut();
+              await _settingsService.setMainTabIndex(0);
+              await _authRepo.signOut();
             },
           ),
         ],

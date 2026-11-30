@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
+import '../utils/igdb_constants.dart';
 import '../utils/postgrest_utils.dart';
+import 'auth_repository.dart';
 
 class ProfileData {
   const ProfileData({
@@ -76,17 +80,48 @@ class ProfileData {
 }
 
 class ProfileRepository {
-  ProfileRepository({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+  ProfileRepository({SupabaseClient? client}) : _injectedClient = client;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
 
-  /// ID del usuario autenticado, o `null` si es guest.
-  String? get currentUserId => _client.auth.currentUser?.id;
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
 
-  /// Stream de cambios de autenticación. El controller lo usa para
-  /// recargar datos cuando el usuario inicia/cierra sesión.
-  Stream<AuthState> get onAuthStateChange => _client.auth.onAuthStateChange;
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// ID del usuario autenticado, o `null` si es guest o no inicializado.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Email del usuario autenticado, o `null`.
+  String? get currentUserEmail {
+    try {
+      return _clientOrNull?.auth.currentUser?.email;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Stream de cambios de autenticación mapeados al enum de dominio.
+  Stream<CorpusAuthChangeEvent> get onAuthEvent {
+    final client = _clientOrNull;
+    if (client == null) return const Stream<CorpusAuthChangeEvent>.empty();
+    return client.auth.onAuthStateChange.map(
+      (state) => mapSupabaseAuthEvent(state.event),
+    );
+  }
 
   String _buildSafeDefaultUsername(String userId) {
     final email = _client.auth.currentUser?.email ?? '';
@@ -466,5 +501,415 @@ class ProfileRepository {
     }
 
     return entries;
+  }
+
+  /// Devuelve el Salón de la Fama parseado en 5 slots (`null` si slot vacío).
+  Future<List<Map<String, dynamic>?>> fetchParsedHallOfFame(
+    String userId,
+  ) async {
+    final raw = await fetchHallOfFame(userId);
+    return _parseHallOfFame(raw);
+  }
+
+  /// Devuelve los juegos terminados (`beaten`) del usuario actual para el
+  /// selector del Salón de la Fama.
+  Future<List<Map<String, dynamic>>> fetchBeatenGamesForHallOfFame() async {
+    final userId = currentUserId;
+    if (userId == null) return [];
+    final res = await _client
+        .from('user_games')
+        .select('games($kGameCardColumns)')
+        .eq('user_id', userId)
+        .eq('status', 'beaten')
+        .order('updated_at', ascending: false)
+        .limit(2000);
+    return (res as List<dynamic>)
+        .where((e) => e is Map && e['games'] is Map)
+        .map((e) => Map<String, dynamic>.from((e as Map)['games'] as Map))
+        .toList();
+  }
+
+  /// Fija [gameId] en el slot [pinOrder] (1..5) del Salón de la Fama.
+  Future<void> upsertHallOfFameSlot({
+    required int pinOrder,
+    required int gameId,
+  }) async {
+    final userId = requireAuthenticatedUserId(_client);
+    await _client.from('hall_of_fame').upsert({
+      'user_id': userId,
+      'game_id': gameId,
+      'pin_order': pinOrder,
+    }, onConflict: 'user_id, pin_order');
+  }
+
+  /// Elimina el juego fijado en el slot [pinOrder] (1..5) del Salón de la Fama.
+  Future<void> removeHallOfFameSlot(int pinOrder) async {
+    final userId = requireAuthenticatedUserId(_client);
+    await _client
+        .from('hall_of_fame')
+        .delete()
+        .eq('user_id', userId)
+        .eq('pin_order', pinOrder);
+  }
+
+  /// Sube una imagen de avatar o banner a Supabase Storage y devuelve su URL pública.
+  Future<String?> uploadProfileImage({
+    required String bucket,
+    required Uint8List bytes,
+    required String ext,
+    String? contentType,
+  }) async {
+    try {
+      final userId = currentUserId;
+      if (userId == null) return null;
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final filePath = '$userId/$timestamp.$ext';
+
+      await _client.storage
+          .from(bucket)
+          .uploadBinary(
+            filePath,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: contentType ?? 'image/jpeg',
+              upsert: true,
+            ),
+          );
+
+      return _client.storage.from(bucket).getPublicUrl(filePath);
+    } catch (e) {
+      debugPrint('[ProfileRepository] Error uploading image to $bucket: $e');
+      return null;
+    }
+  }
+
+  /// Comprueba si un `username` ya está registrado por otro usuario.
+  Future<bool> isUsernameTaken(String username, {String? excludeUserId}) async {
+    var query = _client
+        .from('users')
+        .select('id')
+        .eq('username', username);
+    if (excludeUserId != null && excludeUserId.isNotEmpty) {
+      query = query.neq('id', excludeUserId);
+    }
+    final existingUser = await query.maybeSingle();
+    return existingUser != null;
+  }
+
+  /// Actualiza los campos públicos del perfil en `users`.
+  Future<void> updateProfile({
+    required String username,
+    required String displayName,
+    required String bio,
+    required List<String> platforms,
+    required String? avatarUrl,
+    required String? bannerUrl,
+  }) async {
+    final userId = requireAuthenticatedUserId(_client);
+    await _client
+        .from('users')
+        .update({
+          'username': username,
+          'display_name': displayName.isEmpty ? username : displayName,
+          'bio': bio,
+          'platforms': platforms,
+          'avatar_url': avatarUrl,
+          'banner_url': bannerUrl,
+        })
+        .eq('id', userId);
+  }
+
+  List<String> _resolveFilterNames(
+    List<int> ids,
+    List<Map<String, dynamic>> items,
+  ) {
+    if (ids.isEmpty) return const [];
+    final byId = <int, String>{
+      for (final item in items)
+        if (item['id'] is int && item['name'] is String)
+          item['id'] as int: item['name'] as String,
+    };
+    return [
+      for (final id in ids)
+        if (byId.containsKey(id)) byId[id]!,
+    ];
+  }
+
+  PostgrestFilterBuilder<List<Map<String, dynamic>>> _applyJsonbOrFilter(
+    PostgrestFilterBuilder<List<Map<String, dynamic>>> query, {
+    required String column,
+    required List<String> names,
+    bool matchNameObject = false,
+  }) {
+    final uniqueNames = names
+        .map((n) => n.trim())
+        .where((n) => n.isNotEmpty)
+        .toSet()
+        .toList();
+    if (uniqueNames.isEmpty) return query;
+
+    final clauses = <String>[];
+    for (final name in uniqueNames) {
+      final stringArray = jsonEncode([name]);
+      clauses.add('$column.cs.${jsonEncode(stringArray)}');
+      if (matchNameObject) {
+        final objectArray = jsonEncode([
+          {'name': name},
+        ]);
+        clauses.add('$column.cs.${jsonEncode(objectArray)}');
+      }
+    }
+    return query.or(clauses.join(','), referencedTable: 'games');
+  }
+
+  /// Consulta una página filtrada y ordenada de la biblioteca de [userId].
+  Future<({
+    List<Map<String, dynamic>> items,
+    bool hasMore,
+    List<int>? cachedPlatinoIds,
+    Map<int, String>? completionTypeMap,
+  })> fetchProfileGamesPage({
+    required String userId,
+    required String? status,
+    required String searchQuery,
+    List<int> genres = const [],
+    List<int> themes = const [],
+    List<int> gameModes = const [],
+    List<int> playerPerspectives = const [],
+    List<int> platforms = const [],
+    List<int> categories = const [],
+    String sortBy = 'last_played_at',
+    bool sortAscending = false,
+    required int page,
+    int pageSize = 30,
+    List<int>? cachedPlatinoIds,
+    required bool loadCompletionTypes,
+  }) async {
+    var query = _client
+        .from('user_games')
+        .select('$kUserGameColumns, games!inner($kGameDetailColumns)')
+        .eq('user_id', userId);
+
+    final trimmedSearch = searchQuery.trim();
+    if (trimmedSearch.isNotEmpty) {
+      query = query.ilike(
+        'games.title',
+        '%${escapeLikePattern(trimmedSearch)}%',
+      );
+    }
+
+    if (genres.isNotEmpty) {
+      query = _applyJsonbOrFilter(
+        query,
+        column: 'genres',
+        names: _resolveFilterNames(genres, IgdbConstants.genres),
+      );
+    }
+    if (themes.isNotEmpty) {
+      query = _applyJsonbOrFilter(
+        query,
+        column: 'themes',
+        names: _resolveFilterNames(themes, IgdbConstants.themes),
+        matchNameObject: true,
+      );
+    }
+    if (gameModes.isNotEmpty) {
+      query = _applyJsonbOrFilter(
+        query,
+        column: 'game_modes',
+        names: _resolveFilterNames(gameModes, IgdbConstants.gameModes),
+        matchNameObject: true,
+      );
+    }
+    if (playerPerspectives.isNotEmpty) {
+      query = _applyJsonbOrFilter(
+        query,
+        column: 'player_perspectives',
+        names: _resolveFilterNames(
+          playerPerspectives,
+          IgdbConstants.playerPerspectives,
+        ),
+        matchNameObject: true,
+      );
+    }
+    if (platforms.isNotEmpty) {
+      final platformNames = <String>[
+        for (final id in platforms) ...IgdbConstants.platformDbNamesForId(id),
+      ];
+      query = _applyJsonbOrFilter(
+        query,
+        column: 'platforms',
+        names: platformNames,
+      );
+    }
+    if (categories.isNotEmpty) {
+      final ids = categories.join(',');
+      final catClauses = <String>[
+        'game_type.in.($ids)',
+        'and(game_type.is.null,category.in.($ids))',
+        if (categories.contains(0)) 'and(game_type.is.null,category.is.null)',
+      ];
+      query = query.or(catClauses.join(','), referencedTable: 'games');
+    }
+
+    List<int>? nextPlatinoIds = cachedPlatinoIds;
+    if (status == 'completed') {
+      if (nextPlatinoIds == null) {
+        final platinoFutures = await Future.wait<dynamic>([
+          _client
+              .from('user_games')
+              .select('game_id, status')
+              .eq('user_id', userId)
+              .inFilter('status', ['beaten', 'completed'])
+              .limit(5000),
+          _client
+              .from('reviews')
+              .select('game_id, completion_type, created_at')
+              .eq('user_id', userId)
+              .order('created_at', ascending: true)
+              .limit(5000),
+        ]);
+        final ugRows = (platinoFutures[0] as List).whereType<Map>();
+        final revRows = (platinoFutures[1] as List).whereType<Map>();
+
+        final latestCtByGame = <int, String>{};
+        for (final r in revRows) {
+          final gid = (r['game_id'] as num?)?.toInt();
+          final ct = r['completion_type']?.toString();
+          if (gid != null && ct != null && ct.isNotEmpty) {
+            latestCtByGame[gid] = ct;
+          }
+        }
+
+        final ids = <int>{};
+        for (final ug in ugRows) {
+          final gid = (ug['game_id'] as num?)?.toInt();
+          final st = ug['status']?.toString();
+          if (gid == null) continue;
+          if (st == 'completed' ||
+              (st == 'beaten' && latestCtByGame[gid] == '100_percent')) {
+            ids.add(gid);
+          }
+        }
+        nextPlatinoIds = ids.toList();
+      }
+
+      if (nextPlatinoIds.isEmpty) {
+        query = query.inFilter('game_id', [-1]);
+      } else {
+        query = query.inFilter('game_id', nextPlatinoIds);
+      }
+    } else if (status == 'beaten') {
+      query = query.eq('status', 'beaten');
+    } else if (status == 'dropped') {
+      query = query.inFilter('status', ['abandoned', 'on_hold']);
+    } else if (status != null) {
+      query = query.eq('status', status);
+      if (status == 'wishlist') {
+        query = query.neq('is_steam_only', true);
+      }
+    }
+
+    PostgrestTransformBuilder<List<Map<String, dynamic>>> orderQuery;
+    switch (sortBy) {
+      case 'title':
+        orderQuery = query.order('games(title)', ascending: sortAscending);
+        break;
+      case 'release_date':
+        orderQuery = query.order(
+          'games(release_date)',
+          ascending: sortAscending,
+        );
+        break;
+      case 'rating':
+        orderQuery = query.order('rating', ascending: sortAscending);
+        break;
+      case 'metacritic_score':
+        orderQuery = query.order(
+          'games(metacritic_score)',
+          ascending: sortAscending,
+          nullsFirst: false,
+        );
+        break;
+      case 'last_played_at':
+      default:
+        orderQuery = query.order(
+          'last_played_at',
+          ascending: sortAscending,
+          nullsFirst: false,
+        );
+        break;
+    }
+
+    final from = page * pageSize;
+    final to = from + pageSize - 1;
+    final res = await orderQuery.range(from, to);
+
+    final newItems = List<Map<String, dynamic>>.from(
+      res,
+    ).where((r) => r['games'] != null).toList();
+
+    Map<int, String>? completionMap;
+    final skipCompletionMap = status == 'wishlist' || status == 'to_play';
+    if (loadCompletionTypes && !skipCompletionMap) {
+      final reviewsRes = await _client
+          .from('reviews')
+          .select('game_id, completion_type')
+          .eq('user_id', userId)
+          .order('created_at', ascending: true)
+          .limit(5000);
+      final map = <int, String>{};
+      for (final row in (reviewsRes as List).whereType<Map>()) {
+        final gameId = (row['game_id'] as num?)?.toInt();
+        final ct = row['completion_type']?.toString();
+        if (gameId != null && ct != null && ct.isNotEmpty) {
+          map[gameId] = ct;
+        }
+      }
+      completionMap = map;
+    }
+
+    return (
+      items: newItems,
+      hasMore: newItems.length >= pageSize,
+      cachedPlatinoIds: nextPlatinoIds,
+      completionTypeMap: completionMap,
+    );
+  }
+
+  /// Suscribe a cambios en tiempo real de `currently_playing_*` en `public.users`.
+  RealtimeUnsubscribe? subscribeUserCurrentlyPlaying({
+    required String userId,
+    required String channelSuffix,
+    required void Function(int? appId, String? appName) onChanged,
+  }) {
+    final client = _clientOrNull;
+    if (client == null || userId.isEmpty) return null;
+
+    final channelName = 'public:users:$userId:$channelSuffix';
+    final channel = client
+        .channel(channelName)
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'users',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: userId,
+          ),
+          callback: (payload) {
+            final appId = (payload.newRecord['currently_playing_appid'] as num?)
+                ?.toInt();
+            final appName = payload.newRecord['currently_playing_name']
+                ?.toString();
+            onChanged(appId, appName);
+          },
+        )
+        .subscribe();
+
+    return () async {
+      await client.removeChannel(channel);
+    };
   }
 }

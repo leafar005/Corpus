@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../globals.dart';
+import '../state/session_state.dart';
 
 /// Default cadence for P5R jagged-frame swaps (slower = less visual noise).
 const Duration kP5rFrameInterval = Duration(milliseconds: 1800);
@@ -14,6 +14,7 @@ class P5rDynamicBackground extends StatefulWidget {
   final Duration interval;
   final Color? borderColor;
   final double borderWidth;
+  final bool? enableAnimation;
 
   const P5rDynamicBackground({
     super.key,
@@ -21,6 +22,7 @@ class P5rDynamicBackground extends StatefulWidget {
     this.interval = kP5rFrameInterval,
     this.borderColor,
     this.borderWidth = 0,
+    this.enableAnimation,
   });
 
   @override
@@ -36,7 +38,9 @@ class _P5rDynamicBackgroundState extends State<P5rDynamicBackground> {
   @override
   void initState() {
     super.initState();
-    if (!kDisableCarouselForTests) {
+    final shouldAnimate =
+        widget.enableAnimation ?? SessionScope.of(context).enablePeriodicAnimations;
+    if (shouldAnimate) {
       _timer = Timer.periodic(widget.interval, (_) {
         if (mounted && TickerMode.valuesOf(context).enabled) {
           setState(() => _frame = (_frame + 1) % _frameCount);

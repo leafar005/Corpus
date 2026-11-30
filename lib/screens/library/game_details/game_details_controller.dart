@@ -11,18 +11,25 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../repositories/auth_repository.dart';
 import '../../../services/user_settings_service.dart';
 import 'package:corpus/models/models.dart';
 import '../../../repositories/review_repository.dart';
 import '../../../services/igdb_service.dart';
 import '../../../services/duracionde_service.dart';
+import '../../../state/session_state.dart';
 import '../../../utils/safe_change_notifier.dart';
-import 'package:corpus/globals.dart';
+
 class GameDetailsController extends SafeChangeNotifier {
-  GameDetailsController(this.game) : _repo = ReviewRepository();
+  GameDetailsController(
+    this.game, {
+    ReviewRepository? repo,
+    UserSettingsService? settingsService,
+    SessionState? sessionState,
+  }) : _repo = repo ?? ReviewRepository(),
+       _settingsService = settingsService ?? UserSettingsService(),
+       _session = sessionState;
 
   static final Map<int, Map<String, dynamic>> _sessionEnrichedData =
       <int, Map<String, dynamic>>{};
@@ -32,9 +39,11 @@ class GameDetailsController extends SafeChangeNotifier {
 
   final Game game;
   final ReviewRepository _repo;
+  final UserSettingsService _settingsService;
+  final SessionState? _session;
 
-  bool get isGuest => _repo.client.auth.currentUser == null;
-  String? get currentUserId => _repo.client.auth.currentUser?.id;
+  bool get isGuest => _repo.isGuest;
+  String? get currentUserId => _repo.currentUserId;
 
   // ---- Estado de biblioteca / review propia ----------------------------
   bool isSaving = false;
@@ -93,7 +102,7 @@ class GameDetailsController extends SafeChangeNotifier {
   ];
   Set<String> infoTabHidden = {};
 
-  StreamSubscription<AuthState>? _authSub;
+  StreamSubscription<CorpusAuthChangeEvent>? _authSub;
 
   // ---- Carousel de screenshots ------------------------------------------
   String? selectedScreenshotUrl;
@@ -141,8 +150,8 @@ class GameDetailsController extends SafeChangeNotifier {
     }
 
     // ── Listener de cambios de sesión ──────────────────────────────────────
-    _authSub = _repo.client.auth.onAuthStateChange.listen((_) {
-      if (isDisposed || _repo.client.auth.currentUser == null) return;
+    _authSub = _repo.onAuthEvent.listen((_) {
+      if (isDisposed || _repo.currentUserId == null) return;
       if (isLoadingUserData || userData != null) return;
       isLoadingUserData = true;
       isLoadingStashReviews = true;
@@ -188,7 +197,7 @@ class GameDetailsController extends SafeChangeNotifier {
       _selectRandomScreenshot(screenshotsData);
     }
 
-    if (kDisableCarouselForTests) return;
+    if (!(_session ?? SessionState.instance).enablePeriodicAnimations) return;
 
     if (screenshotsData.length > 1) {
       _carouselTimer?.cancel();
@@ -253,17 +262,12 @@ class GameDetailsController extends SafeChangeNotifier {
     notify();
 
     try {
-      final payload = <String, dynamic>{'gameTitle': title.toString()};
-      payload['gameId'] = gameId.toString();
-      if (cachedSlug != null) payload['metacriticSlug'] = cachedSlug.toString();
-
-      final response = await _repo.client.functions.invoke(
-        'get-metacritic-score',
-        body: payload,
+      final data = await _repo.fetchMetacriticScore(
+        gameId: gameId,
+        gameTitle: title.toString(),
+        metacriticSlug: cachedSlug?.toString(),
       );
-
-      if (response.status == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
+      if (data != null) {
         metacriticScore = data['metascore'] as int?;
         metacriticUrl = data['url'] as String?;
         metacriticUserScore = data['user_score'] != null
@@ -271,8 +275,6 @@ class GameDetailsController extends SafeChangeNotifier {
             : null;
         metacriticCriticCount = data['critic_review_count'] as int?;
         metacriticUserRatingCount = data['user_rating_count'] as int?;
-      } else {
-        debugPrint('[Metacritic] Error de la Edge Function: ${response.data}');
       }
     } catch (e) {
       debugPrint('[Metacritic] Excepción: $e');
@@ -284,41 +286,10 @@ class GameDetailsController extends SafeChangeNotifier {
 
   /// Origen: _loadPreferences, líneas 253-296.
   Future<void> loadPreferences() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedOrder = prefs.getStringList('info_tab_order');
-    final savedHidden = prefs.getStringList('info_tab_hidden') ?? [];
-
-    const defaultOrder = [
-      'franchise',
-      'genres_themes',
-      'platforms',
-      'metacritic',
-      'stash_stats',
-      'summary',
-      'hltb',
-      'engine',
-    ];
-
-    List<String> loadedOrder = [];
-    if (savedOrder != null && savedOrder.isNotEmpty) {
-      loadedOrder = List<String>.from(savedOrder);
-      for (int i = 0; i < defaultOrder.length; i++) {
-        final key = defaultOrder[i];
-        if (!loadedOrder.contains(key)) {
-          loadedOrder.insert(i.clamp(0, loadedOrder.length), key);
-        }
-      }
-      loadedOrder.removeWhere((key) => !defaultOrder.contains(key));
-    } else {
-      loadedOrder = List<String>.from(defaultOrder);
-    }
-
-    final newLocalize = prefs.getBool('localize_links') ?? true;
-    final newHidden = savedHidden.toSet();
-
-    localizeLinks = newLocalize;
-    infoTabOrder = loadedOrder;
-    infoTabHidden = newHidden;
+    final prefs = await _settingsService.loadGameDetailsPreferences();
+    localizeLinks = prefs.localizeLinks;
+    infoTabOrder = prefs.order;
+    infoTabHidden = prefs.hidden;
     notify();
   }
 
@@ -328,8 +299,8 @@ class GameDetailsController extends SafeChangeNotifier {
     final igdbId = game.igdbId;
     final id = igdbId;
 
-    final prefs = await SharedPreferences.getInstance();
-    final source = prefs.getString('time_source_pref') ?? 'igdb';
+    final prefs = await _settingsService.loadGameDetailsPreferences();
+    final source = prefs.timeSourcePref;
 
     Map<String, dynamic>? ttb;
 
@@ -854,24 +825,24 @@ class GameDetailsController extends SafeChangeNotifier {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // Helpers de UI del tab Info
+  // Helpers delegados al repositorio y preferencias del tab Info
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /// Reordena las secciones del tab Info y persiste el orden.
-  Future<void> reorderInfoTab(List<String> newOrder) async {
-    infoTabOrder = newOrder;
+  Future<Map<String, dynamic>?> fetchCatalogGameById(int igdbId) =>
+      _repo.fetchCatalogGameById(igdbId);
+
+  Future<void> backfillMissingCoverInCatalog(int igdbId, String coverUrl) =>
+      _repo.backfillMissingCoverInCatalog(igdbId, coverUrl);
+
+  void loadMoreStashReviews() {
+    stashReviewLimit += 5;
     notify();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('info_tab_order', newOrder);
-    UserSettingsService().push({'info_tab_order': newOrder});
   }
 
-  /// Alterna la visibilidad de una sección del tab Info y persiste.
-  Future<void> toggleInfoSection(String key) async {
-    if (!infoTabHidden.add(key)) infoTabHidden.remove(key);
-    notify();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('info_tab_hidden', infoTabHidden.toList());
-    UserSettingsService().push({'info_tab_hidden': infoTabHidden.toList()});
-  }
+  Future<({List<Map<String, dynamic>> activities, Map<String, dynamic>? review})>
+  fetchFriendActivityForGame({
+    required String userId,
+    required int gameId,
+  }) =>
+      _repo.fetchFriendActivityForGame(userId: userId, gameId: gameId);
 }

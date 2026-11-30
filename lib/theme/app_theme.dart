@@ -8,7 +8,7 @@ import 'style_pack.dart';
 import 'style_pack_registry.dart';
 import 'corpus_theme_extension.dart';
 import 'corpus_typography.dart';
-import '../globals.dart';
+import '../state/session_state.dart';
 import '../widgets/system_chrome_wrapper.dart';
 
 /// Notificador global para cambiar el tema en tiempo real.
@@ -67,10 +67,10 @@ class ThemeNotifier extends ChangeNotifier {
       _stylePackId = UserSettingsService.defaultStylePackId;
     }
 
-    mobileGridColumnsNotifier.value =
+    SessionState.instance.mobileGridColumns.value =
         prefs.getInt('mobile_grid_columns') ??
         UserSettingsService.defaultMobileGridColumns;
-    floatingMobileNavNotifier.value =
+    SessionState.instance.floatingMobileNav.value =
         prefs.getBool('floating_mobile_nav') ??
         UserSettingsService.defaultFloatingMobileNav;
   }

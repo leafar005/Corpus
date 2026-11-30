@@ -1,21 +1,21 @@
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'activity_controller.dart';
 import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/globals.dart';
+import '../../state/session_state.dart';
 import '../../widgets/guest_login_prompt.dart';
 import '../../widgets/full_screen_gallery.dart';
 import '../../widgets/coop_badge.dart';
 import '../activity/activity_formatters.dart';
 import '../activity/activity_story_viewer.dart';
 import '../activity/widgets/post_action_bar.dart';
-import '../library/game_details_screen.dart';
 import '../../repositories/activity_repository.dart';
 import '../../widgets/corpus_network_image.dart';
 import '../../widgets/paginated_scroll_mixin.dart';
 import '../../models/models.dart';
+import '../../utils/game_status_ui.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../utils/igdb_constants.dart';
 import '../../widgets/corpus_section_title.dart';
@@ -37,24 +37,26 @@ class ActivityScreen extends StatefulWidget {
 class _ActivityScreenState extends State<ActivityScreen>
     with PaginatedScrollMixin {
   late final ActivityController _controller;
+  late final SessionState _session;
 
   @override
   void initState() {
     super.initState();
+    _session = SessionScope.of(context);
     _controller = ActivityController();
     initPagination();
     if (!_controller.isGuest) {
-      libraryUpdateNotifier.addListener(_onLibraryUpdated);
+      _session.libraryUpdate.addListener(_onLibraryUpdated);
     }
     _controller.init();
-    tabScrollToTopNotifiers[2].addListener(_onScrollToTop);
+    _session.scrollToTopFor(CorpusTab.activity).addListener(_onScrollToTop);
   }
 
   @override
   void dispose() {
     disposePagination();
-    tabScrollToTopNotifiers[2].removeListener(_onScrollToTop);
-    libraryUpdateNotifier.removeListener(_onLibraryUpdated);
+    _session.scrollToTopFor(CorpusTab.activity).removeListener(_onScrollToTop);
+    _session.libraryUpdate.removeListener(_onLibraryUpdated);
     _controller.dispose();
     super.dispose();
   }
@@ -111,7 +113,7 @@ class _ActivityScreenState extends State<ActivityScreen>
         )
         .toList();
 
-    final viewedIds = viewedStoryIdsNotifier.value;
+    final viewedIds = _session.viewedStoryIds.value;
     final initialActivityIndex = ActivityRepository.firstUnseenIndex(
       groups[groupIndex].activities,
       viewedIds,
@@ -137,20 +139,14 @@ class _ActivityScreenState extends State<ActivityScreen>
     // Al volver, refrescamos por si se aceptaron/enviaron solicitudes.
     if (mounted) {
       final viewed = await _controller.fetchFriendsStripWithViewed();
-      viewedStoryIdsNotifier.value = {
-        ...viewedStoryIdsNotifier.value,
-        ...viewed,
-      };
+      _session.markStoriesViewedLocal(viewed);
     }
   }
 
   Future<void> _fetchFriendsStrip() async {
     final viewed = await _controller.fetchFriendsStripWithViewed();
     if (mounted) {
-      viewedStoryIdsNotifier.value = {
-        ...viewedStoryIdsNotifier.value,
-        ...viewed,
-      };
+      _session.markStoriesViewedLocal(viewed);
     }
   }
 
@@ -164,7 +160,7 @@ class _ActivityScreenState extends State<ActivityScreen>
   String _getStatusText(String status) => GameStatus.labelForString(status);
 
   CorpusIconKind _getStatusIcon(String status) =>
-      GameStatus.iconForString(status);
+      GameStatusUi.iconForString(status);
 
   String _getActionText(
     String actionType,
@@ -187,30 +183,9 @@ class _ActivityScreenState extends State<ActivityScreen>
   // ──────────────────────────────────────────
 
   void _openGameDetailsForMap(Map<String, dynamic> gameData) {
-    final isDesktop = MediaQuery.of(context).size.width > 800;
-    if (isDesktop) {
-      context
-          .pushGameDetails(Game.fromMap(gameData))
-          .then((_) => _controller.refreshInPlace());
-    } else {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: false,
-        enableDrag: true,
-        builder: (context) => DraggableScrollableSheet(
-          initialChildSize: 1.0,
-          minChildSize: 0.5,
-          maxChildSize: 1.0,
-          expand: false,
-          snap: true,
-          builder: (context, scrollController) => GameDetailsScreen(
-            gameData: Game.fromMap(gameData),
-            scrollController: scrollController,
-          ),
-        ),
-      ).then((_) => _controller.refreshInPlace());
-    }
+    context
+        .openGameDetailsAdaptive(Game.fromMap(gameData))
+        .then((_) => _controller.refreshInPlace());
   }
 
   Widget _buildMoreGamesCard({
@@ -278,7 +253,7 @@ class _ActivityScreenState extends State<ActivityScreen>
     final avatarUrl = userData['avatar_url'] as String?;
     final dateStr = _formatDate(activity['created_at'] as String? ?? '');
 
-    final myId = Supabase.instance.client.auth.currentUser?.id;
+    final myId = _controller.currentUserId;
     final activityUserId =
         (userData['id'] as String?) ?? (activity['user_id'] as String?);
     final isOwnActivity = myId != null && myId == activityUserId;
@@ -498,7 +473,7 @@ class _ActivityScreenState extends State<ActivityScreen>
         : meta['status'] as String?;
     final dateStr = _formatDate(activity['created_at'] as String? ?? '');
 
-    final myId = Supabase.instance.client.auth.currentUser?.id;
+    final myId = _controller.currentUserId;
     final activityUserId = userData['id'] as String?;
     final isOwnActivity = myId == activityUserId;
 
@@ -552,32 +527,7 @@ class _ActivityScreenState extends State<ActivityScreen>
 
     void openReviewComments() => openReview(focusComment: true);
 
-    void openGameDetails() {
-      final isDesktop = MediaQuery.of(context).size.width > 800;
-      if (isDesktop) {
-        context
-            .pushGameDetails(Game.fromMap(gameData))
-            .then((_) => _controller.refreshInPlace());
-      } else {
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: false,
-          enableDrag: true,
-          builder: (context) => DraggableScrollableSheet(
-            initialChildSize: 1.0,
-            minChildSize: 0.5,
-            maxChildSize: 1.0,
-            expand: false,
-            snap: true,
-            builder: (context, scrollController) => GameDetailsScreen(
-              gameData: Game.fromMap(gameData),
-              scrollController: scrollController,
-            ),
-          ),
-        ).then((_) => _controller.refreshInPlace());
-      }
-    }
+    void openGameDetails() => _openGameDetailsForMap(gameData);
 
     Future<void> handleStatusChangeTap({bool focusComment = false}) async {
       // Un status_change sin _review representa un estado histórico o sin reseña
@@ -605,8 +555,10 @@ class _ActivityScreenState extends State<ActivityScreen>
       if (actionType != 'status_change' &&
           uId != null &&
           internalGameId != null) {
-        final review = await ActivityRepository()
-            .fetchLatestReviewForUserAndGame(uId, internalGameId);
+        final review = await _controller.fetchLatestReviewForUserAndGame(
+          uId,
+          internalGameId,
+        );
         if (review != null && mounted) {
           context
               .pushReviewDetails(
@@ -1050,12 +1002,12 @@ class _ActivityScreenState extends State<ActivityScreen>
             )
           : AnimatedBuilder(
               animation: Listenable.merge([
-                onlineUsersNotifier,
-                viewedStoryIdsNotifier,
+                _session.onlineUsers,
+                _session.viewedStoryIds,
               ]),
               builder: (context, child) {
-                final onlineUsers = onlineUsersNotifier.value;
-                final viewedIds = viewedStoryIdsNotifier.value;
+                final onlineUsers = _session.onlineUsers.value;
+                final viewedIds = _session.viewedStoryIds.value;
                 final sortedFriends = ActivityRepository.sortFriendsStrip(
                   friends: _controller.friendsStrip,
                   userStories: _controller.userStories,
@@ -1226,7 +1178,7 @@ class _ActivityScreenState extends State<ActivityScreen>
             actions: [
               IconButton(
                 icon: ValueListenableBuilder<int>(
-                  valueListenable: unreadNotificationsCount,
+                  valueListenable: _session.unreadNotificationsCount,
                   builder: (context, count, _) => Badge(
                     isLabelVisible: count > 0,
                     label: Text(count.toString()),

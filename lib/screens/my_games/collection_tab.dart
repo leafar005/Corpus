@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/utils/shelf_platforms.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
@@ -22,18 +22,21 @@ class CollectionTab extends StatefulWidget {
     required this.userId,
     this.showInlineActions = true,
     this.horizontalPadding,
+    this.repository,
   });
 
   final String userId;
   final bool showInlineActions;
   final double? horizontalPadding;
+  final CollectionRepository? repository;
 
   @override
   State<CollectionTab> createState() => CollectionTabState();
 }
 
 class CollectionTabState extends State<CollectionTab> {
-  final _repository = CollectionRepository();
+  late final CollectionRepository _repository =
+      widget.repository ?? CollectionRepository();
 
   List<ShelfItem> _items = [];
   bool _loading = true;
@@ -46,8 +49,7 @@ class CollectionTabState extends State<CollectionTab> {
 
   bool get isLoading => _loading;
 
-  bool get _isOwner =>
-      Supabase.instance.client.auth.currentUser?.id == widget.userId;
+  bool get _isOwner => _repository.currentUserId == widget.userId;
 
   @override
   void initState() {
@@ -472,7 +474,7 @@ class CollectionTabState extends State<CollectionTab> {
 
   Widget _buildGridSliver(List<ShelfItem> items, double horizontalPadding) {
     return ValueListenableBuilder<int>(
-      valueListenable: mobileGridColumnsNotifier,
+      valueListenable: SessionScope.of(context).mobileGridColumns,
       builder: (context, columns, _) {
         return SliverPadding(
           padding: EdgeInsets.fromLTRB(

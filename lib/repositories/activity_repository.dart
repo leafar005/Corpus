@@ -12,10 +12,13 @@ import 'package:cross_file/cross_file.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
+import '../services/media_upload_service.dart';
 import '../utils/postgrest_utils.dart';
 import '../utils/storage_utils.dart';
-import '../utils/image_compressor.dart';
+import 'auth_repository.dart';
 import 'review_repository.dart';
+import 'shared/friend_pairs_data_source.dart';
+import 'shared/partners_data_source.dart';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Constantes de agrupación del feed
@@ -72,62 +75,74 @@ class ActivityRepository {
   ActivityRepository({
     SupabaseClient? client,
     ImageUrlsDeleter? deleteImagesFromUrls,
-  }) : _client = client ?? Supabase.instance.client,
+    PartnersDataSource? partnersDataSource,
+    FriendPairsDataSource? friendPairsDataSource,
+    MediaUploadService? mediaUploadService,
+  }) : _injectedClient = client,
        _deleteImagesFromUrls =
-           deleteImagesFromUrls ?? StorageUtils.deleteImagesFromUrls;
+           deleteImagesFromUrls ?? StorageUtils.deleteImagesFromUrls,
+       _partners = partnersDataSource,
+       _friendPairs = friendPairsDataSource,
+       _mediaUpload = mediaUploadService;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
   final ImageUrlsDeleter _deleteImagesFromUrls;
+  final PartnersDataSource? _partners;
+  final FriendPairsDataSource? _friendPairs;
+  final MediaUploadService? _mediaUpload;
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // Feed de actividad (ActivityScreen)
-  // ═══════════════════════════════════════════════════════════════════════════
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
 
-  /// Carga una página del feed de actividad con paginación por offset.
-  ///
-  /// Orquesta tres queries:
-  /// 1. Feed principal con join de usuarios y juegos.
-  /// 2. Batch de reseñas referenciadas en el feed.
-  /// 3. Batch de partners (user_games) para el indicador de cooperativo.
-  ///
-  /// La lógica de merge/agrupamiento de eventos (dentro de 24 h) se aplica
-  /// sobre los resultados antes de devolverlos.
-  Future<ActivityFeedResult> fetchActivityPage(
-    int offset, {
-    int limit = 30,
-    String? beforeCreatedAt,
-    String? beforeId,
-  }) async {
-    var baseQuery = _client
-        .from('activity_feed')
-        .select(
-          '$kActivityFeedColumns, '
-          'users!activity_feed_user_id_fkey($kPublicUserBasicColumns), '
-          'games!activity_feed_game_id_fkey($kGameCardColumns)',
-        );
-
-    dynamic response;
-    if (beforeCreatedAt != null &&
-        beforeCreatedAt.isNotEmpty &&
-        beforeId != null &&
-        isValidUuid(beforeId)) {
-      response = await baseQuery
-          .or(
-            'created_at.lt.$beforeCreatedAt,'
-            'and(created_at.eq.$beforeCreatedAt,id.lt.$beforeId)',
-          )
-          .order('created_at', ascending: false)
-          .order('id', ascending: false)
-          .limit(limit);
-    } else {
-      final from = offset;
-      final to = offset + limit - 1;
-      response = await baseQuery
-          .order('created_at', ascending: false)
-          .order('id', ascending: false)
-          .range(from, to);
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
     }
+  }
 
+  /// ID del usuario actualmente autenticado, o `null` si es invitado o no inicializado.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Indica si no hay sesión autenticada.
+  bool get isGuest => currentUserId == null;
+
+  /// Stream de cambios de sesión mapeados a eventos de dominio.
+  Stream<CorpusAuthChangeEvent> get onAuthEvent {
+    final client = _clientOrNull;
+    if (client == null) return const Stream<CorpusAuthChangeEvent>.empty();
+    return client.auth.onAuthStateChange.map(
+      (state) => mapSupabaseAuthEvent(state.event),
+    );
+  }
+
+  PartnersDataSource get _partnersDs =>
+      _partners ?? PartnersDataSource(client: _client);
+  FriendPairsDataSource get _friendPairsDs =>
+      _friendPairs ?? FriendPairsDataSource(client: _client);
+  MediaUploadService get _mediaService =>
+      _mediaUpload ?? MediaUploadService(client: _client);
+
+  static const String _kActivitySelectColumns =
+      '$kActivityFeedColumns, '
+      'users!activity_feed_user_id_fkey($kPublicUserBasicColumns), '
+      'games!activity_feed_game_id_fkey($kGameCardColumns)';
+
+  /// Parsea una respuesta cruda de `activity_feed` e hidrata en lote reseñas,
+  /// copilotos y estadísticas `_post`.
+  Future<({
+    List<Map<String, dynamic>> feedItems,
+    Map<String, Map<String, dynamic>> reviewsById,
+    Map<String, List<dynamic>> partnersByUserGame,
+  })> _parseAndHydrateActivityRows(dynamic response) async {
     final feedItems = (response as List)
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -165,18 +180,72 @@ class ActivityRepository {
       partnersByUserGame: partnersByUserGame,
     );
 
-    // Enriquecer + merge (24h usuario+juego) + agrupación (60m usuario+estado)
-    final mergedByGame = _mergeActivityItems(
+    return (
       feedItems: feedItems,
       reviewsById: reviewsById,
       partnersByUserGame: partnersByUserGame,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Feed de actividad (ActivityScreen)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Carga una página del feed de actividad con paginación por offset.
+  ///
+  /// Orquesta tres queries:
+  /// 1. Feed principal con join de usuarios y juegos.
+  /// 2. Batch de reseñas referenciadas en el feed.
+  /// 3. Batch de partners (user_games) para el indicador de cooperativo.
+  ///
+  /// La lógica de merge/agrupamiento de eventos (dentro de 24 h) se aplica
+  /// sobre los resultados antes de devolverlos.
+  Future<ActivityFeedResult> fetchActivityPage(
+    int offset, {
+    int limit = 30,
+    String? beforeCreatedAt,
+    String? beforeId,
+  }) async {
+    var baseQuery = _client
+        .from('activity_feed')
+        .select(_kActivitySelectColumns);
+
+    dynamic response;
+    if (beforeCreatedAt != null &&
+        beforeCreatedAt.isNotEmpty &&
+        beforeId != null &&
+        isValidUuid(beforeId)) {
+      response = await baseQuery
+          .or(
+            'created_at.lt.$beforeCreatedAt,'
+            'and(created_at.eq.$beforeCreatedAt,id.lt.$beforeId)',
+          )
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .limit(limit);
+    } else {
+      final from = offset;
+      final to = offset + limit - 1;
+      response = await baseQuery
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .range(from, to);
+    }
+
+    final hydrated = await _parseAndHydrateActivityRows(response);
+
+    // Enriquecer + merge (24h usuario+juego) + agrupación (60m usuario+estado)
+    final mergedByGame = _mergeActivityItems(
+      feedItems: hydrated.feedItems,
+      reviewsById: hydrated.reviewsById,
+      partnersByUserGame: hydrated.partnersByUserGame,
     );
     final mergedActivities = _groupActivityItems(mergedByGame);
 
     return ActivityFeedResult(
       mergedActivities: mergedActivities,
-      hasMore: feedItems.length == limit,
-      nextOffset: offset + feedItems.length,
+      hasMore: hydrated.feedItems.length == limit,
+      nextOffset: offset + hydrated.feedItems.length,
     );
   }
 
@@ -340,22 +409,13 @@ class ActivityRepository {
     }
 
     final results = await Future.wait<dynamic>([
-      _client
-          .from('friendships')
-          .select(
-            'friend:addressee_id(id, username, avatar_url, display_name, currently_playing_appid, currently_playing_name, xp)',
-          )
-          .eq('requester_id', trimmedUserId)
-          .eq('status', 'accepted')
-          .limit(500),
-      _client
-          .from('friendships')
-          .select(
-            'friend:requester_id(id, username, avatar_url, display_name, currently_playing_appid, currently_playing_name, xp)',
-          )
-          .eq('addressee_id', trimmedUserId)
-          .eq('status', 'accepted')
-          .limit(500),
+      _friendPairsDs.fetchAcceptedFriendshipRows(
+        trimmedUserId,
+        userColumns:
+            'id, username, avatar_url, display_name, '
+            'currently_playing_appid, currently_playing_name, xp',
+        flattenFriendOnly: true,
+      ),
       _client
           .from('friendships')
           .select('requester_id')
@@ -364,16 +424,8 @@ class ActivityRepository {
           .count(CountOption.exact),
     ]);
 
-    final asSender = (results[0] as List).whereType<Map>();
-    final asReceiver = (results[1] as List).whereType<Map>();
-    final pendingResp = results[2] as PostgrestResponse;
-
-    final friends = <Map<String, dynamic>>[
-      for (final row in asSender)
-        if (row['friend'] is Map) Map<String, dynamic>.from(row['friend'] as Map),
-      for (final row in asReceiver)
-        if (row['friend'] is Map) Map<String, dynamic>.from(row['friend'] as Map),
-    ];
+    final friends = results[0] as List<Map<String, dynamic>>;
+    final pendingResp = results[1] as PostgrestResponse;
 
     return FriendsStripResult(
       friends: friends,
@@ -398,58 +450,19 @@ class ActivityRepository {
 
     final response = await _client
         .from('activity_feed')
-        .select(
-          '$kActivityFeedColumns, '
-          'users!activity_feed_user_id_fkey($kPublicUserBasicColumns), '
-          'games!activity_feed_game_id_fkey($kGameCardColumns)',
-        )
+        .select(_kActivitySelectColumns)
         .inFilter('user_id', userIds)
         .gte('created_at', since)
         .order('created_at', ascending: false)
         .order('id', ascending: false)
         .limit(storyLimit);
 
-    final feedItems = (response as List)
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-
-    final reviewIds = feedItems
-        .map(
-          (item) =>
-              (item['review_id'] as String?) ??
-              (item['metadata'] as Map?)?['review_id'] as String?,
-        )
-        .whereType<String>()
-        .toSet()
-        .toList();
-
-    final Map<String, Map<String, dynamic>> reviewsById = {};
-    final Map<String, List<dynamic>> partnersByUserGame = {};
-    final storyUserIds = feedItems
-        .map((e) => e['user_id'] as String?)
-        .whereType<String>()
-        .toSet()
-        .toList();
-    final storyGameIds = feedItems
-        .map((e) => e['game_id'])
-        .where((e) => e != null)
-        .toSet()
-        .toList();
-
-    await _hydrateFeedDetails(
-      feedItems: feedItems,
-      reviewIds: reviewIds,
-      userIds: storyUserIds,
-      gameIds: storyGameIds,
-      reviewsById: reviewsById,
-      partnersByUserGame: partnersByUserGame,
-    );
+    final hydrated = await _parseAndHydrateActivityRows(response);
 
     return groupAndMergeByUser(
-      feedItems: feedItems,
-      reviewsById: reviewsById,
-      partnersByUserGame: partnersByUserGame,
+      feedItems: hydrated.feedItems,
+      reviewsById: hydrated.reviewsById,
+      partnersByUserGame: hydrated.partnersByUserGame,
       maxPerUser: maxPerUser,
     );
   }
@@ -518,11 +531,7 @@ class ActivityRepository {
   Future<List<Map<String, dynamic>>> fetchPostItems(String postId) async {
     final response = await _client
         .from('activity_feed')
-        .select(
-          '$kActivityFeedColumns, '
-          'users!activity_feed_user_id_fkey($kPublicUserBasicColumns), '
-          'games!activity_feed_game_id_fkey($kGameCardColumns)',
-        )
+        .select(_kActivitySelectColumns)
         .eq('post_id', postId)
         .eq('action_type', 'status_change')
         .order('created_at', ascending: false)
@@ -636,19 +645,10 @@ class ActivityRepository {
     String? imageUrl;
 
     if (commentImage != null) {
-      final compressed = await ImageCompressor.compressImageWithMeta(
-        commentImage,
+      imageUrl = await _mediaService.uploadSingleUserImage(
+        userId: trimmedUserId,
+        file: commentImage,
       );
-      final fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_${math.Random().nextInt(1 << 20)}.${compressed.extension}';
-      final path = '$trimmedUserId/$fileName';
-
-      await _client.storage.from('user_uploads').uploadBinary(
-            path,
-            compressed.bytes,
-            fileOptions: FileOptions(contentType: compressed.contentType),
-          );
-      imageUrl = _client.storage.from('user_uploads').getPublicUrl(path);
     }
 
     try {
@@ -737,7 +737,7 @@ class ActivityRepository {
     if (result['users'] == null && fallbackUserData != null) {
       result['users'] = fallbackUserData;
     }
-    await ReviewRepository(client: _client).injectPartners([result]);
+    await _partnersDs.injectPartners([result]);
     return result;
   }
 
@@ -747,26 +747,10 @@ class ActivityRepository {
     required int gameId,
   }) async {
     try {
-      final row = await _client
-          .from('user_games')
-          .select('partner_ids')
-          .eq('user_id', userId)
-          .eq('game_id', gameId)
-          .maybeSingle();
-
-      if (row == null) return [];
-      final ids = row['partner_ids'];
-      if (ids is! List || ids.isEmpty) return [];
-
-      final usersData = await _client
-          .from('users')
-          .select(kPublicUserBasicColumns)
-          .inFilter('id', ids.map((e) => e.toString()).toList());
-
-      return (usersData as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      return await _partnersDs.fetchPartnersForUserGame(
+        userId: userId,
+        gameId: gameId,
+      );
     } catch (e) {
       debugPrint('[ActivityRepository] fetchPartners error: $e');
       return [];
@@ -791,7 +775,7 @@ class ActivityRepository {
 
       if (resp != null) {
         final reviewsList = [Map<String, dynamic>.from(resp)];
-        await ReviewRepository(client: _client).injectPartners(reviewsList);
+        await _partnersDs.injectPartners(reviewsList);
         final rev = reviewsList.first;
         final revId = rev['id'] as String?;
         if (revId != null) {
@@ -1304,6 +1288,80 @@ class ActivityRepository {
       ];
     }
     return grouped;
+  }
+
+  /// Suscribe a inserciones en `public.activity_feed` para refrescar el feed.
+  RealtimeUnsubscribe? subscribeToActivityFeedInserts(
+    VoidCallback onInsert,
+  ) {
+    final client = _clientOrNull;
+    if (client == null) return null;
+
+    final channel = client
+        .channel('activity_feed_changes')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'activity_feed',
+          callback: (_) => onInsert(),
+        )
+        .subscribe();
+
+    return () async {
+      await client.removeChannel(channel);
+    };
+  }
+
+  /// Obtiene el conteo de actividad no leída para el badge de la pestaña Actividad.
+  Future<int> fetchUnreadActivityCount() async {
+    final res = await _client.rpc('get_unread_activity_summary').single();
+    return (res['unread_count'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Marca la actividad del usuario actual como leída en servidor.
+  Future<void> markActivityRead() async {
+    await _client.rpc('mark_activity_read');
+  }
+
+  /// Suscribe al feed de actividad en tiempo real para actualizar el badge del
+  /// navbar mientras el usuario está fuera de la pestaña Actividad.
+  RealtimeUnsubscribe? subscribeActivityFeedBadge({
+    required String userId,
+    required void Function(Map<String, dynamic> newRecord) onInsert,
+    required VoidCallback onReconnected,
+  }) {
+    final client = _clientOrNull;
+    if (client == null) return null;
+
+    var subscribedOnce = false;
+    final channel = client
+        .channel('main_activity_feed_badge:$userId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'activity_feed',
+          callback: (payload) =>
+              onInsert(Map<String, dynamic>.from(payload.newRecord)),
+        )
+        .subscribe((status, error) {
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            if (subscribedOnce) {
+              onReconnected();
+            } else {
+              subscribedOnce = true;
+            }
+          }
+          if (status == RealtimeSubscribeStatus.channelError ||
+              status == RealtimeSubscribeStatus.timedOut) {
+            debugPrint(
+              '[ActivityRepository] Canal actividad con problemas: $status / $error',
+            );
+          }
+        });
+
+    return () async {
+      await client.removeChannel(channel);
+    };
   }
 }
 

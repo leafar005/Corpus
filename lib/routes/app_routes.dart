@@ -88,6 +88,7 @@ abstract final class AppRoutes {
   static const hallOfFameSelector = '/hall-of-fame-selector';
   static const login = '/login';
   static const register = '/register';
+  static const forgotPassword = '/forgot-password';
   static const steamImportProgress = '/steam-import-progress';
   static const importPreview = '/import-preview';
   static const design = '/design';

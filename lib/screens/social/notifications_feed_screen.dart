@@ -13,9 +13,9 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../models/models.dart';
 
-import 'package:corpus/globals.dart';
 import '../../repositories/activity_repository.dart';
 import '../../repositories/notifications_repository.dart';
+import '../../state/session_state.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../theme/corpus_theme_extension.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
@@ -110,7 +110,7 @@ class _NotificationsFeedScreenState extends State<NotificationsFeedScreen>
       // Reset optimista del badge global + persistencia en servidor. El
       // estilo "nuevo" de esta pantalla sigue usando _unreadAtOpen (foto
       // fija tomada arriba), no el read_at ya actualizado.
-      unreadNotificationsCount.value = 0;
+      SessionScope.of(context).unreadNotificationsCount.value = 0;
       _repo.markAllRead().catchError((Object e) {
         debugPrint('[NotificationsFeedScreen] markAllRead failed: $e');
       });

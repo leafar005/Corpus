@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:corpus/models/models.dart';
-import 'package:corpus/repositories/review_repository.dart';
+import 'package:corpus/repositories/shared/partners_data_source.dart';
 import 'package:corpus/routes/app_routes.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/routes/tab_deep_route.dart';
@@ -164,7 +164,7 @@ abstract final class DeepRouteResolver {
           .maybeSingle();
       if (res == null) return null;
       final reviewMap = Map<String, dynamic>.from(res);
-      await ReviewRepository(client: db).injectPartners([reviewMap]);
+      await PartnersDataSource(client: db).injectPartners([reviewMap]);
       final rawGames = reviewMap['games'];
       final rawUsers = reviewMap['users'];
       return ReviewDetailsArgs(

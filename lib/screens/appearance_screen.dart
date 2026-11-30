@@ -9,9 +9,9 @@ import '../theme/style_pack_registry.dart';
 import '../theme/corpus_theme_extension.dart';
 import '../theme/style_pack.dart';
 import '../widgets/corpus_section_title.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:corpus/utils/igdb_constants.dart';
 import '../services/user_settings_service.dart';
+import '../state/session_state.dart';
 
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key});
@@ -365,7 +365,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         onTap: () {
           context.pushHomeAppearance().then((_) {
-            libraryUpdateNotifier.value++;
+            if (mounted) {
+              SessionScope.of(context).notifyLibraryUpdated();
+            }
           });
         },
       ),
@@ -391,7 +393,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
         onTap: () {
           context.pushInfoTabAppearance().then((_) {
-            libraryUpdateNotifier.value++;
+            if (mounted) {
+              SessionScope.of(context).notifyLibraryUpdated();
+            }
           });
         },
       ),
@@ -515,8 +519,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   }
 
   Widget _buildGridColumnSelector() {
+    final session = SessionScope.of(context);
     return ValueListenableBuilder<int>(
-      valueListenable: mobileGridColumnsNotifier,
+      valueListenable: session.mobileGridColumns,
       builder: (context, currentColumns, child) {
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -526,10 +531,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
             return GestureDetector(
               onTap: () async {
-                mobileGridColumnsNotifier.value = columns;
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setInt('mobile_grid_columns', columns);
-                UserSettingsService().push({'mobile_grid_columns': columns});
+                session.mobileGridColumns.value = columns;
+                await UserSettingsService().setMobileGridColumns(columns);
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
@@ -605,8 +608,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   }
 
   Widget _buildFloatingNavSelector() {
+    final session = SessionScope.of(context);
     return ValueListenableBuilder<bool>(
-      valueListenable: floatingMobileNavNotifier,
+      valueListenable: session.floatingMobileNav,
       builder: (context, isFloating, child) {
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -625,10 +629,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
           value: isFloating,
           onChanged: (value) async {
-            floatingMobileNavNotifier.value = value;
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool('floating_mobile_nav', value);
-            UserSettingsService().push({'floating_mobile_nav': value});
+            session.floatingMobileNav.value = value;
+            await UserSettingsService().setFloatingMobileNav(value);
           },
         );
       },

@@ -5,25 +5,40 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../widgets/corpus_network_image.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../repositories/auth_repository.dart';
+import '../../repositories/profile_repository.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/utils/igdb_constants.dart';
 import '../../utils/image_compressor.dart';
-import '../../utils/postgrest_utils.dart';
 import '../../utils/validation_utils.dart';
 import '../../utils/web_js.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 
+/// Resultado tipado devuelto por [EditProfileScreen] al guardar cambios.
+class EditProfileResult {
+  const EditProfileResult({
+    required this.userProfile,
+    required this.hallOfFame,
+  });
+
+  final Map<String, dynamic> userProfile;
+  final List<Map<String, dynamic>?> hallOfFame;
+}
+
 class EditProfileScreen extends StatefulWidget {
   final Map<String, dynamic> userProfile;
   final List<Map<String, dynamic>?> hallOfFame;
+  final AuthRepository? authRepository;
+  final ProfileRepository? profileRepository;
 
   const EditProfileScreen({
     super.key,
     required this.userProfile,
     required this.hallOfFame,
+    this.authRepository,
+    this.profileRepository,
   });
 
   /// Desktop native always uses immediate drag; Web uses immediate drag only
@@ -47,6 +62,10 @@ class EditProfileScreen extends StatefulWidget {
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  late final AuthRepository _authRepo =
+      widget.authRepository ?? AuthRepository();
+  late final ProfileRepository _profileRepo =
+      widget.profileRepository ?? ProfileRepository();
   late TextEditingController _usernameController;
   late TextEditingController _displayNameController;
   late TextEditingController _bioController;
@@ -98,7 +117,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       text: widget.userProfile['bio'] ?? '',
     );
     _emailController = TextEditingController(
-      text: Supabase.instance.client.auth.currentUser?.email ?? '',
+      text: _authRepo.currentUserEmail ?? '',
     );
     _selectedPlatforms = List<String>.from(
       widget.userProfile['platforms'] ?? [],
@@ -128,23 +147,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _refreshHallOfFame() async {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final userId = _authRepo.currentUserId;
     if (userId == null) return;
-    final hallOfFameList = List<Map<String, dynamic>?>.filled(5, null);
     try {
-      final hallOfFameResp = await Supabase.instance.client
-          .from('hall_of_fame')
-          .select('pin_order, games($kGameCardColumns)')
-          .eq('user_id', userId)
-          .order('pin_order', ascending: true)
-          .limit(5);
-
-      for (var row in hallOfFameResp) {
-        final order = row['pin_order'] as int;
-        if (order >= 1 && order <= 5 && row['games'] != null) {
-          hallOfFameList[order - 1] = row['games'];
-        }
-      }
+      final hallOfFameList = await _profileRepo.fetchParsedHallOfFame(userId);
       if (mounted) {
         setState(() {
           _localHallOfFame = hallOfFameList;
@@ -241,31 +247,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     Uint8List bytes,
     String ext,
     String? contentType,
-  ) async {
-    try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      if (userId == null) return null;
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final filePath = '$userId/$timestamp.$ext';
-
-      await Supabase.instance.client.storage
-          .from(bucket)
-          .uploadBinary(
-            filePath,
-            bytes,
-            fileOptions: FileOptions(
-              contentType: contentType ?? 'image/jpeg',
-              upsert: true,
-            ),
-          );
-
-      return Supabase.instance.client.storage
-          .from(bucket)
-          .getPublicUrl(filePath);
-    } catch (e) {
-      debugPrint('[CORPUS DEBUG] Error uploading image to $bucket: $e');
-      return null;
-    }
+  ) {
+    return _profileRepo.uploadProfileImage(
+      bucket: bucket,
+      bytes: bytes,
+      ext: ext,
+      contentType: contentType,
+    );
   }
 
   Future<void> _saveProfile() async {
@@ -274,7 +262,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
+      final userId = _authRepo.currentUserId;
       if (userId == null) {
         if (mounted) setState(() => _isLoading = false);
         return;
@@ -309,13 +297,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       // Check if username is already taken by someone else
       if (newUsername != widget.userProfile['username']) {
-        final existingUser = await Supabase.instance.client
-            .from('users')
-            .select('id')
-            .eq('username', newUsername)
-            .maybeSingle();
+        final taken = await _profileRepo.isUsernameTaken(
+          newUsername,
+          excludeUserId: userId,
+        );
 
-        if (existingUser != null) {
+        if (taken) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -329,11 +316,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       // Actualizar Email en Auth si cambió
-      final currentEmail = Supabase.instance.client.auth.currentUser?.email;
+      final currentEmail = _authRepo.currentUserEmail;
       if (currentEmail != null && newEmail != currentEmail) {
-        await Supabase.instance.client.auth.updateUser(
-          UserAttributes(email: newEmail),
-        );
+        await _authRepo.updateEmail(newEmail);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -346,25 +331,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       // Update DB
-      await Supabase.instance.client
-          .from('users')
-          .update({
-            'username': newUsername,
-            'display_name': newDisplayName.isEmpty
-                ? newUsername
-                : newDisplayName,
-            'bio': newBio,
-            'platforms': _selectedPlatforms,
-            'avatar_url': finalAvatarUrl,
-            'banner_url': finalBannerUrl,
-          })
-          .eq('id', userId);
+      final normalizedDisplayName = newDisplayName.isEmpty
+          ? newUsername
+          : newDisplayName;
+      await _profileRepo.updateProfile(
+        username: newUsername,
+        displayName: normalizedDisplayName,
+        bio: newBio,
+        platforms: _selectedPlatforms,
+        avatarUrl: finalAvatarUrl,
+        bannerUrl: finalBannerUrl,
+      );
+
+      final updatedProfile = Map<String, dynamic>.from(widget.userProfile)
+        ..['username'] = newUsername
+        ..['display_name'] = normalizedDisplayName
+        ..['bio'] = newBio
+        ..['platforms'] = List<String>.from(_selectedPlatforms)
+        ..['avatar_url'] = finalAvatarUrl
+        ..['banner_url'] = finalBannerUrl;
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Perfil guardado correctamente')),
         );
-        Navigator.pop(context, true);
+        Navigator.pop(
+          context,
+          EditProfileResult(
+            userProfile: updatedProfile,
+            hallOfFame: List<Map<String, dynamic>?>.from(_localHallOfFame),
+          ),
+        );
         AppNavigationController.instance
             .syncBrowserHistoryAfterProgrammaticPop();
       }
@@ -1081,15 +1078,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   cursor: SystemMouseCursors.click,
                                   child: GestureDetector(
                                     onTap: () async {
-                                      final supabase = Supabase.instance.client;
-                                      final userId =
-                                          supabase.auth.currentUser?.id;
-                                      if (userId == null) return;
-                                      await supabase
-                                          .from('hall_of_fame')
-                                          .delete()
-                                          .eq('user_id', userId)
-                                          .eq('pin_order', index + 1);
+                                      if (_authRepo.currentUserId == null) {
+                                        return;
+                                      }
+                                      await _profileRepo.removeHallOfFameSlot(
+                                        index + 1,
+                                      );
                                       _refreshHallOfFame();
                                     },
                                     child: Container(

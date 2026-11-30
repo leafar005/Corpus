@@ -2,25 +2,27 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import '../../repositories/notifications_repository.dart';
 import '../../services/notification_service.dart';
 import '../../theme/corpus_theme_extension.dart';
-import '../../utils/postgrest_utils.dart';
 import '../../widgets/corpus_section_title.dart';
 
 /// Pantalla de ajustes de notificaciones.
-/// Lee y escribe las preferencias del usuario en `notification_preferences` de Supabase.
+/// Lee y escribe las preferencias del usuario mediante [NotificationsRepository].
 /// Cada tipo de notificación tiene su propio switch individual.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({super.key, this.repository});
+
+  final NotificationsRepository? repository;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  final _supabase = Supabase.instance.client;
+  late final NotificationsRepository _repo =
+      widget.repository ?? NotificationsRepository();
   bool _isLoading = true;
   bool _isSaving = false;
 
@@ -40,20 +42,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _loadPreferences() async {
-    final userId = _supabase.auth.currentUser?.id;
-    if (userId == null) {
+    if (_repo.currentUserId == null) {
       setState(() => _isLoading = false);
       return;
     }
 
     try {
-      final data = await _supabase
-          .from('notification_preferences')
-          .select(kNotificationPrefsColumns)
-          .eq('user_id', userId)
-          .maybeSingle();
+      final data = await _repo.fetchNotificationPreferences();
 
-      if (data != null && mounted) {
+      if (mounted) {
         setState(() {
           _friendStartedPlaying = data['friend_started_playing'] ?? true;
           _friendFinishedGame = data['friend_finished_game'] ?? true;
@@ -64,7 +61,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           _replyToComment = data['reply_to_comment'] ?? true;
         });
       }
-      // Si no hay fila, usamos los valores por defecto (todos true) — se creará al primer save
     } catch (e) {
       debugPrint('[NotificationsScreen] Error cargando preferencias: $e');
     } finally {
@@ -73,13 +69,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _savePreferences() async {
-    final userId = _supabase.auth.currentUser?.id;
-    if (userId == null) return;
+    if (_repo.currentUserId == null) return;
 
     setState(() => _isSaving = true);
     try {
-      await _supabase.from('notification_preferences').upsert({
-        'user_id': userId,
+      await _repo.saveNotificationPreferences({
         'friend_started_playing': _friendStartedPlaying,
         'friend_finished_game': _friendFinishedGame,
         'friend_wishlisted_game': _friendWishlistedGame,
@@ -87,8 +81,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'bundle_expiring': _bundleExpiring,
         'comment_on_review': _commentOnReview,
         'reply_to_comment': _replyToComment,
-        'updated_at': DateTime.now().toIso8601String(),
-      }, onConflict: 'user_id');
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

@@ -1,9 +1,10 @@
+import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:flutter/material.dart';
 
 /// Barra reutilizable de interacciones (like y comentarios) para un post del feed,
-/// tanto individual como agrupado.
+/// tanto individual como agrupado o en pantallas de detalle (`outlined: true`).
 class PostActionBar extends StatelessWidget {
   const PostActionBar({
     super.key,
@@ -13,6 +14,7 @@ class PostActionBar extends StatelessWidget {
     required this.onLikeTap,
     required this.onCommentTap,
     this.trailing,
+    this.outlined = false,
   });
 
   final int likesCount;
@@ -21,10 +23,60 @@ class PostActionBar extends StatelessWidget {
   final VoidCallback? onLikeTap;
   final VoidCallback? onCommentTap;
   final Widget? trailing;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (outlined) {
+      final primary = theme.colorScheme.primary;
+      final onSurface = theme.colorScheme.onSurface;
+      final borderDefault = theme.colorScheme.surfaceContainerHighest;
+      final radius = CorpusThemeExtension.of(context).radiusLarge;
+
+      return Row(
+        children: [
+          OutlinedButton.icon(
+            onPressed: onLikeTap,
+            icon: CorpusTablerIcon(
+              likedByMe
+                  ? CorpusIconKind.ThumbUp
+                  : CorpusIconKind.ThumbUpAltOutlined,
+              size: 18,
+              color: likedByMe ? primary : onSurface,
+            ),
+            label: Text(
+              likesCount.toString(),
+              style: TextStyle(color: likedByMe ? primary : onSurface),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: onSurface,
+              side: BorderSide(color: likedByMe ? primary : borderDefault),
+              backgroundColor: likedByMe
+                  ? primary.withValues(alpha: 0.1)
+                  : null,
+              shape: RoundedRectangleBorder(borderRadius: radius),
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: onCommentTap,
+            icon: const CorpusTablerIcon(
+              CorpusIconKind.ChatBubbleOutline,
+              size: 18,
+            ),
+            label: Text(commentsCount.toString()),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: onSurface,
+              side: BorderSide(color: borderDefault),
+              shape: RoundedRectangleBorder(borderRadius: radius),
+            ),
+          ),
+          if (trailing != null) ...[const Spacer(), Flexible(child: trailing!)],
+        ],
+      );
+    }
+
     final likeColor = likedByMe
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurfaceVariant;

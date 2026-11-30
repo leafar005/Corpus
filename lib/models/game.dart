@@ -109,6 +109,55 @@ class Game {
   /// Resuelve la categoría final, priorizando gameType sobre el category obsoleto.
   int? get resolvedCategory => gameType ?? category;
 
+  /// Devuelve una copia de este juego sobrescribiendo los campos especificados.
+  Game copyWith({
+    String? title,
+    String? coverUrl,
+    bool? isSteamOnly,
+  }) {
+    return Game(
+      igdbId: igdbId,
+      title: title ?? this.title,
+      coverUrl: coverUrl ?? this.coverUrl,
+      releaseDate: releaseDate,
+      summary: summary,
+      genres: genres,
+      themes: themes,
+      gameModes: gameModes,
+      platforms: platforms,
+      developer: developer,
+      gameEngines: gameEngines,
+      franchises: franchises,
+      franchiseIds: franchiseIds,
+      collection: collection,
+      collectionId: collectionId,
+      category: category,
+      gameType: gameType,
+      parentGameId: parentGameId,
+      versionParentId: versionParentId,
+      remakeOfId: remakeOfId,
+      remasterOfId: remasterOfId,
+      isSteamOnly: isSteamOnly ?? this.isSteamOnly,
+      metacriticScore: metacriticScore,
+      metacriticUrl: metacriticUrl,
+      metacriticUserScore: metacriticUserScore,
+      metacriticSlug: metacriticSlug,
+      metacriticUpdatedAt: metacriticUpdatedAt,
+      screenshots: screenshots,
+      artworks: artworks,
+      videos: videos,
+      websites: websites,
+      publisher: publisher,
+      publisherId: publisherId,
+      developerId: developerId,
+      playerPerspectives: playerPerspectives,
+      aggregatedRating: aggregatedRating,
+      url: url,
+      metacriticCriticCount: metacriticCriticCount,
+      metacriticUserRatingCount: metacriticUserRatingCount,
+    );
+  }
+
   /// Construye un [Game] desde una fila de Supabase o un objeto de IGDB.
   factory Game.fromMap(Map<String, dynamic> map) {
     final parsedIgdbId = _parseInt(map['igdb_id'] ?? map['id']);

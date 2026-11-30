@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/repositories/review_repository.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/services/igdb_service.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
-import 'package:corpus/utils/postgrest_utils.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/design/corpus_empty_state.dart';
@@ -18,19 +18,23 @@ class GamesTab extends StatefulWidget {
     required this.userId,
     required this.onReturn,
     required this.scrollController,
+    this.reviewRepository,
   });
 
   final String userId;
   final VoidCallback onReturn;
   final ScrollController scrollController;
+  final ReviewRepository? reviewRepository;
 
   @override
   State<GamesTab> createState() => GamesTabState();
 }
 
 class GamesTabState extends State<GamesTab> {
-  List<Map<String, dynamic>> _playing = [];
-  List<Map<String, dynamic>> _toPlay = [];
+  late final ReviewRepository _reviewRepo =
+      widget.reviewRepository ?? ReviewRepository();
+  List<UserGame> _playing = [];
+  List<UserGame> _toPlay = [];
   Map<int, String> _completionTypeMap = {};
   final Set<int> _healedGameIds = <int>{};
   bool _loading = true;
@@ -56,11 +60,10 @@ class GamesTabState extends State<GamesTab> {
 
   Future<void> reload() => _load();
 
-  List<Map<String, dynamic>> _filterGames(List<Map<String, dynamic>> source) {
+  List<UserGame> _filterGames(List<UserGame> source) {
     if (_searchQuery.isEmpty) return source;
     return source.where((item) {
-      final gameMap = item['games'] as Map?;
-      final title = (gameMap?['title'] as String? ?? '').toLowerCase();
+      final title = (item.game?.title ?? '').toLowerCase();
       return title.contains(_searchQuery);
     }).toList();
   }
@@ -71,67 +74,17 @@ class GamesTabState extends State<GamesTab> {
       _error = null;
     });
     try {
-      final client = Supabase.instance.client;
-      final listResults = await Future.wait([
-        client
-            .from('user_games')
-            .select('$kUserGameColumns, games!inner($kGameDetailColumns)')
-            .eq('user_id', widget.userId)
-            .eq('status', 'playing')
-            .order('updated_at', ascending: false)
-            .limit(100),
-        client
-            .from('user_games')
-            .select('$kUserGameColumns, games!inner($kGameDetailColumns)')
-            .eq('user_id', widget.userId)
-            .eq('status', 'to_play')
-            .order('updated_at', ascending: false)
-            .limit(100),
-      ]);
-
+      final result = await _reviewRepo.fetchActiveMyGames(widget.userId);
       if (!mounted) return;
 
-      final playingList = (listResults[0] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      final toPlayList = (listResults[1] as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-
-      final gameIds = <int>{
-        for (final item in [...playingList, ...toPlayList])
-          if (item['game_id'] is num) (item['game_id'] as num).toInt(),
-      }.toList();
-
-      final completionMap = <int, String>{};
-      if (gameIds.isNotEmpty) {
-        final reviewsRes = await client
-            .from('reviews')
-            .select('game_id, completion_type')
-            .eq('user_id', widget.userId)
-            .inFilter('game_id', gameIds)
-            .order('created_at', ascending: true)
-            .limit(500);
-        if (!mounted) return;
-        for (final row in (reviewsRes as List).whereType<Map>()) {
-          final gameId = (row['game_id'] as num?)?.toInt();
-          final ct = row['completion_type']?.toString();
-          if (gameId != null && ct != null && ct.isNotEmpty) {
-            completionMap[gameId] = ct;
-          }
-        }
-      }
-
       setState(() {
-        _playing = playingList;
-        _toPlay = toPlayList;
-        _completionTypeMap = completionMap;
+        _playing = result.playing;
+        _toPlay = result.toPlay;
+        _completionTypeMap = result.completionTypeMap;
         _loading = false;
       });
 
-      unawaited(_healIncompleteGames([...playingList, ...toPlayList]));
+      unawaited(_healIncompleteGames([...result.playing, ...result.toPlay]));
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -142,61 +95,61 @@ class GamesTabState extends State<GamesTab> {
     }
   }
 
-  Future<void> _healIncompleteGames(List<Map<String, dynamic>> entries) async {
-    final incompleteItems = <int, List<Map<String, dynamic>>>{};
+  Future<void> _healIncompleteGames(List<UserGame> entries) async {
+    final incompleteIds = <int>{};
     for (final item in entries) {
-      final gameMap = item['games'];
-      if (gameMap is! Map) continue;
-      final cover = gameMap['cover_url'] as String?;
+      final game = item.game;
+      if (game == null) continue;
+      final cover = game.coverUrl;
       if (cover != null && cover.isNotEmpty) continue;
-      final rawId = gameMap['igdb_id'] ?? gameMap['id'];
-      final igdbId = rawId is num
-          ? rawId.toInt()
-          : int.tryParse(rawId?.toString() ?? '');
-      if (igdbId == null || _healedGameIds.contains(igdbId)) continue;
-      incompleteItems.putIfAbsent(igdbId, () => []).add(item);
+      if (game.igdbId > 0 && !_healedGameIds.contains(game.igdbId)) {
+        incompleteIds.add(game.igdbId);
+      }
     }
 
-    if (incompleteItems.isEmpty) return;
+    if (incompleteIds.isEmpty) return;
 
-    final missingIds = incompleteItems.keys.toList();
+    final missingIds = incompleteIds.toList();
     _healedGameIds.addAll(missingIds);
 
     try {
       final igdbGames = await IGDBService.getGamesByIdsFull(missingIds);
       if (!mounted || igdbGames.isEmpty) return;
 
-      var updatedAny = false;
+      final healedById = <int, Game>{};
       for (final raw in igdbGames.whereType<Map>()) {
         final igdbGame = Map<String, dynamic>.from(raw);
         final igdbId = (igdbGame['id'] as num?)?.toInt();
         if (igdbId == null) continue;
-        final targets = incompleteItems[igdbId];
-        if (targets == null) continue;
-
         final healedMap = Game.fromMap(igdbGame).toMap();
         if (healedMap['release_date'] is String) {
           healedMap['release_date'] =
               (healedMap['release_date'] as String).split('T').first;
         }
+        healedById[igdbId] = Game.fromMap(healedMap);
+      }
+      if (healedById.isEmpty || !mounted) return;
 
-        for (final item in targets) {
-          final merged = Map<String, dynamic>.from(item['games'] as Map);
-          healedMap.forEach((key, value) {
-            if (value != null &&
-                (value is! String || value.isNotEmpty) &&
-                (value is! List || value.isNotEmpty)) {
-              merged[key] = value;
-            }
-          });
-          item['games'] = merged;
-          updatedAny = true;
-        }
+      UserGame mergeEntry(UserGame entry) {
+        final current = entry.game;
+        if (current == null) return entry;
+        final healed = healedById[current.igdbId];
+        if (healed == null) return entry;
+        final merged = current.toMap();
+        healed.toMap().forEach((key, value) {
+          if (value != null &&
+              (value is! String || value.isNotEmpty) &&
+              (value is! List || value.isNotEmpty)) {
+            merged[key] = value;
+          }
+        });
+        return entry.copyWith(game: Game.fromMap(merged));
       }
 
-      if (updatedAny && mounted) {
-        setState(() {});
-      }
+      setState(() {
+        _playing = _playing.map(mergeEntry).toList();
+        _toPlay = _toPlay.map(mergeEntry).toList();
+      });
     } catch (e) {
       debugPrint('[GamesTab] Error reparando juegos en batch: $e');
     }
@@ -333,7 +286,7 @@ class GamesTabState extends State<GamesTab> {
   List<Widget> _buildSection({
     required String title,
     required CorpusIconKind icon,
-    required List<Map<String, dynamic>> games,
+    required List<UserGame> games,
     required int totalCount,
     required double horizontalPadding,
     required String emptyMessage,
@@ -421,7 +374,7 @@ class GamesTabState extends State<GamesTab> {
         )
       else
         ValueListenableBuilder<int>(
-          valueListenable: mobileGridColumnsNotifier,
+          valueListenable: SessionScope.of(context).mobileGridColumns,
           builder: (context, columns, _) {
             return SliverPadding(
               padding: EdgeInsets.fromLTRB(
@@ -440,19 +393,20 @@ class GamesTabState extends State<GamesTab> {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final item = games[index];
-                    final gameData = Map<String, dynamic>.from(
-                      item['games'] as Map,
-                    );
-                    final rating = (item['rating'] ?? 0).toDouble();
-                    gameData['user_rating'] = rating;
-                    gameData['is_steam_only'] = item['is_steam_only'];
-                    final game = Game.fromMap(gameData);
+                    final baseGame =
+                        item.game ??
+                        Game(igdbId: item.gameId, title: 'Sin título');
+                    final rating = item.rating ?? 0.0;
+                    final game = item.isSteamOnly && !baseGame.isSteamOnly
+                        ? baseGame.copyWith(isSteamOnly: true)
+                        : baseGame;
 
                     return GameCard(
                       game: game,
                       isInLibrary: true,
                       userRating: rating,
-                      completionType: _completionTypeMap[game.igdbId],
+                      completionType:
+                          item.completionType ?? _completionTypeMap[game.igdbId],
                       onReturn: () {
                         widget.onReturn();
                         _load();

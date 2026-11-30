@@ -32,6 +32,10 @@ class CorpusButton extends StatefulWidget {
   final CorpusButtonSize size;
   final bool expand;
   final bool iconTrailing;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+  final EdgeInsets? padding;
+  final double? height;
 
   const CorpusButton({
     super.key,
@@ -42,6 +46,10 @@ class CorpusButton extends StatefulWidget {
     this.size = CorpusButtonSize.medium,
     this.expand = false,
     this.iconTrailing = false,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.padding,
+    this.height,
   });
 
   @override
@@ -60,25 +68,36 @@ class _CorpusButtonState extends State<CorpusButton> {
     final cs = Theme.of(context).colorScheme;
     final metrics = _metricsFor(widget.size);
     final colors = _colorsFor(widget.variant, cs, _enabled);
+    final effectiveBg = widget.backgroundColor ?? colors.background;
+    final effectiveFg = widget.foregroundColor ?? colors.foreground;
     final borderRadius = ext.useDynamicFrames
         ? ext.radiusSmall
         : ext.radiusMedium;
 
-    final content = _buildContent(context, ext, colors, metrics);
-    final padding = metrics.padding;
+    final content = _buildContent(
+      context,
+      ext,
+      effectiveFg,
+      metrics,
+    );
+    final padding = widget.padding ?? metrics.padding;
 
     Widget button = _buildInteractiveShell(
       borderRadius: borderRadius,
-      backgroundColor: colors.background,
+      backgroundColor: effectiveBg,
       borderColor: colors.border,
-      foregroundColor: colors.foreground,
+      foregroundColor: effectiveFg,
       padding: padding,
       useDynamicFrames: ext.useDynamicFrames,
       child: content,
     );
 
-    if (widget.expand) {
-      button = SizedBox(width: double.infinity, child: button);
+    if (widget.expand || widget.height != null) {
+      button = SizedBox(
+        width: widget.expand ? double.infinity : null,
+        height: widget.height,
+        child: button,
+      );
     }
 
     return button;
@@ -160,19 +179,23 @@ class _CorpusButtonState extends State<CorpusButton> {
   Widget _buildContent(
     BuildContext context,
     CorpusThemeExtension ext,
-    _ButtonColors colors,
+    Color foregroundColor,
     _ButtonMetrics metrics,
   ) {
     final label = Text(
       widget.label,
-      style: _labelStyle(context, ext, colors.foreground, metrics.fontSize),
+      style: _labelStyle(context, ext, foregroundColor, metrics.fontSize),
     );
 
     final children = <Widget>[];
-        if (widget.icon != null && !widget.iconTrailing) {
+    if (widget.icon != null && !widget.iconTrailing) {
       children
         ..add(
-          CorpusTablerIcon(widget.icon!, size: metrics.iconSize, color: colors.foreground),
+          CorpusTablerIcon(
+            widget.icon!,
+            size: metrics.iconSize,
+            color: foregroundColor,
+          ),
         )
         ..add(SizedBox(width: metrics.iconGap));
     }
@@ -181,7 +204,11 @@ class _CorpusButtonState extends State<CorpusButton> {
       children
         ..add(SizedBox(width: metrics.iconGap))
         ..add(
-          CorpusTablerIcon(widget.icon!, size: metrics.iconSize, color: colors.foreground),
+          CorpusTablerIcon(
+            widget.icon!,
+            size: metrics.iconSize,
+            color: foregroundColor,
+          ),
         );
     }
 

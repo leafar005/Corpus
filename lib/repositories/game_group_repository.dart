@@ -4,12 +4,41 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 import '../utils/postgrest_utils.dart';
+import 'game_catalog_repository.dart';
 
 class GameGroupRepository {
-  GameGroupRepository({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  GameGroupRepository({
+    SupabaseClient? client,
+    GameCatalogRepository? catalogRepository,
+  }) : _injectedClient = client,
+       _catalog = catalogRepository;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _injectedClient;
+  final GameCatalogRepository? _catalog;
+
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// ID del usuario actualmente autenticado, o `null`.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  GameCatalogRepository get _catalogRepo =>
+      _catalog ?? GameCatalogRepository(client: _client);
   final Map<String, Future<void>> _sortOrderLocks = {};
 
   Future<T> _runSerialized<T>(String key, Future<T> Function() action) {
@@ -378,23 +407,7 @@ class GameGroupRepository {
   }
 
   /// Asegura que el juego exista en catálogo antes de añadirlo al grupo.
-  Future<void> ensureGameInCatalog(Game game) async {
-    try {
-      await _client.from('games').upsert(
-        {
-          'igdb_id': game.igdbId,
-          'title': game.title,
-          if (game.coverUrl != null) 'cover_url': game.coverUrl,
-          if (game.releaseDate != null) 'release_date': game.releaseDate,
-        },
-        onConflict: 'igdb_id',
-        ignoreDuplicates: true,
-      );
-    } catch (e) {
-      debugPrint('[GameGroupRepository] ensureGameInCatalog: $e');
-      rethrow;
-    }
-  }
+  Future<void> ensureGameInCatalog(Game game) => _catalogRepo.ensureGame(game);
 
   Future<GameGroupItem> addGameToGroup({
     required String groupId,
