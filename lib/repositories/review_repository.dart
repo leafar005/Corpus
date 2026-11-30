@@ -1,17 +1,14 @@
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/storage_utils.dart';
-import '../utils/igdb_constants.dart';
-import '../utils/image_compressor.dart';
 import '../utils/postgrest_utils.dart';
 import '../models/models.dart';
-
-dynamic _firstOf(dynamic list) {
-  if (list is List && list.isNotEmpty && list.first is Map) return list.first;
-  return null;
-}
+import '../services/media_upload_service.dart';
+import 'auth_repository.dart';
+import 'game_catalog_repository.dart';
+import 'shared/friend_pairs_data_source.dart';
+import 'shared/partners_data_source.dart';
 
 /// Resultado de una operación de guardado de reseña.
 /// Separa los datos puros del manejo de UI en el screen.
@@ -47,23 +44,73 @@ typedef ImageUrlsDeleter = Future<void> Function(List<String> urls);
 /// final result = await repo.saveReview(userId: ..., gameData: ..., ...);
 /// ```
 class ReviewRepository {
-  final SupabaseClient _client;
-  final ImageUrlsDeleter _deleteImagesFromUrls;
-
-  static final Set<int> _backfilledGameIds = <int>{};
-
-  @visibleForTesting
-  static void clearBackfillCacheForTesting() => _backfilledGameIds.clear();
-
   ReviewRepository({
     SupabaseClient? client,
     ImageUrlsDeleter? deleteImagesFromUrls,
-  }) : _client = client ?? Supabase.instance.client,
+    PartnersDataSource? partnersDataSource,
+    FriendPairsDataSource? friendPairsDataSource,
+    GameCatalogRepository? catalogRepository,
+    MediaUploadService? mediaUploadService,
+  }) : _injectedClient = client,
        _deleteImagesFromUrls =
-           deleteImagesFromUrls ?? StorageUtils.deleteImagesFromUrls;
+           deleteImagesFromUrls ?? StorageUtils.deleteImagesFromUrls,
+       _partners = partnersDataSource,
+       _friendPairs = friendPairsDataSource,
+       _catalog = catalogRepository,
+       _mediaUpload = mediaUploadService;
 
-  /// Acceso al cliente para operaciones de auth (currentUser, etc.)
-  SupabaseClient get client => _client;
+  final SupabaseClient? _injectedClient;
+  final ImageUrlsDeleter _deleteImagesFromUrls;
+  final PartnersDataSource? _partners;
+  final FriendPairsDataSource? _friendPairs;
+  final GameCatalogRepository? _catalog;
+  final MediaUploadService? _mediaUpload;
+
+  SupabaseClient get _client => _injectedClient ?? Supabase.instance.client;
+
+  SupabaseClient? get _clientOrNull {
+    final injected = _injectedClient;
+    if (injected != null) return injected;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// ID del usuario actualmente autenticado, o `null` si es invitado o no inicializado.
+  String? get currentUserId {
+    try {
+      return _clientOrNull?.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Indica si no hay usuario autenticado.
+  bool get isGuest => currentUserId == null;
+
+  /// Stream de eventos de autenticación desacoplados de `supabase_flutter`.
+  Stream<CorpusAuthChangeEvent> get onAuthEvent {
+    final client = _clientOrNull;
+    if (client == null) return const Stream<CorpusAuthChangeEvent>.empty();
+    return client.auth.onAuthStateChange.map(
+      (state) => mapSupabaseAuthEvent(state.event),
+    );
+  }
+
+  PartnersDataSource get _partnersDs =>
+      _partners ?? PartnersDataSource(client: _client);
+  FriendPairsDataSource get _friendPairsDs =>
+      _friendPairs ?? FriendPairsDataSource(client: _client);
+  GameCatalogRepository get _catalogRepo =>
+      _catalog ?? GameCatalogRepository(client: _client);
+  MediaUploadService get _mediaService =>
+      _mediaUpload ?? MediaUploadService(client: _client);
+
+  @visibleForTesting
+  static void clearBackfillCacheForTesting() =>
+      GameCatalogRepository.clearBackfillCacheForTesting();
 
   // ──────────────────────────────────────────────────────────────────
   // Lectura
@@ -91,38 +138,8 @@ class ReviewRepository {
   }
 
   /// Injecta la información del perfil en la propiedad `partners` dado un arreglo `partner_ids`
-  Future<void> injectPartners(List<Map<String, dynamic>> items) async {
-    final Set<String> allIds = {};
-    for (final item in items) {
-      final ids = item['partner_ids'];
-      if (ids is List) {
-        allIds.addAll(
-          ids.map((e) => e.toString()).where((id) => id.isNotEmpty),
-        );
-      }
-    }
-    if (allIds.isEmpty) return;
-
-    final users = await _client
-        .from('users')
-        .select(kPublicUserBasicColumns)
-        .inFilter('id', allIds.toList());
-
-    final Map<String, Map<String, dynamic>> userMap = {
-      for (final u in (users as List).whereType<Map>())
-        if (u['id'] != null) u['id'].toString(): Map<String, dynamic>.from(u),
-    };
-
-    for (final item in items) {
-      final ids = item['partner_ids'];
-      if (ids is List) {
-        item['partners'] = ids
-            .map((id) => userMap[id.toString()])
-            .whereType<Map<String, dynamic>>()
-            .toList();
-      }
-    }
-  }
+  Future<void> injectPartners(List<Map<String, dynamic>> items) =>
+      _partnersDs.injectPartners(items);
 
   /// Devuelve el perfil del usuario (solo columnas públicas de `users`).
   Future<UserProfile?> fetchUserProfile(String userId) async {
@@ -173,7 +190,9 @@ class ReviewRepository {
 
   /// Sanitiza y valida los datos de reseña, forzando a null notas y comentarios
   /// cuando `status == 'wishlist'` (y limpiando notas/rejugada en `'to_play'` sin
-  /// sobrescribir `created_at` ni destruir imágenes/notas existentes en updates).
+  /// destruir imágenes/notas existentes en updates). Cuando `reviewDate` no es
+  /// nulo (nueva reseña, cambio de estado o fecha elegida manualmente), incluye
+  /// `created_at` y `updated_at` para reflejar la fecha efectiva en perfil y feed.
   static Map<String, dynamic> sanitizeReviewData({
     required String userId,
     required dynamic igdbId,
@@ -297,7 +316,7 @@ class ReviewRepository {
           : (clearNonRatingDetails ? const <String>[] : imageUrls),
       'partner_ids': clearNonRatingDetails ? const <String>[] : partnerIds,
       if (reviewDate != null) ...{
-        if (!isUpdate) 'created_at': reviewDate.toUtc().toIso8601String(),
+        'created_at': reviewDate.toUtc().toIso8601String(),
         'updated_at': reviewDate.toUtc().toIso8601String(),
       },
     };
@@ -311,65 +330,6 @@ class ReviewRepository {
     return afterAchievements.difference(beforeAchievements);
   }
 
-  static String? _nonEmptyString(dynamic value) {
-    final str = value?.toString().trim();
-    if (str == null || str.isEmpty || str == 'null') return null;
-    return str;
-  }
-
-  static bool _isValidDeveloper(dynamic value) {
-    final str = _nonEmptyString(value);
-    return str != null &&
-        str != 'Desconocido' &&
-        str != 'Desarrollador desconocido';
-  }
-
-  static List<dynamic>? _nonEmptyList(dynamic value) {
-    if (value is List && value.isNotEmpty) return value;
-    return null;
-  }
-
-  static int? _resolveCatalogCategory(
-    Map<String, dynamic> primary,
-    Map<String, dynamic> secondary, {
-    int? fallback = 0,
-  }) {
-    final dynamic rawCat =
-        primary['game_type'] ??
-        primary['category'] ??
-        secondary['game_type'] ??
-        secondary['category'];
-    final int? catId = (rawCat is num)
-        ? rawCat.toInt()
-        : int.tryParse(rawCat?.toString() ?? '');
-    if (rawCat == null &&
-        primary['parent_game'] == null &&
-        secondary['parent_game'] == null &&
-        primary['version_parent'] == null &&
-        secondary['version_parent'] == null) {
-      return fallback;
-    }
-    final String title =
-        _nonEmptyString(primary['title']) ??
-        _nonEmptyString(secondary['title']) ??
-        'Desconocido';
-    final bool hasParent =
-        primary['parent_game'] != null || secondary['parent_game'] != null;
-    final bool hasVersion =
-        primary['version_parent'] != null ||
-        secondary['version_parent'] != null;
-    return IgdbConstants.resolveCategory(
-          catId,
-          title,
-          hasParentGame: hasParent,
-          hasVersionParent: hasVersion,
-          summary:
-              _nonEmptyString(primary['summary']) ??
-              _nonEmptyString(secondary['summary']),
-        ) ??
-        fallback;
-  }
-
   /// Persiste el catálogo de juego en Supabase (upsert por igdb_id).
   /// Si ya existía una fila esqueleto sin portada/metadatos, lanza también el
   /// backfill via `igdb-proxy` (`service_role`).
@@ -378,149 +338,12 @@ class ReviewRepository {
     required dynamic igdbId,
     required Map<String, dynamic> gameData,
     required Map<String, dynamic> enrichedData,
-  }) async {
-    try {
-      final resolvedCover =
-          _nonEmptyString(gameData['cover_url']) ??
-          _nonEmptyString(enrichedData['cover_url']);
-      final resolvedReleaseDate =
-          (_nonEmptyString(gameData['release_date']) ??
-                  _nonEmptyString(enrichedData['release_date']))
-              ?.split('T')[0];
-      final resolvedDeveloper = _isValidDeveloper(gameData['developer'])
-          ? gameData['developer']
-          : (_isValidDeveloper(enrichedData['developer'])
-                ? enrichedData['developer']
-                : null);
-      final resolvedSummary =
-          _nonEmptyString(gameData['summary']) ??
-          _nonEmptyString(enrichedData['summary']);
-      final resolvedGenres =
-          _nonEmptyList(gameData['genres']) ??
-          _nonEmptyList(enrichedData['genres']);
-      final resolvedPlatforms =
-          _nonEmptyList(gameData['platforms']) ??
-          _nonEmptyList(enrichedData['platforms']);
-      final resolvedThemes =
-          _nonEmptyList(gameData['themes']) ??
-          _nonEmptyList(enrichedData['themes']);
-      final resolvedGameModes =
-          _nonEmptyList(gameData['game_modes']) ??
-          _nonEmptyList(enrichedData['game_modes']);
-      final resolvedPerspectives =
-          _nonEmptyList(gameData['player_perspectives']) ??
-          _nonEmptyList(enrichedData['player_perspectives']);
-      final resolvedCategory = _resolveCatalogCategory(gameData, enrichedData);
-
-      await _client
-          .from('games')
-          .upsert(
-            {
-              'igdb_id': igdbId,
-              'title':
-                  _nonEmptyString(gameData['title']) ??
-                  _nonEmptyString(gameData['name']) ??
-                  _nonEmptyString(enrichedData['title']) ??
-                  _nonEmptyString(enrichedData['name']) ??
-                  'Desconocido',
-              'cover_url': resolvedCover,
-              'release_date': resolvedReleaseDate,
-              'genres': resolvedGenres,
-              'category': resolvedCategory,
-              'parent_game': () {
-                final pg =
-                    gameData['parent_game'] ?? enrichedData['parent_game'];
-                if (pg is Map) return pg['id'] ?? pg['igdb_id'];
-                return pg;
-              }(),
-              'version_parent': () {
-                final vp =
-                    gameData['version_parent'] ??
-                    enrichedData['version_parent'];
-                if (vp is Map) return vp['id'] ?? vp['igdb_id'];
-                return vp;
-              }(),
-              'themes': resolvedThemes,
-              'game_modes': resolvedGameModes,
-              'player_perspectives': resolvedPerspectives,
-              'platforms': resolvedPlatforms,
-              'summary': resolvedSummary,
-              'developer': resolvedDeveloper,
-              'collection': () {
-                final primaryCol =
-                    gameData['collection'] ?? _firstOf(gameData['collections']);
-                final fallbackCol =
-                    enrichedData['collection'] ??
-                    _firstOf(enrichedData['collections']);
-                dynamic col;
-                if (primaryCol is Map && primaryCol['id'] != null) {
-                  col = primaryCol;
-                } else if (fallbackCol is Map && fallbackCol['id'] != null) {
-                  col = fallbackCol;
-                } else {
-                  col = primaryCol ?? fallbackCol;
-                }
-                if (col is Map && col['id'] != null) return col;
-                if (col is String && col != 'null' && col.isNotEmpty) {
-                  return {'name': col};
-                }
-                return null;
-              }(),
-              'franchises': () {
-                final primaryFrs = gameData['franchises'];
-                final fallbackFrs = enrichedData['franchises'];
-                final hasPrimaryIds =
-                    primaryFrs is List &&
-                    primaryFrs.any((f) => f is Map && f['id'] != null);
-                final hasFallbackIds =
-                    fallbackFrs is List &&
-                    fallbackFrs.any((f) => f is Map && f['id'] != null);
-                final frs = (!hasPrimaryIds && hasFallbackIds)
-                    ? fallbackFrs
-                    : (primaryFrs ?? fallbackFrs);
-                if (frs is List && frs.isNotEmpty) {
-                  return frs
-                      .map(
-                        (f) => f is Map
-                            ? {'id': f['id'], 'name': f['name']}
-                            : {'name': f.toString()},
-                      )
-                      .toList();
-                }
-                return const <Map<String, dynamic>>[];
-              }(),
-              'game_engines':
-                  gameData['game_engines'] ?? enrichedData['game_engines'],
-            },
-            onConflict: 'igdb_id',
-            ignoreDuplicates: true,
-          );
-
-      final int? parsedIgdbId = igdbId is int
-          ? igdbId
-          : int.tryParse(igdbId.toString());
-      if (parsedIgdbId != null && resolvedCover != null) {
-        await backfillCoverUrl(
-          igdbId: parsedIgdbId,
-          enrichedData: {
-            'cover_url': resolvedCover,
-            'release_date': ?resolvedReleaseDate,
-            'summary': ?resolvedSummary,
-            'developer': ?resolvedDeveloper,
-            'platforms': ?resolvedPlatforms,
-            'genres': ?resolvedGenres,
-            'themes': ?resolvedThemes,
-            'game_modes': ?resolvedGameModes,
-            'player_perspectives': ?resolvedPerspectives,
-            'category': ?resolvedCategory,
-          },
-          currentCoverUrl: null,
-        );
-      }
-    } catch (e) {
-      debugPrint('[ReviewRepository] Game catalog upsert error: $e');
-      rethrow;
-    }
+  }) {
+    return _catalogRepo.upsertFromMaps(
+      igdbId: igdbId,
+      gameData: gameData,
+      enrichedData: enrichedData,
+    );
   }
 
   /// Sube las imágenes nuevas a Supabase Storage con concurrencia acotada
@@ -529,50 +352,8 @@ class ReviewRepository {
   Future<List<String>> uploadImages({
     required String userId,
     required List<XFile> files,
-  }) async {
-    requireAuthenticatedUserId(_client, expectedUserId: userId);
-    if (files.isEmpty) return [];
-
-    final uploadedPaths = <String>[];
-    final urls = List<String?>.filled(files.length, null);
-    final random = Random();
-    final baseTimestamp = DateTime.now().millisecondsSinceEpoch;
-    const maxConcurrent = 3;
-
-    try {
-      for (var start = 0; start < files.length; start += maxConcurrent) {
-        final end = (start + maxConcurrent).clamp(0, files.length);
-        await Future.wait([
-          for (var i = start; i < end; i++)
-            () async {
-              final compressed = await ImageCompressor.compressImageWithMeta(
-                files[i],
-              );
-              final fileName =
-                  '${userId}_${baseTimestamp}_${i}_${random.nextInt(1 << 20)}.${compressed.extension}';
-              final path = '$userId/$fileName';
-              await _client.storage.from('user_uploads').uploadBinary(
-                    path,
-                    compressed.bytes,
-                    fileOptions: FileOptions(contentType: compressed.contentType),
-                  );
-              uploadedPaths.add(path);
-              urls[i] = _client.storage.from('user_uploads').getPublicUrl(path);
-            }(),
-        ]);
-      }
-      return urls.whereType<String>().toList();
-    } catch (e) {
-      debugPrint('[ReviewRepository] Error uploading images, rolling back: $e');
-      if (uploadedPaths.isNotEmpty) {
-        try {
-          await _client.storage.from('user_uploads').remove(uploadedPaths);
-        } catch (rollbackErr) {
-          debugPrint('[ReviewRepository] Error rolling back images: $rollbackErr');
-        }
-      }
-      rethrow;
-    }
+  }) {
+    return _mediaService.uploadUserImages(userId: userId, files: files);
   }
 
   /// Guarda o actualiza una reseña y sincroniza `user_games`.
@@ -656,10 +437,9 @@ class ReviewRepository {
             .maybeSingle();
         if (oldReview != null) {
           final oldStatus = oldReview['status'] as String?;
-          final wasNotFinished =
-              oldStatus != 'beaten' && oldStatus != 'completed';
-          final isNowFinished = status == 'beaten' || status == 'completed';
-          if (wasNotFinished && isNowFinished && effectiveReviewDate == null) {
+          if (oldStatus != null &&
+              oldStatus != status &&
+              effectiveReviewDate == null) {
             effectiveReviewDate = DateTime.now();
           }
 
@@ -1246,44 +1026,7 @@ class ReviewRepository {
         ? gameId
         : int.parse(gameId.toString());
 
-    List<String> friendIds;
-
-    try {
-      // Query optimizada usando la vista v_friend_pairs (Fase 3 DB)
-      final pairsResult = await _client
-          .from('v_friend_pairs')
-          .select('friend_id')
-          .eq('user_id', myId);
-
-      friendIds = List<Map<String, dynamic>>.from(
-        pairsResult,
-      ).map((r) => r['friend_id'] as String).toList();
-    } catch (e) {
-      // Fallback: vista v_friend_pairs no aplicada todavía — usa el método original con 3 queries
-      debugPrint(
-        '[ReviewRepository] v_friend_pairs no disponible, usando fallback de friendships: $e',
-      );
-      final fallbackResults = await Future.wait([
-        _client
-            .from('friendships')
-            .select('addressee_id')
-            .eq('requester_id', myId)
-            .eq('status', 'accepted')
-            .limit(1000),
-        _client
-            .from('friendships')
-            .select('requester_id')
-            .eq('addressee_id', myId)
-            .eq('status', 'accepted')
-            .limit(1000),
-      ]);
-      friendIds = <String>[
-        for (final f in (fallbackResults[0] as List).whereType<Map>())
-          if (f['addressee_id'] != null) f['addressee_id'].toString(),
-        for (final f in (fallbackResults[1] as List).whereType<Map>())
-          if (f['requester_id'] != null) f['requester_id'].toString(),
-      ];
-    }
+    final friendIds = await _friendPairsDs.fetchFriendIds(myId);
 
     if (friendIds.isEmpty) return [];
 
@@ -1525,58 +1268,11 @@ class ReviewRepository {
       final myId = _client.auth.currentUser?.id;
       if (myId == null) return [];
 
-      List<String> friendIds = [];
-
-      try {
-        final pairs = await _client
-            .from('v_friend_pairs')
-            .select('friend_id')
-            .eq('user_id', myId)
-            .limit(1000);
-        friendIds = List<Map<String, dynamic>>.from(
-          pairs,
-        ).map((r) => r['friend_id'] as String).toList();
-      } catch (e) {
-        debugPrint(
-          '[ReviewRepository] v_friend_pairs no disponible en fetchFriendsForCoopPicker, usando fallback: $e',
-        );
-        try {
-          final fallbackResults = await Future.wait([
-            _client
-                .from('friendships')
-                .select('addressee_id')
-                .eq('requester_id', myId)
-                .eq('status', 'accepted')
-                .limit(1000),
-            _client
-                .from('friendships')
-                .select('requester_id')
-                .eq('addressee_id', myId)
-                .eq('status', 'accepted')
-                .limit(1000),
-          ]);
-          friendIds = [
-            for (final f in (fallbackResults[0] as List).whereType<Map>())
-              if (f['addressee_id'] != null) f['addressee_id'].toString(),
-            for (final f in (fallbackResults[1] as List).whereType<Map>())
-              if (f['requester_id'] != null) f['requester_id'].toString(),
-          ];
-        } catch (e) {
-          debugPrint('[ReviewRepository] Error en fallback de friendships: $e');
-          return [];
-        }
-      }
-
+      final friendIds = await _friendPairsDs.fetchFriendIds(myId);
       if (friendIds.isEmpty) return [];
 
-      final users = await _client
-          .from('users')
-          .select(kPublicUserBasicColumns)
-          .inFilter('id', friendIds);
-
-      return List<Map<String, dynamic>>.from(
-        users,
-      ).map(UserProfile.fromMap).toList();
+      final userMap = await _partnersDs.fetchUsersByIds(friendIds);
+      return userMap.values.map(UserProfile.fromMap).toList();
     } catch (e) {
       debugPrint('[ReviewRepository] fetchFriendsForCoopPicker error: $e');
       return [];
@@ -1592,81 +1288,11 @@ class ReviewRepository {
     required int igdbId,
     required Map<String, dynamic> enrichedData,
     required String? currentCoverUrl,
-  }) async {
-    if (_client.auth.currentUser == null) return;
-    if (_backfilledGameIds.contains(igdbId)) return;
-
-    final missingCover = currentCoverUrl == null || currentCoverUrl.isEmpty;
-    final enrichedPlatforms = _nonEmptyList(enrichedData['platforms']);
-    final hasPlatforms = enrichedPlatforms != null;
-    if ((!missingCover || _nonEmptyString(enrichedData['cover_url']) == null) &&
-        !hasPlatforms) {
-      return;
-    }
-
-    try {
-      final existing = await _client
-          .from('games')
-          .select('cover_url, platforms, genres, developer')
-          .eq('igdb_id', igdbId)
-          .maybeSingle();
-      if (existing != null &&
-          _nonEmptyString(existing['cover_url']) != null &&
-          _nonEmptyList(existing['platforms']) != null &&
-          _nonEmptyList(existing['genres']) != null &&
-          _isValidDeveloper(existing['developer'])) {
-        _backfilledGameIds.add(igdbId);
-        return;
-      }
-    } catch (_) {
-      // Si falla la comprobación previa, seguimos con el backfill normal.
-    }
-
-    final coverUrl =
-        _nonEmptyString(enrichedData['cover_url']) ??
-        (!missingCover ? currentCoverUrl : null);
-    final releaseDate = _nonEmptyString(
-      enrichedData['release_date'],
-    )?.split('T')[0];
-    final summary = _nonEmptyString(enrichedData['summary']);
-    final developer = _isValidDeveloper(enrichedData['developer'])
-        ? enrichedData['developer']
-        : null;
-    final genres = _nonEmptyList(enrichedData['genres']);
-    final themes = _nonEmptyList(enrichedData['themes']);
-    final gameModes = _nonEmptyList(enrichedData['game_modes']);
-    final perspectives = _nonEmptyList(enrichedData['player_perspectives']);
-    final category = _resolveCatalogCategory(
-      enrichedData,
-      const {},
-      fallback: null,
-    );
-
-    final payload = <String, dynamic>{
-      'igdb_id': igdbId,
-      'cover_url': ?coverUrl,
-      'release_date': ?releaseDate,
-      'summary': ?summary,
-      'developer': ?developer,
-      'platforms': ?enrichedPlatforms,
-      'genres': ?genres,
-      'themes': ?themes,
-      'game_modes': ?gameModes,
-      'player_perspectives': ?perspectives,
-      'category': ?category,
-    };
-    if (payload.length <= 1) return;
-
-    try {
-      await _client.functions.invoke(
-        'igdb-proxy',
-        body: {'endpoint': 'backfill_game', 'game': payload},
-      );
-      _backfilledGameIds.add(igdbId);
-    } catch (e) {
-      debugPrint('[ReviewRepository] Error en backfill de cover_url: $e');
-    }
-  }
+  }) => _catalogRepo.backfillCoverUrl(
+    igdbId: igdbId,
+    enrichedData: enrichedData,
+    currentCoverUrl: currentCoverUrl,
+  );
 
   // ── Profile tab queries ────────────────────────────────────────────────────
 
@@ -1817,5 +1443,212 @@ class ReviewRepository {
 
     final sorted = years.toList()..sort((a, b) => b.compareTo(a));
     return sorted;
+  }
+
+  /// Obtiene la puntuación de Metacritic desde la Edge Function `get-metacritic-score`.
+  Future<Map<String, dynamic>?> fetchMetacriticScore({
+    required int gameId,
+    required String gameTitle,
+    String? metacriticSlug,
+  }) async {
+    final payload = <String, dynamic>{
+      'gameTitle': gameTitle,
+      'gameId': gameId.toString(),
+      if (metacriticSlug != null) 'metacriticSlug': metacriticSlug,
+    };
+    final response = await _client.functions.invoke(
+      'get-metacritic-score',
+      body: payload,
+    );
+    if (response.status == 200 && response.data is Map) {
+      return Map<String, dynamic>.from(response.data as Map);
+    }
+    debugPrint('[Metacritic] Error de la Edge Function: ${response.data}');
+    return null;
+  }
+
+  /// Obtiene el detalle completo de un juego en caché desde la tabla `games`.
+  Future<Map<String, dynamic>?> fetchCatalogGameById(int igdbId) async {
+    final existing = await _client
+        .from('games')
+        .select(kGameDetailColumns)
+        .eq('igdb_id', igdbId)
+        .maybeSingle();
+    if (existing == null) return null;
+    return Map<String, dynamic>.from(existing);
+  }
+
+  /// Rellena en `games` una portada si faltaba (`cover_url IS NULL`). No lanza.
+  Future<void> backfillMissingCoverInCatalog(
+    int igdbId,
+    String coverUrl,
+  ) async {
+    try {
+      await _client
+          .from('games')
+          .update({'cover_url': coverUrl})
+          .eq('igdb_id', igdbId)
+          .isFilter('cover_url', null);
+    } catch (e) {
+      debugPrint('[ReviewRepository] Error backfilling cover_url: $e');
+    }
+  }
+
+  /// Busca un juego en `games` por su `steam_app_id`.
+  Future<Map<String, dynamic>?> fetchCatalogGameBySteamAppId(
+    int steamAppId,
+  ) async {
+    final row = await _client
+        .from('games')
+        .select('igdb_id, steam_app_id, title')
+        .eq('steam_app_id', steamAppId)
+        .maybeSingle();
+    if (row == null) return null;
+    return Map<String, dynamic>.from(row);
+  }
+
+  /// Devuelve toda la biblioteca del usuario actual para `LibraryScreen`.
+  Future<List<Map<String, dynamic>>> fetchAllUserLibraryGames() async {
+    final userId = currentUserId;
+    if (userId == null) return [];
+    final data = await _client
+        .from('user_games')
+        .select('$kUserGameColumns, games($kGameCardColumns)')
+        .eq('user_id', userId)
+        .limit(5000);
+    return (data as List<dynamic>)
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  /// Carga juegos activos (`playing` y `to_play`) más el mapa `completion_type`
+  /// para `GamesTab`.
+  Future<({
+    List<UserGame> playing,
+    List<UserGame> toPlay,
+    Map<int, String> completionTypeMap,
+  })> fetchActiveMyGames(String userId) async {
+    final listResults = await Future.wait<dynamic>([
+      _client
+          .from('user_games')
+          .select('$kUserGameColumns, games!inner($kGameDetailColumns)')
+          .eq('user_id', userId)
+          .eq('status', 'playing')
+          .order('updated_at', ascending: false)
+          .limit(100),
+      _client
+          .from('user_games')
+          .select('$kUserGameColumns, games!inner($kGameDetailColumns)')
+          .eq('user_id', userId)
+          .eq('status', 'to_play')
+          .order('updated_at', ascending: false)
+          .limit(100),
+    ]);
+
+    final playingList = (listResults[0] as List)
+        .whereType<Map>()
+        .map((e) => UserGame.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+    final toPlayList = (listResults[1] as List)
+        .whereType<Map>()
+        .map((e) => UserGame.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+
+    final gameIds = <int>{
+      for (final item in [...playingList, ...toPlayList])
+        if (item.gameId > 0) item.gameId,
+    }.toList();
+
+    final completionMap = <int, String>{};
+    if (gameIds.isNotEmpty) {
+      final reviewsRes = await _client
+          .from('reviews')
+          .select('game_id, completion_type')
+          .eq('user_id', userId)
+          .inFilter('game_id', gameIds)
+          .order('created_at', ascending: true)
+          .limit(500);
+      for (final row in (reviewsRes as List).whereType<Map>()) {
+        final gameId = (row['game_id'] as num?)?.toInt();
+        final ct = row['completion_type']?.toString();
+        if (gameId != null && ct != null && ct.isNotEmpty) {
+          completionMap[gameId] = ct;
+        }
+      }
+    }
+
+    return (
+      playing: playingList,
+      toPlay: toPlayList,
+      completionTypeMap: completionMap,
+    );
+  }
+
+  /// Devuelve juegos terminados (`beaten`) y sus ratings para `GameSearchPickerSheet`.
+  Future<({List<Game> games, Map<int, double> ratingsByGameId})>
+      fetchBeatenGamesForPicker({Set<int> excludeGameIds = const {}}) async {
+    final userId = currentUserId;
+    if (userId == null) {
+      throw StateError('Inicia sesión para ver tus juegos terminados.');
+    }
+
+    final rows = await _client
+        .from('user_games')
+        .select('rating, status, games!inner($kGameCardColumns)')
+        .eq('user_id', userId)
+        .eq('status', 'beaten')
+        .order('updated_at', ascending: false)
+        .limit(2000);
+
+    final list = <Game>[];
+    final ratings = <int, double>{};
+    for (final row in rows as List) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final gameRaw = map['games'];
+      if (gameRaw == null) continue;
+      final gameMap = Map<String, dynamic>.from(gameRaw as Map);
+      final game = Game.fromMap(gameMap);
+      final rating = (map['rating'] as num?)?.toDouble();
+      if (rating != null && rating > 0) {
+        ratings[game.igdbId] = rating;
+      }
+      if (!excludeGameIds.contains(game.igdbId)) {
+        list.add(game);
+      }
+    }
+
+    return (games: list, ratingsByGameId: ratings);
+  }
+
+  /// Vacía `reviews` y `user_games` de la cuenta actual en lotes de 50 (uso debug).
+  Future<void> debugClearCurrentAccountData() async {
+    final userId = requireAuthenticatedUserId(_client);
+
+    while (true) {
+      final response = await _client
+          .from('reviews')
+          .select('id')
+          .eq('user_id', userId)
+          .limit(50);
+      if ((response as List).isEmpty) break;
+      final ids = response.map((e) => (e as Map)['id']).toList();
+      await _client.from('reviews').delete().inFilter('id', ids);
+    }
+
+    while (true) {
+      final response = await _client
+          .from('user_games')
+          .select('game_id')
+          .eq('user_id', userId)
+          .limit(50);
+      if ((response as List).isEmpty) break;
+      final gameIds = response.map((e) => (e as Map)['game_id']).toList();
+      await _client
+          .from('user_games')
+          .delete()
+          .eq('user_id', userId)
+          .inFilter('game_id', gameIds);
+    }
   }
 }

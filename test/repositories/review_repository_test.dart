@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/models/models.dart';
+import 'package:corpus/repositories/game_catalog_repository.dart';
 import 'package:corpus/repositories/review_repository.dart';
 
 void main() {
@@ -84,6 +85,223 @@ void main() {
         expect(sanitized['platform'], 'PlayStation 5');
         expect(sanitized['play_time_hours'], 40.0);
         expect(sanitized['image_urls'], ['https://ejemplo.com/foto1.jpg']);
+      },
+    );
+
+    test(
+      'Incluye created_at y updated_at en updates cuando reviewDate != null y los omite cuando es null',
+      () {
+        final targetDate = DateTime.utc(2026, 11, 30, 18, 0, 0);
+        final withDate = ReviewRepository.sanitizeReviewData(
+          userId: 'user-123',
+          igdbId: 100,
+          status: 'beaten',
+          rating: 9.0,
+          ratingGameplay: 0,
+          ratingNarrative: 0,
+          ratingSoundtrack: 0,
+          ratingVisuals: 0,
+          comment: 'Terminado hoy',
+          completionType: 'story',
+          isReplay: false,
+          replayNumber: null,
+          platform: 'PC',
+          playTimeHours: 20.0,
+          playedFrom: null,
+          playedUntil: null,
+          progressPercent: null,
+          imageUrls: const [],
+          partnerIds: const [],
+          reviewDate: targetDate,
+          isUpdate: true,
+        );
+
+        expect(withDate['created_at'], targetDate.toIso8601String());
+        expect(withDate['updated_at'], targetDate.toIso8601String());
+
+        final withoutDate = ReviewRepository.sanitizeReviewData(
+          userId: 'user-123',
+          igdbId: 100,
+          status: 'beaten',
+          rating: 9.5,
+          ratingGameplay: 0,
+          ratingNarrative: 0,
+          ratingSoundtrack: 0,
+          ratingVisuals: 0,
+          comment: 'Editando typo sin cambiar estado ni fecha',
+          completionType: 'story',
+          isReplay: false,
+          replayNumber: null,
+          platform: 'PC',
+          playTimeHours: 20.0,
+          playedFrom: null,
+          playedUntil: null,
+          progressPercent: null,
+          imageUrls: const [],
+          partnerIds: const [],
+          reviewDate: null,
+          isUpdate: true,
+        );
+
+        expect(withoutDate.containsKey('created_at'), isFalse);
+        expect(withoutDate.containsKey('updated_at'), isFalse);
+      },
+    );
+  });
+
+  group('ReviewRepository.saveReview (Transiciones de estado y fechas)', () {
+    test(
+      'Al pasar una reseña existente de playing a beaten actualiza created_at (con reviewDate y también con reviewDate null)',
+      () async {
+        final weekAgo = DateTime.now()
+            .subtract(const Duration(days: 7))
+            .toUtc()
+            .toIso8601String();
+        final db = _InMemorySupabaseDb(
+          currentUserId: 'u1',
+          reviews: [
+            {
+              'id': 'rev-1',
+              'user_id': 'u1',
+              'game_id': 100,
+              'status': 'playing',
+              'created_at': weekAgo,
+              'updated_at': weekAgo,
+              'image_urls': <String>[],
+            },
+          ],
+        );
+        final repo = ReviewRepository(
+          client: db.client,
+          catalogRepository: _FakeGameCatalogRepository(),
+        );
+
+        final transitionDate = DateTime.now().toUtc();
+        await repo.saveReview(
+          userId: 'u1',
+          igdbId: 100,
+          gameData: const {'igdb_id': 100, 'title': 'Alan Wake II'},
+          enrichedData: const {},
+          reviewId: 'rev-1',
+          rating: 9.0,
+          ratingGameplay: 0,
+          ratingNarrative: 0,
+          ratingSoundtrack: 0,
+          ratingVisuals: 0,
+          comment: 'Juegazo terminado',
+          status: 'beaten',
+          completionType: 'story',
+          isReplay: false,
+          replayNumber: null,
+          platform: 'PC',
+          playTimeHours: 25.0,
+          playedFrom: null,
+          playedUntil: null,
+          progressPercent: null,
+          newImages: const [],
+          existingImages: const [],
+          partnerIds: const [],
+          reviewDate: transitionDate,
+        );
+
+        final updated = db.tables['reviews']!.first;
+        expect(updated['status'], 'beaten');
+        expect(updated['created_at'], transitionDate.toIso8601String());
+        expect(updated['updated_at'], transitionDate.toIso8601String());
+
+        // También si se pasa reviewDate: null en un cambio de estado (p. ej.
+        // playing -> abandoned o wishlist -> playing), saveReview asigna DateTime.now().
+        await repo.saveReview(
+          userId: 'u1',
+          igdbId: 100,
+          gameData: const {'igdb_id': 100, 'title': 'Alan Wake II'},
+          enrichedData: const {},
+          reviewId: 'rev-1',
+          rating: 9.0,
+          ratingGameplay: 0,
+          ratingNarrative: 0,
+          ratingSoundtrack: 0,
+          ratingVisuals: 0,
+          comment: 'Cambiando estado sin fecha explícita',
+          status: 'abandoned',
+          completionType: 'none',
+          isReplay: false,
+          replayNumber: null,
+          platform: 'PC',
+          playTimeHours: 25.0,
+          playedFrom: null,
+          playedUntil: null,
+          progressPercent: null,
+          newImages: const [],
+          existingImages: const [],
+          partnerIds: const [],
+          reviewDate: null,
+        );
+
+        final afterStatusChange = db.tables['reviews']!.first;
+        expect(afterStatusChange['status'], 'abandoned');
+        expect(
+          DateTime.parse(afterStatusChange['created_at'] as String)
+              .isAfter(transitionDate.subtract(const Duration(seconds: 1))),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'Al editar una reseña sin cambiar estado y con reviewDate null conserva created_at original',
+      () async {
+        final weekAgo = DateTime.utc(2026, 11, 20, 12, 0, 0).toIso8601String();
+        final db = _InMemorySupabaseDb(
+          currentUserId: 'u1',
+          reviews: [
+            {
+              'id': 'rev-1',
+              'user_id': 'u1',
+              'game_id': 100,
+              'status': 'beaten',
+              'comment': 'Texto original',
+              'created_at': weekAgo,
+              'updated_at': weekAgo,
+              'image_urls': <String>[],
+            },
+          ],
+        );
+        final repo = ReviewRepository(
+          client: db.client,
+          catalogRepository: _FakeGameCatalogRepository(),
+        );
+
+        await repo.saveReview(
+          userId: 'u1',
+          igdbId: 100,
+          gameData: const {'igdb_id': 100, 'title': 'Alan Wake II'},
+          enrichedData: const {},
+          reviewId: 'rev-1',
+          rating: 9.5,
+          ratingGameplay: 0,
+          ratingNarrative: 0,
+          ratingSoundtrack: 0,
+          ratingVisuals: 0,
+          comment: 'Texto corregido sin mover del feed',
+          status: 'beaten',
+          completionType: 'story',
+          isReplay: false,
+          replayNumber: null,
+          platform: 'PC',
+          playTimeHours: 25.0,
+          playedFrom: null,
+          playedUntil: null,
+          progressPercent: null,
+          newImages: const [],
+          existingImages: const [],
+          partnerIds: const [],
+          reviewDate: null,
+        );
+
+        final updated = db.tables['reviews']!.first;
+        expect(updated['comment'], 'Texto corregido sin mover del feed');
+        expect(updated['created_at'], weekAgo);
       },
     );
   });
@@ -579,6 +797,7 @@ class _InMemorySupabaseDb {
          'review_comments': reviewComments
              .map((e) => Map<String, dynamic>.from(e))
              .toList(),
+         'user_achievements': <Map<String, dynamic>>[],
        } {
     final user = _MockUser();
     when(() => user.id).thenReturn(currentUserId);
@@ -590,6 +809,30 @@ class _InMemorySupabaseDb {
   final String currentUserId;
   final Map<String, List<Map<String, dynamic>>> tables;
   late final SupabaseClient client;
+
+  void updateRows(
+    String table,
+    Map<String, dynamic> values,
+    List<_RowPredicate> filters,
+  ) {
+    final rows = tables[table] ?? [];
+    for (final row in rows) {
+      if (filters.every((f) => f(row))) {
+        row.addAll(values);
+      }
+    }
+  }
+
+  void insertRows(String table, Object values) {
+    final rows = tables.putIfAbsent(table, () => <Map<String, dynamic>>[]);
+    if (values is List) {
+      for (final item in values.whereType<Map>()) {
+        rows.add(Map<String, dynamic>.from(item));
+      }
+    } else if (values is Map) {
+      rows.add(Map<String, dynamic>.from(values));
+    }
+  }
 
   void deleteRows(String table, List<_RowPredicate> filters) {
     final rows = tables[table] ?? [];
@@ -660,6 +903,15 @@ class _MockUser extends Mock implements User {}
 
 class _MockGoTrueClient extends Mock implements GoTrueClient {}
 
+class _FakeGameCatalogRepository extends Fake implements GameCatalogRepository {
+  @override
+  Future<void> upsertFromMaps({
+    required dynamic igdbId,
+    required Map<String, dynamic> gameData,
+    Map<String, dynamic> enrichedData = const {},
+  }) async {}
+}
+
 class _FakeSupabaseClient extends Fake implements SupabaseClient {
   _FakeSupabaseClient(this._db, this._auth);
 
@@ -688,6 +940,25 @@ class _FakeSupabaseQueryBuilder extends Fake implements SupabaseQueryBuilder {
           .where((row) => filters.every((f) => f(row)))
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
+    });
+  }
+
+  @override
+  PostgrestFilterBuilder<dynamic> update(Map<dynamic, dynamic> values) {
+    return _FakeFilterBuilder<dynamic>((filters) async {
+      _db.updateRows(_table, Map<String, dynamic>.from(values), filters);
+      return const <Map<String, dynamic>>[];
+    });
+  }
+
+  @override
+  PostgrestFilterBuilder<dynamic> insert(
+    Object values, {
+    bool defaultToNull = true,
+  }) {
+    return _FakeFilterBuilder<dynamic>((_) async {
+      _db.insertRows(_table, values);
+      return const <Map<String, dynamic>>[];
     });
   }
 

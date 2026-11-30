@@ -317,6 +317,98 @@ BEGIN
     RAISE EXCEPTION 'Test 10 failed: solo implicit post invalid or reused group (% vs %, group %)',
       v_post_impl_1, v_post_impl_2, v_post_g1;
   END IF;
+
+  -- ===========================================================================
+  -- 11. Transición playing (hace 7 días) -> beaten (hoy) con played_until ayer
+  -- ===========================================================================
+  DECLARE
+    v_game_5       int := 9900005;
+    v_review_5     uuid;
+    v_old_ts       timestamptz := now() - interval '7 days';
+    v_new_ts       timestamptz := now();
+    v_playing_post uuid;
+    v_playing_ts   timestamptz;
+    v_beaten_sc    record;
+    v_beaten_rev   record;
+  BEGIN
+    INSERT INTO public.games (igdb_id, title, cover_url)
+    VALUES (v_game_5, 'Test Game 5', 'https://example.com/c5.jpg')
+    ON CONFLICT (igdb_id) DO NOTHING;
+
+    INSERT INTO public.reviews (user_id, game_id, status, created_at)
+    VALUES (v_author, v_game_5, 'playing', v_old_ts)
+    RETURNING id INTO v_review_5;
+
+    SELECT post_id, created_at
+      INTO v_playing_post, v_playing_ts
+      FROM public.activity_feed
+     WHERE review_id = v_review_5
+       AND action_type = 'status_change'
+       AND metadata->>'status' = 'playing'
+     LIMIT 1;
+
+    IF v_playing_post IS NULL OR v_playing_ts > now() - interval '6 days' THEN
+      RAISE EXCEPTION 'Test 11 failed: initial playing activity timestamp/post invalid (post=%, ts=%)',
+        v_playing_post, v_playing_ts;
+    END IF;
+
+    UPDATE public.reviews
+       SET status       = 'beaten',
+           rating       = 9.5,
+           comment      = 'Terminado tras una semana',
+           played_from  = (current_date - 7),
+           played_until = (current_date - 1),
+           created_at   = v_new_ts,
+           updated_at   = v_new_ts
+     WHERE id = v_review_5;
+
+    SELECT id, post_id, created_at
+      INTO v_beaten_sc
+      FROM public.activity_feed
+     WHERE review_id = v_review_5
+       AND action_type = 'status_change'
+       AND metadata->>'status' = 'beaten'
+     ORDER BY created_at DESC LIMIT 1;
+
+    SELECT id, post_id, created_at
+      INTO v_beaten_rev
+      FROM public.activity_feed
+     WHERE review_id = v_review_5
+       AND action_type = 'reviewed'
+     LIMIT 1;
+
+    IF v_beaten_sc.id IS NULL OR v_beaten_rev.id IS NULL THEN
+      RAISE EXCEPTION 'Test 11 failed: missing beaten status_change or reviewed row (sc=%, rev=%)',
+        v_beaten_sc.id, v_beaten_rev.id;
+    END IF;
+
+    IF v_beaten_sc.created_at < now() - interval '1 minute'
+       OR v_beaten_rev.created_at < now() - interval '1 minute' THEN
+      RAISE EXCEPTION 'Test 11 failed: beaten feed timestamps stuck in past (sc=%, rev=%)',
+        v_beaten_sc.created_at, v_beaten_rev.created_at;
+    END IF;
+
+    IF v_beaten_sc.post_id IS NULL
+       OR v_beaten_sc.post_id = v_playing_post
+       OR v_beaten_sc.post_id <> v_beaten_rev.post_id THEN
+      RAISE EXCEPTION 'Test 11 failed: beaten post_ids invalid (playing=%, sc=%, rev=%)',
+        v_playing_post, v_beaten_sc.post_id, v_beaten_rev.post_id;
+    END IF;
+
+    -- Confirmar que el evento 'playing' original conserva su fecha y post_id
+    SELECT post_id, created_at
+      INTO v_playing_post, v_playing_ts
+      FROM public.activity_feed
+     WHERE review_id = v_review_5
+       AND action_type = 'status_change'
+       AND metadata->>'status' = 'playing'
+     LIMIT 1;
+
+    IF v_playing_ts > now() - interval '6 days' THEN
+      RAISE EXCEPTION 'Test 11 failed: historical playing timestamp was overwritten (%)',
+        v_playing_ts;
+    END IF;
+  END;
 END;
 $$;
 

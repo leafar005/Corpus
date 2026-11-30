@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:corpus/globals.dart';
 import 'package:corpus/utils/igdb_constants.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/utils/format_utils.dart';
+import '../../state/session_state.dart';
 import '../../widgets/corpus_network_image.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import '../library/game_details_screen.dart';
 import '../library/review_modal.dart';
 import '../../widgets/full_screen_gallery.dart';
 import '../../widgets/achievement_toast.dart';
 import '../../models/models.dart';
+import '../../utils/game_status_ui.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../theme/corpus_theme_extension.dart';
@@ -20,6 +19,7 @@ import '../../widgets/coop_badge.dart';
 import 'review_details/review_details_controller.dart';
 import 'widgets/comment_composer.dart';
 import 'widgets/comment_thread_section.dart';
+import 'widgets/post_action_bar.dart';
 
 class ReviewDetailsScreen extends StatefulWidget {
   final Game gameData;
@@ -47,8 +47,6 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   final FocusNode _commentFocusNode = FocusNode();
   XFile? _commentImage;
   Map<String, dynamic>? _selectedGameForComment;
-  String? _replyToCommentId;
-  String? _replyToUsername;
 
   Map<String, dynamic> get _currentReviewData => _controller.currentReviewData;
   bool get _isLoading => _controller.isLoading;
@@ -100,14 +98,11 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
         content: content,
         commentImage: _commentImage,
         attachedGame: _selectedGameForComment,
-        parentCommentId: _replyToCommentId,
       );
       _commentController.clear();
       setState(() {
         _commentImage = null;
         _selectedGameForComment = null;
-        _replyToCommentId = null;
-        _replyToUsername = null;
       });
     } catch (e) {
       if (mounted) {
@@ -133,38 +128,6 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
         );
       }
     }
-  }
-
-  void _startReply(Map<String, dynamic> comment) {
-    final user = comment['users'] as Map<String, dynamic>?;
-    final targetUsername = user?['username']?.toString() ?? 'Usuario';
-    final prefix = '@$targetUsername ';
-    final withoutOldPrefix = _commentController.text.replaceFirst(
-      RegExp(r'^@\w+\s*'),
-      '',
-    );
-
-    setState(() {
-      _replyToCommentId = comment['id'] as String?;
-      _replyToUsername = targetUsername;
-      _commentController.text = prefix + withoutOldPrefix;
-      _commentController.selection = TextSelection.fromPosition(
-        TextPosition(offset: _commentController.text.length),
-      );
-    });
-    _commentFocusNode.requestFocus();
-  }
-
-  void _clearReplyTarget() {
-    if (_replyToCommentId == null) return;
-    setState(() {
-      _replyToCommentId = null;
-      _replyToUsername = null;
-      _commentController.text = _commentController.text.replaceFirst(
-        RegExp(r'^@\w+\s*'),
-        '',
-      );
-    });
   }
 
   Future<void> _deleteReview(String reviewId) async {
@@ -198,7 +161,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('Reseña eliminada')));
-        libraryUpdateNotifier.value++;
+        SessionScope.of(context).notifyLibraryUpdated();
         AppNavigationController.instance.requestBack(context);
       }
     } catch (e) {
@@ -225,13 +188,18 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
     final status =
         _currentReviewData['status'] ?? metadata['status'] ?? 'beaten';
 
+    final existingReview = Review.fromMap(_currentReviewData);
     ReviewModal.show(
       context: context,
       gameData: widget.gameData.toMap(),
       enrichedData: widget.gameData.toMap(),
-      existingReview: Review.fromMap(_currentReviewData),
-      currentPartnerIds: _partnersData.map((e) => e['id'] as String).toList(),
-      isSaving: _isSubmitting,
+      existingReview: existingReview,
+      currentPartnerIds: _partnersData.isNotEmpty
+          ? _partnersData
+                .map((e) => e['id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toList()
+          : existingReview.partnerIds,
       currentRating: rating,
       currentRatingGameplay: ratingGameplay,
       currentRatingNarrative: ratingNarrative,
@@ -303,7 +271,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Reseña actualizada con éxito')),
         );
-        libraryUpdateNotifier.value++;
+        SessionScope.of(context).notifyLibraryUpdated();
       }
       return true;
     } catch (e) {
@@ -322,7 +290,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   String _getStatusText(String status) => GameStatus.labelForString(status);
 
   CorpusIconKind _getStatusIcon(String status) =>
-      GameStatus.iconForString(status);
+      GameStatusUi.iconForString(status);
 
   String _getCompletionTypeText(String type) {
     switch (type) {
@@ -432,7 +400,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
     final coverUrl = widget.gameData.coverUrl ?? '';
     final username = widget.userData?['username'] ?? 'Jugador';
     final avatarUrl = widget.userData?['avatar_url'];
-    final currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    final currentUserId = _controller.currentUserId;
 
     // Extract all fields from reviewData
     final rating = (_currentReviewData['rating'] ?? 0).toDouble();
@@ -555,12 +523,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                     ),
                                     const Spacer(),
                                     if (_currentReviewData['user_id'] ==
-                                        Supabase
-                                            .instance
-                                            .client
-                                            .auth
-                                            .currentUser
-                                            ?.id)
+                                        currentUserId)
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
@@ -663,41 +626,9 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                     cursor: SystemMouseCursors.click,
                                     child: GestureDetector(
                                       onTap: () {
-                                        final isDesktop =
-                                            MediaQuery.of(context).size.width >
-                                            800;
-                                        if (isDesktop) {
-                                          context.pushGameDetails(
-                                            widget.gameData,
-                                          );
-                                        } else {
-                                          showModalBottomSheet(
-                                            context: context,
-                                            isScrollControlled: true,
-                                            useSafeArea: false,
-                                            enableDrag: true,
-                                            builder: (context) =>
-                                                DraggableScrollableSheet(
-                                                  initialChildSize: 1.0,
-                                                  minChildSize: 0.5,
-                                                  maxChildSize: 1.0,
-                                                  expand: false,
-                                                  snap: true,
-                                                  builder:
-                                                      (
-                                                        context,
-                                                        scrollController,
-                                                      ) {
-                                                        return GameDetailsScreen(
-                                                          gameData:
-                                                              widget.gameData,
-                                                          scrollController:
-                                                              scrollController,
-                                                        );
-                                                      },
-                                                ),
-                                          );
-                                        }
+                                        context.openGameDetailsAdaptive(
+                                          widget.gameData,
+                                        );
                                       },
                                       child: Container(
                                         width: 100,
@@ -1063,85 +994,14 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                               const SizedBox(height: 8),
 
                               // Like and Comment Buttons
-                              Row(
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: _toggleLike,
-                                    icon: CorpusTablerIcon(
-                                      _hasLiked
-                                          ? CorpusIconKind.ThumbUp
-                                          : CorpusIconKind.ThumbUpAltOutlined,
-                                      size: 18,
-                                      color: _hasLiked
-                                          ? Theme.of(
-                                              context,
-                                            ).colorScheme.primary
-                                          : Theme.of(
-                                              context,
-                                            ).colorScheme.onSurface,
-                                    ),
-                                    label: Text(
-                                      _likesCount.toString(),
-                                      style: TextStyle(
-                                        color: _hasLiked
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.primary
-                                            : Theme.of(
-                                                context,
-                                              ).colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                      side: BorderSide(
-                                        color: _hasLiked
-                                            ? Theme.of(
-                                                context,
-                                              ).colorScheme.primary
-                                            : Theme.of(context)
-                                                  .colorScheme
-                                                  .surfaceContainerHighest,
-                                      ),
-                                      backgroundColor: _hasLiked
-                                          ? Theme.of(context)
-                                                .colorScheme
-                                                .primary
-                                                .withValues(alpha: 0.1)
-                                          : null,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: CorpusThemeExtension.of(context)
-                                            .radiusLarge,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _commentFocusNode.requestFocus(),
-                                    icon: const CorpusTablerIcon(
-                                      CorpusIconKind.ChatBubbleOutline,
-                                      size: 18,
-                                    ),
-                                    label: Text(_comments.length.toString()),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                      side: BorderSide(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.surfaceContainerHighest,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: CorpusThemeExtension.of(context)
-                                            .radiusLarge,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              PostActionBar(
+                                outlined: true,
+                                likesCount: _likesCount,
+                                commentsCount: _comments.length,
+                                likedByMe: _hasLiked,
+                                onLikeTap: _toggleLike,
+                                onCommentTap: () =>
+                                    _commentFocusNode.requestFocus(),
                               ),
                               const SizedBox(height: 24),
 
@@ -1152,7 +1012,12 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                   isPreThreaded: true,
                                   currentUserId: currentUserId,
                                   authorId: widget.userData?['id'] as String?,
-                                  onReply: _startReply,
+                                  onReply: (comment) =>
+                                      _controller.startReply(
+                                        comment,
+                                        _commentController,
+                                        _commentFocusNode,
+                                      ),
                                   onDeleteComment: (commentId, imageUrl) =>
                                       _deleteComment(
                                         commentId,
@@ -1173,9 +1038,10 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                         focusNode: _commentFocusNode,
                         isSubmitting: _isSubmitting,
                         onSubmit: _submitComment,
-                        replyToCommentId: _replyToCommentId,
-                        replyToUsername: _replyToUsername,
-                        onClearReply: _clearReplyTarget,
+                        replyToCommentId: _controller.replyToCommentId,
+                        replyToUsername: _controller.replyToUsername,
+                        onClearReply: () =>
+                            _controller.clearReplyTarget(_commentController),
                         selectedImage: _commentImage,
                         onImageChanged: (img) =>
                             setState(() => _commentImage = img),
