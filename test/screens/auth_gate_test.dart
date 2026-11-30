@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/main.dart';
 import 'package:corpus/screens/auth/login_screen.dart';
 import 'package:corpus/services/user_settings_service.dart';
@@ -259,11 +259,12 @@ void main() {
           expect(find.text('user:user-1'), findsOneWidget);
           expect(supabaseClient.createdPresenceChannels.length, 1);
 
-          // Contaminar notificadores globales en sesión 1
-          unreadActivityCount.value = 5;
-          tabScrollToTopNotifiers[0].value = 9;
+          // Contaminar notificadores de sesión en sesión 1
+          final session1State = SessionState.instance;
+          session1State.unreadActivityCount.value = 5;
+          session1State.scrollToTopFor(CorpusTab.home).value = 9;
 
-          // 2) Cambio de cuenta user-1 -> user-2: limpia canal previo y estado global
+          // 2) Cambio de cuenta user-1 -> user-2: reemplaza SessionState y limpia canal previo
           final session2 = _makeSession('user-2');
           authClient.user = session2.user;
           controller.add(AuthState(AuthChangeEvent.signedIn, session2));
@@ -271,21 +272,97 @@ void main() {
 
           expect(find.text('user:user-2'), findsOneWidget);
           expect(supabaseClient.removeCalls, greaterThanOrEqualTo(1));
-          expect(unreadActivityCount.value, 0);
-          expect(tabScrollToTopNotifiers[0].value, 0);
+          expect(session1State.isDisposed, isTrue);
+          final session2State = SessionState.instance;
+          expect(identical(session2State, session1State), isFalse);
+          expect(session2State.unreadActivityCount.value, 0);
+          expect(session2State.scrollToTopFor(CorpusTab.home).value, 0);
 
-          // 3) Logout: vuelve a vista guest y limpia canales y estado global
-          unreadNotificationsCount.value = 3;
+          // 3) Logout: vuelve a vista guest y limpia canales y estado de sesión
+          session2State.unreadNotificationsCount.value = 3;
           authClient.user = null;
           controller.add(const AuthState(AuthChangeEvent.signedOut, null));
           await tester.pumpAndSettle();
 
           expect(find.text('guest-view'), findsOneWidget);
           expect(supabaseClient.removeCalls, greaterThanOrEqualTo(2));
-          expect(unreadNotificationsCount.value, 0);
+          expect(session2State.isDisposed, isTrue);
+          expect(SessionState.instance.unreadNotificationsCount.value, 0);
 
           UserSettingsService().resetForTesting();
           await controller.close();
+        },
+      );
+
+      testWidgets(
+        'Remontar AuthGate o alternar signedOut -> signedIn entrega siempre un SessionState vivo para addListener',
+        (WidgetTester tester) async {
+          SharedPreferences.setMockInitialValues({});
+          UserSettingsService().resetForTesting();
+
+          final authClient = _FakeAuthClient();
+          final supabaseClient = _FakeAuthSupabaseClient(authClient);
+          UserSettingsService().setClientForTesting(supabaseClient);
+
+          final controller1 = StreamController<AuthState>.broadcast();
+          final controller2 = StreamController<AuthState>.broadcast();
+
+          Widget buildChild(bool showLazyActivity) {
+            return StatefulBuilder(
+              builder: (context, _) {
+                final session = SessionScope.of(context);
+                if (showLazyActivity) {
+                  void noop() {}
+                  session.libraryUpdate.addListener(noop);
+                  session.libraryUpdate.removeListener(noop);
+                }
+                return Text(
+                  'disposed=${session.isDisposed}',
+                );
+              },
+            );
+          }
+
+          bool lazyMounted = false;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: AuthGate(
+                key: const ValueKey('gate-1'),
+                authStream: controller1.stream,
+                supabaseClient: supabaseClient,
+                mainBuilder: (_, _) => buildChild(lazyMounted),
+              ),
+            ),
+          );
+
+          final session1 = _makeSession('user-a');
+          authClient.user = session1.user;
+          controller1.add(AuthState(AuthChangeEvent.signedIn, session1));
+          await tester.pumpAndSettle();
+
+          // Remontar AuthGate (simula rebuild raíz / cambio de estado superior)
+          lazyMounted = true;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: AuthGate(
+                key: const ValueKey('gate-2'),
+                authStream: controller2.stream,
+                supabaseClient: supabaseClient,
+                mainBuilder: (_, _) => buildChild(lazyMounted),
+              ),
+            ),
+          );
+          controller2.add(const AuthState(AuthChangeEvent.signedOut, null));
+          await tester.pumpAndSettle();
+          controller2.add(AuthState(AuthChangeEvent.signedIn, session1));
+          await tester.pumpAndSettle();
+
+          expect(find.text('disposed=false'), findsOneWidget);
+          expect(SessionState.instance.isDisposed, isFalse);
+
+          UserSettingsService().resetForTesting();
+          await controller1.close();
+          await controller2.close();
         },
       );
     },

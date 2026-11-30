@@ -1,4 +1,3 @@
-import 'package:corpus/globals.dart';
 import 'package:corpus/screens/home/anticipated_games_section.dart';
 import 'package:corpus/screens/home/hero_showcase.dart';
 import 'package:corpus/screens/home/home_screen.dart';
@@ -7,6 +6,7 @@ import 'package:corpus/screens/library/group_games_screen.dart';
 import 'package:corpus/screens/library/library_screen.dart';
 import 'package:corpus/screens/library/search_screen.dart';
 import 'package:corpus/services/igdb_service.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/typewriter_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +47,7 @@ void main() {
             // 2. Recuperar Fase 1 (sin juegos jugando aún) manteniendo failIgdbProxy = true
             //    para validar EmptyPlayingHero y resiliencia ante IGDB 500 en Fase 2.
             activeBackend.httpErrorOverride = null;
-            libraryUpdateNotifier.value++;
+            SessionState.instance.notifyLibraryUpdated();
             await harness.pumpUntilFound(
               tester,
               find.byType(EmptyPlayingHero),

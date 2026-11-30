@@ -1,12 +1,27 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:corpus/routes/app_routes.dart';
+import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/screens/profile/edit_profile_screen.dart';
 import 'package:corpus/screens/settings/integrations_screen.dart';
 import 'package:corpus/screens/settings_screen.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _EditProfilePushObserver extends NavigatorObserver {
+  final List<EditProfileArgs> capturedArgs = [];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didPush(route, previousRoute);
+    if (route.settings.name == AppRoutes.editProfile &&
+        route.settings.arguments is EditProfileArgs) {
+      capturedArgs.add(route.settings.arguments! as EditProfileArgs);
+    }
+  }
+}
 
 void main() {
   setUpAll(() async {
@@ -94,6 +109,62 @@ void main() {
         // Loading dialog must NOT remain stuck open, and snackbar is shown.
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(find.text('No hay sesión activa.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'updates userProfile and hallOfFame when EditProfileScreen returns EditProfileResult (ARQ-23)',
+      (tester) async {
+        final observer = _EditProfilePushObserver();
+        final initialHof = List<Map<String, dynamic>?>.filled(5, null);
+        final updatedHof = <Map<String, dynamic>?>[
+          {'id': 99, 'title': 'Hades'},
+          null,
+          null,
+          null,
+          null,
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorObservers: [observer],
+            theme: ThemeData(extensions: const [CorpusThemeExtension()]),
+            home: SettingsScreen(
+              userProfile: const {'username': 'tester'},
+              hallOfFame: initialHof,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // First tap passes initial constructor snapshot
+        await tester.tap(find.text('Cuenta'));
+        await tester.pumpAndSettle();
+        expect(find.byType(EditProfileScreen), findsOneWidget);
+        expect(observer.capturedArgs, hasLength(1));
+        expect(observer.capturedArgs.first.userProfile['username'], 'tester');
+
+        // Pop EditProfileScreen with EditProfileResult
+        Navigator.of(
+          tester.element(find.byType(EditProfileScreen)),
+        ).pop(
+          EditProfileResult(
+            userProfile: const {'username': 'updated_user'},
+            hallOfFame: updatedHof,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Second tap must pass updated profile and hallOfFame (after push debounce)
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.tap(find.text('Cuenta'));
+        await tester.pumpAndSettle();
+        expect(observer.capturedArgs, hasLength(2));
+        expect(
+          observer.capturedArgs.last.userProfile['username'],
+          'updated_user',
+        );
+        expect(observer.capturedArgs.last.hallOfFame.first?['title'], 'Hades');
       },
     );
   });

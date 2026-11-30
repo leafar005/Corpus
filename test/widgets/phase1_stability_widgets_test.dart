@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
+import 'package:corpus/models/models.dart';
 import 'package:corpus/screens/activity/activity_story_viewer.dart';
 import 'package:corpus/screens/home/hero_showcase.dart';
-import 'package:corpus/screens/profile/profile_controller.dart';
 import 'package:corpus/screens/profile/widgets/profile_hall_of_fame.dart';
 import 'package:corpus/screens/settings/integrations_screen.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/theme/style_pack.dart';
 import 'package:corpus/widgets/achievement_toast.dart';
 import 'package:corpus/widgets/paginated_scroll_mixin.dart';
-
-class _FakeProfileController extends Fake implements ProfileController {}
 
 class _PaginatedTestWidget extends StatefulWidget {
   const _PaginatedTestWidget({this.externalController});
@@ -55,11 +53,11 @@ class _PaginatedTestWidgetState extends State<_PaginatedTestWidget>
 
 void main() {
   setUp(() {
-    kDisableCarouselForTests = true;
+    SessionState.instance.enablePeriodicAnimations = false;
   });
 
   tearDown(() {
-    kDisableCarouselForTests = false;
+    SessionState.instance.enablePeriodicAnimations = true;
   });
 
   testWidgets(
@@ -88,14 +86,12 @@ void main() {
   testWidgets(
     'ProfileHallOfFame tolera menos de 5 elementos sin RangeError (BUG-13)',
     (tester) async {
-      final controller = _FakeProfileController();
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ProfileHallOfFame(
               hallOfFame: const [],
-              controller: controller,
+              onReturn: () {},
             ),
           ),
         ),
@@ -106,10 +102,10 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ProfileHallOfFame(
-              hallOfFame: const [
-                {'igdb_id': 1, 'title': 'Hades'},
+              hallOfFame: [
+                Game(igdbId: 1, title: 'Hades'),
               ],
-              controller: controller,
+              onReturn: () {},
             ),
           ),
         ),

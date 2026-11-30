@@ -1,4 +1,3 @@
-import 'package:corpus/globals.dart';
 import 'package:corpus/screens/activity/grouped_post_details_screen.dart';
 import 'package:corpus/screens/activity/review_details_screen.dart';
 import 'package:corpus/screens/library/game_details_screen.dart';
@@ -7,6 +6,7 @@ import 'package:corpus/screens/profile/profile_screen.dart';
 import 'package:corpus/screens/settings_screen.dart';
 import 'package:corpus/screens/social/friends_screen.dart';
 import 'package:corpus/screens/social/notifications_feed_screen.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/coop_badge.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
@@ -542,7 +542,7 @@ void main() {
               find.byTooltip('Notificaciones'),
             );
             await harness.settleFrames(tester, count: 6);
-            expect(unreadNotificationsCount.value, 3);
+            expect(SessionState.instance.unreadNotificationsCount.value, 3);
 
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(

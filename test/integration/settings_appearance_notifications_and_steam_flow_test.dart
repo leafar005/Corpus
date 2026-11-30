@@ -14,6 +14,7 @@ import 'package:corpus/screens/settings/steam_import_setup_screen.dart';
 import 'package:corpus/screens/settings/import_preview_screen.dart';
 import 'package:corpus/screens/settings_screen.dart';
 import 'package:corpus/services/style_pack_music_service.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/style_pack_registry.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
@@ -75,7 +76,7 @@ void main() {
             }
 
             // Importar un style pack .json desde UI real con FilePicker y eliminarlo después.
-            expect(floatingMobileNavNotifier.value, isFalse);
+            expect(SessionState.instance.floatingMobileNav.value, isFalse);
             harness.enqueuePickedFile(
               name: 'cyber_neon.json',
               bytes: Uint8List.fromList(
@@ -164,13 +165,14 @@ void main() {
               find.byType(ListView).last,
               const Offset(0, -300),
             );
-            final targetCols = mobileGridColumnsNotifier.value == 2 ? 4 : 2;
+            final targetCols =
+                SessionState.instance.mobileGridColumns.value == 2 ? 4 : 2;
             await tester.ensureVisible(find.text('$targetCols'));
             await harness.tapWhenReady(tester, find.text('$targetCols'));
             await harness.settleFrames(tester, count: 4);
-            expect(mobileGridColumnsNotifier.value, targetCols);
+            expect(SessionState.instance.mobileGridColumns.value, targetCols);
 
-            final beforeFloating = floatingMobileNavNotifier.value;
+            final beforeFloating = SessionState.instance.floatingMobileNav.value;
             await tester.ensureVisible(find.byType(SwitchListTile));
             await harness.settleFrames(tester, count: 4);
             await harness.tapWhenReady(
@@ -181,7 +183,10 @@ void main() {
               ),
             );
             await harness.settleFrames(tester, count: 4);
-            expect(floatingMobileNavNotifier.value, !beforeFloating);
+            expect(
+              SessionState.instance.floatingMobileNav.value,
+              !beforeFloating,
+            );
 
             expect(tester.takeException(), isNull);
           },

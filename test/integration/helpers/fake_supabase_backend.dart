@@ -419,6 +419,19 @@ class FakeSupabaseBackend {
         <String, dynamic>{'id': 12, 'name': 'Role-playing (RPG)'},
         <String, dynamic>{'id': 31, 'name': 'Adventure'},
       ],
+      'themes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Action'},
+        <String, dynamic>{'id': 17, 'name': 'Fantasy'},
+        <String, dynamic>{'id': 38, 'name': 'Open world'},
+      ],
+      'game_modes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Single player'},
+        <String, dynamic>{'id': 2, 'name': 'Multiplayer'},
+        <String, dynamic>{'id': 3, 'name': 'Co-operative'},
+      ],
+      'player_perspectives': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 2, 'name': 'Third person'},
+      ],
       'platforms': <Map<String, dynamic>>[
         <String, dynamic>{'id': 6, 'name': 'PC (Microsoft Windows)'},
         <String, dynamic>{'id': 167, 'name': 'PlayStation 5'},
@@ -472,6 +485,16 @@ class FakeSupabaseBackend {
         <String, dynamic>{'id': 8, 'name': 'Platform'},
         <String, dynamic>{'id': 31, 'name': 'Adventure'},
       ],
+      'themes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Action'},
+        <String, dynamic>{'id': 17, 'name': 'Fantasy'},
+      ],
+      'game_modes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Single player'},
+      ],
+      'player_perspectives': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 4, 'name': 'Side view'},
+      ],
       'platforms': <Map<String, dynamic>>[
         <String, dynamic>{'id': 6, 'name': 'PC (Microsoft Windows)'},
         <String, dynamic>{'id': 130, 'name': 'Nintendo Switch'},
@@ -515,6 +538,17 @@ class FakeSupabaseBackend {
       'first_release_date': 1431993600,
       'genres': <Map<String, dynamic>>[
         <String, dynamic>{'id': 12, 'name': 'Role-playing (RPG)'},
+      ],
+      'themes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Action'},
+        <String, dynamic>{'id': 17, 'name': 'Fantasy'},
+        <String, dynamic>{'id': 38, 'name': 'Open world'},
+      ],
+      'game_modes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Single player'},
+      ],
+      'player_perspectives': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 2, 'name': 'Third person'},
       ],
       'platforms': <Map<String, dynamic>>[
         <String, dynamic>{'id': 6, 'name': 'PC (Microsoft Windows)'},
@@ -560,6 +594,16 @@ class FakeSupabaseBackend {
       'genres': <Map<String, dynamic>>[
         <String, dynamic>{'id': 12, 'name': 'Role-playing (RPG)'},
         <String, dynamic>{'id': 15, 'name': 'Strategy'},
+      ],
+      'themes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 17, 'name': 'Fantasy'},
+      ],
+      'game_modes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Single player'},
+        <String, dynamic>{'id': 3, 'name': 'Co-operative'},
+      ],
+      'player_perspectives': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 3, 'name': 'Bird view / Isometric'},
       ],
       'platforms': <Map<String, dynamic>>[
         <String, dynamic>{'id': 6, 'name': 'PC (Microsoft Windows)'},
@@ -609,6 +653,16 @@ class FakeSupabaseBackend {
         <String, dynamic>{'id': 8, 'name': 'Platform'},
         <String, dynamic>{'id': 31, 'name': 'Adventure'},
       ],
+      'themes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Action'},
+        <String, dynamic>{'id': 17, 'name': 'Fantasy'},
+      ],
+      'game_modes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Single player'},
+      ],
+      'player_perspectives': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 4, 'name': 'Side view'},
+      ],
       'platforms': <Map<String, dynamic>>[
         <String, dynamic>{'id': 6, 'name': 'PC (Microsoft Windows)'},
         <String, dynamic>{'id': 130, 'name': 'Nintendo Switch'},
@@ -649,6 +703,19 @@ class FakeSupabaseBackend {
         <String, dynamic>{'id': 12, 'name': 'Role-playing (RPG)'},
         <String, dynamic>{'id': 31, 'name': 'Adventure'},
       ],
+      'themes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Action'},
+        <String, dynamic>{'id': 17, 'name': 'Fantasy'},
+        <String, dynamic>{'id': 38, 'name': 'Open world'},
+      ],
+      'game_modes': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 1, 'name': 'Single player'},
+        <String, dynamic>{'id': 2, 'name': 'Multiplayer'},
+        <String, dynamic>{'id': 3, 'name': 'Co-operative'},
+      ],
+      'player_perspectives': <Map<String, dynamic>>[
+        <String, dynamic>{'id': 2, 'name': 'Third person'},
+      ],
       'platforms': <Map<String, dynamic>>[
         <String, dynamic>{'id': 6, 'name': 'PC (Microsoft Windows)'},
         <String, dynamic>{'id': 167, 'name': 'PlayStation 5'},
@@ -688,7 +755,13 @@ class FakeSupabaseBackend {
             'https://images.igdb.com/igdb/image/upload/t_cover_big/co4jni.jpg',
         'release_date': '2022-02-25',
         'genres': <String>['Role-playing (RPG)', 'Adventure'],
+        'themes': <String>['Action', 'Fantasy', 'Open world'],
+        'game_modes': <String>['Single player', 'Multiplayer', 'Co-operative'],
+        'player_perspectives': <String>['Third person'],
         'platforms': <String>['PC (Microsoft Windows)', 'PlayStation 5'],
+        'game_type': 0,
+        'category': null,
+        'metacritic_score': 96,
         'developer': 'FromSoftware',
         'summary':
             'Álzate, Sinluz, y deja que la gracia te guíe hacia el Círculo de Elden.',
@@ -700,7 +773,13 @@ class FakeSupabaseBackend {
             'https://images.igdb.com/igdb/image/upload/t_cover_big/co7x99.jpg',
         'release_date': '2024-06-21',
         'genres': <String>['Role-playing (RPG)', 'Adventure'],
+        'themes': <String>['Action', 'Fantasy', 'Open world'],
+        'game_modes': <String>['Single player', 'Multiplayer'],
+        'player_perspectives': <String>['Third person'],
         'platforms': <String>['PC (Microsoft Windows)', 'PlayStation 5'],
+        'game_type': 2,
+        'category': null,
+        'metacritic_score': 94,
         'developer': 'FromSoftware',
         'summary': 'Expansión oficial en la Tierra Sombría.',
       },
@@ -711,7 +790,13 @@ class FakeSupabaseBackend {
             'https://images.igdb.com/igdb/image/upload/t_cover_big/co1rgi.jpg',
         'release_date': '2017-02-24',
         'genres': <String>['Platform', 'Adventure'],
+        'themes': <String>['Action', 'Fantasy'],
+        'game_modes': <String>['Single player'],
+        'player_perspectives': <String>['Side view'],
         'platforms': <String>['PC (Microsoft Windows)', 'Nintendo Switch'],
+        'game_type': 0,
+        'category': null,
+        'metacritic_score': 90,
         'developer': 'Team Cherry',
         'summary': 'Forja tu propio camino en Hallownest, un reino en ruinas.',
       },
@@ -722,7 +807,13 @@ class FakeSupabaseBackend {
             'https://images.igdb.com/igdb/image/upload/t_cover_big/co1wyy.jpg',
         'release_date': '2015-05-19',
         'genres': <String>['Role-playing (RPG)'],
+        'themes': <String>['Action', 'Fantasy', 'Open world'],
+        'game_modes': <String>['Single player'],
+        'player_perspectives': <String>['Third person'],
         'platforms': <String>['PC (Microsoft Windows)', 'PlayStation 5'],
+        'game_type': 0,
+        'category': null,
+        'metacritic_score': 92,
         'developer': 'CD Projekt RED',
         'summary': 'Eres Geralt de Rivia, cazador de monstruos a sueldo.',
       },
@@ -733,7 +824,13 @@ class FakeSupabaseBackend {
             'https://images.igdb.com/igdb/image/upload/t_cover_big/co670h.jpg',
         'release_date': '2023-08-03',
         'genres': <String>['Role-playing (RPG)', 'Strategy'],
+        'themes': <String>['Fantasy'],
+        'game_modes': <String>['Single player', 'Co-operative'],
+        'player_perspectives': <String>['Bird view / Isometric'],
         'platforms': <String>['PC (Microsoft Windows)', 'PlayStation 5'],
+        'game_type': 0,
+        'category': null,
+        'metacritic_score': 96,
         'developer': 'Larian Studios',
         'summary': 'Reúne a tu grupo y regresa a los Reinos Olvidados.',
       },
@@ -2042,6 +2139,62 @@ class FakeSupabaseBackend {
       hasExplicitFilter = true;
     }
 
+    // 5b. Filtro por temas: themes = (1, 17)
+    final themesMatch = RegExp(r'\bthemes\s*=\s*\(([^)]+)\)').firstMatch(query);
+    if (themesMatch != null) {
+      final themeIds = themesMatch
+          .group(1)!
+          .split(',')
+          .map((s) => int.tryParse(s.trim()))
+          .whereType<int>()
+          .toSet();
+      results = results.where((g) {
+        final gameThemes = g['themes'] as List<dynamic>? ?? const <dynamic>[];
+        return gameThemes
+            .any((item) => item is Map && themeIds.contains(item['id']));
+      }).toList();
+      hasExplicitFilter = true;
+    }
+
+    // 5c. Filtro por modos de juego: game_modes = (1, 3)
+    final gameModesMatch =
+        RegExp(r'\bgame_modes\s*=\s*\(([^)]+)\)').firstMatch(query);
+    if (gameModesMatch != null) {
+      final modeIds = gameModesMatch
+          .group(1)!
+          .split(',')
+          .map((s) => int.tryParse(s.trim()))
+          .whereType<int>()
+          .toSet();
+      results = results.where((g) {
+        final gameModes =
+            g['game_modes'] as List<dynamic>? ?? const <dynamic>[];
+        return gameModes
+            .any((item) => item is Map && modeIds.contains(item['id']));
+      }).toList();
+      hasExplicitFilter = true;
+    }
+
+    // 5d. Filtro por perspectiva: player_perspectives = (1, 2)
+    final perspectivesMatch = RegExp(
+      r'\bplayer_perspectives\s*=\s*\(([^)]+)\)',
+    ).firstMatch(query);
+    if (perspectivesMatch != null) {
+      final perspectiveIds = perspectivesMatch
+          .group(1)!
+          .split(',')
+          .map((s) => int.tryParse(s.trim()))
+          .whereType<int>()
+          .toSet();
+      results = results.where((g) {
+        final gamePerspectives =
+            g['player_perspectives'] as List<dynamic>? ?? const <dynamic>[];
+        return gamePerspectives
+            .any((item) => item is Map && perspectiveIds.contains(item['id']));
+      }).toList();
+      hasExplicitFilter = true;
+    }
+
     // 6. Filtro por tipo de juego: game_type = (0, 8)
     final gameTypeMatch =
         RegExp(r'\bgame_type\s*=\s*\(([^)]+)\)').firstMatch(query);
@@ -3159,6 +3312,7 @@ class FakeSupabaseBackend {
     final gid = review['game_id'];
     final reviewId = review['id'] as String;
     final ts = _nextIsoTimestamp();
+    final activityTs = (review['created_at'] as String?) ?? ts;
 
     final existingUg = _tables['user_games']!
         .where((ug) => ug['user_id'] == uid && ug['game_id'] == gid)
@@ -3245,10 +3399,10 @@ class FakeSupabaseBackend {
           'user_id': uid,
           'status': review['status'],
           'groupable': false,
-          'starts_at': ts,
-          'ends_at': ts,
+          'starts_at': activityTs,
+          'ends_at': activityTs,
           'review_id': reviewId,
-          'created_at': ts,
+          'created_at': activityTs,
         });
         _tables['activity_feed']!.add(<String, dynamic>{
           'id': _nextUuid(),
@@ -3262,7 +3416,7 @@ class FakeSupabaseBackend {
             'rating': review['rating'],
             'comment': review['comment'],
           },
-          'created_at': ts,
+          'created_at': activityTs,
         });
       }
     } else {
@@ -3344,12 +3498,26 @@ class FakeSupabaseBackend {
         final key = entry.key;
         if (reserved.contains(key)) continue;
         for (final expr in entry.value) {
-          if (key == 'or') {
-            if (!_matchesLogicalExpr(table, row, expr, isOr: true)) {
+          if (key == 'or' || key.endsWith('.or')) {
+            final prefix = key == 'or' ? null : key.substring(0, key.length - 3);
+            if (!_matchesLogicalExpr(
+              table,
+              row,
+              expr,
+              isOr: true,
+              relationPrefix: prefix,
+            )) {
               return false;
             }
-          } else if (key == 'and') {
-            if (!_matchesLogicalExpr(table, row, expr, isOr: false)) {
+          } else if (key == 'and' || key.endsWith('.and')) {
+            final prefix = key == 'and' ? null : key.substring(0, key.length - 4);
+            if (!_matchesLogicalExpr(
+              table,
+              row,
+              expr,
+              isOr: false,
+              relationPrefix: prefix,
+            )) {
               return false;
             }
           } else if (!_matchesColumnExpr(table, row, key, expr)) {
@@ -3366,6 +3534,7 @@ class FakeSupabaseBackend {
     Map<String, dynamic> row,
     String rawExpr, {
     required bool isOr,
+    String? relationPrefix,
   }) {
     var inner = rawExpr.trim();
     if (inner.startsWith('(') && inner.endsWith(')')) {
@@ -3374,14 +3543,24 @@ class FakeSupabaseBackend {
     final parts = _splitTopLevel(inner, ',');
     if (isOr) {
       for (final p in parts) {
-        if (_evaluatePredicateNode(table, row, p.trim())) {
+        if (_evaluatePredicateNode(
+          table,
+          row,
+          p.trim(),
+          relationPrefix: relationPrefix,
+        )) {
           return true;
         }
       }
       return false;
     } else {
       for (final p in parts) {
-        if (!_evaluatePredicateNode(table, row, p.trim())) {
+        if (!_evaluatePredicateNode(
+          table,
+          row,
+          p.trim(),
+          relationPrefix: relationPrefix,
+        )) {
           return false;
         }
       }
@@ -3392,14 +3571,16 @@ class FakeSupabaseBackend {
   bool _evaluatePredicateNode(
     String table,
     Map<String, dynamic> row,
-    String node,
-  ) {
+    String node, {
+    String? relationPrefix,
+  }) {
     if (node.startsWith('and(') && node.endsWith(')')) {
       return _matchesLogicalExpr(
         table,
         row,
         node.substring(3),
         isOr: false,
+        relationPrefix: relationPrefix,
       );
     }
     if (node.startsWith('or(') && node.endsWith(')')) {
@@ -3408,11 +3589,13 @@ class FakeSupabaseBackend {
         row,
         node.substring(2),
         isOr: true,
+        relationPrefix: relationPrefix,
       );
     }
     final firstDot = node.indexOf('.');
     if (firstDot <= 0) return true;
-    final col = node.substring(0, firstDot);
+    final rawCol = node.substring(0, firstDot);
+    final col = relationPrefix != null ? '$relationPrefix.$rawCol' : rawCol;
     final rest = node.substring(firstDot + 1);
     return _matchesColumnExpr(table, row, col, rest);
   }
@@ -3477,7 +3660,15 @@ class FakeSupabaseBackend {
       case 'cs':
         if (val is List) {
           var expected = <dynamic>[];
-          final trimmed = rawTarget.trim();
+          var trimmed = rawTarget.trim();
+          if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+            try {
+              final unquoted = jsonDecode(trimmed);
+              if (unquoted is String) {
+                trimmed = unquoted.trim();
+              }
+            } catch (_) {}
+          }
           if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
             try {
               final decoded = jsonDecode(trimmed);
@@ -3493,8 +3684,17 @@ class FakeSupabaseBackend {
                     .map((s) => s.trim().replaceAll('"', ''))
                     .toList();
           }
-          final valSet = val.map((e) => e.toString()).toSet();
-          matched = expected.every((e) => valSet.contains(e.toString()));
+          matched = expected.every((exp) {
+            if (exp is Map) {
+              return val.any((item) {
+                if (item is! Map) return false;
+                return exp.entries.every(
+                  (entry) => item[entry.key] == entry.value,
+                );
+              });
+            }
+            return val.any((item) => item.toString() == exp.toString());
+          });
         } else {
           matched = false;
         }

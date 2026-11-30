@@ -1,10 +1,10 @@
-import 'package:corpus/globals.dart';
 import 'package:corpus/screens/activity/activity_story_viewer.dart';
 import 'package:corpus/screens/activity/grouped_post_details_screen.dart';
 import 'package:corpus/screens/activity/review_details_screen.dart';
 import 'package:corpus/screens/library/game_details_screen.dart';
 import 'package:corpus/screens/social/friends_screen.dart';
 import 'package:corpus/screens/social/notifications_feed_screen.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/activity_story_ring.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
@@ -41,11 +41,11 @@ void main() {
           (backend) async {
             // 1. El badge de actividad no leída se carga en MainScreen al iniciar en Inicio.
             final deadline = DateTime.now().add(const Duration(seconds: 6));
-            while (unreadActivityCount.value == 0 &&
+            while (SessionState.instance.unreadActivityCount.value == 0 &&
                 DateTime.now().isBefore(deadline)) {
               await tester.pump(const Duration(milliseconds: 50));
             }
-            expect(unreadActivityCount.value, greaterThan(0));
+            expect(SessionState.instance.unreadActivityCount.value, greaterThan(0));
 
             // 2. Abrir Actividad limpia el badge y llama a mark_activity_read.
             await harness.tapTab(tester, 'Actividad');
@@ -55,7 +55,7 @@ void main() {
             );
             await harness.settleFrames(tester, count: 6);
 
-            expect(unreadActivityCount.value, 0);
+            expect(SessionState.instance.unreadActivityCount.value, 0);
             expect(
               backend.requestedPaths
                   .contains('POST /rest/v1/rpc/mark_activity_read'),
@@ -240,7 +240,7 @@ void main() {
             );
             await harness.settleFrames(tester, count: 6);
 
-            expect(unreadNotificationsCount.value, 2);
+            expect(SessionState.instance.unreadNotificationsCount.value, 2);
 
             // 1. Abrir la publicación agrupada (es el card más reciente en el feed).
             await harness.waitForPushDebounce(tester);
@@ -354,7 +354,7 @@ void main() {
             );
 
             await harness.settleFrames(tester, count: 6);
-            expect(unreadNotificationsCount.value, 0);
+            expect(SessionState.instance.unreadNotificationsCount.value, 0);
             expect(
               backend
                   .tableRows('notifications')

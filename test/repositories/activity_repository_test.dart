@@ -9,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/models/post_stats.dart';
 import 'package:corpus/repositories/activity_repository.dart';
+import 'package:corpus/repositories/auth_repository.dart';
 import 'package:corpus/screens/activity/activity_controller.dart';
 import 'package:corpus/screens/activity/activity_formatters.dart';
 
@@ -1248,7 +1249,18 @@ void main() {
       'debouncea ráfagas de INSERT realtime en un único refresco y limpia el canal con removeChannel en dispose',
       () async {
         final db = _FakeActivityDb(currentUserId: 'u1');
+        final realRepo = ActivityRepository(client: db.client);
         final mockRepo = _MockActivityRepository();
+        when(() => mockRepo.currentUserId).thenReturn('u1');
+        when(
+          () => mockRepo.onAuthEvent,
+        ).thenAnswer((_) => const Stream<CorpusAuthChangeEvent>.empty());
+        when(() => mockRepo.subscribeToActivityFeedInserts(any())).thenAnswer((
+          inv,
+        ) {
+          final cb = inv.positionalArguments[0] as void Function();
+          return realRepo.subscribeToActivityFeedInserts(cb);
+        });
         when(
           () => mockRepo.fetchActivityPage(any(), limit: any(named: 'limit')),
         ).thenAnswer(
@@ -1269,7 +1281,6 @@ void main() {
         ).thenAnswer((_) async => {});
 
         final controller = ActivityController(
-          client: db.client,
           repo: mockRepo,
           realtimeDebounceDuration: const Duration(milliseconds: 50),
         );
@@ -1328,7 +1339,18 @@ void main() {
           currentUserId: 'u1',
           failRemoveChannel: true,
         );
+        final realRepo = ActivityRepository(client: db.client);
         final mockRepo = _MockActivityRepository();
+        when(() => mockRepo.currentUserId).thenReturn('u1');
+        when(
+          () => mockRepo.onAuthEvent,
+        ).thenAnswer((_) => const Stream<CorpusAuthChangeEvent>.empty());
+        when(() => mockRepo.subscribeToActivityFeedInserts(any())).thenAnswer((
+          inv,
+        ) {
+          final cb = inv.positionalArguments[0] as void Function();
+          return realRepo.subscribeToActivityFeedInserts(cb);
+        });
         when(
           () => mockRepo.fetchActivityPage(any(), limit: any(named: 'limit')),
         ).thenAnswer(
@@ -1344,7 +1366,6 @@ void main() {
         );
 
         final controller = ActivityController(
-          client: db.client,
           repo: mockRepo,
           realtimeDebounceDuration: const Duration(milliseconds: 40),
         );

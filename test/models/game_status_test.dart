@@ -6,6 +6,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:corpus/models/game_status.dart';
+import 'package:corpus/utils/game_status_ui.dart';
 
 void main() {
   group('GameStatus.fromString', () {
@@ -165,11 +166,11 @@ void main() {
     );
 
     test('iconForString devuelve el icono del status parseado', () {
-      expect(GameStatus.iconForString('beaten'), GameStatus.beaten.icon);
+      expect(GameStatusUi.iconForString('beaten'), GameStatus.beaten.icon);
     });
 
     test('iconForString con valor inválido devuelve icono del fallback', () {
-      expect(GameStatus.iconForString('gibberish'), GameStatus.wishlist.icon);
+      expect(GameStatusUi.iconForString('gibberish'), GameStatus.wishlist.icon);
     });
   });
 }

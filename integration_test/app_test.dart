@@ -4,7 +4,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:corpus/main.dart' as app;
-import 'package:corpus/globals.dart' as globals;
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/game_card.dart';
@@ -24,7 +24,7 @@ import 'package:corpus/widgets/game_card.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   // 1. Desactivar temporizadores de carrusel/fondo para que pumpAndSettle no se quede colgado
-  globals.kDisableCarouselForTests = true;
+  SessionState.instance.enablePeriodicAnimations = false;
 
   group('Corpus App E2E - Flujo Completo de Usuario Transitorio', () {
     testWidgets(

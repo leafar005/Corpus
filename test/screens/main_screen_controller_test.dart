@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:corpus/globals.dart';
+import 'package:corpus/repositories/activity_repository.dart';
+import 'package:corpus/repositories/notifications_repository.dart';
+import 'package:corpus/repositories/social_repository.dart';
 import 'package:corpus/screens/main/main_screen_controller.dart';
+import 'package:corpus/state/session_state.dart';
 
 class _FakeAuthClient extends Fake implements GoTrueClient {
   _FakeAuthClient(this._user);
@@ -236,10 +239,17 @@ User _makeUser(String id) => User(
 );
 
 void main() {
+  late SessionState session;
+
   setUp(() {
-    unreadActivityCount.value = 0;
-    unreadFriendRequestsCount.value = 0;
-    unreadNotificationsCount.value = 0;
+    session = SessionState()
+      ..unreadActivityCount.value = 0
+      ..unreadFriendRequestsCount.value = 0
+      ..unreadNotificationsCount.value = 0;
+  });
+
+  tearDown(() {
+    session.dispose();
   });
 
   group('MainScreenController lifecycle & channels (BUG-81)', () {
@@ -249,7 +259,10 @@ void main() {
       );
       final controller = MainScreenController(
         isOnActivityTab: () => false,
-        client: client,
+        socialRepo: SocialRepository(client: client),
+        activityRepo: ActivityRepository(client: client),
+        notificationsRepo: NotificationsRepository(client: client),
+        sessionState: session,
       );
 
       controller.init();
@@ -285,7 +298,10 @@ void main() {
       );
       final controller = MainScreenController(
         isOnActivityTab: () => false,
-        client: client,
+        socialRepo: SocialRepository(client: client),
+        activityRepo: ActivityRepository(client: client),
+        notificationsRepo: NotificationsRepository(client: client),
+        sessionState: session,
       );
 
       final badgesFuture = controller.fetchInitialBadges();
@@ -302,9 +318,9 @@ void main() {
 
       await Future.wait([badgesFuture, notifFuture]);
 
-      expect(unreadFriendRequestsCount.value, 0);
-      expect(unreadActivityCount.value, 0);
-      expect(unreadNotificationsCount.value, 0);
+      expect(session.unreadFriendRequestsCount.value, 0);
+      expect(session.unreadActivityCount.value, 0);
+      expect(session.unreadNotificationsCount.value, 0);
     });
   });
 }
