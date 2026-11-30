@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.2] - 2026-12-01
+
+### Añadido
+- **Estado de sesión y capa de datos centralizada:** Desacoplado el estado global de sesión mediante `SessionState` / `SessionScope` y añadidos repositorios dedicados (`AuthRepository`, `GameCatalogRepository`, `HomeRepository`, `IntegrationsRepository`, `MediaUploadService`), junto al modelo tipado `UserGame` y `rating_utils.dart`.
+- **Componentes compartidos de UI:** Extraídos `HeroBackdropCarousel`, `CorpusLiquidGlassNav`, `DesktopHorizontalScrollWrapper`, `ReorderableSectionsEditor`, `ActivityStoryController`, `StorySlides` y `StoryBottomBar`.
+- **Cobertura E2E Web y regresión:** Añadida la suite E2E Web (`integration_test/web_app_e2e_test.dart`, `tool/run_web_e2e.dart`), tests de integración mock y nuevas pruebas unitarias y de widgets para filtros, feed de actividad, `HeroShowcase`, `CorpusNetworkImage` y `TypewriterText`.
+
+### Cambiado
+- **Remediación completa de auditoría (fases 1–4):** Endurecimiento de ciclos de vida asíncronos, suscripciones Realtime, seguridad en Edge Functions/RPCs, caché LRU de IGDB, decodificación optimizada de imágenes, arranque PWA y fuentes locales.
+- **Unificación del sistema de diseño:** Migrado `CorpusPrimaryButton` al componente unificado `CorpusButton` y descompuestas las pantallas de actividad, ajustes, inicio y biblioteca.
+- **Carrusel de Inicio:** Añadido `IGDBService.getHighResCoverUrl` (`t_cover_big_2x` con `FilterQuality.medium`) para las portadas destacadas de `HeroShowcase` y desmontaje automático de la capa de fondo previa al terminar el crossfade en `HeroBackdropCarousel`.
+
+### Arreglado
+- **Publicaciones en el feed al terminar un juego previamente en "Jugando":** La migración `20261130231126_fix_status_transition_feed_timestamp` y `ReviewRepository` actualizan ahora `reviews.created_at` y la marca temporal del post al cambiar de estado (`playing` → `beaten`/`completed`), garantizando que aparezca arriba en Actividad desde la ficha del juego, el modal de edición o el detalle de reseña.
+- **Carrusel de Inicio (`HeroShowcase` / `CorpusNetworkImage` / `TypewriterText`):** Restaurado el tamaño de diseño de la carátula en escritorio (`240 × 340`), corregido el salto horizontal hacia la izquierda en la primera pasada en Web (dimensionado explícito del placeholder en `CorpusNetworkImage` y alineación en `AnimatedSwitcher`), recuperado el color primario en el título del juego y corregida la velocidad de `TypewriterText` mediante tiempo real (`Stopwatch`) independiente de FPS.
+- **Filtros avanzados y navegación:** Corregidos los alias de plataformas en `IgdbConstants`, el estado de `FilterScreen`/`FilterOptionScreen`, la sincronización del historial web (`TabUrlSync` / `AppNavigationController`) y el ajuste edge-to-edge / barra de estado en PWA iOS y Android.
+- **Feed de Actividad y reseñas:** Aislamiento de hilos agrupados frente a reseñas individuales y registros históricos previos.
+
 ## [1.3.1] - 2026-11-13
 
 ### Añadido
