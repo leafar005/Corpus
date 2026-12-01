@@ -59,11 +59,27 @@ class _MainScreenState extends State<MainScreen>
     (i) => TabUrlSyncObserver(i),
   );
 
-  // Lazy loading: las pantallas solo se instancian la primera vez que se visitan.
-  // Un Set rastrea qué pestañas ya han sido inicializadas.
+  /// Orden de precarga escalonada tras completar la carga inicial de Inicio:
+  /// Actividad → Perfil → Explorar → Mis juegos.
+  static const List<CorpusTab> _backgroundPrefetchOrder = [
+    CorpusTab.activity,
+    CorpusTab.profile,
+    CorpusTab.explore,
+    CorpusTab.myGames,
+  ];
+
+  /// Intervalo entre el montaje en segundo plano de cada pestaña para repartir
+  /// build/layout, decodificación de imágenes y peticiones de red.
+  static const Duration _tabPrefetchInterval = Duration(milliseconds: 450);
+
+  Timer? _tabPrefetchTimer;
+  bool _backgroundPrefetchStarted = false;
+
+  // Inicio (0) se monta de entrada; tras completar su carga inicial se van
+  // montando en segundo plano el resto de pestañas según `_backgroundPrefetchOrder`.
   final Set<int> _initializedTabs = {
     0,
-  }; // La pestaña 0 (Inicio) siempre se carga de entrada.
+  };
   late final List<Widget?> _screens = List.filled(5, null);
 
   Widget _getScreen(int index) {
@@ -75,6 +91,7 @@ class _MainScreenState extends State<MainScreen>
             ExploreNavigation.targetQuery.value = query;
             _onTabTapped(1);
           },
+          onInitialLoadComplete: _onHomeInitialLoadComplete,
         ),
         1 => const SearchScreen(),
         2 => const ActivityScreen(),
@@ -115,6 +132,7 @@ class _MainScreenState extends State<MainScreen>
         _currentIndex = newTab;
         _initializedTabs.add(newTab);
       });
+      _cancelPrefetchTimerIfAllInitialized();
       SessionScope.of(context).currentTabIndex.value = newTab;
       if (newTab == CorpusTab.activity.index) {
         _badgeController.markActivityRead();
@@ -159,6 +177,63 @@ class _MainScreenState extends State<MainScreen>
         _badgeController.fetchInitialBadges();
         _badgeController.fetchNotificationsCount();
       }
+      if (_backgroundPrefetchStarted && _tabPrefetchTimer == null) {
+        _scheduleNextTabPrefetch();
+      }
+    }
+  }
+
+  void _onHomeInitialLoadComplete() {
+    if (_backgroundPrefetchStarted || !mounted) return;
+    _backgroundPrefetchStarted = true;
+    _scheduleNextTabPrefetch();
+  }
+
+  void _scheduleNextTabPrefetch() {
+    _tabPrefetchTimer?.cancel();
+    final hasRemaining = _backgroundPrefetchOrder.any(
+      (tab) => !_initializedTabs.contains(tab.index),
+    );
+    if (!hasRemaining) {
+      _tabPrefetchTimer = null;
+      return;
+    }
+    _tabPrefetchTimer = Timer(_tabPrefetchInterval, _prefetchNextTab);
+  }
+
+  void _prefetchNextTab() {
+    _tabPrefetchTimer = null;
+    if (!mounted) return;
+
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == AppLifecycleState.paused ||
+        lifecycle == AppLifecycleState.detached ||
+        lifecycle == AppLifecycleState.hidden) {
+      return;
+    }
+
+    CorpusTab? nextTab;
+    for (final tab in _backgroundPrefetchOrder) {
+      if (!_initializedTabs.contains(tab.index)) {
+        nextTab = tab;
+        break;
+      }
+    }
+    if (nextTab == null) return;
+
+    setState(() {
+      _initializedTabs.add(nextTab!.index);
+    });
+
+    _scheduleNextTabPrefetch();
+  }
+
+  void _cancelPrefetchTimerIfAllInitialized() {
+    if (_backgroundPrefetchOrder.every(
+      (tab) => _initializedTabs.contains(tab.index),
+    )) {
+      _tabPrefetchTimer?.cancel();
+      _tabPrefetchTimer = null;
     }
   }
 
@@ -174,6 +249,8 @@ class _MainScreenState extends State<MainScreen>
 
   @override
   void dispose() {
+    _tabPrefetchTimer?.cancel();
+    _tabPrefetchTimer = null;
     AppNavigationController.instance.onTabSwitchedByBrowser = null;
     WidgetsBinding.instance.removeObserver(this);
     DeepLinkService.pendingTab.removeListener(_onPendingTab);
@@ -320,6 +397,7 @@ class _MainScreenState extends State<MainScreen>
       _currentIndex = index;
       _initializedTabs.add(index); // Marca la pestaña como inicializada
     });
+    _cancelPrefetchTimerIfAllInitialized();
     session.currentTabIndex.value = index;
     if (MainScreenController.shouldPersistTab) {
       unawaited(UserSettingsService().setMainTabIndex(index));

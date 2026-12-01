@@ -27,10 +27,17 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onNavigateToSearch;
   final Function(String)? onNavigateToExplore;
 
+  /// Se invoca una única vez, cuando la primera carga de Inicio (Fase 1 y
+  /// Fase 2) ha terminado, con éxito o con error. [MainScreen] lo usa para
+  /// arrancar la precarga escalonada del resto de pestañas sin competir con
+  /// la carga de Inicio.
+  final VoidCallback? onInitialLoadComplete;
+
   const HomeScreen({
     super.key,
     this.onNavigateToSearch,
     this.onNavigateToExplore,
+    this.onInitialLoadComplete,
   });
 
   @override
@@ -76,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _controller.addListener(() {
       if (mounted) setState(() {});
     });
-    _controller.reload();
+    unawaited(_controller.reload().whenComplete(_reportInitialLoadComplete));
 
     _session.libraryUpdate.addListener(_onLibraryUpdated);
     _latestReviewsScrollController.addListener(_updateScrollArrows);
@@ -93,6 +100,14 @@ class _HomeScreenState extends State<HomeScreen> {
         _controller.reload(clearCache: true);
       }
     });
+  }
+
+  bool _initialLoadReported = false;
+
+  void _reportInitialLoadComplete() {
+    if (_initialLoadReported || !mounted) return;
+    _initialLoadReported = true;
+    widget.onInitialLoadComplete?.call();
   }
 
   void _updateScrollArrows() {

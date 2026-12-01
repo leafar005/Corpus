@@ -217,6 +217,10 @@ class FakeSupabaseBackend {
   final List<String> passwordRecoveryEmails = <String>[];
   bool failIgdbProxy = false;
 
+  /// Gate opcional para retener respuestas de `igdb-proxy` en tests (p. ej. para
+  /// verificar comportamiento mientras Inicio aún está cargando su Fase 2).
+  Future<void>? igdbProxyGate;
+
   /// Hook opcional para inyectar errores HTTP (`500`, `401`, etc.) por ruta/método.
   int? Function(String method, Uri uri)? httpErrorOverride;
 
@@ -1885,6 +1889,9 @@ class FakeSupabaseBackend {
 
     switch (fnName) {
       case 'igdb-proxy':
+        if (igdbProxyGate != null) {
+          await igdbProxyGate;
+        }
         igdbProxyCalls++;
         if (failIgdbProxy) {
           return _jsonResponse(500, <String, dynamic>{
