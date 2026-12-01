@@ -34,6 +34,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    resetPushDebounceForTesting();
   });
 
   Widget wrap(Widget child) {
@@ -156,6 +157,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Second tap must pass updated profile and hallOfFame (after push debounce)
+        resetPushDebounceForTesting();
         await tester.pump(const Duration(milliseconds: 600));
         await tester.tap(find.text('Cuenta'));
         await tester.pumpAndSettle();
