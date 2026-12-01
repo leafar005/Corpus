@@ -1,0 +1,242 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Modo prueba sin publicar GitHub Release (permite keystore efímero si aún no hay Secrets)'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Android APK & AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve version & validate secrets
+        id: meta
+        env:
+          ENV_JSON: ${{ secrets.ENV_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_STORE_PASSWORD: ${{ secrets.ANDROID_KEY_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            VERSION_TAG="${GITHUB_REF_NAME}"
+            IS_TAG="true"
+          else
+            PUBSPEC_VERSION="$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)"
+            VERSION_TAG="v${PUBSPEC_VERSION}"
+            IS_TAG="false"
+          fi
+
+          echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_TAG#v}" >> "$GITHUB_OUTPUT"
+
+          MISSING=()
+          if [[ -z "${ENV_JSON}" ]]; then MISSING+=("ENV_JSON"); fi
+          if [[ -z "${GOOGLE_SERVICES_JSON}" ]]; then MISSING+=("GOOGLE_SERVICES_JSON"); fi
+          if [[ -z "${ANDROID_KEYSTORE_BASE64}" ]]; then MISSING+=("ANDROID_KEYSTORE_BASE64"); fi
+          if [[ -z "${ANDROID_KEY_STORE_PASSWORD}" ]]; then MISSING+=("ANDROID_KEY_STORE_PASSWORD"); fi
+          if [[ -z "${ANDROID_KEY_ALIAS}" ]]; then MISSING+=("ANDROID_KEY_ALIAS"); fi
+          if [[ -z "${ANDROID_KEY_PASSWORD}" ]]; then MISSING+=("ANDROID_KEY_PASSWORD"); fi
+
+          if [[ ${#MISSING[@]} -eq 0 ]]; then
+            printf '%s' "${ENV_JSON}" > .env.json
+            printf '%s' "${GOOGLE_SERVICES_JSON}" > android/app/google-services.json
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${RUNNER_TEMP}/release-keystore.jks"
+            {
+              printf 'storePassword=%s\n' "${ANDROID_KEY_STORE_PASSWORD}"
+              printf 'keyPassword=%s\n' "${ANDROID_KEY_PASSWORD}"
+              printf 'keyAlias=%s\n' "${ANDROID_KEY_ALIAS}"
+              printf 'storeFile=%s/release-keystore.jks\n' "${RUNNER_TEMP}"
+            } > android/key.properties
+            echo "Modo: Release firmada con credenciales de GitHub Secrets." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ "${IS_TAG}" == "true" || "${DRY_RUN}" != "true" ]]; then
+            {
+              echo "### ❌ Faltan GitHub Secrets para compilar la Release Android"
+              echo ""
+              echo "Faltan los siguientes secretos en **Settings → Secrets and variables → Actions**:"
+              for item in "${MISSING[@]}"; do
+                echo "- \`${item}\`"
+              done
+              echo ""
+              echo "Para convertir tu keystore \`.jks\` a Base64 desde PowerShell:"
+              echo '```powershell'
+              echo '[Convert]::ToBase64String([IO.File]::ReadAllBytes("ruta\keystore.jks")) | Set-Clipboard'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          cp .env.json.example .env.json
+          cat <<'EOF' > android/app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "corpus-ci-placeholder",
+              "storage_bucket": "corpus-ci-placeholder.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.rafaelcasado.corpus.corpus"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "ci-placeholder-not-a-real-firebase-key"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+          keytool -genkeypair -noprompt -v \
+            -keystore "${RUNNER_TEMP}/dryrun-keystore.jks" \
+            -keyalg RSA -keysize 2048 -validity 1 \
+            -alias dryrun \
+            -storepass dryrun123 \
+            -keypass dryrun123 \
+            -dname "CN=Corpus DryRun"
+
+          cat <<EOF > android/key.properties
+          storePassword=dryrun123
+          keyPassword=dryrun123
+          keyAlias=dryrun
+          storeFile=${RUNNER_TEMP}/dryrun-keystore.jks
+          EOF
+
+          {
+            echo "### ⚠️ Compilación en modo \`dry_run\` con firma efímera"
+            echo "Faltaban secretos (${MISSING[*]}), por lo que se usó \`.env.json.example\` y un keystore temporal solo para verificar el empaquetado."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android Release APK
+        run: flutter build apk --release --dart-define-from-file=.env.json
+
+      - name: Build Android Release App Bundle (AAB)
+        run: flutter build appbundle --release --dart-define-from-file=.env.json
+
+      - name: Package artifacts & checksums
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Corpus-${{ steps.meta.outputs.version_tag }}-release.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "dist/Corpus-${{ steps.meta.outputs.version_tag }}-release.aab"
+          (cd dist && sha256sum *.apk *.aab > SHA256SUMS.txt)
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const version = process.env.VERSION_NAME;
+            const outPath = path.join(process.env.RUNNER_TEMP, "release_notes.md");
+            if (!fs.existsSync("CHANGELOG.md")) {
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "has_notes=false\n");
+              process.exit(0);
+            }
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const headerRe = new RegExp(`^##\\s+\\[${escaped}\\]`);
+            const startIdx = lines.findIndex((l) => headerRe.test(l));
+            if (startIdx === -1) {
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "has_notes=false\n");
+              process.exit(0);
+            }
+            let endIdx = lines.length;
+            for (let i = startIdx + 1; i < lines.length; i++) {
+              if (/^##\s+\[/.test(lines[i])) {
+                endIdx = i;
+                break;
+              }
+            }
+            const body = lines.slice(startIdx + 1, endIdx).join("\n").trim();
+            if (!body) {
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "has_notes=false\n");
+              process.exit(0);
+            }
+            fs.writeFileSync(outPath, body + "\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "has_notes=true\n");
+          '
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-android-${{ steps.meta.outputs.version_tag }}
+          path: dist/*
+          retention-days: 14
+
+      - name: Publish GitHub Release (from CHANGELOG.md)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body_path: ${{ runner.temp }}/release_notes.md
+
+      - name: Publish GitHub Release (auto-generated notes)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+      - name: Cleanup temporary credentials & configs
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/release-keystore.jks" \
+                "${RUNNER_TEMP}/dryrun-keystore.jks" \
+                android/key.properties \
+                android/app/google-services.json \
+                .env.json

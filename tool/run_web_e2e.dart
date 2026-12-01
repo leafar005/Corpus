@@ -20,22 +20,18 @@ Future<void> main(List<String> args) async {
   if (!skipBuild) {
     stdout.writeln('Building web E2E bundle from $target...');
     final flutterExe = Platform.isWindows ? 'flutter.bat' : 'flutter';
-    final buildProcess = await Process.start(
-      flutterExe,
-      <String>[
-        'build',
-        'web',
-        '--profile',
-        '--no-web-resources-cdn',
-        '--no-wasm-dry-run',
-        '--no-tree-shake-icons',
-        '-t',
-        target,
-        '-o',
-        outputDir,
-      ],
-      mode: ProcessStartMode.inheritStdio,
-    );
+    final buildProcess = await Process.start(flutterExe, <String>[
+      'build',
+      'web',
+      '--profile',
+      '--no-web-resources-cdn',
+      '--no-wasm-dry-run',
+      '--no-tree-shake-icons',
+      '-t',
+      target,
+      '-o',
+      outputDir,
+    ], mode: ProcessStartMode.inheritStdio);
     final buildExit = await buildProcess.exitCode;
     if (buildExit != 0) {
       stderr.writeln('flutter build web failed with exit code $buildExit.');
@@ -141,7 +137,9 @@ Future<void> main(List<String> args) async {
   final browserExe = _findBrowserExecutable();
   if (browserExe == null) {
     await server.close(force: true);
-    stderr.writeln('Could not find Microsoft Edge or Google Chrome executable.');
+    stderr.writeln(
+      'Could not find Microsoft Edge or Google Chrome executable.',
+    );
     exit(2);
   }
 
@@ -149,22 +147,23 @@ Future<void> main(List<String> args) async {
   Process? browserProcess;
   try {
     stdout.writeln('Launching headless browser: $browserExe');
-    browserProcess = await Process.start(
-      browserExe,
-      <String>[
-        '--headless=new',
-        '--disable-gpu',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-extensions',
-        '--disable-background-timer-throttling',
-        '--disable-renderer-backgrounding',
-        '--disable-backgrounding-occluded-windows',
-        '--user-data-dir=${userDataDir.path}',
-        '--window-size=1400,1050',
-        'http://127.0.0.1:$port/inicio',
+    browserProcess = await Process.start(browserExe, <String>[
+      '--headless=new',
+      '--disable-gpu',
+      if (Platform.isLinux) ...<String>[
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
       ],
-    );
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+      '--user-data-dir=${userDataDir.path}',
+      '--window-size=1400,1050',
+      'http://127.0.0.1:$port/inicio',
+    ]);
 
     unawaited(
       utf8.decoder
@@ -206,7 +205,7 @@ Future<void> main(List<String> args) async {
     stdout.writeln(allPassed ? '\nALL WEB E2E PASSED' : '\nWEB E2E FAILED');
     exitCode = allPassed ? 0 : 1;
   } on TimeoutException {
-    stderr.writeln('Timed out after 90s waiting for /__e2e_report__.');
+    stderr.writeln('Timed out after 240s waiting for /__e2e_report__.');
     exitCode = 1;
   } finally {
     if (browserProcess != null) {
@@ -226,6 +225,15 @@ Future<void> main(List<String> args) async {
 
 String? _findBrowserExecutable() {
   final env = Platform.environment;
+  for (final envKey in const <String>['CHROME_EXECUTABLE', 'CHROME_BIN']) {
+    final override = env[envKey]?.trim();
+    if (override != null &&
+        override.isNotEmpty &&
+        File(override).existsSync()) {
+      return override;
+    }
+  }
+
   final candidates = <String>[
     if (Platform.isWindows) ...<String>[
       if (env['PROGRAMFILES(X86)'] != null)
@@ -244,6 +252,14 @@ String? _findBrowserExecutable() {
           'Application',
           'msedge.exe',
         ),
+      if (env['LOCALAPPDATA'] != null)
+        p.join(
+          env['LOCALAPPDATA']!,
+          'Microsoft',
+          'Edge',
+          'Application',
+          'msedge.exe',
+        ),
       if (env['PROGRAMFILES'] != null)
         p.join(
           env['PROGRAMFILES']!,
@@ -260,6 +276,27 @@ String? _findBrowserExecutable() {
           'Application',
           'chrome.exe',
         ),
+      if (env['LOCALAPPDATA'] != null)
+        p.join(
+          env['LOCALAPPDATA']!,
+          'Google',
+          'Chrome',
+          'Application',
+          'chrome.exe',
+        ),
+    ],
+    if (Platform.isLinux) ...<String>[
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/google-chrome',
+      '/opt/google/chrome/chrome',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/chromium',
+      '/snap/bin/chromium',
+    ],
+    if (Platform.isMacOS) ...<String>[
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
     ],
   ];
   for (final candidate in candidates) {
@@ -267,6 +304,29 @@ String? _findBrowserExecutable() {
       return candidate;
     }
   }
+
+  if (!Platform.isWindows) {
+    for (final cmd in const <String>[
+      'google-chrome-stable',
+      'google-chrome',
+      'chromium-browser',
+      'chromium',
+    ]) {
+      final result = Process.runSync('which', <String>[cmd]);
+      if (result.exitCode == 0) {
+        final resolved = result.stdout
+            .toString()
+            .trim()
+            .split('\n')
+            .first
+            .trim();
+        if (resolved.isNotEmpty && File(resolved).existsSync()) {
+          return resolved;
+        }
+      }
+    }
+  }
+
   return null;
 }
 

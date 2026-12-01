@@ -1,0 +1,186 @@
+name: Corpus CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  analyze-and-test:
+    name: Analyze, Edge Functions & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Allow Chrome sandbox on Ubuntu 24.04
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Setup Chrome
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Export CHROME_EXECUTABLE
+        run: echo "CHROME_EXECUTABLE=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Prepare local test config
+        run: |
+          cp .env.json.example .env.json
+          dart run tool/generate_firebase_sw_config.dart
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check Dart formatting (advisory, non-blocking)
+        run: |
+          if ! dart format --output=none --set-exit-if-changed lib test integration_test tool; then
+            echo "### ℹ️ Aviso de formato Dart" >> "$GITHUB_STEP_SUMMARY"
+            echo "Existen archivos con diferencias respecto a \`dart format\` (no bloqueante)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Static analysis (errors & warnings fatal)
+        run: flutter analyze --no-fatal-infos
+
+      - name: Validate Edge Functions, Web Service Worker & Style Packs
+        run: |
+          npx --yes esbuild supabase/functions/*/index.ts supabase/functions/_shared/*.ts --log-level=warning --outdir=/tmp/corpus_ts_check
+          node --check web/firebase-messaging-sw.js
+          node -e '
+            const fs = require("fs"), path = require("path");
+            if (fs.existsSync("addons")) {
+              for (const entry of fs.readdirSync("addons", { withFileTypes: true })) {
+                if (!entry.isDirectory()) continue;
+                const dir = path.join("addons", entry.name);
+                const manifestPath = path.join(dir, "manifest.json");
+                if (!fs.existsSync(manifestPath)) throw new Error("Missing " + manifestPath);
+                const m = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+                for (const key of ["id", "name", "seedColor"]) {
+                  if (!m[key]) throw new Error("Missing key " + key + " in " + manifestPath);
+                }
+                if (m.musicFile && !fs.existsSync(path.join(dir, m.musicFile))) {
+                  throw new Error("Missing musicFile " + m.musicFile + " in " + dir);
+                }
+              }
+            }
+            console.log("Style packs, SW & Edge Functions validated.");
+          '
+
+      - name: Run unit, widget & mock-integration tests (VM)
+        run: flutter test --coverage
+
+      - name: Run browser unit tests (Chrome headless)
+        run: flutter test --platform chrome test/utils/web_js_chrome_test.dart
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build-verification:
+    name: Build Verification (Web & Android)
+    needs: [secret-scan, analyze-and-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Prepare CI placeholder configs (.env.json, firebase-config.js, google-services.json)
+        run: |
+          cp .env.json.example .env.json
+          dart run tool/generate_firebase_sw_config.dart
+          cat <<'EOF' > android/app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "corpus-ci-placeholder",
+              "storage_bucket": "corpus-ci-placeholder.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.rafaelcasado.corpus.corpus"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "ci-placeholder-not-a-real-firebase-key"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify Web Release build
+        run: flutter build web --release --pwa-strategy=none --dart-define-from-file=.env.json
+
+      - name: Verify Android Debug APK build
+        run: flutter build apk --debug --dart-define-from-file=.env.json

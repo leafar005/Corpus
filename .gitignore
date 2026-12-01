@@ -51,7 +51,7 @@ secrets/
 # JVM crash logs y Kotlin error logs (Android build)
 android/hs_err_pid*.log
 android/replay_pid*.log
-android/.kotlin/errors/
+android/.kotlin/
 
 # Agents / AI scratch
 .agents/
