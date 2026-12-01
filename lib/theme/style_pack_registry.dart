@@ -321,28 +321,37 @@ class StylePackRegistry {
     // Rechazar null bytes (podrían truncar la ruta en APIs C subyacentes)
     if (name.contains('\x00')) return false;
 
-    // Normalizar separadores mixtos antes de validar
+    // Rechazar rutas absolutas tanto POSIX (/...) como Windows (C:\..., \\...)
+    // explícitamente para que se comporte idéntico en Linux, macOS y Windows.
+    if (name.startsWith('/') ||
+        name.startsWith('\\') ||
+        p.windows.isAbsolute(name) ||
+        p.windows.isRootRelative(name)) {
+      return false;
+    }
+
+    // Normalizar separadores mixtos usando siempre semántica POSIX independiente del SO
     final cleaned = name.replaceAll('\\', '/');
-    final normalized = p.normalize(cleaned);
+    final normalized = p.posix.normalize(cleaned);
 
-    // Rechazar rutas absolutas
-    if (p.isAbsolute(normalized)) return false;
+    if (p.posix.isAbsolute(normalized) || p.windows.isAbsolute(normalized)) {
+      return false;
+    }
 
-    // Rechazar cualquier forma de traversal (../ al inicio, /../ en medio, o \..\ en medio)
+    // Rechazar cualquier forma de traversal (../ al inicio, /../ en medio, o ..)
     if (normalized.startsWith('..') ||
         normalized.contains('/../') ||
-        normalized.contains('\\..\\') ||
         normalized == '..') {
       return false;
     }
 
     // Rechazar archivos/directorios ocultos (empiezan con .)
-    for (final segment in p.split(normalized)) {
+    for (final segment in p.posix.split(normalized)) {
       if (segment.startsWith('.')) return false;
     }
 
     // Rechazar nombres reservados de Windows (sin extensión)
-    final baseName = p.basenameWithoutExtension(normalized).toUpperCase();
+    final baseName = p.posix.basenameWithoutExtension(normalized).toUpperCase();
     if (_windowsReservedNames.contains(baseName)) return false;
 
     return true;
