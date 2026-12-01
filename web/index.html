@@ -85,8 +85,9 @@
       .splash-icon {
         /* Mismo tamaño visual que los PNG de iOS splash */
         width: min(35vw, 180px);
-        height: auto;
-        max-height: min(35vw, 180px);
+        /* Alto explícito: evita que el bloque cambie de altura (y el logo
+           salte) mientras la imagen aún no se ha decodificado. */
+        height: min(35vw, 180px);
         object-fit: contain;
         /* Sin animación — idéntico al PNG estático de iOS */
       }
@@ -277,6 +278,31 @@
       </div>
     </div>
     <script>
+      // iOS PWA: con apple-mobile-web-app-status-bar-style="default" el
+      // WebView empieza DEBAJO de la barra de estado, pero la imagen
+      // apple-touch-startup-image ocupa la pantalla completa. Centrar el
+      // splash en el viewport lo dejaría desplazado (statusBar / 2) hacia
+      // abajo respecto al PNG. Extendemos el splash hacia arriba la altura
+      // que falta para que se centre sobre la pantalla física y la
+      // transición PNG -> HTML sea imperceptible.
+      // Solo iOS standalone (navigator.standalone es exclusivo de iOS).
+      (function() {
+        if (window.navigator.standalone !== true) return;
+        function alignSplashToScreen() {
+          var splash = document.getElementById('corpus-splash');
+          if (!splash) return;
+          var sw = window.screen.width, sh = window.screen.height;
+          var landscape = window.innerWidth > window.innerHeight;
+          var screenH = landscape ? Math.min(sw, sh) : Math.max(sw, sh);
+          var offset = screenH - window.innerHeight;
+          if (!(offset > 0 && offset < 120)) offset = 0;
+          splash.style.top = (-offset) + 'px';
+        }
+        alignSplashToScreen();
+        window.addEventListener('resize', alignSplashToScreen);
+        window.addEventListener('orientationchange', alignSplashToScreen);
+      })();
+
       var _cropperPromise = null;
       window.__loadCropperJs = function() {
         if (window.Cropper) return Promise.resolve(true);

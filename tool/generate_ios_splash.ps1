@@ -86,4 +86,30 @@ finally {
   $logo.Dispose()
 }
 
+# splash_logo.png (logo del splash HTML): 180px CSS x 3 (dpr máx.) = 540px,
+# misma fuente que los PNG de iOS para que la transición sea idéntica.
+$logo = [System.Drawing.Image]::FromFile($srcPath)
+try {
+  $size = 540
+  $bmp = New-Object System.Drawing.Bitmap $size, $size, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  try {
+    $g.Clear([System.Drawing.Color]::Black)
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+    $g.DrawImage($logo, 0, 0, $size, $size)
+    $bmp.Save((Join-Path $root 'web/splash_logo.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+    Write-Host "splash_logo.png              ${size}px"
+  }
+  finally {
+    $g.Dispose()
+    $bmp.Dispose()
+  }
+}
+finally {
+  $logo.Dispose()
+}
+
 Write-Host "Generadas $($links.Count) imagenes en $outDir"
