@@ -53,6 +53,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.44.7'
           channel: stable
           cache: true
 
@@ -160,6 +161,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ -x "$SDKMANAGER" ]]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -168,6 +176,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.44.7'
           channel: stable
           cache: true
 
@@ -214,4 +223,16 @@ jobs:
         run: flutter build web --release --pwa-strategy=none --dart-define-from-file=.env.json
 
       - name: Verify Android Debug APK build
-        run: flutter build apk --debug --dart-define-from-file=.env.json
+        run: |
+          set +e
+          flutter build apk --debug --dart-define-from-file=.env.json 2>&1 | tee /tmp/apk_build.log
+          APK_EXIT=${PIPESTATUS[0]}
+          set -e
+          if [[ $APK_EXIT -ne 0 && -f /tmp/apk_build.log ]]; then
+            SUMMARY=$(grep -E -A 8 "What went wrong:|FAILURE:|Exception|Error:" /tmp/apk_build.log | tail -n 25 | tr '\r\n' '  ' | cut -c1-800)
+            if [[ -z "$SUMMARY" ]]; then
+              SUMMARY=$(tail -n 20 /tmp/apk_build.log | tr '\r\n' '  ' | cut -c1-800)
+            fi
+            echo "::error title=Android Debug APK Build Failed::${SUMMARY}"
+          fi
+          exit $APK_EXIT
