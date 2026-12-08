@@ -13,11 +13,13 @@ class DesignInputsSection extends StatefulWidget {
 
 class _DesignInputsSectionState extends State<DesignInputsSection> {
   final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscure = true;
 
   @override
   void dispose() {
     _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -35,22 +37,24 @@ class _DesignInputsSectionState extends State<DesignInputsSection> {
                 controller: _emailController,
                 label: 'Correo electrónico',
                 hint: 'tu@email.com',
-                prefixIcon: CorpusIconKind.EmailOutlined,
+                prefixIcon: CorpusIconKind.emailOutlined,
                 keyboardType: TextInputType.emailAddress,
               ),
               const SizedBox(height: 16),
               CorpusTextField(
+                controller: _passwordController,
                 label: 'Contraseña',
                 obscureText: _obscure,
-                prefixIcon: CorpusIconKind.LockOutline,
-                suffixIcon: _obscure ? CorpusIconKind.Visibility : CorpusIconKind.VisibilityOff,
+                prefixIcon: CorpusIconKind.lockOutline,
+                suffixIcon: _obscure ? CorpusIconKind.visibility : CorpusIconKind.visibilityOff,
+                suffixTooltip: _obscure ? 'Mostrar contraseña' : 'Ocultar contraseña',
                 onSuffixTap: () => setState(() => _obscure = !_obscure),
               ),
               const SizedBox(height: 16),
               const CorpusTextField(
                 label: 'Con error',
                 errorText: 'Este campo es obligatorio',
-                prefixIcon: CorpusIconKind.WarningAmberOutlined,
+                prefixIcon: CorpusIconKind.warningAmberOutlined,
               ),
               const SizedBox(height: 16),
               const CorpusTextField(

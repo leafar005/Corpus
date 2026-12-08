@@ -32,7 +32,7 @@ class _DesignNavigationSectionState extends State<DesignNavigationSection> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Contenu ${_tab + 1}',
+              'Contenido ${_tab + 1}',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),

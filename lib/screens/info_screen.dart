@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/widgets/corpus_user_avatar.dart';
 import '../theme/corpus_theme_extension.dart';
 import '../utils/url_utils.dart';
 import '../widgets/corpus_section_title.dart';
@@ -8,26 +10,38 @@ import '../widgets/corpus_section_title.dart';
 class InfoScreen extends StatelessWidget {
   const InfoScreen({super.key});
 
-  Future<void> _launchUrl(String urlString) async {
+  Future<void> _launchUrl(BuildContext context, String urlString) async {
     final success = await openUrl(urlString);
-    if (!success) debugPrint('No se pudo abrir el enlace $urlString');
+    if (!success) {
+      debugPrint('No se pudo abrir el enlace $urlString');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el enlace')),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final radiusMedium = CorpusThemeExtension.of(context).radiusMedium;
+    final cardShape = RoundedRectangleBorder(borderRadius: radiusMedium);
+    final dividerColor = theme.scaffoldBackgroundColor;
+
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: dividerColor,
       appBar: AppBar(
         title: const CorpusScreenTitle('Información'),
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: dividerColor,
         elevation: 0,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(20.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Header del Proyecto
             const SizedBox(height: 20),
             Image.asset(
               'assets/images/logo/logo_default.png',
@@ -43,28 +57,22 @@ class InfoScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Versión 1.3.2',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 14,
-              ),
+              'Versión $kAppVersion',
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14),
             ),
             const SizedBox(height: 24),
-
             const Text(
               'Tu biblioteca personal de videojuegos. Gestiona tus colecciones, descubre nuevos títulos y comparte reseñas con la comunidad.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 16, height: 1.4),
             ),
-            const SizedBox(height: 40),
-
-            // Sección Desarrollador
+            const SizedBox(height: 32),
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'DESARROLLO',
+                'CRÉDITOS',
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: cs.onSurfaceVariant,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                   letterSpacing: 1.2,
@@ -73,17 +81,13 @@ class InfoScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Card(
-              color: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-              ),
+              color: cs.surface,
+              shape: cardShape,
               child: Column(
                 children: [
                   ListTile(
-                    leading: const CircleAvatar(
-                      backgroundImage: NetworkImage(
-                        'https://avatars.githubusercontent.com/leafar005',
-                      ),
+                    leading: const CorpusUserAvatar(
+                      url: 'https://avatars.githubusercontent.com/leafar005',
                     ),
                     title: const Text(
                       'leafar005',
@@ -91,26 +95,20 @@ class InfoScreen extends StatelessWidget {
                     ),
                     subtitle: Text(
                       'Creador y Desarrollador',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(color: cs.onSurfaceVariant),
                     ),
                     trailing: CorpusTablerIcon(
-                      CorpusIconKind.OpenInNew,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      CorpusIconKind.openInNew,
+                      color: cs.onSurfaceVariant,
                       size: 20,
                     ),
-                    onTap: () => _launchUrl('https://github.com/leafar005'),
+                    onTap: () =>
+                        _launchUrl(context, 'https://github.com/leafar005'),
                   ),
-                  Divider(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    height: 1,
-                  ),
+                  Divider(color: dividerColor, height: 1),
                   ListTile(
-                    leading: const CircleAvatar(
-                      backgroundImage: NetworkImage(
-                        'https://avatars.githubusercontent.com/coldrzz',
-                      ),
+                    leading: const CorpusUserAvatar(
+                      url: 'https://avatars.githubusercontent.com/coldrzz',
                     ),
                     title: const Text(
                       'coldrzz',
@@ -118,30 +116,26 @@ class InfoScreen extends StatelessWidget {
                     ),
                     subtitle: Text(
                       'Desarrollador',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(color: cs.onSurfaceVariant),
                     ),
                     trailing: CorpusTablerIcon(
-                      CorpusIconKind.OpenInNew,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      CorpusIconKind.openInNew,
+                      color: cs.onSurfaceVariant,
                       size: 20,
                     ),
-                    onTap: () => _launchUrl('https://github.com/coldrzz'),
+                    onTap: () =>
+                        _launchUrl(context, 'https://github.com/coldrzz'),
                   ),
                 ],
               ),
             ),
-
             const SizedBox(height: 32),
-
-            // Tecnologías
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'TECNOLOGÍAS UTILIZADAS',
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: cs.onSurfaceVariant,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                   letterSpacing: 1.2,
@@ -150,45 +144,40 @@ class InfoScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Card(
-              color: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-              ),
+              color: cs.surface,
+              shape: cardShape,
               child: Column(
                 children: [
                   _buildToolLink(
+                    cs: cs,
                     context: context,
                     title: 'Flutter',
                     subtitle: 'Framework de interfaz de usuario',
-                    icon: CorpusIconKind.FlutterDash,
+                    icon: CorpusIconKind.flutterDash,
                     url: 'https://flutter.dev/',
                   ),
-                  Divider(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    height: 1,
-                  ),
+                  Divider(color: dividerColor, height: 1),
                   _buildToolLink(
+                    cs: cs,
                     context: context,
                     title: 'Supabase',
                     subtitle: 'Backend, Autenticación y Base de datos',
-                    icon: CorpusIconKind.Storage,
+                    icon: CorpusIconKind.storage,
                     url: 'https://supabase.com/',
                   ),
-                  Divider(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    height: 1,
-                  ),
+                  Divider(color: dividerColor, height: 1),
                   _buildToolLink(
+                    cs: cs,
                     context: context,
                     title: 'IGDB API',
                     subtitle: 'Base de datos de videojuegos (Twitch)',
-                    icon: CorpusIconKind.VideogameAsset,
+                    icon: CorpusIconKind.videogameAsset,
                     url: 'https://www.igdb.com/api',
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 100),
+            SizedBox(height: getBottomSpacer(context)),
           ],
         ),
       ),
@@ -196,6 +185,7 @@ class InfoScreen extends StatelessWidget {
   }
 
   Widget _buildToolLink({
+    required ColorScheme cs,
     required BuildContext context,
     required String title,
     required String subtitle,
@@ -203,20 +193,14 @@ class InfoScreen extends StatelessWidget {
     required String url,
   }) {
     return ListTile(
-      leading: CorpusTablerIcon(
-        icon,
-        color: Theme.of(context).colorScheme.primary,
-      ),
+      leading: CorpusTablerIcon(icon, color: cs.primary),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
+      subtitle: Text(subtitle, style: TextStyle(color: cs.onSurfaceVariant)),
       trailing: CorpusTablerIcon(
-        CorpusIconKind.ChevronRight,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        CorpusIconKind.chevronRight,
+        color: cs.onSurfaceVariant,
       ),
-      onTap: () => _launchUrl(url),
+      onTap: () => _launchUrl(context, url),
     );
   }
 }

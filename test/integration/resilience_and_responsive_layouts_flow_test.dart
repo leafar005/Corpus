@@ -166,7 +166,7 @@ void main() {
             };
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUpAltOutlined),
+              harness.findCorpusIcon(CorpusIconKind.thumbUpAltOutlined),
             );
             await harness.settleFrames(tester, count: 6);
             expect(backend.tableRows('review_likes'), isEmpty);
@@ -294,7 +294,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline),
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline),
             );
             await harness.pumpUntilFound(
               tester,
@@ -331,7 +331,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Settings),
+              harness.findCorpusIcon(CorpusIconKind.settings),
             );
             await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
             await tester.drag(find.byType(ListView).last, const Offset(0, -300));
@@ -395,7 +395,7 @@ void main() {
               resetPushDebounceForTesting();
             });
 
-            final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+            final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
             expect(settingsBtn.hitTestable(), findsOneWidget);
 
             // Dos pulsaciones consecutivas en el mismo ciclo (<600 ms) -> solo debe abrir 1 pantalla.

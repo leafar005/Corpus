@@ -40,6 +40,11 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
   @override
   void initState() {
     super.initState();
+    if (_repo.currentUserId == null) {
+      _isError = true;
+      _status = 'Inicia sesión para importar tu biblioteca de Steam.';
+      return;
+    }
     _subscribeToProgress();
     _runImportLoop();
   }
@@ -47,44 +52,59 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
   void _subscribeToProgress() {
     _unsubscribe = _repo.subscribeSteamImportJobs(
       onRecord: (newRecord) {
-        if (!mounted) return;
+        if (!mounted || _isDone || _isError) return;
+        final status = newRecord['status']?.toString();
+        // La respuesta HTTP del bucle es autoritativa para done/error;
+        // aquí solo reflejamos el progreso en vivo sin abortar por filas previas.
+        if (status == 'failed' || status == 'completed') return;
         setState(() {
-          _processedGames = newRecord['processed_games'] as int? ?? 0;
-          _totalGames = newRecord['total_games'] as int? ?? 0;
-          final status = newRecord['status'] as String?;
-          if (status == 'failed') {
-            _isError = true;
-            _status = newRecord['error_message'] == 'PRIVATE_PROFILE'
-                ? 'Tu perfil de Steam es privado. Haz pública tu biblioteca.'
-                : 'Error en la importación: ${newRecord['error_message']}';
-          } else if (status == 'completed') {
-            _isDone = true;
-            _status = '¡Importación completada!';
-          } else {
-            _status = 'Procesando $_processedGames de $_totalGames juegos...';
-          }
+          _processedGames = (newRecord['processed_games'] as num?)?.toInt() ?? 0;
+          _totalGames = (newRecord['total_games'] as num?)?.toInt() ?? 0;
+          _status = _totalGames > 0
+              ? 'Procesando $_processedGames de $_totalGames juegos...'
+              : 'Preparando importación...';
         });
       },
     );
   }
 
   Future<void> _runImportLoop() async {
+    const maxIterations = 250;
+    var iterations = 0;
     bool done = false;
     while (!done && !_isError && mounted) {
+      if (++iterations > maxIterations) {
+        if (mounted) {
+          setState(() {
+            _isError = true;
+            _status = 'La importación superó el tiempo límite permitido.';
+          });
+        }
+        break;
+      }
       try {
         final data = await _repo.invokeSteamLibraryImportBatch(
           minPlaytimeMinutes: widget.minPlaytimeMinutes,
         );
+        if (!mounted) return;
         if (data != null) {
-          final catalogList = data['catalogGames'] as List<dynamic>? ?? [];
-          final userList = data['userGames'] as List<dynamic>? ?? [];
+          final catalogList = data['catalogGames'] as List<dynamic>? ?? const [];
+          final userList = data['userGames'] as List<dynamic>? ?? const [];
+
+          final catalogById = <int, Map<String, dynamic>>{};
+          for (final raw in catalogList) {
+            if (raw is! Map) continue;
+            final cid = (raw['igdb_id'] as num?)?.toInt();
+            if (cid != null) {
+              catalogById[cid] = Map<String, dynamic>.from(raw);
+            }
+          }
 
           for (final ug in userList) {
-            final gameId = ug['game_id'];
-            final cg = catalogList.firstWhere(
-              (c) => c['igdb_id'] == gameId,
-              orElse: () => null,
-            );
+            if (ug is! Map) continue;
+            final gameId = (ug['game_id'] as num?)?.toInt();
+            if (gameId == null) continue;
+            final cg = catalogById[gameId];
             if (cg != null) {
               _accumulatedRows.add(
                 CsvGameRow(
@@ -94,8 +114,9 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
                   matchStatus: 'matched',
                   igdbData: cg,
                   steamOwned: true,
-                  steamPlaytimeMinutes: ug['steam_playtime_minutes'] as int?,
-                  isSteamOnly: (gameId as int? ?? 0) < 0,
+                  steamPlaytimeMinutes:
+                      (ug['steam_playtime_minutes'] as num?)?.toInt(),
+                  isSteamOnly: gameId < 0,
                   steamLastPlayedAt: ug['steam_last_played_at']?.toString(),
                 ),
               );
@@ -105,17 +126,24 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
           if (data['done'] == true) {
             done = true;
             if (mounted) {
-              setState(() {
-                _isDone = true;
-                _status = '¡Importación completada!';
-              });
-              context.pushReplacementRoute(
-                AppRoutes.importPreview,
-                arguments: ImportPreviewArgs(rows: _accumulatedRows),
-              );
+              if (_accumulatedRows.isEmpty) {
+                setState(() {
+                  _isDone = true;
+                  _status =
+                      'No se encontraron juegos nuevos con el filtro seleccionado.';
+                });
+              } else {
+                setState(() {
+                  _isDone = true;
+                  _status = '¡Importación completada!';
+                });
+                context.pushReplacementRoute(
+                  AppRoutes.importPreview,
+                  arguments: ImportPreviewArgs(rows: _accumulatedRows),
+                );
+              }
             }
           } else {
-            // done == false, we wait a bit and loop
             await Future.delayed(const Duration(seconds: 2));
           }
         } else {
@@ -168,12 +196,14 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
         ? (_processedGames / _totalGames).clamp(0.0, 1.0)
         : 0.0;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const CorpusScreenTitle('Progreso de Importación'),
-        automaticallyImplyLeading:
-            _isDone || _isError, // Solo permitir salir si acabó o falló
-      ),
+    return PopScope(
+      canPop: _isDone || _isError,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const CorpusScreenTitle('Progreso de Importación'),
+          automaticallyImplyLeading:
+              _isDone || _isError, // Solo permitir salir si acabó o falló
+        ),
       body: SingleChildScrollView(
         padding: EdgeInsets.only(
           top: 32.0,
@@ -188,9 +218,9 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
               if (!_isDone && !_isError)
                 const CircularProgressIndicator()
               else if (_isDone)
-                const CorpusTablerIcon(CorpusIconKind.CheckCircle, color: Colors.green, size: 64)
+                const CorpusTablerIcon(CorpusIconKind.checkCircle, color: Colors.green, size: 64)
               else
-                const CorpusTablerIcon(CorpusIconKind.Error, color: Colors.red, size: 64),
+                const CorpusTablerIcon(CorpusIconKind.error, color: Colors.red, size: 64),
 
               const SizedBox(height: 32),
               Text(
@@ -216,6 +246,7 @@ class _SteamImportProgressScreenState extends State<SteamImportProgressScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

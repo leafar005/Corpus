@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
-import 'package:corpus/globals.dart';
-import 'package:corpus/routes/corpus_router.dart';
 
 class SteamImportSetupScreen extends StatefulWidget {
   const SteamImportSetupScreen({super.key});
@@ -13,25 +11,16 @@ class SteamImportSetupScreen extends StatefulWidget {
 
 class _SteamImportSetupScreenState extends State<SteamImportSetupScreen> {
   double _minHours = 3.0; // valor por defecto
-  // ignore: prefer_final_fields
-  bool _isStarting = false;
 
   void _startImport() {
     final minPlaytimeMinutes = (_minHours * 60).round();
-
-    Navigator.pop(context);
-    context.pushSteamImportProgress(minPlaytimeMinutes);
+    Navigator.pop(context, minPlaytimeMinutes);
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.only(
-        top: 24.0,
-        bottom: getBottomSpacer(context),
-        left: 24.0,
-        right: 24.0,
-      ),
+      padding: const EdgeInsets.fromLTRB(24.0, 24.0, 24.0, 16.0),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -49,7 +38,7 @@ class _SteamImportSetupScreenState extends State<SteamImportSetupScreen> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 IconButton(
-                  icon: const CorpusTablerIcon(CorpusIconKind.Close),
+                  icon: const CorpusTablerIcon(CorpusIconKind.close),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
@@ -108,10 +97,8 @@ class _SteamImportSetupScreenState extends State<SteamImportSetupScreen> {
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                onPressed: _isStarting ? null : _startImport,
-                child: _isStarting
-                    ? const CircularProgressIndicator()
-                    : const Text('Iniciar importación'),
+                onPressed: _startImport,
+                child: const Text('Iniciar importación'),
               ),
             ),
             const SizedBox(height: 16),

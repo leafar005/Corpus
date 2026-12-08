@@ -82,7 +82,7 @@ void main() {
           expect(find.textContaining('playerone'), findsWidgets);
 
           // 5. Desde Ajustes cerramos sesión y regresamos al estado de invitado.
-          final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+          final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
           await harness.pumpUntilFound(tester, settingsBtn);
           await harness.waitForPushDebounce(tester);
           await harness.tapWhenReady(tester, settingsBtn);
@@ -191,7 +191,7 @@ void main() {
           await harness.tapWhenReady(tester, find.text('Completar registro'));
           await harness.pumpUntilFound(
             tester,
-            find.textContaining('invalid format'),
+            find.text('Introduce un correo electrónico válido'),
           );
           expect(find.text('Crear cuenta'), findsOneWidget);
           expect(Supabase.instance.client.auth.currentUser, isNull);
@@ -211,7 +211,7 @@ void main() {
           await harness.tapWhenReady(tester, find.text('Completar registro'));
           await harness.pumpUntilFound(
             tester,
-            find.textContaining('at least 6 characters'),
+            find.text('La contraseña debe tener al menos 8 caracteres.'),
           );
           expect(Supabase.instance.client.auth.currentUser, isNull);
           _clearSnackBars(tester);

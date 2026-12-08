@@ -16,11 +16,13 @@ class DesignSelectionSection extends StatefulWidget {
 
 class _DesignSelectionSectionState extends State<DesignSelectionSection> {
   int _statusIndex = 0;
-  final _statuses = ['Jugando', 'Completado', 'Wishlist', 'Abandonado'];
+  static const _statuses = ['Jugando', 'Completado', 'Wishlist', 'Abandonado'];
   bool _filterMetacritic = true;
+  bool _filterCoop = false;
   bool _notifications = true;
   double _rating = 7.5;
   int? _selectedYear;
+  String _sortBy = 'rating';
 
   static const _years = <int?>[null, 2026, 2025, 2024, 2023];
 
@@ -61,13 +63,14 @@ class _DesignSelectionSectionState extends State<DesignSelectionSection> {
                   ),
                   CorpusChip(
                     label: 'Co-op',
+                    selected: _filterCoop,
                     variant: CorpusChipVariant.filter,
-                    onTap: () {},
+                    onTap: () => setState(() => _filterCoop = !_filterCoop),
                   ),
                   CorpusChip(
                     label: 'Aplicar filtros',
                     variant: CorpusChipVariant.action,
-                    icon: CorpusIconKind.Tune,
+                    icon: CorpusIconKind.tune,
                     showCheckmark: false,
                     onTap: () {},
                   ),
@@ -99,7 +102,7 @@ class _DesignSelectionSectionState extends State<DesignSelectionSection> {
               const SizedBox(width: 12),
               Expanded(
                 child: CorpusDropdown<String>(
-                  value: 'rating',
+                  value: _sortBy,
                   items: const [
                     CorpusDropdownItem(
                       value: 'rating',
@@ -108,7 +111,9 @@ class _DesignSelectionSectionState extends State<DesignSelectionSection> {
                     CorpusDropdownItem(value: 'date', label: 'Por fecha'),
                     CorpusDropdownItem(value: 'title', label: 'Por título'),
                   ],
-                  onChanged: (_) {},
+                  onChanged: (v) {
+                    if (v != null) setState(() => _sortBy = v);
+                  },
                 ),
               ),
             ],

@@ -35,7 +35,7 @@ void main() {
   Future<void> openSettingsFromProfile(WidgetTester tester) async {
     await harness.tapTab(tester, 'Perfil');
     await harness.settleFrames(tester, count: 8);
-    final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+    final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
     await harness.waitForPushDebounce(tester);
     await harness.tapWhenReady(tester, settingsBtn);
     await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
@@ -263,7 +263,7 @@ void main() {
               final settingsIcons = find.descendant(
                 of: find.byType(HomeAppearanceScreen),
                 matching: harness.findCorpusIcon(
-                  CorpusIconKind.SettingsOutlined,
+                  CorpusIconKind.settingsOutlined,
                 ),
               );
               await harness.tapWhenReady(tester, settingsIcons.first);
@@ -276,7 +276,7 @@ void main() {
             // Abrir diálogo de formato de cuenta atrás en Más Anticipados.
             final settingsIcons = find.descendant(
               of: find.byType(HomeAppearanceScreen),
-              matching: harness.findCorpusIcon(CorpusIconKind.SettingsOutlined),
+              matching: harness.findCorpusIcon(CorpusIconKind.settingsOutlined),
             );
             if (settingsIcons.evaluate().length >= 2) {
               await harness.tapWhenReady(tester, settingsIcons.last);

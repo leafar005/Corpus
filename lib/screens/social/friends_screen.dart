@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
+import '../../widgets/corpus_user_avatar.dart';
+import '../../widgets/guest_login_prompt.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import '../../repositories/social_repository.dart';
 import '../../state/session_state.dart';
@@ -39,14 +43,19 @@ class _FriendsScreenState extends State<FriendsScreen>
   List<Map<String, dynamic>> _receivedRequests = [];
   List<Map<String, dynamic>> _sentRequests = [];
   bool _isLoadingRequests = true;
+  String? _requestsError;
 
   // Estado de la pestaña "Mis Amigos"
   List<Map<String, dynamic>> _friends = [];
   bool _isLoadingFriends = true;
+  String? _friendsError;
 
   // IDs de usuarios a los que ya envié solicitud (o ya son amigos), para el botón
   Set<String> _sentOrAccepted = {};
   Set<String> _friendIds = {};
+  final Set<String> _pendingActions = <String>{};
+
+  bool get _isGuest => _repo.currentUserId == null;
 
   @override
   void initState() {
@@ -54,7 +63,7 @@ class _FriendsScreenState extends State<FriendsScreen>
     _tabController = TabController(
       length: 3,
       vsync: this,
-      initialIndex: widget.initialIndex,
+      initialIndex: widget.initialIndex.clamp(0, 2),
     );
     // Resetear badge de solicitudes al abrir la pantalla (post-frame para no
     // disparar rebuilds de ValueListenableBuilder durante el build actual).
@@ -109,7 +118,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   // ──────────────────────────────────────────
 
   Future<void> _loadAll() async {
-    if (_repo.currentUserId == null) {
+    if (_isGuest) {
       if (mounted) {
         setState(() {
           _receivedRequests = [];
@@ -117,6 +126,8 @@ class _FriendsScreenState extends State<FriendsScreen>
           _friends = [];
           _friendIds = {};
           _sentOrAccepted = {};
+          _requestsError = null;
+          _friendsError = null;
           _isLoadingRequests = false;
           _isLoadingFriends = false;
         });
@@ -127,6 +138,8 @@ class _FriendsScreenState extends State<FriendsScreen>
       setState(() {
         _isLoadingRequests = true;
         _isLoadingFriends = true;
+        _requestsError = null;
+        _friendsError = null;
       });
     }
     try {
@@ -141,6 +154,8 @@ class _FriendsScreenState extends State<FriendsScreen>
         _sentRequests = results[1];
         _friends = results[2];
         _rebuildDerivedSets();
+        _requestsError = null;
+        _friendsError = null;
         _isLoadingRequests = false;
         _isLoadingFriends = false;
       });
@@ -148,6 +163,8 @@ class _FriendsScreenState extends State<FriendsScreen>
       debugPrint('[FriendsScreen] Error loading friends data: $e');
       if (mounted) {
         setState(() {
+          _requestsError = 'No se pudieron cargar las solicitudes.';
+          _friendsError = 'No se pudieron cargar tus amigos.';
           _isLoadingRequests = false;
           _isLoadingFriends = false;
         });
@@ -156,18 +173,24 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   Future<void> _loadRequests() async {
-    if (_repo.currentUserId == null) {
+    if (_isGuest) {
       if (mounted) {
         setState(() {
           _receivedRequests = [];
           _sentRequests = [];
           _rebuildDerivedSets();
+          _requestsError = null;
           _isLoadingRequests = false;
         });
       }
       return;
     }
-    if (mounted) setState(() => _isLoadingRequests = true);
+    if (mounted) {
+      setState(() {
+        _isLoadingRequests = true;
+        _requestsError = null;
+      });
+    }
     try {
       final results = await Future.wait([
         _repo.fetchReceivedRequests(),
@@ -179,27 +202,39 @@ class _FriendsScreenState extends State<FriendsScreen>
           _receivedRequests = results[0];
           _sentRequests = results[1];
           _rebuildDerivedSets();
+          _requestsError = null;
           _isLoadingRequests = false;
         });
       }
     } catch (e) {
       debugPrint('[FriendsScreen] Error loading requests: $e');
-      if (mounted) setState(() => _isLoadingRequests = false);
+      if (mounted) {
+        setState(() {
+          _requestsError = 'No se pudieron cargar las solicitudes.';
+          _isLoadingRequests = false;
+        });
+      }
     }
   }
 
   Future<void> _loadFriends() async {
-    if (_repo.currentUserId == null) {
+    if (_isGuest) {
       if (mounted) {
         setState(() {
           _friends = [];
           _rebuildDerivedSets();
+          _friendsError = null;
           _isLoadingFriends = false;
         });
       }
       return;
     }
-    if (mounted) setState(() => _isLoadingFriends = true);
+    if (mounted) {
+      setState(() {
+        _isLoadingFriends = true;
+        _friendsError = null;
+      });
+    }
     try {
       final friends = await _repo.fetchMyFriends();
 
@@ -207,12 +242,18 @@ class _FriendsScreenState extends State<FriendsScreen>
         setState(() {
           _friends = friends;
           _rebuildDerivedSets();
+          _friendsError = null;
           _isLoadingFriends = false;
         });
       }
     } catch (e) {
       debugPrint('[FriendsScreen] Error loading friends: $e');
-      if (mounted) setState(() => _isLoadingFriends = false);
+      if (mounted) {
+        setState(() {
+          _friendsError = 'No se pudieron cargar tus amigos.';
+          _isLoadingFriends = false;
+        });
+      }
     }
   }
 
@@ -275,34 +316,64 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   Future<void> _sendRequest(String targetId) async {
+    if (targetId.isEmpty || _pendingActions.contains(targetId)) return;
+    setState(() => _pendingActions.add(targetId));
     try {
       await _repo.sendFriendRequest(targetId);
-      if (mounted) {
-        setState(() => _sentOrAccepted.add(targetId));
-        _showSnack('Solicitud enviada ✓');
-      }
+      if (!mounted) return;
+      setState(() => _sentOrAccepted.add(targetId));
+      _showSnack('Solicitud enviada ✓');
+      unawaited(_loadRequests());
     } catch (e) {
-      _showSnack('Error al enviar solicitud');
+      if (mounted) _showSnack('Error al enviar solicitud');
+    } finally {
+      if (mounted) setState(() => _pendingActions.remove(targetId));
     }
   }
 
   Future<void> _acceptRequest(String requesterId) async {
+    if (requesterId.isEmpty || _pendingActions.contains(requesterId)) return;
+    setState(() => _pendingActions.add(requesterId));
     try {
       await _repo.acceptFriendRequest(requesterId);
+      if (!mounted) return;
+      setState(() {
+        _receivedRequests.removeWhere(
+          (r) =>
+              r['requester_id']?.toString() == requesterId ||
+              (r['requester'] as Map?)?['id']?.toString() == requesterId,
+        );
+        _rebuildDerivedSets();
+      });
       _showSnack('¡Ahora sois amigos!');
       await _loadAll();
     } catch (e) {
-      _showSnack('Error al aceptar solicitud');
+      if (mounted) _showSnack('Error al aceptar solicitud');
+    } finally {
+      if (mounted) setState(() => _pendingActions.remove(requesterId));
     }
   }
 
   Future<void> _rejectRequest(String requesterId) async {
+    if (requesterId.isEmpty || _pendingActions.contains(requesterId)) return;
+    setState(() => _pendingActions.add(requesterId));
     try {
       await _repo.rejectFriendRequest(requesterId);
+      if (!mounted) return;
+      setState(() {
+        _receivedRequests.removeWhere(
+          (r) =>
+              r['requester_id']?.toString() == requesterId ||
+              (r['requester'] as Map?)?['id']?.toString() == requesterId,
+        );
+        _rebuildDerivedSets();
+      });
       _showSnack('Solicitud rechazada');
       await _loadRequests();
     } catch (e) {
-      _showSnack('Error al rechazar solicitud');
+      if (mounted) _showSnack('Error al rechazar solicitud');
+    } finally {
+      if (mounted) setState(() => _pendingActions.remove(requesterId));
     }
   }
 
@@ -316,6 +387,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       _showSnack('No se pudo identificar al amigo.');
       return;
     }
+    if (_pendingActions.contains(friendId)) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -338,33 +410,45 @@ class _FriendsScreenState extends State<FriendsScreen>
     );
     if (confirmed != true || !mounted) return;
 
+    setState(() => _pendingActions.add(friendId));
     try {
       await _repo.removeFriend(friendId);
+      if (!mounted) return;
+      setState(() {
+        _friends.removeWhere(
+          (f) => (f['friend'] as Map?)?['id']?.toString() == friendId,
+        );
+        _rebuildDerivedSets();
+      });
       _showSnack('Amigo eliminado');
       await _loadFriends();
     } catch (e) {
-      _showSnack('Error al eliminar amigo');
+      if (mounted) _showSnack('Error al eliminar amigo');
+    } finally {
+      if (mounted) setState(() => _pendingActions.remove(friendId));
     }
   }
 
   Future<void> _cancelSentRequest(String addresseeId) async {
+    if (addresseeId.isEmpty || _pendingActions.contains(addresseeId)) return;
+    setState(() => _pendingActions.add(addresseeId));
     try {
       await _repo.cancelSentRequest(addresseeId);
       if (mounted) {
         setState(() {
-          _sentRequests.removeWhere((r) => r['addressee_id'] == addresseeId);
+          _sentRequests.removeWhere(
+            (r) =>
+                r['addressee_id']?.toString() == addresseeId ||
+                (r['addressee'] as Map?)?['id']?.toString() == addresseeId,
+          );
           _rebuildDerivedSets();
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Solicitud cancelada')));
+        _showSnack('Solicitud cancelada');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Error al cancelar la solicitud')),
-        );
-      }
+      if (mounted) _showSnack('Error al cancelar la solicitud');
+    } finally {
+      if (mounted) setState(() => _pendingActions.remove(addresseeId));
     }
   }
 
@@ -380,16 +464,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   // ──────────────────────────────────────────
 
   Widget _buildUserAvatar(String? avatarUrl, {double radius = 22}) {
-    final hasAvatar = avatarUrl != null && avatarUrl.isNotEmpty;
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
-      onBackgroundImageError: hasAvatar ? (_, _) {} : null,
-      child: !hasAvatar
-          ? CorpusTablerIcon(CorpusIconKind.Person, size: radius)
-          : null,
-    );
+    return CorpusUserAvatar(url: avatarUrl, radius: radius);
   }
 
   Widget _buildSearchTab() {
@@ -401,10 +476,10 @@ class _FriendsScreenState extends State<FriendsScreen>
             controller: _searchController,
             decoration: InputDecoration(
               hintText: 'Buscar por nombre de usuario…',
-              prefixIcon: corpusInputPrefixIcon(CorpusIconKind.Search),
+              prefixIcon: corpusInputPrefixIcon(CorpusIconKind.search),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
-                      icon: const CorpusTablerIcon(CorpusIconKind.Clear),
+                      icon: const CorpusTablerIcon(CorpusIconKind.clear),
                       onPressed: () {
                         _searchController.clear();
                         _searchUsers('');
@@ -434,22 +509,24 @@ class _FriendsScreenState extends State<FriendsScreen>
           )
         else
           Expanded(
-            child: _searchResults.isEmpty && _searchController.text.isNotEmpty
+            child: _searchResults.isEmpty && _searchController.text.trim().isNotEmpty
                 ? const Center(child: Text('No se encontraron usuarios'))
                 : ListView.builder(
                     itemCount: _searchResults.length,
                     itemBuilder: (ctx, i) {
                       final user = _searchResults[i];
-                      final userId = user['id'] as String;
-                      final alreadySentOrFriend = _sentOrAccepted.contains(
-                        userId,
-                      );
+                      final userId = user['id']?.toString() ?? '';
+                      final alreadySentOrFriend =
+                          userId.isNotEmpty && _sentOrAccepted.contains(userId);
                       final displayName =
                           user['display_name'] as String? ??
                           user['username'] as String? ??
                           'Usuario';
-                      final isFriend = _friendIds.contains(userId);
+                      final isFriend =
+                          userId.isNotEmpty && _friendIds.contains(userId);
                       final isPending = alreadySentOrFriend && !isFriend;
+                      final isBusy =
+                          userId.isEmpty || _pendingActions.contains(userId);
 
                       Widget? trailingWidget;
                       if (isFriend) {
@@ -476,9 +553,9 @@ class _FriendsScreenState extends State<FriendsScreen>
                         );
                       } else {
                         trailingWidget = FilledButton.icon(
-                          icon: const CorpusTablerIcon(CorpusIconKind.PersonAdd, size: 18),
+                          icon: const CorpusTablerIcon(CorpusIconKind.personAdd, size: 18),
                           label: const Text('Añadir'),
-                          onPressed: () => _sendRequest(userId),
+                          onPressed: isBusy ? null : () => _sendRequest(userId),
                         );
                       }
 
@@ -499,6 +576,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                           ),
                         ),
                         onTap: () {
+                          if (userId.isEmpty) return;
                           context.pushProfile(userId: userId);
                         },
                         trailing: trailingWidget,
@@ -510,16 +588,45 @@ class _FriendsScreenState extends State<FriendsScreen>
     );
   }
 
+  Widget _buildTabErrorState(String message, VoidCallback onRetry) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CorpusTablerIcon(
+              CorpusIconKind.errorOutline,
+              size: 48,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(height: 16),
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const CorpusTablerIcon(CorpusIconKind.refresh),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildRequestsTab() {
     if (_isLoadingRequests) {
       return const Center(child: CircularProgressIndicator());
+    }
+    if (_requestsError != null) {
+      return _buildTabErrorState(_requestsError!, _loadRequests);
     }
     if (_receivedRequests.isEmpty && _sentRequests.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CorpusTablerIcon(CorpusIconKind.InboxRounded,
+            CorpusTablerIcon(CorpusIconKind.inboxRounded,
               size: 64,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -543,11 +650,16 @@ class _FriendsScreenState extends State<FriendsScreen>
             const CorpusSectionTitle('Recibidas'),
             ..._receivedRequests.map((req) {
               final requester = req['requester'] as Map<String, dynamic>? ?? {};
-              final requesterId = requester['id'] as String? ?? '';
+              final requesterId =
+                  requester['id']?.toString() ??
+                  req['requester_id']?.toString() ??
+                  '';
               final displayName =
                   requester['display_name'] as String? ??
                   requester['username'] as String? ??
                   'Usuario';
+              final isBusy =
+                  requesterId.isEmpty || _pendingActions.contains(requesterId);
               return ListTile(
                 leading: _buildUserAvatar(requester['avatar_url'] as String?),
                 title: Text(
@@ -556,26 +668,27 @@ class _FriendsScreenState extends State<FriendsScreen>
                 ),
                 subtitle: Text('@${requester['username'] ?? ''}'),
                 onTap: () {
+                  if (requesterId.isEmpty) return;
                   context.pushProfile(userId: requesterId);
                 },
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      icon: const CorpusTablerIcon(CorpusIconKind.CheckCircleRounded,
+                      icon: const CorpusTablerIcon(CorpusIconKind.checkCircle,
                         color: Colors.green,
                         size: 30,
                       ),
                       tooltip: 'Aceptar',
-                      onPressed: () => _acceptRequest(requesterId),
+                      onPressed: isBusy ? null : () => _acceptRequest(requesterId),
                     ),
                     IconButton(
-                      icon: const CorpusTablerIcon(CorpusIconKind.CancelRounded,
+                      icon: const CorpusTablerIcon(CorpusIconKind.cancelRounded,
                         color: Colors.red,
                         size: 30,
                       ),
                       tooltip: 'Rechazar',
-                      onPressed: () => _rejectRequest(requesterId),
+                      onPressed: isBusy ? null : () => _rejectRequest(requesterId),
                     ),
                   ],
                 ),
@@ -587,11 +700,16 @@ class _FriendsScreenState extends State<FriendsScreen>
             const CorpusSectionTitle('Enviadas'),
             ..._sentRequests.map((req) {
               final addressee = req['addressee'] as Map<String, dynamic>? ?? {};
-              final addresseeId = addressee['id'] as String? ?? '';
+              final addresseeId =
+                  addressee['id']?.toString() ??
+                  req['addressee_id']?.toString() ??
+                  '';
               final displayName =
                   addressee['display_name'] as String? ??
                   addressee['username'] as String? ??
                   'Usuario';
+              final isBusy =
+                  addresseeId.isEmpty || _pendingActions.contains(addresseeId);
               return ListTile(
                 leading: _buildUserAvatar(addressee['avatar_url'] as String?),
                 title: Text(
@@ -600,11 +718,12 @@ class _FriendsScreenState extends State<FriendsScreen>
                 ),
                 subtitle: Text('@${addressee['username'] ?? ''}'),
                 onTap: () {
+                  if (addresseeId.isEmpty) return;
                   context.pushProfile(userId: addresseeId);
                 },
                 trailing: TextButton.icon(
-                  onPressed: () => _cancelSentRequest(addresseeId),
-                  icon: const CorpusTablerIcon(CorpusIconKind.CloseRounded, size: 18),
+                  onPressed: isBusy ? null : () => _cancelSentRequest(addresseeId),
+                  icon: const CorpusTablerIcon(CorpusIconKind.close, size: 18),
                   label: const Text('Cancelar'),
                   style: TextButton.styleFrom(
                     foregroundColor: Theme.of(context).colorScheme.error,
@@ -622,12 +741,15 @@ class _FriendsScreenState extends State<FriendsScreen>
     if (_isLoadingFriends) {
       return const Center(child: CircularProgressIndicator());
     }
+    if (_friendsError != null) {
+      return _buildTabErrorState(_friendsError!, _loadFriends);
+    }
     if (_friends.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CorpusTablerIcon(CorpusIconKind.GroupRounded,
+            CorpusTablerIcon(CorpusIconKind.groupRounded,
               size: 64,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
@@ -659,10 +781,13 @@ class _FriendsScreenState extends State<FriendsScreen>
         itemBuilder: (ctx, i) {
           final friendship = _friends[i];
           final friend = friendship['friend'] as Map<String, dynamic>? ?? {};
+          final friendId = friend['id']?.toString() ?? '';
           final displayName =
               friend['display_name'] as String? ??
               friend['username'] as String? ??
               'Usuario';
+          final isBusy =
+              friendId.isEmpty || _pendingActions.contains(friendId);
           return ListTile(
             leading: _buildUserAvatar(friend['avatar_url'] as String?),
             title: Text(
@@ -671,16 +796,15 @@ class _FriendsScreenState extends State<FriendsScreen>
             ),
             subtitle: Text('@${friend['username'] ?? ''}'),
             onTap: () {
-              final friendId = friend['id'] as String?;
-              if (friendId == null) return;
+              if (friendId.isEmpty) return;
               context.pushProfile(userId: friendId);
             },
             trailing: IconButton(
-              icon: CorpusTablerIcon(CorpusIconKind.PersonRemoveOutlined,
+              icon: CorpusTablerIcon(CorpusIconKind.personRemoveOutlined,
                 color: Theme.of(context).colorScheme.error,
               ),
               tooltip: 'Eliminar amigo',
-              onPressed: () => _removeFriend(friendship),
+              onPressed: isBusy ? null : () => _removeFriend(friendship),
             ),
           );
         },
@@ -690,10 +814,28 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_isGuest) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const CorpusTablerIcon(CorpusIconKind.arrowBack),
+            onPressed: () =>
+                AppNavigationController.instance.requestBack(context),
+          ),
+          title: const CorpusScreenTitle('Amigos'),
+        ),
+        body: const Center(
+          child: GuestLoginPrompt(
+            icon: CorpusIconKind.groupRounded,
+            message: 'Inicia sesión para gestionar tus amigos.',
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack),
+          icon: const CorpusTablerIcon(CorpusIconKind.arrowBack),
           onPressed: () =>
               AppNavigationController.instance.requestBack(context),
         ),
@@ -701,12 +843,12 @@ class _FriendsScreenState extends State<FriendsScreen>
         bottom: TabBar(
           controller: _tabController,
           tabs: [
-            const Tab(icon: CorpusTablerIcon(CorpusIconKind.Search), text: 'Buscar'),
+            const Tab(icon: CorpusTablerIcon(CorpusIconKind.search), text: 'Buscar'),
             Tab(
               icon: Badge(
                 isLabelVisible: _receivedRequests.isNotEmpty,
                 label: Text(_receivedRequests.length.toString()),
-                child: const CorpusTablerIcon(CorpusIconKind.NotificationsRounded),
+                child: const CorpusTablerIcon(CorpusIconKind.notificationsRounded),
               ),
               text: 'Solicitudes',
             ),
@@ -714,7 +856,7 @@ class _FriendsScreenState extends State<FriendsScreen>
               icon: Badge(
                 isLabelVisible: _friends.isNotEmpty,
                 label: Text(_friends.length.toString()),
-                child: const CorpusTablerIcon(CorpusIconKind.GroupRounded),
+                child: const CorpusTablerIcon(CorpusIconKind.groupRounded),
               ),
               text: 'Mis amigos',
             ),

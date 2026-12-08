@@ -29,8 +29,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   bool _obscureConfirm = true;
 
   Future<void> _updatePassword() async {
-    final password = _passwordController.text.trim();
-    final confirm = _confirmController.text.trim();
+    if (_isLoading) return;
+    final password = _passwordController.text;
+    final confirm = _confirmController.text;
 
     if (password.isEmpty || confirm.isEmpty) {
       _showError('Rellena ambos campos.');
@@ -57,7 +58,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         );
         // La sesión ya está activa; cerramos esta pantalla.
         // El AuthGate mostrará MainScreen automáticamente.
-        Navigator.of(context).popUntil((r) => r.isFirst);
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).popUntil((r) => r.isFirst);
+        }
       }
     } on AuthRepositoryException catch (e) {
       if (mounted) _showError(e.message);
@@ -99,7 +102,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                CorpusTablerIcon(CorpusIconKind.LockRounded,
+                CorpusTablerIcon(CorpusIconKind.lock,
                   size: 72,
                   color: Theme.of(context).colorScheme.primary,
                 ),
@@ -116,11 +119,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: 'Nueva contraseña',
-                    prefixIcon: const CorpusTablerIcon(CorpusIconKind.LockOutlineRounded),
+                    prefixIcon: const CorpusTablerIcon(CorpusIconKind.lockOutline),
                     suffixIcon: IconButton(
                       icon: CorpusTablerIcon(_obscurePassword
-                            ? CorpusIconKind.VisibilityRounded
-                            : CorpusIconKind.VisibilityOffRounded,
+                            ? CorpusIconKind.visibility
+                            : CorpusIconKind.visibilityOff,
                       ),
                       onPressed: () =>
                           setState(() => _obscurePassword = !_obscurePassword),
@@ -137,11 +140,11 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   onSubmitted: (_) => _updatePassword(),
                   decoration: InputDecoration(
                     labelText: 'Confirmar contraseña',
-                    prefixIcon: const CorpusTablerIcon(CorpusIconKind.LockOutlineRounded),
+                    prefixIcon: const CorpusTablerIcon(CorpusIconKind.lockOutline),
                     suffixIcon: IconButton(
                       icon: CorpusTablerIcon(_obscureConfirm
-                            ? CorpusIconKind.VisibilityRounded
-                            : CorpusIconKind.VisibilityOffRounded,
+                            ? CorpusIconKind.visibility
+                            : CorpusIconKind.visibilityOff,
                       ),
                       onPressed: () =>
                           setState(() => _obscureConfirm = !_obscureConfirm),

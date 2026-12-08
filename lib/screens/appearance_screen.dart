@@ -21,7 +21,16 @@ class AppearanceScreen extends StatefulWidget {
 }
 
 class _AppearanceScreenState extends State<AppearanceScreen> {
-  final List<Color> _availableColors = const [
+  bool _isImportingPack = false;
+  Future<void> _prefsQueue = Future<void>.value();
+
+  Future<void> _enqueuePref(Future<void> Function() task) {
+    final next = _prefsQueue.then((_) => task());
+    _prefsQueue = next.catchError((_) {});
+    return next;
+  }
+
+  static const List<Color> _availableColors = [
     Colors.deepPurpleAccent,
     Colors.blueAccent,
     Colors.teal,
@@ -42,14 +51,16 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         elevation: 0,
         leading: const BackButton(),
       ),
-      body: ListView(
-        padding: EdgeInsets.only(
-          top: 8,
-          bottom: getBottomSpacer(context),
-          left: 16,
-          right: 16,
-        ),
-        children: [
+      body: ListenableBuilder(
+        listenable: themeNotifier,
+        builder: (context, _) => ListView(
+          padding: EdgeInsets.only(
+            top: 8,
+            bottom: getBottomSpacer(context),
+            left: 16,
+            right: 16,
+          ),
+          children: [
           // ── Style Pack selector ─────────────────────────────────────
           const SizedBox(height: 16),
           const Text(
@@ -106,7 +117,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           const SizedBox(height: 12),
           _buildInfoTabTile(),
 
-          if (MediaQuery.sizeOf(context).width <= 800) ...[
+          if (MediaQuery.sizeOf(context).width <= kDesktopBreakpoint) ...[
             const SizedBox(height: 32),
             const Text(
               'Cuadrícula en móviles',
@@ -127,6 +138,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
           const SizedBox(height: 24),
         ],
+      ),
       ),
     );
   }
@@ -166,7 +178,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             ),
             child: Column(
               children: [
-                CorpusTablerIcon(CorpusIconKind.ExtensionOutlined,
+                CorpusTablerIcon(CorpusIconKind.extensionOutlined,
                   size: 40,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -237,7 +249,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             shape: BoxShape.circle,
           ),
           child: isActive
-              ? const CorpusTablerIcon(CorpusIconKind.Check, color: Colors.white, size: 20)
+              ? const CorpusTablerIcon(CorpusIconKind.check, color: Colors.white, size: 20)
               : null,
         ),
         title: Text(
@@ -258,20 +270,17 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         trailing: isImported
             ? IconButton(
                 tooltip: 'Eliminar addon',
-                icon: CorpusTablerIcon(CorpusIconKind.DeleteOutline,
+                icon: CorpusTablerIcon(CorpusIconKind.deleteOutline,
                   color: Theme.of(context).colorScheme.error,
                 ),
                 onPressed: () => _confirmRemovePack(pack),
               )
             : (isActive
-                  ? CorpusTablerIcon(CorpusIconKind.CheckCircle,
+                  ? CorpusTablerIcon(CorpusIconKind.checkCircle,
                       color: Theme.of(context).colorScheme.primary,
                     )
                   : null),
-        onTap: () async {
-          await themeNotifier.setStylePack(pack.id);
-          if (mounted) setState(() {});
-        },
+        onTap: () => _enqueuePref(() => themeNotifier.setStylePack(pack.id)),
       ),
     );
   }
@@ -301,27 +310,29 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final wasActive = themeNotifier.stylePackId == pack.id;
     await StylePackRegistry.removeImported(pack.id);
     if (wasActive) {
-      await themeNotifier.setStylePack('default');
+      await _enqueuePref(() => themeNotifier.setStylePack('default'));
+    } else if (mounted) {
+      setState(() {});
     }
-    if (mounted) setState(() {});
   }
 
   Widget _buildImportPackButton() {
     return FilledButton.icon(
       onPressed: _importPack,
-      icon: const CorpusTablerIcon(CorpusIconKind.FileDownloadOutlined),
+      icon: const CorpusTablerIcon(CorpusIconKind.fileDownloadOutlined),
       label: const Text('Importar addon (.corpuspack)'),
     );
   }
 
   Future<void> _importPack() async {
+    if (_isImportingPack) return;
+    _isImportingPack = true;
     try {
       final result = await StylePackImportService.pickAndImport();
       if (result == null) return;
 
-      await themeNotifier.setStylePack(result.pack.id);
+      await _enqueuePref(() => themeNotifier.setStylePack(result.pack.id));
       if (mounted) {
-        setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -341,6 +352,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           ),
         );
       }
+    } finally {
+      _isImportingPack = false;
     }
   }
 
@@ -351,7 +364,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       color: Theme.of(context).colorScheme.surface,
       borderRadius: CorpusThemeExtension.of(context).radiusLarge,
       child: ListTile(
-        leading: CorpusTablerIcon(CorpusIconKind.DashboardCustomizeOutlined,
+        leading: CorpusTablerIcon(CorpusIconKind.dashboardCustomizeOutlined,
           color: Theme.of(context).colorScheme.primary,
         ),
         title: const Text(
@@ -359,16 +372,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: const Text('Orden y visibilidad de las secciones'),
-        trailing: const CorpusTablerIcon(CorpusIconKind.ChevronRight),
+        trailing: const CorpusTablerIcon(CorpusIconKind.chevronRight),
         shape: RoundedRectangleBorder(
           borderRadius: CorpusThemeExtension.of(context).radiusLarge,
         ),
         onTap: () {
-          context.pushHomeAppearance().then((_) {
-            if (mounted) {
-              SessionScope.of(context).notifyLibraryUpdated();
-            }
-          });
+          context.pushHomeAppearance();
         },
       ),
     );
@@ -379,7 +388,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       color: Theme.of(context).colorScheme.surface,
       borderRadius: CorpusThemeExtension.of(context).radiusLarge,
       child: ListTile(
-        leading: CorpusTablerIcon(CorpusIconKind.ViewListOutlined,
+        leading: CorpusTablerIcon(CorpusIconKind.viewListOutlined,
           color: Theme.of(context).colorScheme.primary,
         ),
         title: const Text(
@@ -387,16 +396,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: const Text('Orden y visibilidad de los campos'),
-        trailing: const CorpusTablerIcon(CorpusIconKind.ChevronRight),
+        trailing: const CorpusTablerIcon(CorpusIconKind.chevronRight),
         shape: RoundedRectangleBorder(
           borderRadius: CorpusThemeExtension.of(context).radiusLarge,
         ),
         onTap: () {
-          context.pushInfoTabAppearance().then((_) {
-            if (mounted) {
-              SessionScope.of(context).notifyLibraryUpdated();
-            }
-          });
+          context.pushInfoTabAppearance();
         },
       ),
     );
@@ -410,19 +415,19 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         children: [
           _buildThemeTile(
             title: 'Sistema',
-            icon: CorpusIconKind.BrightnessAuto,
+            icon: CorpusIconKind.brightnessAuto,
             mode: ThemeMode.system,
           ),
           const Divider(height: 1, indent: 56),
           _buildThemeTile(
             title: 'Claro',
-            icon: CorpusIconKind.LightMode,
+            icon: CorpusIconKind.lightMode,
             mode: ThemeMode.light,
           ),
           const Divider(height: 1, indent: 56),
           _buildThemeTile(
             title: 'Oscuro',
-            icon: CorpusIconKind.DarkMode,
+            icon: CorpusIconKind.darkMode,
             mode: ThemeMode.dark,
           ),
         ],
@@ -449,22 +454,19 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         ),
       ),
       trailing: isSelected
-          ? CorpusTablerIcon(CorpusIconKind.CheckCircle,
+          ? CorpusTablerIcon(CorpusIconKind.checkCircle,
               color: Theme.of(context).colorScheme.primary,
             )
           : null,
       shape: RoundedRectangleBorder(
         borderRadius: CorpusThemeExtension.of(context).radiusLarge,
       ),
-      onTap: () {
-        themeNotifier.setTheme(mode);
-        setState(() {});
-      },
+      onTap: () => _enqueuePref(() => themeNotifier.setTheme(mode)),
     );
   }
 
   Widget _buildColorPicker() {
-    final isMobile = MediaQuery.sizeOf(context).width <= 800;
+    final isMobile = MediaQuery.sizeOf(context).width <= kDesktopBreakpoint;
     // An item is 60px wide. Spacing is 16px.
     // Width for N items = (N * 60) + ((N - 1) * 16)
     // 4 items: 4 * 60 + 3 * 16 = 240 + 48 = 288
@@ -481,10 +483,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
           children: _availableColors.map((color) {
             final isSelected = themeNotifier.seedColor == color;
             return GestureDetector(
-              onTap: () {
-                themeNotifier.setColor(color);
-                setState(() {});
-              },
+              onTap: () => _enqueuePref(() => themeNotifier.setColor(color)),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 width: 60,
@@ -508,7 +507,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   ],
                 ),
                 child: isSelected
-                    ? const CorpusTablerIcon(CorpusIconKind.Check, color: Colors.white, size: 30)
+                    ? const CorpusTablerIcon(CorpusIconKind.check, color: Colors.white, size: 30)
                     : null,
               ),
             );
@@ -530,9 +529,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             final ext = CorpusThemeExtension.of(context);
 
             return GestureDetector(
-              onTap: () async {
+              onTap: () {
                 session.mobileGridColumns.value = columns;
-                await UserSettingsService().setMobileGridColumns(columns);
+                _enqueuePref(
+                  () => UserSettingsService().setMobileGridColumns(columns),
+                );
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
@@ -628,9 +629,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             ),
           ),
           value: isFloating,
-          onChanged: (value) async {
+          onChanged: (value) {
             session.floatingMobileNav.value = value;
-            await UserSettingsService().setFloatingMobileNav(value);
+            _enqueuePref(
+              () => UserSettingsService().setFloatingMobileNav(value),
+            );
           },
         );
       },

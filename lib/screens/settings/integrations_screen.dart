@@ -480,7 +480,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                             children: [
                               Row(
                                 children: [
-                                  const CorpusTablerIcon(CorpusIconKind.CheckCircle,
+                                  const CorpusTablerIcon(CorpusIconKind.checkCircle,
                                     color: Colors.green,
                                     size: 20,
                                   ),
@@ -510,18 +510,23 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                               SizedBox(
                                 width: double.infinity,
                                 child: OutlinedButton.icon(
-                                  icon: const CorpusTablerIcon(CorpusIconKind.CloudDownload),
+                                  icon: const CorpusTablerIcon(CorpusIconKind.cloudDownload),
                                   label: const Text(
                                     'Importar biblioteca de Steam',
                                   ),
-                                  onPressed: () {
-                                    showModalBottomSheet(
-                                      context: context,
-                                      isScrollControlled: true,
-                                      backgroundColor: Colors.transparent,
-                                      builder: (_) =>
-                                          const SteamImportSetupScreen(),
-                                    );
+                                  onPressed: () async {
+                                    final minutes =
+                                        await showModalBottomSheet<int>(
+                                          context: context,
+                                          isScrollControlled: true,
+                                          backgroundColor: Colors.transparent,
+                                          builder: (_) =>
+                                              const SteamImportSetupScreen(),
+                                        );
+                                    if (!context.mounted || minutes == null) {
+                                      return;
+                                    }
+                                    context.pushSteamImportProgress(minutes);
                                   },
                                 ),
                               ),
@@ -540,7 +545,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                         ),
                       ),
                       TextButton.icon(
-                        icon: const CorpusTablerIcon(CorpusIconKind.HelpOutline, size: 18),
+                        icon: const CorpusTablerIcon(CorpusIconKind.helpOutline, size: 18),
                         label: const Text('¿Cómo hacerlo?'),
                         onPressed: () => _showStashMigrationHelp(context),
                       ),
@@ -570,7 +575,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             icon: const CorpusTablerIcon(
-                              CorpusIconKind.FileUploadOutlined,
+                              CorpusIconKind.fileUploadOutlined,
                             ),
                             label: const Text('Importar desde Stash'),
                             onPressed: _importFromStash,
@@ -592,7 +597,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const CorpusTablerIcon(CorpusIconKind.InfoOutline,
+                        const CorpusTablerIcon(CorpusIconKind.infoOutline,
                           color: Colors.amber,
                           size: 22,
                         ),
@@ -656,7 +661,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                   children: [
                     Row(
                       children: [
-                        CorpusTablerIcon(CorpusIconKind.Inventory2Outlined,
+                        CorpusTablerIcon(CorpusIconKind.inventory2Outlined,
                           size: 32,
                           color: Theme.of(context).colorScheme.primary,
                         ),

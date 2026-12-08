@@ -24,16 +24,43 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _obscurePassword = true;
+
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   Future<void> _signIn() async {
+    if (_isLoading) return;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Introduce tu correo electrónico')),
+      );
+      return;
+    }
+    if (!_emailRegex.hasMatch(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Introduce un correo electrónico válido'),
+        ),
+      );
+      return;
+    }
+    if (password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Introduce tu contraseña')),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
-      await _settingsService.setMainTabIndex(0);
-
       await _authRepo.signInWithPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text.trim(),
+        email: email,
+        password: password,
       );
+      await _settingsService.setMainTabIndex(0);
       // Si la pantalla fue empujada encima (ej. desde el aviso de invitado con
       // Navigator.push), podemos hacer pop para volver atrás. Si es la pantalla
       // raíz del AuthGate (canPop == false), no hacemos pop para no vaciar
@@ -99,27 +126,57 @@ class _LoginScreenState extends State<LoginScreen> {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 48),
-                TextField(
-                  controller: _emailController,
-                  decoration: InputDecoration(
-                    labelText: 'Correo electrónico',
-                    prefixIcon: const CorpusTablerIcon(CorpusIconKind.Email),
-                    border: OutlineInputBorder(borderRadius: ext.radiusMedium),
+                AutofillGroup(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _emailController,
+                        autofillHints: const [AutofillHints.email],
+                        decoration: InputDecoration(
+                          labelText: 'Correo electrónico',
+                          prefixIcon: const CorpusTablerIcon(
+                            CorpusIconKind.email,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: ext.radiusMedium,
+                          ),
+                        ),
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _passwordController,
+                        autofillHints: const [AutofillHints.password],
+                        decoration: InputDecoration(
+                          labelText: 'Contraseña',
+                          prefixIcon: const CorpusTablerIcon(
+                            CorpusIconKind.lock,
+                          ),
+                          suffixIcon: IconButton(
+                            tooltip: _obscurePassword
+                                ? 'Mostrar contraseña'
+                                : 'Ocultar contraseña',
+                            icon: CorpusTablerIcon(
+                              _obscurePassword
+                                  ? CorpusIconKind.visibility
+                                  : CorpusIconKind.visibilityOff,
+                            ),
+                            onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: ext.radiusMedium,
+                          ),
+                        ),
+                        obscureText: _obscurePassword,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _signIn(),
+                      ),
+                    ],
                   ),
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _passwordController,
-                  decoration: InputDecoration(
-                    labelText: 'Contraseña',
-                    prefixIcon: const CorpusTablerIcon(CorpusIconKind.Lock),
-                    border: OutlineInputBorder(borderRadius: ext.radiusMedium),
-                  ),
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _signIn(),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(

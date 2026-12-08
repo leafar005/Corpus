@@ -3,6 +3,7 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 
 import '../../services/user_settings_service.dart';
+import '../../state/session_state.dart';
 import '../../utils/appearance_sections_config.dart';
 import 'widgets/reorderable_sections_editor.dart';
 
@@ -18,6 +19,7 @@ class _InfoTabAppearanceScreenState extends State<InfoTabAppearanceScreen> {
   List<String> _order = [];
   Set<String> _hiddenItems = {};
   bool _isLoading = true;
+  Future<void> _saveQueue = Future<void>.value();
 
   @override
   void initState() {
@@ -38,17 +40,23 @@ class _InfoTabAppearanceScreenState extends State<InfoTabAppearanceScreen> {
   }
 
   Future<void> _savePreferences() {
-    return UserSettingsService().saveInfoTabAppearance(
-      order: _order,
-      hidden: _hiddenItems,
-    );
+    final order = List<String>.from(_order);
+    final hidden = Set<String>.from(_hiddenItems);
+    final session = SessionScope.maybeOf(context);
+
+    final next = _saveQueue.then((_) async {
+      await UserSettingsService().saveInfoTabAppearance(
+        order: order,
+        hidden: hidden,
+      );
+      session?.notifyInfoTabAppearanceUpdated();
+    });
+    _saveQueue = next.catchError((_) {});
+    return next;
   }
 
   void _onReorderItem(int oldIndex, int newIndex) {
     setState(() {
-      if (newIndex > oldIndex) {
-        newIndex -= 1;
-      }
       final item = _order.removeAt(oldIndex);
       _order.insert(newIndex, item);
     });
@@ -81,7 +89,7 @@ class _InfoTabAppearanceScreenState extends State<InfoTabAppearanceScreen> {
       appBarBackgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBarActions: [
         IconButton(
-          icon: const CorpusTablerIcon(CorpusIconKind.RestartAlt),
+          icon: const CorpusTablerIcon(CorpusIconKind.restartAlt),
           tooltip: 'Restablecer por defecto',
           onPressed: _resetToDefault,
         ),

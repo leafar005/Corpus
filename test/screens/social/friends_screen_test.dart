@@ -59,7 +59,7 @@ void main() {
         final paddingWidget = prefix! as Padding;
         expect(paddingWidget.child, isA<CorpusTablerIcon>());
         final icon = paddingWidget.child! as CorpusTablerIcon;
-        expect(icon.kind, CorpusIconKind.Search);
+        expect(icon.kind, CorpusIconKind.search);
         expect(icon.size, 20);
 
         await tester.enterText(find.byType(TextField), 'a');

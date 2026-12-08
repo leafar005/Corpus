@@ -110,12 +110,15 @@ class DesignFeedbackSection extends StatelessWidget {
           title: 'Empty state',
           subtitle: 'Listas vacías y zonas sin contenido.',
           child: CorpusEmptyState(
-            icon: CorpusIconKind.VideogameAssetOutlined,
+            icon: CorpusIconKind.videogameAssetOutlined,
             title: 'Tu biblioteca está vacía',
             subtitle: 'Añade juegos desde la búsqueda o importa desde Steam.',
             actionLabel: 'Buscar juegos',
-            actionIcon: CorpusIconKind.Search,
-            onAction: () {},
+            actionIcon: CorpusIconKind.search,
+            onAction: () => showCorpusSnackBar(
+              context,
+              message: 'Navegaría a búsqueda de juegos',
+            ),
           ),
         ),
       ],

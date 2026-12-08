@@ -23,7 +23,7 @@ void main() {
     await harness.waitForPushDebounce(tester);
     await harness.tapWhenReady(
       tester,
-      harness.findCorpusIcon(CorpusIconKind.Settings),
+      harness.findCorpusIcon(CorpusIconKind.settings),
     );
     await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
     await harness.waitForPushDebounce(tester);

@@ -3,6 +3,7 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 
 import '../../services/user_settings_service.dart';
+import '../../state/session_state.dart';
 import '../../utils/appearance_sections_config.dart';
 import 'widgets/reorderable_sections_editor.dart';
 
@@ -20,6 +21,7 @@ class _HomeAppearanceScreenState extends State<HomeAppearanceScreen> {
   String _wishlistCountdownStyle = 'full';
   int _bundlesEndingSoonDays = 3;
   bool _isLoading = true;
+  Future<void> _saveQueue = Future<void>.value();
 
   @override
   void initState() {
@@ -43,20 +45,29 @@ class _HomeAppearanceScreenState extends State<HomeAppearanceScreen> {
   }
 
   Future<void> _savePreferences() {
-    return UserSettingsService().saveHomeAppearanceSettings(
-      order: _order,
-      hidden: _hiddenItems,
-      anticipatedCountdownStyle: _anticipatedCountdownStyle,
-      wishlistCountdownStyle: _wishlistCountdownStyle,
-      bundlesEndingSoonDays: _bundlesEndingSoonDays,
-    );
+    final order = List<String>.from(_order);
+    final hidden = Set<String>.from(_hiddenItems);
+    final anticipatedStyle = _anticipatedCountdownStyle;
+    final wishlistStyle = _wishlistCountdownStyle;
+    final bundlesDays = _bundlesEndingSoonDays;
+    final session = SessionScope.maybeOf(context);
+
+    final next = _saveQueue.then((_) async {
+      await UserSettingsService().saveHomeAppearanceSettings(
+        order: order,
+        hidden: hidden,
+        anticipatedCountdownStyle: anticipatedStyle,
+        wishlistCountdownStyle: wishlistStyle,
+        bundlesEndingSoonDays: bundlesDays,
+      );
+      session?.notifyHomeAppearanceUpdated();
+    });
+    _saveQueue = next.catchError((_) {});
+    return next;
   }
 
   void _onReorderItem(int oldIndex, int newIndex) {
     setState(() {
-      if (newIndex > oldIndex) {
-        newIndex -= 1;
-      }
       final item = _order.removeAt(oldIndex);
       _order.insert(newIndex, item);
     });
@@ -88,28 +99,22 @@ class _HomeAppearanceScreenState extends State<HomeAppearanceScreen> {
                 ? 'Formato de Cuenta Atrás (Wishlist)'
                 : 'Formato de Cuenta Atrás (Anticipados)',
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // ignore: deprecated_member_use
-              RadioListTile<String>(
-                title: const Text('Completa (Días, Horas, Minutos)'),
-                value: 'full',
-                // ignore: deprecated_member_use
-                groupValue: currentStyle,
-                // ignore: deprecated_member_use
-                onChanged: (value) => Navigator.pop(context, value),
-              ),
-              // ignore: deprecated_member_use
-              RadioListTile<String>(
-                title: const Text('Solo días totales'),
-                value: 'days_only',
-                // ignore: deprecated_member_use
-                groupValue: currentStyle,
-                // ignore: deprecated_member_use
-                onChanged: (value) => Navigator.pop(context, value),
-              ),
-            ],
+          content: RadioGroup<String>(
+            groupValue: currentStyle,
+            onChanged: (value) => Navigator.pop(context, value),
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RadioListTile<String>(
+                  title: Text('Completa (Días, Horas, Minutos)'),
+                  value: 'full',
+                ),
+                RadioListTile<String>(
+                  title: Text('Solo días totales'),
+                  value: 'days_only',
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -193,7 +198,7 @@ class _HomeAppearanceScreenState extends State<HomeAppearanceScreen> {
       hiddenItems: _hiddenItems,
       itemLabels: HomeSectionsConfig.itemLabels,
       itemIcons: HomeSectionsConfig.itemIcons,
-      defaultIcon: CorpusIconKind.ViewCarouselOutlined,
+      defaultIcon: CorpusIconKind.viewCarouselOutlined,
       strikeThroughHiddenLabels: true,
       onReorder: _onReorderItem,
       onToggleVisibility: _toggleVisibility,
@@ -201,7 +206,7 @@ class _HomeAppearanceScreenState extends State<HomeAppearanceScreen> {
         if (key == 'anticipated_games' || key == 'wishlist_anticipated') {
           return [
             IconButton(
-              icon: const CorpusTablerIcon(CorpusIconKind.SettingsOutlined),
+              icon: const CorpusTablerIcon(CorpusIconKind.settingsOutlined),
               onPressed: () => _showCountdownStyleDialog(key),
             ),
           ];
@@ -209,7 +214,7 @@ class _HomeAppearanceScreenState extends State<HomeAppearanceScreen> {
         if (key == 'bundles_ending_soon') {
           return [
             IconButton(
-              icon: const CorpusTablerIcon(CorpusIconKind.SettingsOutlined),
+              icon: const CorpusTablerIcon(CorpusIconKind.settingsOutlined),
               onPressed: _showBundlesDaysDialog,
             ),
           ];

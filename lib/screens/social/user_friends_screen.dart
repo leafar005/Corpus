@@ -3,6 +3,7 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../routes/app_navigation_controller.dart';
 import '../../routes/corpus_router.dart';
+import '../../widgets/corpus_user_avatar.dart';
 import '../../widgets/friendship_button.dart';
 import '../../repositories/social_repository.dart';
 
@@ -27,6 +28,7 @@ class _UserFriendsScreenState extends State<UserFriendsScreen> {
   Map<String, FriendshipStatus> _friendshipStatuses = {};
 
   bool _isLoading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -35,7 +37,10 @@ class _UserFriendsScreenState extends State<UserFriendsScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
       final userFriends = await _repo.fetchFriendsOf(widget.userId);
       final friendIds = userFriends
@@ -66,22 +71,23 @@ class _UserFriendsScreenState extends State<UserFriendsScreen> {
         setState(() {
           _friends = userFriends;
           _friendshipStatuses = mappedStatuses;
+          _loadError = null;
           _isLoading = false;
         });
       }
     } catch (e) {
       debugPrint('Error loading user friends: $e');
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _loadError = 'No se pudieron cargar los amigos.';
+          _isLoading = false;
+        });
+      }
     }
   }
 
   Widget _buildUserAvatar(String? avatarUrl, {double radius = 22}) {
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
-      child: avatarUrl == null ? CorpusTablerIcon(CorpusIconKind.Person, size: radius) : null,
-    );
+    return CorpusUserAvatar(url: avatarUrl, radius: radius);
   }
 
   @override
@@ -95,6 +101,30 @@ class _UserFriendsScreenState extends State<UserFriendsScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _loadError != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CorpusTablerIcon(
+                      CorpusIconKind.errorOutline,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(_loadError!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    TextButton.icon(
+                      onPressed: _loadData,
+                      icon: const CorpusTablerIcon(CorpusIconKind.refresh),
+                      label: const Text('Reintentar'),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : _friends.isEmpty
           ? Center(
               child: Text(
@@ -154,7 +184,7 @@ class _UserFriendsScreenState extends State<UserFriendsScreen> {
                   subtitle: Text('@${friend['username'] ?? ''}'),
                   trailing: trailing,
                   onTap: () {
-                    if (friendId == null) return;
+                    if (friendId == null || friendId.isEmpty) return;
                     context.pushProfile(userId: friendId);
                   },
                 );

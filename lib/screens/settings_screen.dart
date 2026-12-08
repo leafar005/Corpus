@@ -5,6 +5,7 @@ import 'package:corpus/repositories/auth_repository.dart';
 import 'package:corpus/repositories/profile_repository.dart';
 import 'package:corpus/repositories/review_repository.dart';
 import 'package:corpus/routes/corpus_router.dart';
+import 'package:corpus/screens/library/game_details/game_details_controller.dart';
 import 'package:corpus/screens/profile/edit_profile_screen.dart';
 import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
@@ -48,6 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late Map<String, dynamic> _userProfile;
   late List<Map<String, dynamic>?> _hallOfFame;
   bool _isSigningOut = false;
+  bool _isClearingAccount = false;
 
   @override
   void initState() {
@@ -109,6 +111,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } catch (e) {
         debugPrint('[SettingsScreen] Error resetting main_tab_index: $e');
       }
+      if (mounted) {
+        SessionScope.of(context).resetValuesToDefaults();
+      }
+      GameDetailsController.clearSessionCache();
       await _authRepo.signOut();
       if (mounted && Navigator.of(context).canPop()) {
         Navigator.pop(context);
@@ -129,6 +135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _handleDebugClearAccount() async {
+    if (_isClearingAccount) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -154,7 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
 
-    if (confirm != true || !mounted) return;
+    if (confirm != true || !mounted || _isClearingAccount) return;
 
     if (_reviewRepo.currentUserId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -166,6 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
+    _isClearingAccount = true;
     var loadingDialogOpen = true;
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     showDialog<void>(
@@ -186,6 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       deleteError = e;
     } finally {
+      _isClearingAccount = false;
       if (loadingDialogOpen &&
           rootNavigator.mounted &&
           rootNavigator.canPop()) {
@@ -257,11 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Apariencia',
             subtitle: 'Modo, color principal',
             onTap: () {
-              context.pushAppearance().then((_) {
-                if (mounted) {
-                  SessionScope.of(context).notifyLibraryUpdated();
-                }
-              });
+              context.pushAppearance();
             },
           ),
           _buildSettingsTile(
@@ -449,7 +454,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title,
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
-          subtitle: Text(subtitle, style: const TextStyle()),
+          subtitle: Text(subtitle),
           trailing: trailing ?? const CorpusTablerIcon.chevronRight(size: 20),
           onTap: onTap,
         ),

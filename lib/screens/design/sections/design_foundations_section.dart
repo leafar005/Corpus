@@ -28,7 +28,7 @@ class DesignFoundationsSection extends StatelessWidget {
               _ColorSwatch('Secondary', cs.secondary, cs.onSecondary),
               _ColorSwatch('Surface', cs.surface, cs.onSurface),
               _ColorSwatch('Error', cs.error, cs.onError),
-              _ColorSwatch('Accent (pack)', cs.secondary, cs.onSecondary),
+              _ColorSwatch('Primary Container', cs.primaryContainer, cs.onPrimaryContainer),
             ],
           ),
         ),
@@ -90,6 +90,8 @@ class _ColorSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final initial = label.isNotEmpty ? label[0] : '?';
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -100,14 +102,14 @@ class _ColorSwatch extends StatelessWidget {
             color: bg,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
+              color: theme.colorScheme.outlineVariant,
             ),
           ),
           alignment: Alignment.center,
-          child: Text(label[0], style: TextStyle(color: fg, fontSize: 12)),
+          child: Text(initial, style: TextStyle(color: fg, fontSize: 12)),
         ),
         const SizedBox(height: 4),
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
+        Text(label, style: theme.textTheme.labelSmall),
       ],
     );
   }

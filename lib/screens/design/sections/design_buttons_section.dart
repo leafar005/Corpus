@@ -4,6 +4,7 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../../widgets/design/corpus_button.dart';
 import '../../../widgets/design/corpus_icon_button.dart';
 import '../../../widgets/design/corpus_section.dart';
+import '../../../widgets/design/corpus_snackbar.dart';
 
 class DesignButtonsSection extends StatelessWidget {
   const DesignButtonsSection({super.key});
@@ -15,36 +16,59 @@ class DesignButtonsSection extends StatelessWidget {
       children: [
         CorpusSection(
           title: 'Variantes',
-          subtitle: 'Primario, acento, secundario, outline y ghost.',
+          subtitle: 'Primary, secondary, outline, ghost, accent y destructive.',
           child: Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
               CorpusButton(
-                label: 'Primario',
-                icon: CorpusIconKind.PlayArrowRounded,
-                onPressed: () {},
+                label: 'Primary',
+                icon: CorpusIconKind.playArrowRounded,
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Acción Primary ejecutada',
+                ),
               ),
               CorpusButton(
-                label: 'Acento',
-                variant: CorpusButtonVariant.accent,
-                icon: CorpusIconKind.StarRounded,
-                onPressed: () {},
-              ),
-              CorpusButton(
-                label: 'Secundario',
+                label: 'Secondary',
                 variant: CorpusButtonVariant.secondary,
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Acción Secondary ejecutada',
+                ),
               ),
               CorpusButton(
                 label: 'Outline',
                 variant: CorpusButtonVariant.outline,
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Acción Outline ejecutada',
+                ),
               ),
               CorpusButton(
                 label: 'Ghost',
                 variant: CorpusButtonVariant.ghost,
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Acción Ghost ejecutada',
+                ),
+              ),
+              CorpusButton(
+                label: 'Accent',
+                variant: CorpusButtonVariant.accent,
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Acción Accent ejecutada',
+                ),
+              ),
+              CorpusButton(
+                label: 'Destructive',
+                variant: CorpusButtonVariant.destructive,
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Acción destructiva de prueba',
+                  variant: CorpusSnackBarVariant.error,
+                ),
               ),
               const CorpusButton(label: 'Deshabilitado', onPressed: null),
             ],
@@ -62,19 +86,27 @@ class DesignButtonsSection extends StatelessWidget {
               CorpusButton(
                 label: 'Small',
                 size: CorpusButtonSize.small,
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Botón Small pulsado',
+                ),
               ),
               CorpusButton(
                 label: 'Medium',
-                size: CorpusButtonSize.medium,
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Botón Medium pulsado',
+                ),
               ),
               CorpusButton(
                 label: 'Large',
                 size: CorpusButtonSize.large,
-                icon: CorpusIconKind.ArrowForwardRounded,
+                icon: CorpusIconKind.arrowForward,
                 iconTrailing: true,
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Botón Large pulsado',
+                ),
               ),
             ],
           ),
@@ -82,33 +114,42 @@ class DesignButtonsSection extends StatelessWidget {
         const SizedBox(height: 32),
         CorpusSection(
           title: 'Ancho completo',
-          subtitle: 'CTAs en formularios y modales.',
+          subtitle: 'Para acciones principales de modal o pantalla.',
           child: CorpusButton(
-            label: 'Continuar',
-            icon: CorpusIconKind.CheckRounded,
+            label: 'Guardar cambios',
             expand: true,
-            onPressed: () {},
+            icon: CorpusIconKind.check,
+            onPressed: () => showCorpusSnackBar(
+              context,
+              message: 'Botón ancho completo pulsado',
+            ),
           ),
         ),
         const SizedBox(height: 32),
         CorpusSection(
           title: 'Icon buttons',
-          subtitle: 'Con cursor pointer en desktop.',
-          child: Row(
+          subtitle: '40dp táctil + tooltip.',
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               CorpusIconButton(
-                icon: CorpusIconKind.FavoriteBorder,
-                tooltip: 'Favorito',
-                onPressed: () {},
+                icon: CorpusIconKind.favoriteBorder,
+                tooltip: 'Me gusta',
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Marcado como favorito',
+                ),
               ),
-              const SizedBox(width: 8),
               CorpusIconButton(
-                icon: CorpusIconKind.Share,
+                icon: CorpusIconKind.share,
                 tooltip: 'Compartir',
-                onPressed: () {},
+                onPressed: () => showCorpusSnackBar(
+                  context,
+                  message: 'Enlace copiado',
+                ),
               ),
-              const SizedBox(width: 8),
-              const CorpusIconButton(icon: CorpusIconKind.Block, onPressed: null),
+              const CorpusIconButton(icon: CorpusIconKind.block, onPressed: null),
             ],
           ),
         ),

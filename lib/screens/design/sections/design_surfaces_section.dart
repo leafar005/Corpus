@@ -5,6 +5,7 @@ import '../../../widgets/design/corpus_badge.dart';
 import '../../../widgets/design/corpus_card.dart';
 import '../../../widgets/design/corpus_list_tile.dart';
 import '../../../widgets/design/corpus_section.dart';
+import '../../../widgets/design/corpus_snackbar.dart';
 
 class DesignSurfacesSection extends StatelessWidget {
   const DesignSurfacesSection({super.key});
@@ -45,16 +46,22 @@ class DesignSurfacesSection extends StatelessWidget {
           child: Column(
             children: [
               CorpusListTile(
-                icon: CorpusIconKind.PaletteOutlined,
+                icon: CorpusIconKind.paletteOutlined,
                 title: 'Apariencia',
                 subtitle: 'Modo, color y style pack',
-                onTap: () {},
+                onTap: () => showCorpusSnackBar(
+                  context,
+                  message: 'Elemento de apariencia pulsado',
+                ),
               ),
               CorpusListTile(
-                icon: CorpusIconKind.NotificationsOutlined,
+                icon: CorpusIconKind.notificationsOutlined,
                 title: 'Notificaciones',
                 subtitle: 'Push y avisos en app',
-                onTap: () {},
+                onTap: () => showCorpusSnackBar(
+                  context,
+                  message: 'Elemento de notificaciones pulsado',
+                ),
               ),
             ],
           ),

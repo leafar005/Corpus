@@ -41,7 +41,7 @@ class ReorderableSectionsEditor extends StatelessWidget {
     required this.hiddenItems,
     required this.itemLabels,
     required this.itemIcons,
-    this.defaultIcon = CorpusIconKind.InfoOutline,
+    this.defaultIcon = CorpusIconKind.infoOutline,
     required this.onReorder,
     required this.onToggleVisibility,
     this.extraTrailingActionsBuilder,
@@ -98,7 +98,7 @@ class ReorderableSectionsEditor extends StatelessWidget {
                 right: 16,
               ),
               itemCount: order.length,
-              onReorder: onReorder,
+              onReorderItem: onReorder,
               proxyDecorator: (child, index, animation) {
                 return Material(
                   color: Colors.transparent,
@@ -163,7 +163,7 @@ class ReorderableSectionsEditor extends StatelessWidget {
                         ReorderableDragStartListener(
                           index: index,
                           child: CorpusTablerIcon(
-                            CorpusIconKind.DragHandle,
+                            CorpusIconKind.dragHandle,
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),

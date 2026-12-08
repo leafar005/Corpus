@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/env.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../repositories/auth_repository.dart';
@@ -23,13 +24,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   bool _isLoading = false;
   bool _sent = false;
 
-  static const _appUrl = 'https://corpus-games.vercel.app';
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   Future<void> _sendResetEmail() async {
+    if (_isLoading) return;
     final email = _emailController.text.trim();
     if (email.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Introduce tu correo electrónico')),
+      );
+      return;
+    }
+    if (!_emailRegex.hasMatch(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Introduce un correo electrónico válido'),
+        ),
       );
       return;
     }
@@ -38,7 +48,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     try {
       await _authRepo.resetPasswordForEmail(
         email,
-        redirectTo: _appUrl,
+        redirectTo: Env.appRedirectUrl,
       );
       if (mounted) setState(() => _sent = true);
     } on AuthRepositoryException catch (e) {
@@ -95,7 +105,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CorpusTablerIcon(CorpusIconKind.LockResetRounded,
+        CorpusTablerIcon(CorpusIconKind.lockResetRounded,
           size: 72,
           color: Theme.of(context).colorScheme.primary,
         ),
@@ -122,7 +132,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           onSubmitted: (_) => _sendResetEmail(),
           decoration: InputDecoration(
             labelText: 'Correo electrónico',
-            prefixIcon: const CorpusTablerIcon(CorpusIconKind.EmailRounded),
+            prefixIcon: const CorpusTablerIcon(CorpusIconKind.email),
             border: OutlineInputBorder(borderRadius: ext.radiusMedium),
           ),
         ),
@@ -149,7 +159,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CorpusTablerIcon(CorpusIconKind.MarkEmailReadRounded,
+        CorpusTablerIcon(CorpusIconKind.markEmailReadRounded,
           size: 72,
           color: Theme.of(context).colorScheme.primary,
         ),

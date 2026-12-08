@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -115,7 +114,14 @@ class MainScreenController {
         try {
           final count = await _activityRepo.fetchUnreadActivityCount();
           if (_disposed) return;
-          _sessionState.unreadActivityCount.value = count;
+          if (isOnActivityTab()) {
+            _sessionState.unreadActivityCount.value = 0;
+            if (count > 0) {
+              unawaited(_activityRepo.markActivityRead());
+            }
+          } else {
+            _sessionState.unreadActivityCount.value = count;
+          }
         } catch (e) {
           debugPrint('[MainScreenController] Error fetch activity summary: $e');
         }
@@ -143,6 +149,21 @@ class MainScreenController {
     }
   }
 
+  Future<void> _refreshFriendRequestsCount() async {
+    if (_disposed) return;
+    final myId = _myId;
+    if (myId == null) return;
+    try {
+      final count = await _socialRepo.fetchPendingReceivedCount();
+      if (_disposed) return;
+      _sessionState.unreadFriendRequestsCount.value = count;
+    } catch (e) {
+      debugPrint(
+        '[MainScreenController] Error refrescando solicitudes de amistad: $e',
+      );
+    }
+  }
+
   /// Recarga el conteo de notificaciones no leídas.
   Future<void> fetchNotificationsCount() async {
     if (_disposed) return;
@@ -161,6 +182,14 @@ class MainScreenController {
   // Canales Realtime (privados)
   // ──────────────────────────────────────────────────────────────────────────
 
+  static bool _trackBounded(Set<String> set, String key, int maxSize) {
+    if (!set.add(key)) return false;
+    while (set.length > maxSize) {
+      set.remove(set.first);
+    }
+    return true;
+  }
+
   void _subscribeFriendRequests() {
     final myId = _myId;
     if (myId == null) return;
@@ -170,6 +199,14 @@ class MainScreenController {
       onNewPendingRequest: () {
         if (_disposed) return;
         _sessionState.unreadFriendRequestsCount.value++;
+      },
+      onPendingChanged: () {
+        if (_disposed) return;
+        unawaited(_refreshFriendRequestsCount());
+      },
+      onReconnected: () {
+        if (_disposed) return;
+        unawaited(_refreshFriendRequestsCount());
       },
     );
   }
@@ -190,23 +227,14 @@ class MainScreenController {
         final gameId = record['game_id'];
         if (gameId != null) {
           final key = '${userId}_$gameId';
-          if (_recentActivityGames.contains(key)) return;
-          _recentActivityGames.add(key);
-          if (_recentActivityGames.length > 50) {
-            _recentActivityGames.clear();
-          }
+          if (!_trackBounded(_recentActivityGames, key, 50)) return;
         }
 
         // Todos los ítems que comparten `post_id` (posts agrupados o fusión
         // reviewed + status_change) incrementan el contador solo una vez.
         final postId = record['post_id'] as String?;
-        if (postId != null) {
-          if (_countedPostIds.contains(postId)) return;
-          _countedPostIds.add(postId);
-          if (_countedPostIds.length > 100) {
-            _countedPostIds.clear();
-            _countedPostIds.add(postId);
-          }
+        if (postId != null && !_trackBounded(_countedPostIds, postId, 100)) {
+          return;
         }
 
         if (!isOnActivityTab()) {
@@ -215,7 +243,13 @@ class MainScreenController {
       },
       onReconnected: () {
         if (_disposed) return;
-        unawaited(fetchInitialBadges());
+        if (isOnActivityTab()) {
+          unawaited(markActivityRead());
+          unawaited(_refreshFriendRequestsCount());
+          unawaited(fetchNotificationsCount());
+        } else {
+          unawaited(fetchInitialBadges());
+        }
       },
     );
   }
@@ -245,11 +279,8 @@ class MainScreenController {
   /// sesiones (web + escritorio nativo).
   static bool get shouldPersistTab {
     if (kIsWeb) return true;
-    try {
-      return Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-    } catch (e) {
-      debugPrint('[MainScreenController] Platform.isDesktop falló: $e');
-      return false;
-    }
+    return defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.macOS;
   }
 }

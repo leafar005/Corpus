@@ -37,11 +37,13 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   int _currentIndex = 0;
+  int _tabSwitchEpoch = 0;
   StreamSubscription<void>? _webPopStateSub;
   late final MainScreenController _badgeController;
 
   late final AnimationController _navCollapseController;
   late final Animation<double> _navCollapseAnim;
+  final ValueNotifier<bool> _showFloatingSolidLabels = ValueNotifier<bool>(true);
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = [
     GlobalKey<NavigatorState>(),
@@ -75,11 +77,9 @@ class _MainScreenState extends State<MainScreen>
   Timer? _tabPrefetchTimer;
   bool _backgroundPrefetchStarted = false;
 
-  // Inicio (0) se monta de entrada; tras completar su carga inicial se van
-  // montando en segundo plano el resto de pestañas según `_backgroundPrefetchOrder`.
-  final Set<int> _initializedTabs = {
-    0,
-  };
+  // La pestaña inicial se determina síncronamente en initState (URL web o deep link)
+  // para evitar instanciar HomeScreen (0) innecesariamente al abrir otra pestaña.
+  final Set<int> _initializedTabs = <int>{};
   late final List<Widget?> _screens = List.filled(5, null);
 
   Widget _getScreen(int index) {
@@ -116,6 +116,7 @@ class _MainScreenState extends State<MainScreen>
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeOutCubic,
     );
+    _navCollapseAnim.addListener(_onNavCollapseChanged);
     WidgetsBinding.instance.addObserver(this);
     AppNavigationController.instance.registerTabNavigatorKeys(_navigatorKeys);
     AppNavigationController.instance.registerRootNavigatorKey(
@@ -127,22 +128,40 @@ class _MainScreenState extends State<MainScreen>
     );
     AppNavigationController.instance.onTabSwitchedByBrowser = (newTab) {
       if (!mounted) return;
+      _tabSwitchEpoch++;
       _setNavCollapsed(false);
       setState(() {
         _currentIndex = newTab;
         _initializedTabs.add(newTab);
       });
       _cancelPrefetchTimerIfAllInitialized();
-      SessionScope.of(context).currentTabIndex.value = newTab;
+      final session = SessionScope.of(context);
+      session.currentTabIndex.value = newTab;
       if (newTab == CorpusTab.activity.index) {
         _badgeController.markActivityRead();
+      } else if (newTab == CorpusTab.profile.index) {
+        session.unreadFriendRequestsCount.value = 0;
       }
       if (MainScreenController.shouldPersistTab) {
         unawaited(UserSettingsService().setMainTabIndex(newTab));
       }
     };
-    // Pre-instanciamos la primera pantalla
-    _getScreen(0);
+    if (kIsWeb) {
+      final pathname = getWebPathname();
+      final fromUrl = pathname != null
+          ? AppRoutes.tabIndexFromPublicPath(pathname)
+          : null;
+      if (fromUrl != null && fromUrl >= 0 && fromUrl < 5) {
+        _currentIndex = fromUrl;
+      }
+    } else {
+      final pending = DeepLinkService.pendingTab.value;
+      if (pending != null && pending >= 0 && pending < 5) {
+        _currentIndex = pending;
+      }
+    }
+    _initializedTabs.add(_currentIndex);
+    _getScreen(_currentIndex);
     _loadSavedTab();
     if (kIsWeb) {
       _webPopStateSub = webPopStateStream().listen((state) {
@@ -165,18 +184,14 @@ class _MainScreenState extends State<MainScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_currentIndex == 2) {
+      if (_currentIndex == CorpusTab.activity.index) {
         // Seguimos "dentro" de Actividad: cualquier cosa nueva llegada
         // mientras estábamos en segundo plano también se marca como leída.
         _badgeController.markActivityRead();
-        _badgeController.fetchNotificationsCount();
-      } else {
-        // En cualquier otra pestaña: recalculamos los contadores por si el
-        // WebSocket se cerró mientras estábamos en segundo plano y perdimos
-        // eventos de Realtime.
-        _badgeController.fetchInitialBadges();
-        _badgeController.fetchNotificationsCount();
       }
+      // Recalculamos los contadores por si el WebSocket se cerró mientras
+      // estábamos en segundo plano y perdimos eventos de Realtime.
+      _badgeController.fetchInitialBadges();
       if (_backgroundPrefetchStarted && _tabPrefetchTimer == null) {
         _scheduleNextTabPrefetch();
       }
@@ -239,11 +254,20 @@ class _MainScreenState extends State<MainScreen>
 
   // Badge y canal Realtime delegados a MainScreenController (_badgeController).
 
+  void _onNavCollapseChanged() {
+    final show = _navCollapseAnim.value < 0.5;
+    if (_showFloatingSolidLabels.value != show) {
+      _showFloatingSolidLabels.value = show;
+    }
+  }
+
   void _onPendingTab() {
     final index = DeepLinkService.pendingTab.value;
     if (index != null) {
       DeepLinkService.pendingTab.value = null;
-      _onTabTapped(index);
+      if (index >= 0 && index < 5) {
+        _onTabTapped(index);
+      }
     }
   }
 
@@ -254,6 +278,8 @@ class _MainScreenState extends State<MainScreen>
     AppNavigationController.instance.onTabSwitchedByBrowser = null;
     WidgetsBinding.instance.removeObserver(this);
     DeepLinkService.pendingTab.removeListener(_onPendingTab);
+    _navCollapseAnim.removeListener(_onNavCollapseChanged);
+    _showFloatingSolidLabels.dispose();
     _badgeController.dispose();
     _webPopStateSub?.cancel();
     _navCollapseController.dispose();
@@ -263,26 +289,34 @@ class _MainScreenState extends State<MainScreen>
   // _shouldPersistTab → MainScreenController.shouldPersistTab
 
   Future<void> _loadSavedTab() async {
+    final epoch = _tabSwitchEpoch;
     if (kIsWeb) {
       final pathname = getWebPathname();
       if (pathname != null) {
         final fromUrl = AppRoutes.tabIndexFromPublicPath(pathname);
-        if (fromUrl != null) {
+        if (fromUrl != null && fromUrl >= 0 && fromUrl < 5) {
           final subRoute = parseTabDeepRoute(
             AppRoutes.subSegmentsFromPublicPath(pathname),
           );
           if (mounted) {
-            setState(() {
-              _currentIndex = fromUrl;
-              _initializedTabs.add(fromUrl);
-            });
+            if (_currentIndex != fromUrl || !_initializedTabs.contains(fromUrl)) {
+              setState(() {
+                _currentIndex = fromUrl;
+                _initializedTabs.add(fromUrl);
+              });
+            }
             SessionScope.of(context).currentTabIndex.value = fromUrl;
             if (fromUrl == CorpusTab.activity.index) {
               _badgeController.markActivityRead();
             }
             if (subRoute != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) async {
-                await _resolveAndPushSubRoute(fromUrl, subRoute);
+                if (!mounted || epoch != _tabSwitchEpoch) return;
+                await _resolveAndPushSubRoute(
+                  fromUrl,
+                  subRoute,
+                  expectedEpoch: epoch,
+                );
               });
             }
           }
@@ -297,8 +331,9 @@ class _MainScreenState extends State<MainScreen>
     }
 
     if (!MainScreenController.shouldPersistTab) return;
-    final savedIndex = await UserSettingsService().getMainTabIndex();
-    if (!mounted) return;
+    final rawIndex = await UserSettingsService().getMainTabIndex();
+    final savedIndex = (rawIndex >= 0 && rawIndex < 5) ? rawIndex : 0;
+    if (!mounted || epoch != _tabSwitchEpoch) return;
     if (DeepLinkService.pendingTab.value != null) {
       _onPendingTab();
       return;
@@ -311,7 +346,11 @@ class _MainScreenState extends State<MainScreen>
     if (savedIndex == CorpusTab.activity.index) {
       _badgeController.markActivityRead();
     }
-      if (kIsWeb) {
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || epoch != _tabSwitchEpoch || _currentIndex != savedIndex) {
+          return;
+        }
         final rootToken =
             AppNavigationController.instance
                 .framesFor(savedIndex)
@@ -323,7 +362,8 @@ class _MainScreenState extends State<MainScreen>
           replace: true,
           state: {'tab': savedIndex, 'depth': 0, 'token': rootToken},
         );
-      }
+      });
+    }
   }
 
   /// Resuelve [subRoute] (con su fetch de datos) y la empuja en la pestaña
@@ -332,10 +372,13 @@ class _MainScreenState extends State<MainScreen>
   /// para no dejar un enlace roto en la barra de direcciones.
   Future<void> _resolveAndPushSubRoute(
     int tabIndex,
-    TabDeepRoute subRoute,
-  ) async {
+    TabDeepRoute subRoute, {
+    required int expectedEpoch,
+  }) async {
     final route = await DeepRouteResolver.buildRoute(subRoute);
-    if (!mounted) return;
+    if (!mounted || expectedEpoch != _tabSwitchEpoch || _currentIndex != tabIndex) {
+      return;
+    }
     final nav = _navigatorKeys[tabIndex].currentState;
     if (nav == null) return;
     if (route == null) {
@@ -359,6 +402,9 @@ class _MainScreenState extends State<MainScreen>
   }
 
   void _onTabTapped(int index) {
+    if (index < 0 || index >= 5) return;
+    _tabSwitchEpoch++;
+    _setNavCollapsed(false);
     final session = SessionScope.of(context);
     if (index == _currentIndex) {
       final truncated =
@@ -663,7 +709,7 @@ class _MainScreenState extends State<MainScreen>
         builder: (context, constraints) {
           final barWidth =
               constraints.maxWidth - 40; // 20px padding a cada lado
-          final isMobileWeb = kIsWeb && constraints.maxWidth <= 800;
+          final isMobileWeb = kIsWeb && constraints.maxWidth <= kDesktopBreakpoint;
           const barHeight = 64.0;
           const bottomMargin = 12.0;
           const totalHeight = barHeight + bottomMargin;
@@ -719,7 +765,9 @@ class _MainScreenState extends State<MainScreen>
                   right: 0,
                   top: 0,
                   height: totalHeight,
-                  child: _buildLiquidGlassBadge(barWidth: barWidth),
+                  child: IgnorePointer(
+                    child: _buildLiquidGlassBadge(barWidth: barWidth),
+                  ),
                 ),
               ],
             ),
@@ -873,96 +921,99 @@ class _MainScreenState extends State<MainScreen>
     );
   }
 
-  Widget _buildSolidNavBar(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: SessionScope.of(context).floatingMobileNav,
-      builder: (context, isFloating, _) {
-        if (!isFloating) {
-          return BottomNavigationBar(
-            currentIndex: _currentIndex,
-            onTap: _onTabTapped,
-            type: BottomNavigationBarType.fixed,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            selectedItemColor: Theme.of(context).colorScheme.primary,
-            unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
-            items: [
-              _solidNavItem(0, 'Inicio'),
-              _solidNavItem(1, 'Explorar'),
-              _solidNavItem(2, 'Actividad', badge: true),
-              _solidNavItem(3, 'Mis juegos'),
-              _solidNavItem(4, 'Perfil', badge: true),
-            ],
-          );
-        }
+  Widget _buildSolidNavBar(BuildContext context, {required bool isFloating}) {
+    if (!isFloating) {
+      return BottomNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: _onTabTapped,
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        selectedItemColor: Theme.of(context).colorScheme.primary,
+        unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        items: [
+          _solidNavItem(0, 'Inicio'),
+          _solidNavItem(1, 'Explorar'),
+          _solidNavItem(2, 'Actividad', badge: true),
+          _solidNavItem(3, 'Mis juegos'),
+          _solidNavItem(4, 'Perfil', badge: true),
+        ],
+      );
+    }
 
-        return RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _navCollapseAnim,
-            builder: (context, _) {
-              final t = _navCollapseAnim.value;
-              const expandedMargin = 20.0;
-              final maxWidth = MediaQuery.sizeOf(context).width;
-              var collapsedMargin = (maxWidth - 240.0) / 2;
-              if (collapsedMargin < 20.0) collapsedMargin = 20.0;
-              final currentMargin =
-                  expandedMargin + (collapsedMargin - expandedMargin) * t;
-              final currentHeight = 66.0 - (18.0 * t); // De 66 a 48
-              final showLabels = t < 0.5;
+    final surfaceHighest = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final navItems = [
+      _solidNavItem(0, 'Inicio'),
+      _solidNavItem(1, 'Explorar'),
+      _solidNavItem(2, 'Actividad', badge: true),
+      _solidNavItem(3, 'Mis juegos'),
+      _solidNavItem(4, 'Perfil', badge: true),
+    ];
 
-              return SafeArea(
-                top: false,
-                child: Container(
-                  height: currentHeight,
-                  margin: EdgeInsets.symmetric(
-                    horizontal: currentMargin,
-                    vertical: 12,
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _navCollapseAnim,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _showFloatingSolidLabels,
+          builder: (context, showLabels, _) {
+            return BottomNavigationBar(
+              elevation: 0,
+              currentIndex: _currentIndex,
+              onTap: _onNavBarItemTapped,
+              type: BottomNavigationBarType.fixed,
+              backgroundColor: Colors.transparent,
+              selectedItemColor: Theme.of(context).colorScheme.primary,
+              unselectedItemColor: Theme.of(
+                context,
+              ).colorScheme.onSurfaceVariant,
+              selectedFontSize: 12,
+              unselectedFontSize: 12,
+              showSelectedLabels: showLabels,
+              showUnselectedLabels: showLabels,
+              items: navItems,
+            );
+          },
+        ),
+        builder: (context, navBarChild) {
+          final t = _navCollapseAnim.value;
+          const expandedMargin = 20.0;
+          final maxWidth = MediaQuery.sizeOf(context).width;
+          var collapsedMargin = (maxWidth - 240.0) / 2;
+          if (collapsedMargin < 20.0) collapsedMargin = 20.0;
+          final currentMargin =
+              expandedMargin + (collapsedMargin - expandedMargin) * t;
+          final currentHeight = 66.0 - (18.0 * t); // De 66 a 48
+
+          return SafeArea(
+            top: false,
+            child: Container(
+              height: currentHeight,
+              margin: EdgeInsets.symmetric(
+                horizontal: currentMargin,
+                vertical: 12,
+              ),
+              decoration: BoxDecoration(
+                color: surfaceHighest,
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.15),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(30),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.15),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(30),
-                    child: OverflowBox(
-                      maxHeight: 66,
-                      alignment: Alignment.topCenter,
-                      child: BottomNavigationBar(
-                        elevation: 0,
-                        currentIndex: _currentIndex,
-                        onTap: _onNavBarItemTapped,
-                        type: BottomNavigationBarType.fixed,
-                        backgroundColor: Colors.transparent,
-                        selectedItemColor: Theme.of(context).colorScheme.primary,
-                        unselectedItemColor: Theme.of(
-                          context,
-                        ).colorScheme.onSurfaceVariant,
-                        selectedFontSize: 12,
-                        unselectedFontSize: 12,
-                        showSelectedLabels: showLabels,
-                        showUnselectedLabels: showLabels,
-                        items: [
-                          _solidNavItem(0, 'Inicio'),
-                          _solidNavItem(1, 'Explorar'),
-                          _solidNavItem(2, 'Actividad', badge: true),
-                          _solidNavItem(3, 'Mis juegos'),
-                          _solidNavItem(4, 'Perfil', badge: true),
-                        ],
-                      ),
-                    ),
-                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: OverflowBox(
+                  maxHeight: 66,
+                  alignment: Alignment.topCenter,
+                  child: navBarChild!,
                 ),
-              );
-            },
-          ),
-        );
-      },
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -1003,12 +1054,12 @@ class _MainScreenState extends State<MainScreen>
     );
   }
 
-  Widget _buildMobileNavBar(BuildContext context) {
+  Widget _buildMobileNavBar(BuildContext context, {required bool isFloatingNav}) {
     final ext = Theme.of(context).extension<CorpusThemeExtension>();
     final style = ext?.navBarStyle ?? NavBarStyle.solid;
     return switch (style) {
       NavBarStyle.liquidGlass => _buildLiquidGlassNavBar(context),
-      NavBarStyle.solid => _buildSolidNavBar(context),
+      NavBarStyle.solid => _buildSolidNavBar(context, isFloating: isFloatingNav),
       NavBarStyle.minimal => _buildMinimalNavBar(context),
       NavBarStyle.persona5Royal => _buildPersona5RoyalNavBar(context),
     };
@@ -1087,6 +1138,9 @@ class _MainScreenState extends State<MainScreen>
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
+    if (_navigatorKeys[_currentIndex].currentState?.canPop() ?? false) {
+      return false;
+    }
     if (notification.metrics.maxScrollExtent < 80) return false;
 
     if (notification is UserScrollNotification) {
@@ -1109,7 +1163,7 @@ class _MainScreenState extends State<MainScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     return PopScope(
       canPop: false,
@@ -1138,7 +1192,28 @@ class _MainScreenState extends State<MainScreen>
       child: EdgeSwipeBackDetector(
         child: ValueListenableBuilder<bool>(
           valueListenable: SessionScope.of(context).floatingMobileNav,
-          builder: (context, isFloatingNav, _) {
+          child: Column(
+            children: [
+              if (isDesktop) _buildTopNavigationBar(context),
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _handleScrollNotification,
+                  child: RepaintBoundary(
+                    child: Stack(
+                      children: [
+                        _buildNavigator(0),
+                        _buildNavigator(1),
+                        _buildNavigator(2),
+                        _buildNavigator(3),
+                        _buildNavigator(4),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          builder: (context, isFloatingNav, bodyChild) {
             final ext = Theme.of(context).extension<CorpusThemeExtension>();
             final navStyle = ext?.navBarStyle ?? NavBarStyle.solid;
             final shouldExtendBody = !isDesktop &&
@@ -1147,27 +1222,10 @@ class _MainScreenState extends State<MainScreen>
                     (navStyle == NavBarStyle.solid && isFloatingNav));
             return Scaffold(
               extendBody: shouldExtendBody,
-              body: Column(
-                children: [
-                  if (isDesktop) _buildTopNavigationBar(context),
-                  Expanded(
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: _handleScrollNotification,
-                      child: Stack(
-                        children: [
-                          _buildNavigator(0),
-                          _buildNavigator(1),
-                          _buildNavigator(2),
-                          _buildNavigator(3),
-                          _buildNavigator(4),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              bottomNavigationBar:
-                  isDesktop ? null : _buildMobileNavBar(context),
+              body: bodyChild,
+              bottomNavigationBar: isDesktop
+                  ? null
+                  : _buildMobileNavBar(context, isFloatingNav: isFloatingNav),
             );
           },
         ),

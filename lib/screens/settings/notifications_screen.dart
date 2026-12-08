@@ -25,6 +25,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       widget.repository ?? NotificationsRepository();
   bool _isLoading = true;
   bool _isSaving = false;
+  int _saveSeq = 0;
+  Future<void> _saveQueue = Future<void>.value();
 
   // Preferencias — valores por defecto son todos true
   bool _friendStartedPlaying = true;
@@ -68,64 +70,94 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Future<void> _savePreferences() async {
-    if (_repo.currentUserId == null) return;
+  bool _getField(String field) {
+    switch (field) {
+      case 'friend_started_playing':
+        return _friendStartedPlaying;
+      case 'friend_finished_game':
+        return _friendFinishedGame;
+      case 'friend_wishlisted_game':
+        return _friendWishlistedGame;
+      case 'new_bundle':
+        return _newBundle;
+      case 'bundle_expiring':
+        return _bundleExpiring;
+      case 'comment_on_review':
+        return _commentOnReview;
+      case 'reply_to_comment':
+        return _replyToComment;
+      default:
+        return true;
+    }
+  }
 
-    setState(() => _isSaving = true);
+  void _setField(String field, bool value) {
+    switch (field) {
+      case 'friend_started_playing':
+        _friendStartedPlaying = value;
+      case 'friend_finished_game':
+        _friendFinishedGame = value;
+      case 'friend_wishlisted_game':
+        _friendWishlistedGame = value;
+      case 'new_bundle':
+        _newBundle = value;
+      case 'bundle_expiring':
+        _bundleExpiring = value;
+      case 'comment_on_review':
+        _commentOnReview = value;
+      case 'reply_to_comment':
+        _replyToComment = value;
+    }
+  }
+
+  // Cambia el switch, serializa el guardado inmediato y revierte si falla
+  Future<void> _toggle(String field, bool value) async {
+    if (_repo.currentUserId == null) return;
+    final previousValue = _getField(field);
+    final seq = ++_saveSeq;
+    setState(() {
+      _setField(field, value);
+      _isSaving = true;
+    });
+
+    final snapshotPayload = {
+      'friend_started_playing': _friendStartedPlaying,
+      'friend_finished_game': _friendFinishedGame,
+      'friend_wishlisted_game': _friendWishlistedGame,
+      'new_bundle': _newBundle,
+      'bundle_expiring': _bundleExpiring,
+      'comment_on_review': _commentOnReview,
+      'reply_to_comment': _replyToComment,
+    };
+
+    late final Future<void> saveFuture;
+    saveFuture = _saveQueue.then((_) async {
+      await _repo.saveNotificationPreferences(snapshotPayload);
+    });
+    _saveQueue = saveFuture.catchError((_) {});
+
     try {
-      await _repo.saveNotificationPreferences({
-        'friend_started_playing': _friendStartedPlaying,
-        'friend_finished_game': _friendFinishedGame,
-        'friend_wishlisted_game': _friendWishlistedGame,
-        'new_bundle': _newBundle,
-        'bundle_expiring': _bundleExpiring,
-        'comment_on_review': _commentOnReview,
-        'reply_to_comment': _replyToComment,
-      });
+      await saveFuture;
     } catch (e) {
       if (mounted) {
+        setState(() {
+          _setField(field, previousValue);
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error guardando preferencias: $e')),
         );
       }
     } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-  // Cambia el switch y guarda inmediatamente
-  Future<void> _toggle(String field, bool value) async {
-    setState(() {
-      switch (field) {
-        case 'friend_started_playing':
-          _friendStartedPlaying = value;
-          break;
-        case 'friend_finished_game':
-          _friendFinishedGame = value;
-          break;
-        case 'friend_wishlisted_game':
-          _friendWishlistedGame = value;
-          break;
-        case 'new_bundle':
-          _newBundle = value;
-          break;
-        case 'bundle_expiring':
-          _bundleExpiring = value;
-          break;
-        case 'comment_on_review':
-          _commentOnReview = value;
-          break;
-        case 'reply_to_comment':
-          _replyToComment = value;
-          break;
+      if (mounted && seq == _saveSeq) {
+        setState(() => _isSaving = false);
       }
-    });
-    await _savePreferences();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isGuest = _repo.currentUserId == null;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -155,31 +187,50 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 right: 16.0,
               ),
               children: [
+                if (isGuest)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      borderRadius: CorpusThemeExtension.of(context).radiusMedium,
+                    ),
+                    child: const Text(
+                      'Inicia sesión para configurar tus preferencias de notificaciones.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 // ── Amigos ────────────────────────────────────────────────
                 _buildSectionHeader('Amigos'),
                 _buildNotifTile(
-                  icon: CorpusIconKind.SportsEsportsOutlined,
+                  icon: CorpusIconKind.sportsEsportsOutlined,
                   iconColor: colorScheme.primary,
                   title: 'Amigo empieza a jugar',
                   subtitle: 'Cuando un amigo inicia un juego nuevo.',
                   value: _friendStartedPlaying,
-                  onChanged: (v) => _toggle('friend_started_playing', v),
+                  onChanged: isGuest
+                      ? null
+                      : (v) => _toggle('friend_started_playing', v),
                 ),
                 _buildNotifTile(
-                  icon: CorpusIconKind.EmojiEventsOutlined,
+                  icon: CorpusIconKind.emojiEventsOutlined,
                   iconColor: Colors.amber,
                   title: 'Amigo termina un juego',
                   subtitle: 'Cuando un amigo marca un juego como completado.',
                   value: _friendFinishedGame,
-                  onChanged: (v) => _toggle('friend_finished_game', v),
+                  onChanged: isGuest
+                      ? null
+                      : (v) => _toggle('friend_finished_game', v),
                 ),
                 _buildNotifTile(
-                  icon: CorpusIconKind.BookmarkAddOutlined,
+                  icon: CorpusIconKind.bookmarkAddOutlined,
                   iconColor: Colors.deepPurpleAccent,
                   title: 'Amigo añade a wishlist',
                   subtitle: 'Cuando un amigo quiere jugar a un juego.',
                   value: _friendWishlistedGame,
-                  onChanged: (v) => _toggle('friend_wishlisted_game', v),
+                  onChanged: isGuest
+                      ? null
+                      : (v) => _toggle('friend_wishlisted_game', v),
                 ),
 
                 const Divider(height: 24, indent: 16, endIndent: 16),
@@ -187,21 +238,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 // ── Bundles ───────────────────────────────────────────────
                 _buildSectionHeader('Bundles'),
                 _buildNotifTile(
-                  icon: CorpusIconKind.RedeemOutlined,
+                  icon: CorpusIconKind.redeemOutlined,
                   iconColor: Colors.green,
                   title: 'Bundle nuevo disponible',
                   subtitle:
                       'Cuando aparece un nuevo bundle en Humble o Fanatical.',
                   value: _newBundle,
-                  onChanged: (v) => _toggle('new_bundle', v),
+                  onChanged: isGuest ? null : (v) => _toggle('new_bundle', v),
                 ),
                 _buildNotifTile(
-                  icon: CorpusIconKind.TimerOutlined,
+                  icon: CorpusIconKind.timerOutlined,
                   iconColor: Colors.orange,
                   title: 'Bundle a punto de caducar',
                   subtitle: 'Aviso 24h antes de que un bundle expire.',
                   value: _bundleExpiring,
-                  onChanged: (v) => _toggle('bundle_expiring', v),
+                  onChanged:
+                      isGuest ? null : (v) => _toggle('bundle_expiring', v),
                 ),
 
                 const Divider(height: 24, indent: 16, endIndent: 16),
@@ -209,21 +261,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 // ── Social ────────────────────────────────────────────────
                 _buildSectionHeader('Social'),
                 _buildNotifTile(
-                  icon: CorpusIconKind.CommentOutlined,
+                  icon: CorpusIconKind.commentOutlined,
                   iconColor: colorScheme.secondary,
                   title: 'Comentario en tu reseña',
                   subtitle: 'Cuando alguien comenta en una de tus reseñas.',
                   value: _commentOnReview,
-                  onChanged: (v) => _toggle('comment_on_review', v),
+                  onChanged:
+                      isGuest ? null : (v) => _toggle('comment_on_review', v),
                 ),
                 _buildNotifTile(
-                  icon: CorpusIconKind.ReplyOutlined,
+                  icon: CorpusIconKind.replyOutlined,
                   iconColor: colorScheme.tertiary,
                   title: 'Respuesta a tu comentario',
                   subtitle:
                       'Cuando alguien te menciona con @tu_usuario en un comentario.',
                   value: _replyToComment,
-                  onChanged: (v) => _toggle('reply_to_comment', v),
+                  onChanged:
+                      isGuest ? null : (v) => _toggle('reply_to_comment', v),
                 ),
 
                 const SizedBox(height: 24),
@@ -235,21 +289,38 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                     child: FilledButton.icon(
                       onPressed: () async {
-                        await NotificationService().requestPermissions();
-                        await NotificationService().saveFcmToken();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Solicitud de notificaciones procesada.',
+                        try {
+                          final granted =
+                              await NotificationService().requestPermissions();
+                          if (granted) {
+                            await NotificationService().saveFcmToken();
+                          }
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  granted
+                                      ? 'Notificaciones activadas en este navegador.'
+                                      : 'No se concedió el permiso de notificaciones.',
+                                ),
+                                duration: const Duration(seconds: 2),
                               ),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'No se pudieron activar las notificaciones: $e',
+                                ),
+                              ),
+                            );
+                          }
                         }
                       },
                       icon: const CorpusTablerIcon(
-                        CorpusIconKind.NotificationsActiveOutlined,
+                        CorpusIconKind.notificationsActiveOutlined,
                       ),
                       label: const Text(
                         'Activar notificaciones en este navegador',
@@ -266,17 +337,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   padding: const EdgeInsets.all(16),
                   child: OutlinedButton.icon(
                     onPressed: () async {
-                      await NotificationService().sendTestNotification();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Notificación de prueba enviada.'),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
+                      try {
+                        final sent =
+                            await NotificationService().sendTestNotification();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                sent
+                                    ? 'Notificación de prueba enviada.'
+                                    : 'No se pudo enviar la notificación de prueba.',
+                              ),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Error enviando notificación de prueba: $e',
+                              ),
+                            ),
+                          );
+                        }
                       }
                     },
-                    icon: const CorpusTablerIcon(CorpusIconKind.NotificationsActiveOutlined),
+                    icon: const CorpusTablerIcon(CorpusIconKind.notificationsActiveOutlined),
                     label: const Text('Enviar notificación de prueba'),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 48),
@@ -329,7 +417,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     required String title,
     required String subtitle,
     required bool value,
-    required ValueChanged<bool> onChanged,
+    required ValueChanged<bool>? onChanged,
   }) {
     return SwitchListTile(
       secondary: Container(

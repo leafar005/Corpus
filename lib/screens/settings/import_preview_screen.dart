@@ -24,6 +24,8 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
   late TabController _tabController;
   String _searchQuery = '';
   String _statusFilter = 'todos';
+  bool _isImporting = false;
+  late final bool _hadAmbiguousOrNotFound;
 
   bool _matchesFilters(CsvGameRow r) {
     if (_statusFilter != 'todos' && r.status.toLowerCase() != _statusFilter) {
@@ -44,20 +46,12 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
       .where((r) => r.matchStatus == 'matched' && r.igdbData != null)
       .toList();
 
-  List<CsvGameRow> get matchedRows =>
-      allMatchedRows.where(_matchesFilters).toList();
-
-  List<CsvGameRow> get ambiguousRows => widget.rows
-      .where((r) => r.matchStatus == 'ambiguous' && _matchesFilters(r))
-      .toList();
-
-  List<CsvGameRow> get notFoundRows => widget.rows
-      .where((r) => r.matchStatus == 'notFound' && _matchesFilters(r))
-      .toList();
-
   @override
   void initState() {
     super.initState();
+    _hadAmbiguousOrNotFound = widget.rows.any(
+      (r) => r.matchStatus == 'ambiguous' || r.matchStatus == 'notFound',
+    );
     _tabController = TabController(length: 3, vsync: this);
   }
 
@@ -68,6 +62,7 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
   }
 
   Future<void> _importData() async {
+    if (_isImporting) return;
     final readyRows = allMatchedRows;
     if (readyRows.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -76,12 +71,21 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
       return;
     }
 
-    showDialog(
+    setState(() => _isImporting = true);
+    var dialogOpen = true;
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
       routeSettings: const RouteSettings(name: 'loading_dialog'),
-      builder: (context) => const Center(child: CircularProgressIndicator()),
-    );
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    ).whenComplete(() {
+      dialogOpen = false;
+    });
 
     try {
       await ImportService.saveImportedGames(
@@ -92,10 +96,10 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
       );
 
       if (mounted) {
-        Navigator.of(
-          context,
-          rootNavigator: true,
-        ).pop(); // Destruye el spinner de carga siempre
+        if (dialogOpen && rootNavigator.mounted && rootNavigator.canPop()) {
+          dialogOpen = false;
+          rootNavigator.pop();
+        }
         SessionScope.of(context).notifyLibraryUpdated();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -104,14 +108,14 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
             ),
           ),
         );
-        Navigator.pop(context); // Cierra la pantalla de revisión
+        Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
-        Navigator.of(
-          context,
-          rootNavigator: true,
-        ).pop(); // Destruye el spinner en caso de error
+        if (dialogOpen && rootNavigator.mounted && rootNavigator.canPop()) {
+          dialogOpen = false;
+          rootNavigator.pop();
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error al guardar en base de datos: $e'),
@@ -120,14 +124,36 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _isImporting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool hasTabs = ambiguousRows.isNotEmpty || notFoundRows.isNotEmpty;
-    final totalMatched = allMatchedRows.length;
-    final isSteamImport = widget.rows.any((r) => r.steamOwned);
+    final allMatched = <CsvGameRow>[];
+    final matched = <CsvGameRow>[];
+    final ambiguous = <CsvGameRow>[];
+    final notFound = <CsvGameRow>[];
+    var isSteamImport = false;
+
+    for (final r in widget.rows) {
+      if (r.steamOwned) isSteamImport = true;
+      if (r.matchStatus == 'matched' && r.igdbData != null) {
+        allMatched.add(r);
+        if (_matchesFilters(r)) matched.add(r);
+      } else if (r.matchStatus == 'ambiguous') {
+        if (_matchesFilters(r)) ambiguous.add(r);
+      } else if (r.matchStatus == 'notFound') {
+        if (_matchesFilters(r)) notFound.add(r);
+      }
+    }
+
+    final bool hasTabs =
+        _hadAmbiguousOrNotFound ||
+        ambiguous.isNotEmpty ||
+        notFound.isNotEmpty;
+    final totalMatched = allMatched.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -137,8 +163,8 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
                 controller: _tabController,
                 tabs: [
                   Tab(text: 'Listos ($totalMatched)'),
-                  Tab(text: 'Dudas (${ambiguousRows.length})'),
-                  Tab(text: 'No encontrados (${notFoundRows.length})'),
+                  Tab(text: 'Dudas (${ambiguous.length})'),
+                  Tab(text: 'No encontrados (${notFound.length})'),
                 ],
               )
             : null,
@@ -154,7 +180,7 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
                   child: TextField(
                     decoration: const InputDecoration(
                       hintText: 'Buscar juego...',
-                      prefixIcon: CorpusTablerIcon(CorpusIconKind.Search),
+                      prefixIcon: CorpusTablerIcon(CorpusIconKind.search),
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
@@ -174,8 +200,7 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
                         isDense: true,
                         border: OutlineInputBorder(),
                       ),
-                      // ignore: deprecated_member_use
-                      value: _statusFilter,
+                      initialValue: _statusFilter,
                       items: const [
                         DropdownMenuItem(value: 'todos', child: Text('Todos')),
                         DropdownMenuItem(
@@ -212,12 +237,12 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
                 ? TabBarView(
                     controller: _tabController,
                     children: [
-                      _buildMatchedTab(matchedRows),
-                      _buildAmbiguousTab(ambiguousRows),
-                      _buildNotFoundTab(notFoundRows),
+                      _buildMatchedTab(matched),
+                      _buildAmbiguousTab(ambiguous),
+                      _buildNotFoundTab(notFound),
                     ],
                   )
-                : _buildMatchedTab(matchedRows),
+                : _buildMatchedTab(matched),
           ),
         ],
       ),
@@ -233,8 +258,10 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               ElevatedButton.icon(
-                onPressed: totalMatched == 0 ? null : _importData,
-                icon: const CorpusTablerIcon(CorpusIconKind.CloudUpload),
+                onPressed: (totalMatched == 0 || _isImporting)
+                    ? null
+                    : _importData,
+                icon: const CorpusTablerIcon(CorpusIconKind.cloudUpload),
                 label: Text('Importar $totalMatched juegos a mi biblioteca'),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
@@ -265,10 +292,10 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
         final row = rows[index];
         final game = row.igdbData!;
         final coverId = (game['cover'] is Map)
-            ? game['cover']['image_id']
+            ? game['cover']['image_id']?.toString()
             : null;
         String coverUrl =
-            game['cover_url'] ?? IGDBService.getCoverUrl(coverId as String?);
+            game['cover_url']?.toString() ?? IGDBService.getCoverUrl(coverId);
         if (coverUrl.isNotEmpty) {
           coverUrl = coverUrl.replaceAll('t_thumb', 't_cover_big');
         }
@@ -300,7 +327,7 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
             subtitle: Text(
               'Estado: ${row.status.toUpperCase()} ${row.rating != null ? "• Nota: ${formatRating(row.rating!)}" : ""}',
             ),
-            trailing: const CorpusTablerIcon(CorpusIconKind.CheckCircle, color: Colors.green),
+            trailing: const CorpusTablerIcon(CorpusIconKind.checkCircle, color: Colors.green),
           ),
         );
       },
@@ -345,13 +372,15 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
                     scrollDirection: Axis.horizontal,
                     itemCount: row.candidates.length,
                     itemBuilder: (context, cIdx) {
-                      final cand = row.candidates[cIdx] as Map<String, dynamic>;
+                      final rawCand = row.candidates[cIdx];
+                      if (rawCand is! Map) return const SizedBox.shrink();
+                      final cand = Map<String, dynamic>.from(rawCand);
                       final coverId = (cand['cover'] is Map)
-                          ? cand['cover']['image_id']
+                          ? cand['cover']['image_id']?.toString()
                           : null;
                       String coverUrl =
-                          cand['cover_url'] ??
-                          IGDBService.getCoverUrl(coverId as String?);
+                          cand['cover_url']?.toString() ??
+                          IGDBService.getCoverUrl(coverId);
                       if (coverUrl.isNotEmpty) {
                         coverUrl = coverUrl.replaceAll(
                           't_thumb',
@@ -359,9 +388,11 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
                         );
                       }
                       int? year;
-                      if (cand['first_release_date'] != null) {
+                      final firstRelTs =
+                          (cand['first_release_date'] as num?)?.toInt();
+                      if (firstRelTs != null) {
                         year = DateTime.fromMillisecondsSinceEpoch(
-                          (cand['first_release_date'] as int) * 1000,
+                          firstRelTs * 1000,
                         ).year;
                       }
 
@@ -428,7 +459,7 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
         return Card(
           margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
           child: ListTile(
-            leading: const CorpusTablerIcon(CorpusIconKind.ErrorOutline, color: Colors.redAccent),
+            leading: const CorpusTablerIcon(CorpusIconKind.errorOutline, color: Colors.redAccent),
             title: Text(
               row.title,
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -446,12 +477,21 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
       gameData: row.igdbData ?? {},
       enrichedData: const {},
       currentRating: row.rating ?? 0.0,
-      currentRatingGameplay: 0.0,
-      currentRatingNarrative: 0.0,
-      currentRatingSoundtrack: 0.0,
-      currentRatingVisuals: 0.0,
+      currentRatingGameplay: row.ratingGameplay ?? 0.0,
+      currentRatingNarrative: row.ratingNarrative ?? 0.0,
+      currentRatingSoundtrack: row.ratingSoundtrack ?? 0.0,
+      currentRatingVisuals: row.ratingVisuals ?? 0.0,
       currentStatus: row.status,
       initialComment: row.comment ?? '',
+      initialCompletionType: row.completionType ?? 'story',
+      initialPlatform: row.platform,
+      initialPlayTimeHours: row.playTimeHours,
+      initialIsReplay: row.isReplay,
+      initialReplayNumber: row.replayNumber,
+      initialPlayedFrom: row.playedFrom,
+      initialPlayedUntil: row.playedUntil,
+      initialProgressPercent: row.progressPercent ?? 0,
+      initialReviewDate: row.reviewDate,
       inLibrary: true,
       onSave:
           ({
@@ -478,11 +518,22 @@ class _ImportPreviewScreenState extends State<ImportPreviewScreen>
           }) async {
             setState(() {
               row.rating = rating > 0 ? rating : null;
+              row.ratingGameplay = ratingGameplay > 0 ? ratingGameplay : null;
+              row.ratingNarrative = ratingNarrative > 0 ? ratingNarrative : null;
+              row.ratingSoundtrack =
+                  ratingSoundtrack > 0 ? ratingSoundtrack : null;
+              row.ratingVisuals = ratingVisuals > 0 ? ratingVisuals : null;
               row.comment = comment;
               row.status = status;
               row.completionType = completionType;
+              row.isReplay = isReplay;
+              row.replayNumber = replayNumber;
               row.platform = platform;
               row.playTimeHours = playTimeHours;
+              row.playedFrom = playedFrom;
+              row.playedUntil = playedUntil;
+              row.progressPercent = progressPercent;
+              row.reviewDate = reviewDate;
             });
             return true;
           },
