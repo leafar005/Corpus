@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/state/session_state.dart';
-import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/design/corpus_empty_state.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 import 'package:corpus/widgets/design/corpus_snackbar.dart';
 import '../../models/models.dart';
 import '../../repositories/game_group_repository.dart';
 import '../../widgets/game_card.dart';
 import 'widgets/game_search_picker_sheet.dart';
+import 'widgets/group_form_dialog.dart';
 
 /// Vista de detalle de una colección.
 ///
@@ -44,6 +45,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   GameGroup? _group;
   bool _loading = true;
+  int _reorderSeq = 0;
   String? _error;
 
   final TextEditingController _searchController = TextEditingController();
@@ -58,7 +60,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     super.initState();
     _load();
     _searchController.addListener(() {
-      setState(() => _searchQuery = _searchController.text.toLowerCase());
+      final next = _searchController.text.toLowerCase();
+      if (next == _searchQuery) return;
+      setState(() => _searchQuery = next);
     });
   }
 
@@ -114,7 +118,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       subtitle: 'Elige entre tus juegos terminados',
     );
 
-    if (game == null) return;
+    if (!mounted || game == null) return;
 
     try {
       await _repository.addGameToGroup(groupId: widget.groupId, game: game);
@@ -161,15 +165,35 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       ),
     );
 
-    if (confirm != true) return;
+    if (!mounted || confirm != true) return;
 
-    await _repository.removeGameFromGroup(item.id);
-    widget.onChanged?.call();
-    await _load();
+    try {
+      await _repository.removeGameFromGroup(item.id);
+      if (!mounted) return;
+      widget.onChanged?.call();
+      await _load();
+    } catch (_) {
+      if (mounted) {
+        showCorpusSnackBar(
+          context,
+          message: 'No se pudo quitar el juego de la colección',
+          variant: CorpusSnackBarVariant.error,
+        );
+      }
+    }
   }
 
-  Future<void> _onReorder(int oldIndex, int newIndex) async {
+  Future<bool> _onReorder(int oldIndex, int newIndex) async {
     final items = List<GameGroupItem>.from(_group?.items ?? []);
+    if (oldIndex < 0 ||
+        oldIndex >= items.length ||
+        newIndex < 0 ||
+        newIndex >= items.length ||
+        oldIndex == newIndex) {
+      return false;
+    }
+    final previousGroup = _group;
+    final seq = ++_reorderSeq;
     final moved = items.removeAt(oldIndex);
     items.insert(newIndex, moved);
 
@@ -177,11 +201,26 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       _group = _group?.copyWith(items: items);
     });
 
-    await _repository.reorderItems(
-      widget.groupId,
-      items.map((i) => i.id).toList(),
-    );
-    widget.onChanged?.call();
+    try {
+      await _repository.reorderItems(
+        widget.groupId,
+        items.map((i) => i.id).toList(),
+      );
+      widget.onChanged?.call();
+      return true;
+    } catch (_) {
+      if (mounted && seq == _reorderSeq) {
+        setState(() {
+          _group = previousGroup;
+        });
+        showCorpusSnackBar(
+          context,
+          message: 'No se pudo guardar el nuevo orden',
+          variant: CorpusSnackBarVariant.error,
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> _openReorderSheet() async {
@@ -197,7 +236,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return SizedBox(
-              height: MediaQuery.of(ctx).size.height * 0.7,
+              height: MediaQuery.sizeOf(ctx).height * 0.7,
               child: Column(
                 children: [
                   const SizedBox(height: 8),
@@ -225,7 +264,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           ),
                         ),
                         IconButton(
-                          icon: const CorpusTablerIcon(CorpusIconKind.Close),
+                          icon: const CorpusTablerIcon(CorpusIconKind.close),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -237,6 +276,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       itemCount: items.length,
                       onReorderItem: (oldIdx, newIdx) async {
                         await _onReorder(oldIdx, newIdx);
+                        if (!ctx.mounted) return;
                         setSheetState(() {
                           items = List<GameGroupItem>.from(
                             _group?.items ?? [],
@@ -251,7 +291,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const CorpusTablerIcon(
-                                CorpusIconKind.DragHandle,
+                                CorpusIconKind.dragHandle,
                               ),
                               const SizedBox(width: 8),
                               if (_isRanked)
@@ -286,7 +326,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         );
       },
     );
-    await _load();
+    if (mounted) {
+      await _load();
+    }
   }
 
   Future<void> _editCollection() async {
@@ -294,74 +336,28 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     final group = _group;
     if (group == null) return;
 
-    final nameCtrl = TextEditingController(text: group.name);
-    final descCtrl = TextEditingController(text: group.description ?? '');
-    bool isRanked = group.isRanked;
-
-    final saved = await showDialog<bool>(
+    final result = await showDialog<GroupFormResult>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setInner) => AlertDialog(
-          title: const Text('Editar colección'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: descCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Descripción (opcional)',
-                  border: OutlineInputBorder(),
-                ),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Colección rankeada'),
-                subtitle: const Text(
-                  'Muestra número de posición (#1, #2…) en cada juego',
-                  style: TextStyle(fontSize: 12),
-                ),
-                value: isRanked,
-                onChanged: (v) => setInner(() => isRanked = v),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (nameCtrl.text.trim().isEmpty) return;
-                Navigator.pop(ctx, true);
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
+      builder: (_) => GroupFormDialog(
+        title: 'Editar colección',
+        confirmLabel: 'Guardar',
+        initialName: group.name,
+        initialDescription: group.description ?? '',
+        initialIsRanked: group.isRanked,
+        rankedSubtitle: 'Muestra número de posición (#1, #2…) en cada juego',
       ),
     );
 
-    if (saved != true || !mounted) return;
+    if (result == null || !mounted) return;
 
     try {
       await _repository.updateGroup(
         groupId: widget.groupId,
-        name: nameCtrl.text.trim(),
-        description: descCtrl.text.trim(),
-        isRanked: isRanked,
+        name: result.name,
+        description: result.description,
+        isRanked: result.isRanked,
       );
+      if (!mounted) return;
       widget.onChanged?.call();
       await _load();
       if (mounted) {
@@ -393,17 +389,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           if (_isOwner) ...[
             if ((_group?.items.length ?? 0) >= 2)
               IconButton(
-                icon: const CorpusTablerIcon(CorpusIconKind.DragHandle),
+                icon: const CorpusTablerIcon(CorpusIconKind.dragHandle),
                 tooltip: 'Reordenar juegos',
                 onPressed: _openReorderSheet,
               ),
             IconButton(
-              icon: const CorpusTablerIcon(CorpusIconKind.EditOutlined),
+              icon: const CorpusTablerIcon(CorpusIconKind.editOutlined),
               tooltip: 'Editar colección',
               onPressed: _editCollection,
             ),
             IconButton(
-              icon: const CorpusTablerIcon(CorpusIconKind.Add),
+              icon: const CorpusTablerIcon(CorpusIconKind.add),
               tooltip: 'Añadir juego',
               onPressed: _addGame,
             ),
@@ -422,19 +418,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     if (_error != null) {
       return Center(
         child: CorpusEmptyState(
-          icon: CorpusIconKind.ErrorOutline,
+          icon: CorpusIconKind.errorOutline,
           title: _error!,
           actionLabel: 'Reintentar',
-          actionIcon: CorpusIconKind.Refresh,
+          actionIcon: CorpusIconKind.refresh,
           onAction: _load,
         ),
       );
     }
 
     final allItems = _group?.items ?? [];
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
     final horizontalPadding = isDesktop ? 40.0 : 16.0;
-    final ext = CorpusThemeExtension.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final description = _group?.description?.trim() ?? '';
 
@@ -501,7 +496,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           CorpusTablerIcon(
-                            CorpusIconKind.EmojiEventsOutlined,
+                            CorpusIconKind.emojiEventsOutlined,
                             size: 13,
                             color: colorScheme.primary,
                           ),
@@ -533,42 +528,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             ),
             child: SizedBox(
               height: 44,
-              child: TextField(
+              child: CorpusSearchField(
                 controller: _searchController,
+                hint: 'Buscar juego en la colección…',
+                showClear: _searchQuery.isNotEmpty,
+                onClear: () => _searchController.clear(),
                 textAlignVertical: TextAlignVertical.center,
-                decoration: InputDecoration(
-                  hintText: 'Buscar juego en la colección…',
-                  prefixIcon: const CorpusTablerIcon(
-                    CorpusIconKind.Search,
-                    size: 20,
-                  ),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const CorpusTablerIcon(
-                            CorpusIconKind.Clear,
-                            size: 18,
-                          ),
-                          onPressed: () => _searchController.clear(),
-                        )
-                      : null,
-                  border: OutlineInputBorder(
-                    borderRadius: ext.radiusMedium,
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: ext.radiusMedium,
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: ext.radiusMedium,
-                    borderSide: BorderSide.none,
-                  ),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 0,
-                  ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 0,
                 ),
               ),
             ),
@@ -578,20 +546,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           child: allItems.isEmpty
               ? Center(
                   child: CorpusEmptyState(
-                    icon: CorpusIconKind.VideogameAsset,
+                    icon: CorpusIconKind.videogameAsset,
                     title: 'Colección vacía',
                     subtitle: _isOwner
                         ? 'Añade juegos a esta colección en el orden que prefieras.'
                         : 'Esta colección aún no tiene juegos.',
                     actionLabel: _isOwner ? 'Añadir juego' : null,
-                    actionIcon: _isOwner ? CorpusIconKind.Add : null,
+                    actionIcon: _isOwner ? CorpusIconKind.add : null,
                     onAction: _isOwner ? _addGame : null,
                   ),
                 )
               : items.isEmpty
                   ? Center(
                       child: CorpusEmptyState(
-                        icon: CorpusIconKind.Search,
+                        icon: CorpusIconKind.search,
                         title: 'Sin resultados',
                         subtitle:
                             'No hay juegos que coincidan con "$_searchQuery".',
@@ -607,6 +575,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   Widget _buildGridView(List<GameGroupItem> items, double horizontalPadding) {
     final allGroupItems = _group?.items ?? [];
+    final rankByItemId = {
+      for (var i = 0; i < allGroupItems.length; i++) allGroupItems[i].id: i + 1,
+    };
 
     return ValueListenableBuilder<int>(
       valueListenable: SessionScope.of(context).mobileGridColumns,
@@ -630,8 +601,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             final game = item.game;
             if (game == null) return const SizedBox.shrink();
 
-            final rawRank = allGroupItems.indexWhere((i) => i.id == item.id);
-            final rankNum = rawRank >= 0 ? rawRank + 1 : index + 1;
+            final rankNum = rankByItemId[item.id] ?? (index + 1);
             final rankColors = _rankBadgeStyle(context, rankNum);
 
             return Stack(
@@ -691,7 +661,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         child: const Padding(
                           padding: EdgeInsets.all(5),
                           child: CorpusTablerIcon(
-                            CorpusIconKind.Close,
+                            CorpusIconKind.close,
                             size: 14,
                             color: Colors.white,
                           ),

@@ -80,7 +80,7 @@ void main() {
             // Limpiar búsqueda y verificar recuperación completa.
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await harness.pumpUntilFound(
               tester,
@@ -156,7 +156,7 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await harness.pumpUntilFound(
               tester,
@@ -213,7 +213,7 @@ void main() {
               (w) =>
                   w is IconButton &&
                   w.icon is CorpusTablerIcon &&
-                  (w.icon as CorpusTablerIcon).kind == CorpusIconKind.Close,
+                  (w.icon as CorpusTablerIcon).kind == CorpusIconKind.close,
             );
             await harness.tapWhenReady(tester, closeReorder, useLast: true);
             await harness.settleFrames(tester, count: 6);
@@ -221,7 +221,7 @@ void main() {
             // Quitar uno de los juegos de la colección.
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Close).first,
+              harness.findCorpusIcon(CorpusIconKind.close).first,
             );
             await harness.pumpUntilFound(
               tester,
@@ -398,7 +398,7 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await harness.pumpUntilFound(
               tester,
@@ -420,7 +420,7 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.EditOutlined),
+              harness.findCorpusIcon(CorpusIconKind.editOutlined),
             );
             await harness.pumpUntilFound(
               tester,

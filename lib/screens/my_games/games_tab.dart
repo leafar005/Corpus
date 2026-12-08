@@ -9,6 +9,7 @@ import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/design/corpus_empty_state.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 import 'package:corpus/widgets/game_card.dart';
 
 /// Tab "Juegos" en Mis juegos: dos secciones (Jugando + Por jugar).
@@ -38,6 +39,7 @@ class GamesTabState extends State<GamesTab> {
   Map<int, String> _completionTypeMap = {};
   final Set<int> _healedGameIds = <int>{};
   bool _loading = true;
+  int _loadEpoch = 0;
   String? _error;
 
   final TextEditingController _searchController = TextEditingController();
@@ -48,8 +50,21 @@ class GamesTabState extends State<GamesTab> {
     super.initState();
     _load();
     _searchController.addListener(() {
-      setState(() => _searchQuery = _searchController.text.trim().toLowerCase());
+      final next = _searchController.text.trim().toLowerCase();
+      if (next == _searchQuery) return;
+      setState(() => _searchQuery = next);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant GamesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) {
+      _healedGameIds.clear();
+      _searchQuery = '';
+      _searchController.clear();
+      _load();
+    }
   }
 
   @override
@@ -69,24 +84,39 @@ class GamesTabState extends State<GamesTab> {
   }
 
   Future<void> _load() async {
+    final epoch = ++_loadEpoch;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final result = await _reviewRepo.fetchActiveMyGames(widget.userId);
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
+
+      List<UserGame> normalizeGames(List<UserGame> list) {
+        return list.map((item) {
+          final baseGame =
+              item.game ?? Game(igdbId: item.gameId, title: 'Sin título');
+          final game = item.isSteamOnly && !baseGame.isSteamOnly
+              ? baseGame.copyWith(isSteamOnly: true)
+              : baseGame;
+          return identical(game, item.game) ? item : item.copyWith(game: game);
+        }).toList();
+      }
+
+      final normalizedPlaying = normalizeGames(result.playing);
+      final normalizedToPlay = normalizeGames(result.toPlay);
 
       setState(() {
-        _playing = result.playing;
-        _toPlay = result.toPlay;
+        _playing = normalizedPlaying;
+        _toPlay = normalizedToPlay;
         _completionTypeMap = result.completionTypeMap;
         _loading = false;
       });
 
-      unawaited(_healIncompleteGames([...result.playing, ...result.toPlay]));
+      unawaited(_healIncompleteGames([...normalizedPlaying, ...normalizedToPlay]));
     } catch (_) {
-      if (mounted) {
+      if (mounted && epoch == _loadEpoch) {
         setState(() {
           _loading = false;
           _error = 'No se pudieron cargar tus juegos.';
@@ -169,10 +199,10 @@ class GamesTabState extends State<GamesTab> {
         hasScrollBody: false,
         child: Center(
           child: CorpusEmptyState(
-            icon: CorpusIconKind.ErrorOutline,
+            icon: CorpusIconKind.errorOutline,
             title: _error!,
             actionLabel: 'Reintentar',
-            actionIcon: CorpusIconKind.Refresh,
+            actionIcon: CorpusIconKind.refresh,
             onAction: _load,
           ),
         ),
@@ -184,7 +214,7 @@ class GamesTabState extends State<GamesTab> {
         hasScrollBody: false,
         child: Center(
           child: CorpusEmptyState(
-            icon: CorpusIconKind.Gamepad,
+            icon: CorpusIconKind.gamepad,
             title: 'No tienes juegos en curso ni pendientes',
             subtitle:
                 'Marca juegos como «Jugando» o «Por jugar» desde su ficha para verlos aquí.',
@@ -193,10 +223,8 @@ class GamesTabState extends State<GamesTab> {
       );
     }
 
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
     final horizontalPadding = isDesktop ? 40.0 : 16.0;
-    final ext = CorpusThemeExtension.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
 
     final filteredPlaying = _filterGames(_playing);
     final filteredToPlay = _filterGames(_toPlay);
@@ -215,42 +243,15 @@ class GamesTabState extends State<GamesTab> {
               ),
               child: SizedBox(
                 height: 44,
-                child: TextField(
+                child: CorpusSearchField(
                   controller: _searchController,
+                  hint: 'Filtrar juegos en curso o por jugar…',
+                  showClear: _searchQuery.isNotEmpty,
+                  onClear: () => _searchController.clear(),
                   textAlignVertical: TextAlignVertical.center,
-                  decoration: InputDecoration(
-                    hintText: 'Filtrar juegos en curso o por jugar…',
-                    prefixIcon: const CorpusTablerIcon(
-                      CorpusIconKind.Search,
-                      size: 20,
-                    ),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const CorpusTablerIcon(
-                              CorpusIconKind.Clear,
-                              size: 18,
-                            ),
-                            onPressed: () => _searchController.clear(),
-                          )
-                        : null,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 0,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: ext.radiusMedium,
-                      borderSide: BorderSide.none,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: ext.radiusMedium,
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: ext.radiusMedium,
-                      borderSide: BorderSide.none,
-                    ),
-                    filled: true,
-                    fillColor: colorScheme.surfaceContainerHighest,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 0,
                   ),
                 ),
               ),
@@ -258,7 +259,7 @@ class GamesTabState extends State<GamesTab> {
           ),
         ..._buildSection(
           title: 'Jugando',
-          icon: CorpusIconKind.SportsEsports,
+          icon: CorpusIconKind.sportsEsports,
           games: filteredPlaying,
           totalCount: _playing.length,
           horizontalPadding: horizontalPadding,
@@ -268,7 +269,7 @@ class GamesTabState extends State<GamesTab> {
         ),
         ..._buildSection(
           title: 'Por jugar',
-          icon: CorpusIconKind.Bookmark,
+          icon: CorpusIconKind.bookmark,
           games: filteredToPlay,
           totalCount: _toPlay.length,
           horizontalPadding: horizontalPadding,
@@ -393,13 +394,10 @@ class GamesTabState extends State<GamesTab> {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final item = games[index];
-                    final baseGame =
+                    final game =
                         item.game ??
                         Game(igdbId: item.gameId, title: 'Sin título');
                     final rating = item.rating ?? 0.0;
-                    final game = item.isSteamOnly && !baseGame.isSteamOnly
-                        ? baseGame.copyWith(isSteamOnly: true)
-                        : baseGame;
 
                     return GameCard(
                       game: game,

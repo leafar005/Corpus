@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/models.dart';
+import '../services/igdb_service.dart';
 import '../utils/postgrest_utils.dart';
 import '../utils/shelf_platforms.dart';
+import 'auth_repository.dart';
 
 /// Un juego en la estantería con la plataforma concreta de esa "caja".
 @immutable
@@ -59,6 +61,15 @@ class CollectionRepository {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Stream de cambios de autenticación mapeados al enum de dominio.
+  Stream<CorpusAuthChangeEvent> get onAuthEvent {
+    final client = _clientOrNull;
+    if (client == null) return const Stream<CorpusAuthChangeEvent>.empty();
+    return client.auth.onAuthStateChange.map(
+      (state) => mapSupabaseAuthEvent(state.event),
+    );
   }
 
   final Map<String, Future<void>> _platformWriteLocks = {};
@@ -445,5 +456,22 @@ class CollectionRepository {
     } catch (e) {
       debugPrint('[CollectionRepository] Error guardando plataformas cache: $e');
     }
+  }
+
+  /// Resuelve las plataformas de [gameId] vía IGDB y las cachea en catálogo.
+  Future<List<String>> resolveAndCacheGamePlatforms(int gameId) async {
+    final igdbGame = await IGDBService.getGameById(gameId);
+    final rawPlatforms = igdbGame?['platforms'];
+    if (rawPlatforms is! List || rawPlatforms.isEmpty) return const [];
+    final platformNames = rawPlatforms
+        .map((p) => p is Map ? p['name']?.toString() : p?.toString())
+        .whereType<String>()
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (platformNames.isNotEmpty) {
+      await cacheResolvedGamePlatforms(gameId, platformNames);
+    }
+    return platformNames;
   }
 }

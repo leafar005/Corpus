@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/utils/igdb_constants.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/design/corpus_empty_state.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 import 'package:corpus/widgets/design/corpus_snackbar.dart';
 import '../../models/models.dart';
 import 'game_groups_controller.dart';
 import 'group_detail_screen.dart';
+import 'widgets/group_form_dialog.dart';
 
 class GroupsTab extends StatefulWidget {
   const GroupsTab({
@@ -26,9 +29,11 @@ class GroupsTab extends StatefulWidget {
 }
 
 class GroupsTabState extends State<GroupsTab> {
-  late final GameGroupsController _controller;
+  late GameGroupsController _controller;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  SessionState? _session;
+  bool _suppressNextGroupsSignal = false;
 
   bool get _isOwner => _controller.currentUserId == widget.userId;
 
@@ -40,8 +45,48 @@ class GroupsTabState extends State<GroupsTab> {
     _controller = GameGroupsController(userId: widget.userId);
     _controller.addListener(_onUpdate);
     _searchController.addListener(() {
-      setState(() => _searchQuery = _searchController.text.toLowerCase());
+      final next = _searchController.text.toLowerCase();
+      if (next == _searchQuery) return;
+      setState(() => _searchQuery = next);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextSession = SessionScope.maybeOf(context);
+    if (!identical(nextSession, _session)) {
+      _session?.groupsUpdate.removeListener(_onGroupsSignal);
+      _session = nextSession;
+      _session?.groupsUpdate.addListener(_onGroupsSignal);
+    }
+  }
+
+  void _onGroupsSignal() {
+    if (!mounted || !_isOwner) return;
+    if (_suppressNextGroupsSignal) {
+      _suppressNextGroupsSignal = false;
+      return;
+    }
+    _controller.load(silent: true);
+  }
+
+  void _notifyGroupsChanged() {
+    _suppressNextGroupsSignal = true;
+    _session?.notifyGroupsUpdated();
+  }
+
+  @override
+  void didUpdateWidget(covariant GroupsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) {
+      _controller.removeListener(_onUpdate);
+      _controller.dispose();
+      _controller = GameGroupsController(userId: widget.userId);
+      _controller.addListener(_onUpdate);
+      _searchQuery = '';
+      _searchController.clear();
+    }
   }
 
   void _onUpdate() {
@@ -50,6 +95,7 @@ class GroupsTabState extends State<GroupsTab> {
 
   @override
   void dispose() {
+    _session?.groupsUpdate.removeListener(_onGroupsSignal);
     _controller.removeListener(_onUpdate);
     _controller.dispose();
     _searchController.dispose();
@@ -69,9 +115,9 @@ class GroupsTabState extends State<GroupsTab> {
 
   Future<void> openCreateGroupDialog() async {
     if (!_isOwner) return;
-    final result = await showDialog<_GroupFormResult>(
+    final result = await showDialog<GroupFormResult>(
       context: context,
-      builder: (_) => const _GroupFormDialog(
+      builder: (_) => const GroupFormDialog(
         title: 'Nueva colección',
         confirmLabel: 'Crear',
         nameHintText: 'Ej. Saga Souls, Backlog PS5',
@@ -88,6 +134,7 @@ class GroupsTabState extends State<GroupsTab> {
 
     if (!mounted) return;
     if (group != null) {
+      _notifyGroupsChanged();
       await _openGroupDetail(group);
     } else {
       showCorpusSnackBar(
@@ -100,9 +147,9 @@ class GroupsTabState extends State<GroupsTab> {
 
   Future<void> _openEditGroupDialog(GameGroup group) async {
     if (!_isOwner) return;
-    final result = await showDialog<_GroupFormResult>(
+    final result = await showDialog<GroupFormResult>(
       context: context,
-      builder: (_) => _GroupFormDialog(
+      builder: (_) => GroupFormDialog(
         title: 'Editar colección',
         confirmLabel: 'Guardar',
         initialName: group.name,
@@ -122,6 +169,7 @@ class GroupsTabState extends State<GroupsTab> {
 
     if (!mounted) return;
     if (updated != null) {
+      _notifyGroupsChanged();
       showCorpusSnackBar(
         context,
         message: 'Colección actualizada',
@@ -148,7 +196,7 @@ class GroupsTabState extends State<GroupsTab> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             return SizedBox(
-              height: MediaQuery.of(ctx).size.height * 0.65,
+              height: MediaQuery.sizeOf(ctx).height * 0.65,
               child: Column(
                 children: [
                   const SizedBox(height: 8),
@@ -175,7 +223,7 @@ class GroupsTabState extends State<GroupsTab> {
                           ),
                         ),
                         IconButton(
-                          icon: const CorpusTablerIcon(CorpusIconKind.Close),
+                          icon: const CorpusTablerIcon(CorpusIconKind.close),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -188,17 +236,28 @@ class GroupsTabState extends State<GroupsTab> {
                       onReorderItem: (oldIdx, newIdx) async {
                         final rawNewIdx =
                             oldIdx < newIdx ? newIdx + 1 : newIdx;
-                        await _controller.reorderGroups(oldIdx, rawNewIdx);
+                        final ok = await _controller.reorderGroups(
+                          oldIdx,
+                          rawNewIdx,
+                        );
+                        if (!ctx.mounted) return;
                         setSheetState(() {
                           groups = List<GameGroup>.from(_controller.groups);
                         });
+                        if (!ok && mounted) {
+                          showCorpusSnackBar(
+                            context,
+                            message: 'No se pudo guardar el nuevo orden',
+                            variant: CorpusSnackBarVariant.error,
+                          );
+                        }
                       },
                       itemBuilder: (ctx, index) {
                         final g = groups[index];
                         return ListTile(
                           key: ValueKey(g.id),
                           leading: const CorpusTablerIcon(
-                            CorpusIconKind.DragHandle,
+                            CorpusIconKind.dragHandle,
                           ),
                           title: Text(
                             g.name,
@@ -238,7 +297,10 @@ class GroupsTabState extends State<GroupsTab> {
         ),
       ),
     );
-    if (mounted && hasChanged) await _controller.load(silent: true);
+    if (mounted && hasChanged) {
+      _notifyGroupsChanged();
+      await _controller.load(silent: true);
+    }
   }
 
   @override
@@ -255,10 +317,10 @@ class GroupsTabState extends State<GroupsTab> {
         hasScrollBody: false,
         child: Center(
           child: CorpusEmptyState(
-            icon: CorpusIconKind.ErrorOutline,
+            icon: CorpusIconKind.errorOutline,
             title: _controller.errorMessage ?? 'Error al cargar colecciones',
             actionLabel: 'Reintentar',
-            actionIcon: CorpusIconKind.Refresh,
+            actionIcon: CorpusIconKind.refresh,
             onAction: _controller.load,
           ),
         ),
@@ -275,7 +337,7 @@ class GroupsTabState extends State<GroupsTab> {
             mainAxisSize: MainAxisSize.min,
             children: [
               CorpusEmptyState(
-                icon: CorpusIconKind.CollectionsBookmarkOutlined,
+                icon: CorpusIconKind.collectionsBookmarkOutlined,
                 title: 'Sin colecciones todavía',
                 subtitle: _canCreate
                     ? 'Crea listas para organizar sagas, tops rankeados o lo que quieras jugar después.'
@@ -284,7 +346,7 @@ class GroupsTabState extends State<GroupsTab> {
               if (_canCreate)
                 OutlinedButton.icon(
                   onPressed: openCreateGroupDialog,
-                  icon: const CorpusTablerIcon(CorpusIconKind.Add, size: 18),
+                  icon: const CorpusTablerIcon(CorpusIconKind.add, size: 18),
                   label: const Text('Nueva colección'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colorScheme.onSurface,
@@ -304,7 +366,9 @@ class GroupsTabState extends State<GroupsTab> {
       );
     }
 
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth > kDesktopBreakpoint;
+    final compactHeader = screenWidth < 390 && _canCreate && _controller.groups.length >= 2;
     final horizontalPadding = isDesktop ? 40.0 : 16.0;
     final ext = CorpusThemeExtension.of(context);
     final colorScheme = Theme.of(context).colorScheme;
@@ -327,42 +391,15 @@ class GroupsTabState extends State<GroupsTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: CorpusSearchField(
                       controller: _searchController,
+                      hint: 'Buscar colección…',
+                      showClear: _searchQuery.isNotEmpty,
+                      onClear: () => _searchController.clear(),
                       textAlignVertical: TextAlignVertical.center,
-                      decoration: InputDecoration(
-                        hintText: 'Buscar colección…',
-                        prefixIcon: const CorpusTablerIcon(
-                          CorpusIconKind.Search,
-                          size: 20,
-                        ),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const CorpusTablerIcon(
-                                  CorpusIconKind.Clear,
-                                  size: 18,
-                                ),
-                                onPressed: () => _searchController.clear(),
-                              )
-                            : null,
-                        border: OutlineInputBorder(
-                          borderRadius: ext.radiusMedium,
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: ext.radiusMedium,
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: ext.radiusMedium,
-                          borderSide: BorderSide.none,
-                        ),
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHighest,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 0,
-                        ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 0,
                       ),
                     ),
                   ),
@@ -380,7 +417,7 @@ class GroupsTabState extends State<GroupsTab> {
                             onTap: _openReorderGroupsSheet,
                             child: Center(
                               child: CorpusTablerIcon(
-                                CorpusIconKind.DragHandle,
+                                CorpusIconKind.dragHandle,
                                 size: 20,
                                 color: colorScheme.onSurface,
                               ),
@@ -392,32 +429,39 @@ class GroupsTabState extends State<GroupsTab> {
                   ],
                   if (_canCreate) ...[
                     const SizedBox(width: 8),
-                    Material(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: ext.radiusMedium,
-                      child: InkWell(
+                    Tooltip(
+                      message: 'Nueva colección',
+                      child: Material(
+                        color: colorScheme.surfaceContainerHighest,
                         borderRadius: ext.radiusMedium,
-                        onTap: openCreateGroupDialog,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CorpusTablerIcon(
-                                CorpusIconKind.Add,
-                                size: 18,
-                                color: colorScheme.onSurface,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Nueva',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
+                        child: InkWell(
+                          borderRadius: ext.radiusMedium,
+                          onTap: openCreateGroupDialog,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: compactHeader ? 12 : 14,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CorpusTablerIcon(
+                                  CorpusIconKind.add,
+                                  size: 18,
                                   color: colorScheme.onSurface,
                                 ),
-                              ),
-                            ],
+                                if (!compactHeader) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Nueva',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -433,7 +477,7 @@ class GroupsTabState extends State<GroupsTab> {
           const SliverToBoxAdapter(
             child: Center(
               child: CorpusEmptyState(
-                icon: CorpusIconKind.Search,
+                icon: CorpusIconKind.search,
                 title: 'Sin resultados',
                 subtitle: 'No hay colecciones que coincidan con la búsqueda.',
               ),
@@ -484,10 +528,18 @@ class GroupsTabState extends State<GroupsTab> {
                       );
                       if (confirm == true) {
                         final ok = await _controller.deleteGroup(group.id);
-                        if (context.mounted && ok) {
+                        if (!context.mounted) return;
+                        if (ok) {
+                          _notifyGroupsChanged();
                           showCorpusSnackBar(
                             context,
                             message: 'Colección eliminada',
+                          );
+                        } else {
+                          showCorpusSnackBar(
+                            context,
+                            message: 'No se pudo eliminar la colección',
+                            variant: CorpusSnackBarVariant.error,
                           );
                         }
                       }
@@ -573,7 +625,7 @@ class _GroupCard extends StatelessWidget {
                         child: PopupMenuButton<String>(
                           padding: EdgeInsets.zero,
                           icon: CorpusTablerIcon(
-                            CorpusIconKind.MoreVert,
+                            CorpusIconKind.moreVert,
                             size: 18,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -591,7 +643,7 @@ class _GroupCard extends StatelessWidget {
                               child: Row(
                                 children: [
                                   CorpusTablerIcon(
-                                    CorpusIconKind.EditOutlined,
+                                    CorpusIconKind.editOutlined,
                                     size: 18,
                                   ),
                                   SizedBox(width: 10),
@@ -604,7 +656,7 @@ class _GroupCard extends StatelessWidget {
                               child: Row(
                                 children: [
                                   CorpusTablerIcon(
-                                    CorpusIconKind.Delete,
+                                    CorpusIconKind.delete,
                                     size: 18,
                                     color: colorScheme.error,
                                   ),
@@ -672,7 +724,7 @@ class _GroupCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             CorpusTablerIcon(
-                              CorpusIconKind.EmojiEventsOutlined,
+                              CorpusIconKind.emojiEventsOutlined,
                               size: 11,
                               color: colorScheme.primary,
                             ),
@@ -721,7 +773,7 @@ class _CoverMosaic2x2 extends StatelessWidget {
         ),
         child: Center(
           child: CorpusTablerIcon(
-            CorpusIconKind.CollectionsBookmarkOutlined,
+            CorpusIconKind.collectionsBookmarkOutlined,
             size: 32,
             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
           ),
@@ -729,7 +781,11 @@ class _CoverMosaic2x2 extends StatelessWidget {
       );
     }
 
-    Widget buildCoverTile(Game game, {double borderRadius = 6}) {
+    Widget buildCoverTile(
+      Game game, {
+      double borderRadius = 6,
+      int cacheWidth = 180,
+    }) {
       final coverUrl = game.coverUrl;
       return ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
@@ -737,13 +793,13 @@ class _CoverMosaic2x2 extends StatelessWidget {
             ? CorpusNetworkImage(
                 url: coverUrl,
                 fit: BoxFit.cover,
-                cacheWidth: 400,
+                cacheWidth: cacheWidth,
               )
             : Container(
                 color: colorScheme.surfaceContainerHighest,
                 child: Center(
                   child: CorpusTablerIcon(
-                    CorpusIconKind.VideogameAsset,
+                    CorpusIconKind.videogameAsset,
                     size: 18,
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -754,7 +810,7 @@ class _CoverMosaic2x2 extends StatelessWidget {
 
     // 1 juego: portada completa 3:4 ocupando todo el marco
     if (previews.length == 1) {
-      return buildCoverTile(previews[0], borderRadius: 8);
+      return buildCoverTile(previews[0], borderRadius: 8, cacheWidth: 360);
     }
 
     // 4+ juegos: cuadrícula 2×2 exacta donde cada celda mantiene proporción 3:4
@@ -867,111 +923,6 @@ class _CoverMosaic2x2 extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-typedef _GroupFormResult = ({String name, String description, bool isRanked});
-
-class _GroupFormDialog extends StatefulWidget {
-  const _GroupFormDialog({
-    required this.title,
-    required this.confirmLabel,
-    this.initialName = '',
-    this.initialDescription = '',
-    this.initialIsRanked = false,
-    this.nameHintText,
-  });
-
-  final String title;
-  final String confirmLabel;
-  final String initialName;
-  final String initialDescription;
-  final bool initialIsRanked;
-  final String? nameHintText;
-
-  @override
-  State<_GroupFormDialog> createState() => _GroupFormDialogState();
-}
-
-class _GroupFormDialogState extends State<_GroupFormDialog> {
-  late final TextEditingController _nameController;
-  late final TextEditingController _descController;
-  late bool _isRanked;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.initialName);
-    _descController = TextEditingController(text: widget.initialDescription);
-    _isRanked = widget.initialIsRanked;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _descController.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final name = _nameController.text.trim();
-    if (name.isEmpty) return;
-    Navigator.pop<_GroupFormResult>(context, (
-      name: name,
-      description: _descController.text.trim(),
-      isRanked: _isRanked,
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _nameController,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: 'Nombre',
-              hintText: widget.nameHintText,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _descController,
-            decoration: const InputDecoration(
-              labelText: 'Descripción (opcional)',
-              border: OutlineInputBorder(),
-            ),
-            maxLines: 2,
-          ),
-          const SizedBox(height: 12),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Colección rankeada'),
-            subtitle: const Text(
-              'Los juegos tendrán un número de posición (#1, #2…)',
-              style: TextStyle(fontSize: 12),
-            ),
-            value: _isRanked,
-            onChanged: (v) => setState(() => _isRanked = v),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(widget.confirmLabel),
-        ),
-      ],
     );
   }
 }

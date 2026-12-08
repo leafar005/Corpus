@@ -6,6 +6,7 @@ import 'package:corpus/utils/shelf_platforms.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/design/corpus_empty_state.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 import 'package:corpus/widgets/game_card.dart';
 
 import '../../repositories/collection_repository.dart';
@@ -23,12 +24,14 @@ class CollectionTab extends StatefulWidget {
     this.showInlineActions = true,
     this.horizontalPadding,
     this.repository,
+    this.onLoadingChanged,
   });
 
   final String userId;
   final bool showInlineActions;
   final double? horizontalPadding;
   final CollectionRepository? repository;
+  final ValueChanged<bool>? onLoadingChanged;
 
   @override
   State<CollectionTab> createState() => CollectionTabState();
@@ -40,6 +43,7 @@ class CollectionTabState extends State<CollectionTab> {
 
   List<ShelfItem> _items = [];
   bool _loading = true;
+  int _loadEpoch = 0;
   String? _error;
   bool _spineView = true; // true = lomo de juego físico, false = GameCards
 
@@ -56,8 +60,21 @@ class CollectionTabState extends State<CollectionTab> {
     super.initState();
     reload();
     _searchController.addListener(() {
-      setState(() => _searchQuery = _searchController.text.trim());
+      final next = _searchController.text.trim();
+      if (next == _searchQuery) return;
+      setState(() => _searchQuery = next);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant CollectionTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) {
+      _selectedPlatform = null;
+      _searchQuery = '';
+      _searchController.clear();
+      _load();
+    }
   }
 
   @override
@@ -95,15 +112,25 @@ class CollectionTabState extends State<CollectionTab> {
 
   Future<void> openBulkAdd() => _openBulkAdd();
 
+  void _notifyLoadingChanged(bool value) {
+    final cb = widget.onLoadingChanged;
+    if (cb == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) cb(value);
+    });
+  }
+
   Future<void> _load() async {
+    final epoch = ++_loadEpoch;
     setState(() {
       _loading = true;
       _error = null;
     });
+    _notifyLoadingChanged(true);
 
     try {
       final items = await _repository.fetchShelfGames(widget.userId);
-      if (mounted) {
+      if (mounted && epoch == _loadEpoch) {
         setState(() {
           _items = items;
           if (_selectedPlatform != null &&
@@ -112,13 +139,15 @@ class CollectionTabState extends State<CollectionTab> {
           }
           _loading = false;
         });
+        _notifyLoadingChanged(false);
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && epoch == _loadEpoch) {
         setState(() {
           _loading = false;
           _error = 'No se pudo cargar la estantería';
         });
+        _notifyLoadingChanged(false);
       }
     }
   }
@@ -145,65 +174,76 @@ class CollectionTabState extends State<CollectionTab> {
 
   Future<void> _editItemPlatforms(ShelfItem item) async {
     if (!_isOwner) return;
-    final owned = await _repository.fetchOwnedPlatforms(
-      widget.userId,
-      item.game.igdbId,
-    );
-
-    if (!mounted) return;
-
-    final suggestions = await _repository.fetchPlatformSuggestionsForGame(
-      userId: widget.userId,
-      gameId: item.game.igdbId,
-      alreadyOwned: owned,
-      knownGamePlatforms: item.game.platforms,
-    );
-    if (!mounted) return;
-
-    final result = await showPlatformPickerSheet(
-      context: context,
-      gameTitle: item.game.title,
-      initialSelected: owned,
-      suggestedPlatforms: suggestions.suggestedPlatforms,
-      gamePlatforms: suggestions.igdbPlatforms,
-      gameId: item.game.igdbId,
-    );
-
-    if (!mounted || result == null) return;
-
-    await _repository.setPlatformsForGame(
-      userId: widget.userId,
-      gameId: item.game.igdbId,
-      selectedPlatforms: result,
-      currentOwnedPlatforms: owned,
-    );
-
-    if (!mounted) return;
-    final targetPlatforms = result.toSet();
-    final existingPlatformsForGame = _items
-        .where((i) => i.game.igdbId == item.game.igdbId)
-        .map((i) => i.platformName)
-        .toSet();
-
-    setState(() {
-      _items.removeWhere(
-        (i) =>
-            i.game.igdbId == item.game.igdbId &&
-            !targetPlatforms.contains(i.platformName),
+    try {
+      final owned = await _repository.fetchOwnedPlatforms(
+        widget.userId,
+        item.game.igdbId,
       );
-      final toInsert = [
-        for (final p in result)
-          if (!existingPlatformsForGame.contains(p))
-            ShelfItem(game: item.game, platformName: p),
-      ];
-      if (toInsert.isNotEmpty) {
-        _items.insertAll(0, toInsert);
+
+      if (!mounted) return;
+
+      final suggestions = await _repository.fetchPlatformSuggestionsForGame(
+        userId: widget.userId,
+        gameId: item.game.igdbId,
+        alreadyOwned: owned,
+        knownGamePlatforms: item.game.platforms,
+      );
+      if (!mounted) return;
+
+      final result = await showPlatformPickerSheet(
+        context: context,
+        gameTitle: item.game.title,
+        initialSelected: owned,
+        suggestedPlatforms: suggestions.suggestedPlatforms,
+        gamePlatforms: suggestions.igdbPlatforms,
+        gameId: item.game.igdbId,
+      );
+
+      if (!mounted || result == null) return;
+
+      await _repository.setPlatformsForGame(
+        userId: widget.userId,
+        gameId: item.game.igdbId,
+        selectedPlatforms: result,
+        currentOwnedPlatforms: owned,
+      );
+
+      if (!mounted) return;
+      final targetPlatforms = result.toSet();
+      final existingPlatformsForGame = _items
+          .where((i) => i.game.igdbId == item.game.igdbId)
+          .map((i) => i.platformName)
+          .toSet();
+
+      setState(() {
+        _items.removeWhere(
+          (i) =>
+              i.game.igdbId == item.game.igdbId &&
+              !targetPlatforms.contains(i.platformName),
+        );
+        final toInsert = [
+          for (final p in result)
+            if (!existingPlatformsForGame.contains(p))
+              ShelfItem(game: item.game, platformName: p),
+        ];
+        if (toInsert.isNotEmpty) {
+          _items.insertAll(0, toInsert);
+        }
+        if (_selectedPlatform != null &&
+            !_items.any((i) => i.platformName == _selectedPlatform)) {
+          _selectedPlatform = null;
+        }
+      });
+    } catch (e) {
+      debugPrint('[CollectionTab] Error editing item platforms: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudieron actualizar las plataformas.'),
+          ),
+        );
       }
-      if (_selectedPlatform != null &&
-          !_items.any((i) => i.platformName == _selectedPlatform)) {
-        _selectedPlatform = null;
-      }
-    });
+    }
   }
 
   @override
@@ -220,10 +260,10 @@ class CollectionTabState extends State<CollectionTab> {
         hasScrollBody: false,
         child: Center(
           child: CorpusEmptyState(
-            icon: CorpusIconKind.Shelves,
+            icon: CorpusIconKind.shelves,
             title: _error!,
             actionLabel: 'Reintentar',
-            actionIcon: CorpusIconKind.Refresh,
+            actionIcon: CorpusIconKind.refresh,
             onAction: _load,
           ),
         ),
@@ -237,15 +277,21 @@ class CollectionTabState extends State<CollectionTab> {
       );
     }
 
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
     final horizontalPadding =
         widget.horizontalPadding ?? (isDesktop ? 40.0 : 16.0);
     const gap = ShelfSpineLayout.gap;
-    final ext = CorpusThemeExtension.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     final filtered = _filteredItems;
     final platforms = _availablePlatforms;
+    final platformCounts = <String, int>{};
+    for (final item in _items) {
+      if (item.platformName.isNotEmpty) {
+        platformCounts[item.platformName] =
+            (platformCounts[item.platformName] ?? 0) + 1;
+      }
+    }
 
     return SliverMainAxisGroup(
       slivers: [
@@ -283,42 +329,15 @@ class CollectionTabState extends State<CollectionTab> {
                     children: [
                       // Buscador
                       Expanded(
-                        child: TextField(
+                        child: CorpusSearchField(
                           controller: _searchController,
+                          hint: 'Buscar en estantería…',
+                          showClear: _searchQuery.isNotEmpty,
+                          onClear: () => _searchController.clear(),
                           textAlignVertical: TextAlignVertical.center,
-                          decoration: InputDecoration(
-                            hintText: 'Buscar en estantería…',
-                            prefixIcon: const CorpusTablerIcon(
-                              CorpusIconKind.Search,
-                              size: 20,
-                            ),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const CorpusTablerIcon(
-                                      CorpusIconKind.Clear,
-                                      size: 18,
-                                    ),
-                                    onPressed: () => _searchController.clear(),
-                                  )
-                                : null,
-                            border: OutlineInputBorder(
-                              borderRadius: ext.radiusMedium,
-                              borderSide: BorderSide.none,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: ext.radiusMedium,
-                              borderSide: BorderSide.none,
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: ext.radiusMedium,
-                              borderSide: BorderSide.none,
-                            ),
-                            filled: true,
-                            fillColor: colorScheme.surfaceContainerHighest,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 0,
-                            ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 0,
                           ),
                         ),
                       ),
@@ -357,9 +376,7 @@ class CollectionTabState extends State<CollectionTab> {
                             child: Builder(
                               builder: (context) {
                                 final resolved = ShelfPlatforms.resolve(p);
-                                final count = _items
-                                    .where((i) => i.platformName == p)
-                                    .length;
+                                final count = platformCounts[p] ?? 0;
                                 return FilterChip(
                                   showCheckmark: false,
                                   avatar: CircleAvatar(
@@ -389,7 +406,7 @@ class CollectionTabState extends State<CollectionTab> {
                   Row(
                     children: [
                       CorpusTablerIcon(
-                        CorpusIconKind.InfoOutline,
+                        CorpusIconKind.infoOutline,
                         size: 14,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -417,7 +434,7 @@ class CollectionTabState extends State<CollectionTab> {
           const SliverToBoxAdapter(
             child: Center(
               child: CorpusEmptyState(
-                icon: CorpusIconKind.Search,
+                icon: CorpusIconKind.search,
                 title: 'Sin resultados',
                 subtitle: 'No hay cajas que coincidan con los filtros.',
               ),
@@ -462,6 +479,7 @@ class CollectionTabState extends State<CollectionTab> {
                   items: rows[rowIndex],
                   gap: gap,
                   onEditItem: _isOwner ? _editItemPlatforms : null,
+                  onReturnItem: _load,
                 );
               },
               childCount: rows.length,
@@ -547,7 +565,7 @@ class CollectionTabState extends State<CollectionTab> {
                             child: const Padding(
                               padding: EdgeInsets.all(5),
                               child: CorpusTablerIcon(
-                                CorpusIconKind.EditOutlined,
+                                CorpusIconKind.editOutlined,
                                 size: 14,
                                 color: Colors.white,
                               ),
@@ -626,13 +644,13 @@ class _ShelfViewToggle extends StatelessWidget {
         children: [
           buildOption(
             value: true,
-            icon: CorpusIconKind.Shelves,
+            icon: CorpusIconKind.shelves,
             tooltip: 'Estilo estantería (lomos)',
           ),
           const SizedBox(width: 2),
           buildOption(
             value: false,
-            icon: CorpusIconKind.ViewCarouselOutlined,
+            icon: CorpusIconKind.viewCarouselOutlined,
             tooltip: 'Estilo portadas (GameCards)',
           ),
         ],
@@ -650,7 +668,7 @@ class CollectionEmptyShelf extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: CorpusEmptyState(
-        icon: CorpusIconKind.Shelves,
+        icon: CorpusIconKind.shelves,
         title: onAdd != null
             ? 'Tu estantería está vacía'
             : 'Esta estantería está vacía',
@@ -658,7 +676,7 @@ class CollectionEmptyShelf extends StatelessWidget {
             ? 'Añade plataformas a tus juegos para llenar tu estantería virtual con cajas físicas.'
             : 'Este usuario aún no ha añadido juegos a su estantería.',
         actionLabel: onAdd != null ? 'Añadir primer juego' : null,
-        actionIcon: onAdd != null ? CorpusIconKind.Add : null,
+        actionIcon: onAdd != null ? CorpusIconKind.add : null,
         onAction: onAdd,
       ),
     );
@@ -697,7 +715,7 @@ class CollectionShelfActionBar extends StatelessWidget {
               onPressed: onBulkAdd,
               style: buttonStyle,
               icon: CorpusTablerIcon(
-                CorpusIconKind.LibraryAddCheckOutlined,
+                CorpusIconKind.libraryAddCheckOutlined,
                 size: 18,
                 color: colorScheme.onSurface,
               ),
@@ -715,7 +733,7 @@ class CollectionShelfActionBar extends StatelessWidget {
                 foregroundColor: WidgetStatePropertyAll(colorScheme.primary),
               ),
               icon: CorpusTablerIcon(
-                CorpusIconKind.Add,
+                CorpusIconKind.add,
                 size: 18,
                 color: colorScheme.primary,
               ),
@@ -734,11 +752,13 @@ class CollectionShelfRow extends StatelessWidget {
     required this.items,
     required this.gap,
     this.onEditItem,
+    this.onReturnItem,
   });
 
   final List<ShelfItem> items;
   final double gap;
   final void Function(ShelfItem item)? onEditItem;
+  final VoidCallback? onReturnItem;
 
   @override
   Widget build(BuildContext context) {
@@ -758,6 +778,7 @@ class CollectionShelfRow extends StatelessWidget {
                   platformName: items[i].platformName,
                   onLongPress:
                       onEditItem != null ? () => onEditItem!(items[i]) : null,
+                  onReturn: onReturnItem,
                 ),
               ],
             ],

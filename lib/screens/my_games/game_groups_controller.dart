@@ -22,9 +22,15 @@ class GameGroupsController extends SafeChangeNotifier {
   List<GameGroup> groups = [];
 
   bool _isLoading = false;
+  bool _pendingSilentReload = false;
+  int _reorderSeq = 0;
 
   Future<void> load({bool silent = false}) async {
-    if (isDisposed || _isLoading) return;
+    if (isDisposed) return;
+    if (_isLoading) {
+      if (silent) _pendingSilentReload = true;
+      return;
+    }
     _isLoading = true;
 
     if (!silent) {
@@ -35,11 +41,14 @@ class GameGroupsController extends SafeChangeNotifier {
     }
 
     try {
-      groups = await _repo.fetchGroups(userId);
+      final fetched = await _repo.fetchGroups(userId);
+      if (isDisposed) return;
+      groups = fetched;
       isLoading = false;
       hasError = false;
     } catch (e) {
       debugPrint('[GameGroupsController] load: $e');
+      if (isDisposed) return;
       hasError = true;
       errorMessage = 'No se pudieron cargar las colecciones.';
       isLoading = false;
@@ -47,6 +56,11 @@ class GameGroupsController extends SafeChangeNotifier {
       _isLoading = false;
     }
     notify();
+
+    if (_pendingSilentReload && !isDisposed) {
+      _pendingSilentReload = false;
+      await load(silent: true);
+    }
   }
 
   Future<GameGroup?> createGroup({
@@ -123,15 +137,17 @@ class GameGroupsController extends SafeChangeNotifier {
     }
   }
 
-  Future<void> reorderGroups(int oldIndex, int newIndex) async {
+  Future<bool> reorderGroups(int oldIndex, int newIndex) async {
     if (oldIndex < newIndex) newIndex -= 1;
     if (oldIndex == newIndex ||
         oldIndex < 0 ||
         newIndex < 0 ||
         oldIndex >= groups.length ||
         newIndex >= groups.length) {
-      return;
+      return false;
     }
+    final previous = groups;
+    final seq = ++_reorderSeq;
     final updated = List<GameGroup>.from(groups);
     final item = updated.removeAt(oldIndex);
     updated.insert(newIndex, item);
@@ -143,9 +159,17 @@ class GameGroupsController extends SafeChangeNotifier {
 
     try {
       await _repo.reorderGroups(groups.map((g) => g.id).toList());
+      return true;
     } catch (e) {
       debugPrint('[GameGroupsController] reorderGroups: $e');
-      await load(silent: true);
+      if (!isDisposed && seq == _reorderSeq) {
+        groups = previous;
+        notify();
+      }
+      if (!isDisposed) {
+        await load(silent: true);
+      }
+      return false;
     }
   }
 

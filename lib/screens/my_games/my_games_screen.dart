@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/repositories/auth_repository.dart';
 import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
@@ -23,7 +24,8 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
       widget.authRepository ?? AuthRepository();
   late final SessionState _session = SessionScope.of(context);
   int _selectedTab = 0;
-  int _refreshSeed = 0;
+  final Set<int> _visitedTabs = {0};
+  String? _lastUserId;
   final ScrollController _scrollController = ScrollController();
 
   final GlobalKey<GamesTabState> _gamesTabKey = GlobalKey<GamesTabState>();
@@ -36,9 +38,8 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
   @override
   void initState() {
     super.initState();
-    if (!_isGuest) {
-      _session.libraryUpdate.addListener(_onLibraryUpdated);
-    }
+    _lastUserId = _authRepo.currentUserId;
+    _session.libraryUpdate.addListener(_onLibraryUpdated);
     _session.scrollToTopFor(CorpusTab.myGames).addListener(_onScrollToTop);
   }
 
@@ -51,8 +52,7 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
   }
 
   void _onLibraryUpdated() {
-    if (!mounted) return;
-    setState(() => _refreshSeed++);
+    if (!mounted || _isGuest) return;
     _gamesTabKey.currentState?.reload();
     _collectionTabKey.currentState?.reload();
   }
@@ -92,15 +92,22 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: const Center(
           child: GuestLoginPrompt(
-            icon: CorpusIconKind.Gamepad,
+            icon: CorpusIconKind.gamepad,
             message: 'Inicia sesión para ver y gestionar tus juegos.',
           ),
         ),
       );
     }
 
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
     final userId = _authRepo.currentUserId!;
+    if (_lastUserId != userId) {
+      _lastUserId = userId;
+      _selectedTab = 0;
+      _visitedTabs
+        ..clear()
+        ..add(0);
+    }
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -134,12 +141,15 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
                 delegate: _MyGamesTabBarDelegate(
                   selectedTab: _selectedTab,
                   onTabSelected: (index) {
-                    setState(() => _selectedTab = index);
+                    setState(() {
+                      _selectedTab = index;
+                      _visitedTabs.add(index);
+                    });
                   },
                   backgroundColor: Theme.of(context).scaffoldBackgroundColor,
                 ),
               ),
-              ..._buildTabContent(userId),
+              _buildTabContent(userId),
             ],
           ),
         ),
@@ -147,34 +157,42 @@ class _MyGamesScreenState extends State<MyGamesScreen> {
     );
   }
 
-  List<Widget> _buildTabContent(String userId) {
-    switch (_selectedTab) {
+  Widget _buildTabContent(String userId) {
+    final visited = _visitedTabs.toList()..sort();
+    return SliverMainAxisGroup(
+      slivers: [
+        for (final tabIdx in visited)
+          SliverOffstage(
+            key: ValueKey('my_games_tab_${tabIdx}_$userId'),
+            offstage: _selectedTab != tabIdx,
+            sliver: _buildSingleTab(tabIdx, userId),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSingleTab(int tabIndex, String userId) {
+    switch (tabIndex) {
       case 0:
-        return [
-          GamesTab(
-            key: _gamesTabKey,
-            userId: userId,
-            onReturn: () => setState(() => _refreshSeed++),
-            scrollController: _scrollController,
-          ),
-        ];
+        return GamesTab(
+          key: _gamesTabKey,
+          userId: userId,
+          onReturn: () => setState(() {}),
+          scrollController: _scrollController,
+        );
       case 1:
-        return [
-          CollectionTab(
-            key: _collectionTabKey,
-            userId: userId,
-          ),
-        ];
+        return CollectionTab(
+          key: _collectionTabKey,
+          userId: userId,
+        );
       case 2:
-        return [
-          GroupsTab(
-            key: _groupsTabKey,
-            userId: userId,
-            allowCreate: true,
-          ),
-        ];
+        return GroupsTab(
+          key: _groupsTabKey,
+          userId: userId,
+          allowCreate: true,
+        );
       default:
-        return const [SliverToBoxAdapter(child: SizedBox.shrink())];
+        return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
   }
 }
@@ -191,9 +209,9 @@ class _MyGamesTabBarDelegate extends SliverPersistentHeaderDelegate {
   final Color backgroundColor;
 
   static const _tabs = [
-    (label: 'Juegos', icon: CorpusIconKind.Gamepad),
-    (label: 'Estantería', icon: CorpusIconKind.Shelves),
-    (label: 'Colecciones', icon: CorpusIconKind.CollectionsBookmarkOutlined),
+    (label: 'Juegos', icon: CorpusIconKind.gamepad),
+    (label: 'Estantería', icon: CorpusIconKind.shelves),
+    (label: 'Colecciones', icon: CorpusIconKind.collectionsBookmarkOutlined),
   ];
 
   @override
@@ -208,7 +226,7 @@ class _MyGamesTabBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(

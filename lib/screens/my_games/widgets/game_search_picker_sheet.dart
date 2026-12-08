@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/repositories/review_repository.dart';
-import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 import '../../../utils/igdb_constants.dart';
 
 /// Modal para elegir un juego de los juegos terminados del usuario.
@@ -106,12 +107,7 @@ class _GameSearchPickerSheetState extends State<GameSearchPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final ext = CorpusThemeExtension.of(context);
-    final searchBorder = OutlineInputBorder(
-      borderRadius: ext.radiusMedium,
-      borderSide: BorderSide.none,
-    );
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -155,40 +151,20 @@ class _GameSearchPickerSheetState extends State<GameSearchPickerSheet> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
+                    CorpusSearchField(
                       controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: 'Filtrar juegos terminados…',
-                        prefixIcon: const CorpusTablerIcon(
-                          CorpusIconKind.Search,
-                          size: 20,
-                        ),
-                        suffixIcon: _query.isNotEmpty
-                            ? IconButton(
-                                icon: const CorpusTablerIcon(
-                                  CorpusIconKind.Clear,
-                                  size: 18,
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
-                              )
-                            : null,
-                        border: searchBorder,
-                        enabledBorder: searchBorder,
-                        focusedBorder: searchBorder,
-                        filled: true,
-                        fillColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
+                      hint: 'Filtrar juegos terminados…',
+                      showClear: _query.isNotEmpty,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
                       ),
-                      onChanged: (val) => setState(() => _query = val),
+                      onClear: () => setState(() => _query = ''),
+                      onChanged: (val) {
+                        if (val == _query) return;
+                        setState(() => _query = val);
+                      },
                     ),
                   ],
                 ),
@@ -254,7 +230,12 @@ class _GameSearchPickerSheetState extends State<GameSearchPickerSheet> {
 
     return ListView.separated(
       controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        24 + getFloatingNavModalInset(context),
+      ),
       itemCount: filtered.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
@@ -271,14 +252,19 @@ class _GameSearchPickerSheetState extends State<GameSearchPickerSheet> {
               width: 40,
               height: 40 / IgdbConstants.coverAspectRatio,
               child: game.coverUrl != null
-                  ? CorpusNetworkImage(url: game.coverUrl!, fit: BoxFit.cover)
+                  ? CorpusNetworkImage(
+                      url: game.coverUrl!,
+                      width: 40,
+                      cacheWidth: 120,
+                      fit: BoxFit.cover,
+                    )
                   : ColoredBox(
                       color: Theme.of(
                         context,
                       ).colorScheme.surfaceContainerHighest,
                       child: Center(
                         child: CorpusTablerIcon(
-                          CorpusIconKind.VideogameAsset,
+                          CorpusIconKind.videogameAsset,
                           size: 20,
                           color: Theme.of(
                             context,
@@ -298,7 +284,7 @@ class _GameSearchPickerSheetState extends State<GameSearchPickerSheet> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CorpusTablerIcon(
-                      CorpusIconKind.StarRounded,
+                      CorpusIconKind.star,
                       size: 16,
                       color: Theme.of(context).colorScheme.secondary,
                     ),
