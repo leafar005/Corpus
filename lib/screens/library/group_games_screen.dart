@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import '../../utils/igdb_constants.dart';
 import '../../services/igdb_service.dart';
 import '../../widgets/game_card.dart';
@@ -26,7 +27,7 @@ class GroupGamesScreen extends StatefulWidget {
 }
 
 class _GroupGamesScreenState extends State<GroupGamesScreen> {
-  List<dynamic> _games = [];
+  List<Game> _games = const [];
   bool _isLoading = true;
   String? _error;
 
@@ -37,8 +38,12 @@ class _GroupGamesScreenState extends State<GroupGamesScreen> {
   }
 
   Future<void> _loadGames() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
-      final games = widget.isCompany
+      final rawGames = widget.isCompany
           ? await IGDBService.getAchievementGames(
               companyId: widget.collectionId,
               asPublisher: widget.isPublisher,
@@ -48,16 +53,21 @@ class _GroupGamesScreenState extends State<GroupGamesScreen> {
               widget.collectionId,
               isFranchise: widget.isFranchise,
             );
+      final parsed = rawGames
+          .whereType<Map>()
+          .map((g) => Game.fromMap(Map<String, dynamic>.from(g)))
+          .toList();
       if (mounted) {
         setState(() {
-          _games = games;
+          _games = parsed;
           _isLoading = false;
         });
       }
     } catch (e) {
+      debugPrint('[GroupGamesScreen] Error loading games: $e');
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = 'No se pudieron cargar los juegos. Inténtalo de nuevo.';
           _isLoading = false;
         });
       }
@@ -71,7 +81,28 @@ class _GroupGamesScreenState extends State<GroupGamesScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? Center(child: Text('Error: $_error'))
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonal(
+                      onPressed: _loadGames,
+                      child: const Text('Reintentar'),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : _games.isEmpty
           ? const Center(
               child: Text(
@@ -79,7 +110,12 @@ class _GroupGamesScreenState extends State<GroupGamesScreen> {
               ),
             )
           : GridView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                16 + getBottomSpacer(context),
+              ),
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 160,
                 childAspectRatio: IgdbConstants.coverAspectRatio,
@@ -89,7 +125,7 @@ class _GroupGamesScreenState extends State<GroupGamesScreen> {
               itemCount: _games.length,
               itemBuilder: (context, index) {
                 return GameCard(
-                  game: Game.fromMap(_games[index] as Map<String, dynamic>),
+                  game: _games[index],
                   onReturn: () {},
                 );
               },

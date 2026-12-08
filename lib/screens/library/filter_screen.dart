@@ -190,12 +190,12 @@ class _FilterScreenState extends State<FilterScreen> {
                 segments: const [
                   ButtonSegment(
                     value: false,
-                    icon: CorpusTablerIcon(CorpusIconKind.ArrowDownward, size: 18),
+                    icon: CorpusTablerIcon(CorpusIconKind.arrowDownward, size: 18),
                     label: Text('Descendente'),
                   ),
                   ButtonSegment(
                     value: true,
-                    icon: CorpusTablerIcon(CorpusIconKind.ArrowUpward, size: 18),
+                    icon: CorpusTablerIcon(CorpusIconKind.arrowUpward, size: 18),
                     label: Text('Ascendente'),
                   ),
                 ],
@@ -213,17 +213,17 @@ class _FilterScreenState extends State<FilterScreen> {
             const SizedBox(height: 4),
           ],
           const _SectionLabel('Filtrado por'),
-          ..._categories.map(
-            (config) => _FilterCategoryRow(
-              title: config.title,
+          for (var i = 0; i < _categories.length; i++)
+            _FilterCategoryRow(
+              title: _categories[i].title,
               valueLabel: _labelForSelection(
-                config.selected(_filters),
-                config.items,
-                config.labelFormatter,
+                _categories[i].selected(_filters),
+                _categories[i].items,
+                _categories[i].labelFormatter,
               ),
-              onTap: () => _openCategory(config),
+              onTap: () => _openCategory(_categories[i]),
+              showDivider: i < _categories.length - 1,
             ),
-          ),
         ],
       ),
     );
@@ -331,11 +331,13 @@ class _FilterCategoryRow extends StatelessWidget {
   final String title;
   final String valueLabel;
   final VoidCallback onTap;
+  final bool showDivider;
 
   const _FilterCategoryRow({
     required this.title,
     required this.valueLabel,
     required this.onTap,
+    this.showDivider = true,
   });
 
   @override
@@ -365,7 +367,7 @@ class _FilterCategoryRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              CorpusTablerIcon(CorpusIconKind.ChevronRight,
+              CorpusTablerIcon(CorpusIconKind.chevronRight,
                 size: 20,
                 color: scheme.onSurfaceVariant,
               ),
@@ -373,7 +375,11 @@ class _FilterCategoryRow extends StatelessWidget {
           ),
           onTap: onTap,
         ),
-        Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        if (showDivider)
+          Divider(
+            height: 1,
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+          ),
       ],
     );
   }

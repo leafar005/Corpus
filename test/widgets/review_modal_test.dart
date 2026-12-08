@@ -91,7 +91,7 @@ void main() {
         expect(find.text('Información Extra'), findsOneWidget);
 
         // 2. Volver al selector y pulsar "Wishlist"
-        await tester.tap(findCorpusIcon(CorpusIconKind.ArrowBack));
+        await tester.tap(findCorpusIcon(CorpusIconKind.arrowBack));
         await tester.pump();
         await tester.tap(find.text('Wishlist'));
         await tester.pump();
@@ -107,7 +107,7 @@ void main() {
         expect(find.text('Guardar'), findsOneWidget);
 
         // 4. Cambiar a "Terminado" y verificar que reaparecen
-        await tester.tap(findCorpusIcon(CorpusIconKind.ArrowBack));
+        await tester.tap(findCorpusIcon(CorpusIconKind.arrowBack));
         await tester.pump();
         await tester.tap(find.text('Terminado'));
         await tester.pump();
@@ -176,7 +176,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
 
-        await tester.tap(findCorpusIcon(CorpusIconKind.ArrowBack));
+        await tester.tap(findCorpusIcon(CorpusIconKind.arrowBack));
         await tester.pump();
         await tester.tap(find.text('Jugando'));
         await tester.pump();
@@ -267,7 +267,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final beforeTap = DateTime.now().subtract(const Duration(seconds: 1));
-        await tester.tap(findCorpusIcon(CorpusIconKind.ArrowBack));
+        await tester.tap(findCorpusIcon(CorpusIconKind.arrowBack));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Terminado'));
         await tester.pumpAndSettle();
@@ -444,14 +444,14 @@ void main() {
         await tester.tap(find.text('Abrir Modal'));
         await tester.pumpAndSettle();
 
-        await tester.tap(findCorpusIcon(CorpusIconKind.EditCalendar));
+        await tester.tap(findCorpusIcon(CorpusIconKind.editCalendar));
         await tester.pumpAndSettle();
         await tester.tap(find.text('15'));
         await tester.pump();
         await tester.tap(find.text('OK'));
         await tester.pumpAndSettle();
 
-        await tester.tap(findCorpusIcon(CorpusIconKind.ArrowBack));
+        await tester.tap(findCorpusIcon(CorpusIconKind.arrowBack));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Terminado'));
         await tester.pumpAndSettle();

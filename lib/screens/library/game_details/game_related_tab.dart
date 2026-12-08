@@ -72,114 +72,106 @@ class GameRelatedTab extends StatelessWidget {
       }
     }
 
-    const typeOrder = [8, 9, 4, 2, 1, 10, 11, 14, 3, 13, 6, 7, 12, 5, 0];
-    final Map<int?, List<dynamic>> grouped = {};
-    for (final g in controller.relatedGames) {
-      final key = (g['game_type'] is num)
-          ? (g['game_type'] as num).toInt()
-          : g['game_type'] as int?;
-      grouped.putIfAbsent(key, () => []).add(g);
-    }
-    final sortedKeys = grouped.keys.toList()
-      ..sort((a, b) {
-        final ai = typeOrder.indexOf(a ?? -1);
-        final bi = typeOrder.indexOf(b ?? -1);
-        return (ai < 0 ? 999 : ai).compareTo(bi < 0 ? 999 : bi);
-      });
+    final groups = controller.groupedRelatedGames;
+    final cs = Theme.of(context).colorScheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final type in sortedKeys) ...[
-          Text(
-            '${gameTypeLabel(type)} (${grouped[type]!.length})',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          GridView.builder(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 160,
-              childAspectRatio: 0.58,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
+    return SliverMainAxisGroup(
+      slivers: [
+        for (final group in groups) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                '${gameTypeLabel(group.type)} (${group.games.length})',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-            itemCount: grouped[type]!.length,
-            itemBuilder: (context, i) {
-              final g = grouped[type]![i];
-              final coverMap = g['cover'] as Map?;
-              final coverId = coverMap?['image_id'] as String?;
-              final coverUrl = IGDBService.getCoverUrl(coverId);
-              int? releaseYear;
-              if (g['first_release_date'] != null) {
-                releaseYear = DateTime.fromMillisecondsSinceEpoch(
-                  (g['first_release_date'] as int) * 1000,
-                ).year;
-              }
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  final cleanData = Map<String, dynamic>.from(g as Map);
-                  cleanData['igdb_id'] = g['id'];
-                  cleanData['title'] = g['name'];
-                  cleanData['cover_url'] = coverUrl;
-                  if (g['genres'] != null && g['genres'] is List) {
-                    cleanData['genres'] = (g['genres'] as List)
-                        .map((gen) => gen is Map ? gen['name'] : gen)
-                        .toList();
-                  }
-                  context.openGameDetailsAdaptive(Game.fromMap(cleanData));
-                },
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: coverUrl.isNotEmpty
-                            ? CorpusNetworkImage(
-                                url: coverUrl,
-                                fit: BoxFit.cover,
-                                width: double.infinity,
-                              )
-                            : Container(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                                child: Center(
-                                  child: CorpusTablerIcon(CorpusIconKind.VideogameAsset,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                    size: 36,
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 24),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 160,
+                childAspectRatio: 0.58,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
+              delegate: SliverChildBuilderDelegate((context, i) {
+                final g = group.games[i];
+                final coverMap = g['cover'] as Map?;
+                final coverId = coverMap?['image_id'] as String?;
+                final coverUrl = IGDBService.getCoverUrl(coverId);
+                final rawRelease = g['first_release_date'];
+                final releaseTs = rawRelease is num
+                    ? rawRelease.toInt()
+                    : int.tryParse(rawRelease?.toString() ?? '');
+                final releaseYear = releaseTs != null
+                    ? DateTime.fromMillisecondsSinceEpoch(
+                        releaseTs * 1000,
+                      ).year
+                    : null;
+                final title = (g['name'] ?? g['title'])?.toString() ?? 'Juego';
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    final cleanData = Map<String, dynamic>.from(g);
+                    cleanData['igdb_id'] = g['id'];
+                    cleanData['title'] = title;
+                    cleanData['cover_url'] = coverUrl;
+                    if (g['genres'] != null && g['genres'] is List) {
+                      cleanData['genres'] = (g['genres'] as List)
+                          .map((gen) => gen is Map ? gen['name'] : gen)
+                          .toList();
+                    }
+                    context.openGameDetailsAdaptive(Game.fromMap(cleanData));
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: coverUrl.isNotEmpty
+                              ? CorpusNetworkImage(
+                                  url: coverUrl,
+                                  cacheWidth: 320,
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                )
+                              : Container(
+                                  color: cs.surfaceContainerHighest,
+                                  child: Center(
+                                    child: CorpusTablerIcon(
+                                      CorpusIconKind.videogameAsset,
+                                      color: cs.onSurfaceVariant,
+                                      size: 36,
+                                    ),
                                   ),
                                 ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 34,
-                      child: Text(
-                        releaseYear != null
-                            ? '${g['name']} ($releaseYear)'
-                            : g['name'].toString(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            },
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 34,
+                        child: Text(
+                          releaseYear != null ? '$title ($releaseYear)' : title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }, childCount: group.games.length),
+            ),
           ),
-          const SizedBox(height: 24),
         ],
       ],
     );

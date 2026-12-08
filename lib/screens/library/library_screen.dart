@@ -6,7 +6,9 @@ import 'package:corpus/globals.dart';
 import 'package:corpus/repositories/auth_repository.dart';
 import 'package:corpus/repositories/review_repository.dart';
 import 'package:corpus/routes/corpus_router.dart';
+import 'package:corpus/screens/library/game_details/game_details_controller.dart';
 import 'package:corpus/services/user_settings_service.dart';
+import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/game_card.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/widgets/corpus_section_title.dart';
@@ -35,8 +37,66 @@ class _LibraryScreenState extends State<LibraryScreen> {
   late final UserSettingsService _settingsService =
       widget.settingsService ?? UserSettingsService();
 
-  Future<List<Map<String, dynamic>>> _fetchMyGames() {
-    return _reviewRepo.fetchAllUserLibraryGames();
+  late Future<List<({Game game, double rating})>> _gamesFuture;
+  SessionState? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _gamesFuture = _fetchMyGames();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final session = SessionScope.of(context);
+    if (_session != session) {
+      _session?.libraryUpdate.removeListener(_reloadGames);
+      _session = session;
+      _session?.libraryUpdate.addListener(_reloadGames);
+    }
+  }
+
+  @override
+  void dispose() {
+    _session?.libraryUpdate.removeListener(_reloadGames);
+    super.dispose();
+  }
+
+  void _reloadGames() {
+    if (!mounted) return;
+    setState(() {
+      _gamesFuture = _fetchMyGames();
+    });
+  }
+
+  Future<List<({Game game, double rating})>> _fetchMyGames() async {
+    final rows = await _reviewRepo.fetchAllUserLibraryGames();
+    final parsed = <({Game game, double rating})>[];
+    for (final row in rows) {
+      final rawGame = row['games'];
+      if (rawGame is! Map) continue;
+      final rating = (row['rating'] as num?)?.toDouble() ?? 0.0;
+      parsed.add((
+        game: Game.fromMap(Map<String, dynamic>.from(rawGame)),
+        rating: rating,
+      ));
+    }
+    return parsed;
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await _settingsService.setMainTabIndex(0);
+      if (mounted) SessionScope.of(context).resetValuesToDefaults();
+      GameDetailsController.clearSessionCache();
+      await _authRepo.signOut();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo cerrar sesión: $e')),
+      );
+    }
   }
 
   @override
@@ -46,26 +106,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
         title: const CorpusScreenTitle('Mi Biblioteca'),
         actions: [
           IconButton(
-            icon: const CorpusTablerIcon(CorpusIconKind.Search),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Buscar en tu biblioteca (Próximamente)'),
-                ),
-              );
+            icon: const CorpusTablerIcon(CorpusIconKind.search),
+            onPressed: () async {
+              await context.pushSearch();
+              if (!mounted) return;
+              _reloadGames();
             },
           ),
           IconButton(
-            icon: const CorpusTablerIcon(CorpusIconKind.Logout),
-            onPressed: () async {
-              await _settingsService.setMainTabIndex(0);
-              await _authRepo.signOut();
-            },
+            icon: const CorpusTablerIcon(CorpusIconKind.logout),
+            onPressed: _signOut,
           ),
         ],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _fetchMyGames(),
+      body: FutureBuilder<List<({Game game, double rating})>>(
+        future: _gamesFuture,
         builder: (context, snapshot) {
           // 1. Estado de carga
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -93,7 +148,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CorpusTablerIcon(CorpusIconKind.VideogameAssetOff,
+                  CorpusTablerIcon(CorpusIconKind.videogameAssetOff,
                     size: 80,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -132,17 +187,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
             itemCount: myGames.length,
             itemBuilder: (context, index) {
-              final userGame = myGames[index];
-              final gameData = Game.fromMap(
-                userGame['games'] as Map<String, dynamic>,
-              );
-              final rating = (userGame['rating'] ?? 0).toDouble();
+              final entry = myGames[index];
 
               return GameCard(
-                game: gameData,
+                game: entry.game,
                 isInLibrary: true,
-                userRating: rating,
-                onReturn: () => setState(() {}),
+                userRating: entry.rating,
+                onReturn: _reloadGames,
               );
             },
           );
@@ -150,14 +201,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
-          // Abrimos el buscador y esperamos a que el usuario termine
           await context.pushSearch();
-          // Cuando la ventana de búsqueda se cierra, forzamos un redibujado.
-          // Esto hará que el FutureBuilder vuelva a descargar los juegos de Supabase
-          // mostrando tu nueva adquisición al instante.
-          setState(() {});
+          if (!mounted) return;
+          _reloadGames();
         },
-        child: const CorpusTablerIcon(CorpusIconKind.Add),
+        child: const CorpusTablerIcon(CorpusIconKind.add),
       ),
     );
   }

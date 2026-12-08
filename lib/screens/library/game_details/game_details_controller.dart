@@ -29,21 +29,54 @@ class GameDetailsController extends SafeChangeNotifier {
     SessionState? sessionState,
   }) : _repo = repo ?? ReviewRepository(),
        _settingsService = settingsService ?? UserSettingsService(),
-       _session = sessionState;
+       _session = sessionState {
+    _loadedUserId = currentUserId;
+  }
 
+  static const int _maxSessionCacheSize = 50;
   static final Map<int, Map<String, dynamic>> _sessionEnrichedData =
       <int, Map<String, dynamic>>{};
 
+  static void clearSessionCache() => _sessionEnrichedData.clear();
+
   @visibleForTesting
   static void clearSessionCacheForTesting() => _sessionEnrichedData.clear();
+
+  static Map<String, dynamic>? _getSessionEnrichedCache(int igdbId) {
+    final existing = _sessionEnrichedData.remove(igdbId);
+    if (existing == null) return null;
+    _sessionEnrichedData[igdbId] = existing;
+    return existing;
+  }
+
+  static void _putSessionEnrichedCache(int igdbId, Map<String, dynamic> data) {
+    _sessionEnrichedData.remove(igdbId);
+    _sessionEnrichedData[igdbId] = Map<String, dynamic>.from(data);
+    while (_sessionEnrichedData.length > _maxSessionCacheSize) {
+      _sessionEnrichedData.remove(_sessionEnrichedData.keys.first);
+    }
+  }
 
   final Game game;
   final ReviewRepository _repo;
   final UserSettingsService _settingsService;
   final SessionState? _session;
+  String? _loadedUserId;
+  int _mutationEpoch = 0;
 
   bool get isGuest => _repo.isGuest;
   String? get currentUserId => _repo.currentUserId;
+
+  // ---- Revisión granular por sección ([OPT-19]) ----------------------------
+  final ValueNotifier<int> userStateVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> enrichVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> infoVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> communityVersion = ValueNotifier<int>(0);
+  final ValueNotifier<int> relatedVersion = ValueNotifier<int>(0);
+
+  void _bump(ValueNotifier<int> version) {
+    if (!isDisposed) version.value++;
+  }
 
   // ---- Estado de biblioteca / review propia ----------------------------
   bool isSaving = false;
@@ -76,6 +109,8 @@ class GameDetailsController extends SafeChangeNotifier {
 
   // ---- Relacionados --------------------------------------------------------
   List<dynamic> relatedGames = [];
+  List<({int? type, List<Map<String, dynamic>> games})> groupedRelatedGames =
+      const [];
   bool isLoadingRelated = true;
 
   // ---- Stash (comunidad) ----------------------------------------------------
@@ -105,77 +140,120 @@ class GameDetailsController extends SafeChangeNotifier {
   StreamSubscription<CorpusAuthChangeEvent>? _authSub;
 
   // ---- Carousel de screenshots ------------------------------------------
-  String? selectedScreenshotUrl;
+  final ValueNotifier<String?> selectedScreenshotNotifier = ValueNotifier<String?>(
+    null,
+  );
+  String? get selectedScreenshotUrl => selectedScreenshotNotifier.value;
   Timer? _carouselTimer;
   bool get hasCarouselStarted => _carouselTimer != null;
 
-  /// Sustituye a la lógica repartida en initState (líneas 131-180).
+  void _onInfoTabPrefsUpdated() {
+    if (!isDisposed) {
+      unawaited(loadPreferences());
+    }
+  }
+
   /// Dispara todos los fetch iniciales y escucha cambios de sesión.
-  ///
-  /// Los fetches se agrupan en dos batches paralelos con [Future.wait]:
-  /// - Batch "usuario": datos propios + reseñas + stash + amigos.
-  /// - Batch "juego":  IGDB enrich + Metacritic + HLTB + relacionados.
-  /// Esto reduce el tiempo de carga total al coste del fetch más lento
-  /// de cada grupo, en lugar de la suma de todos.
-  ///
-  /// [onUserDataLoaded] se invoca después de fetchUserData para que el screen
-  /// pueda actualizar TextEditingControllers u otros widgets propios.
-  /// [onScreenshotsEnriched] se invoca cuando enrichGameData trae nuevos
-  /// screenshots, para que el screen reinicie el carrusel.
   void init({
     VoidCallback? onUserDataLoaded,
     void Function(List enrichedScreenshots, bool forceInitialSwap)?
     onScreenshotsEnriched,
   }) {
-    // ── Prefs (local, rápido, no bloquea) ──────────────────────────────────
-    loadPreferences();
+    final session = _session ?? SessionState.instance;
+    session.infoTabAppearanceUpdate.addListener(_onInfoTabPrefsUpdated);
+
+    // ── Prefs compartidas entre loadPreferences y fetchTimeToBeat ([OPT-42])
+    final prefsFuture = _settingsService.loadGameDetailsPreferences();
+    unawaited(loadPreferences(prefsFuture: prefsFuture));
 
     // ── Batch "juego": no depende de auth ──────────────────────────────────
     Future.wait([
       enrichGameData(onScreenshotsEnriched: onScreenshotsEnriched).then((_) {
         if (!isDisposed) return fetchMetacritic();
       }),
-      fetchTimeToBeat(),
+      fetchTimeToBeat(prefsFuture: prefsFuture),
       fetchRelatedGames(),
     ]);
 
     // ── Batch "usuario": solo si está autenticado ──────────────────────────
     if (isGuest) {
+      _loadedUserId = null;
       isLoadingUserData = false;
       isLoadingStashReviews = false;
       isLoadingStashStats = false;
+      _bump(userStateVersion);
+      _bump(communityVersion);
+      _bump(infoVersion);
       notify();
     } else {
+      _loadedUserId = currentUserId;
       _fetchUserBatch(onUserDataLoaded: onUserDataLoaded);
     }
 
-    // ── Listener de cambios de sesión ──────────────────────────────────────
+    // ── Listener de cambios de sesión ([BUG-57]) ───────────────────────────
     _authSub = _repo.onAuthEvent.listen((_) {
-      if (isDisposed || _repo.currentUserId == null) return;
-      if (isLoadingUserData || userData != null) return;
+      if (isDisposed) return;
+      final newUserId = _repo.currentUserId;
+      if (newUserId == _loadedUserId) return;
+
+      _mutationEpoch++;
+      if (newUserId == null) {
+        _loadedUserId = null;
+        inLibrary = false;
+        status = 'wishlist';
+        rating = 0;
+        ratingGameplay = 0;
+        ratingNarrative = 0;
+        ratingSoundtrack = 0;
+        ratingVisuals = 0;
+        userData = null;
+        partnersData = [];
+        reviews = [];
+        friendsWithGame = [];
+        stashReviews = [];
+        stashStats = null;
+        isLoadingUserData = false;
+        isLoadingStashReviews = false;
+        isLoadingStashStats = false;
+        _bump(userStateVersion);
+        _bump(communityVersion);
+        _bump(infoVersion);
+        notify();
+        return;
+      }
+
+      _loadedUserId = newUserId;
+      inLibrary = false;
+      status = 'wishlist';
+      rating = 0;
+      ratingGameplay = 0;
+      ratingNarrative = 0;
+      ratingSoundtrack = 0;
+      ratingVisuals = 0;
+      userData = null;
+      partnersData = [];
+      reviews = [];
+      friendsWithGame = [];
       isLoadingUserData = true;
       isLoadingStashReviews = true;
       isLoadingStashStats = true;
+      _bump(userStateVersion);
+      _bump(communityVersion);
+      _bump(infoVersion);
       notify();
       _fetchUserBatch(onUserDataLoaded: onUserDataLoaded);
     });
   }
 
   /// Lanza en paralelo todos los fetches que dependen del usuario autenticado.
-  /// StashStats va con un delay de 400 ms para no saturar el Edge Function.
   Future<void> _fetchUserBatch({VoidCallback? onUserDataLoaded}) async {
     await Future.wait([
       fetchUserData().then((_) => onUserDataLoaded?.call()),
       fetchReviews(),
       fetchStashReviews(),
       fetchFriendsWithGame(),
+      fetchStashStats(),
     ]);
-    // StashStats después: el Edge Function de Stash es sensible a la carga
-    // simultánea y conviene darle un respiro mínimo.
-    if (!isDisposed) {
-      await Future.delayed(const Duration(milliseconds: 400));
-      if (!isDisposed) fetchStashStats();
-    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -212,7 +290,7 @@ class GameDetailsController extends SafeChangeNotifier {
   }
 
   void _selectRandomScreenshot(List screenshotsData) {
-    if (screenshotsData.isEmpty) return;
+    if (screenshotsData.isEmpty || isDisposed) return;
     final randomItem = screenshotsData[Random().nextInt(screenshotsData.length)];
     String imageId = '';
     if (randomItem is Map) {
@@ -222,15 +300,23 @@ class GameDetailsController extends SafeChangeNotifier {
     }
 
     if (imageId.isNotEmpty) {
-      selectedScreenshotUrl = IGDBService.getScreenshotUrl(imageId);
-      notify();
+      selectedScreenshotNotifier.value = IGDBService.getScreenshotUrl(imageId);
     }
   }
 
   @override
   void dispose() {
+    (_session ?? SessionState.instance).infoTabAppearanceUpdate.removeListener(
+      _onInfoTabPrefsUpdated,
+    );
     _authSub?.cancel();
     _carouselTimer?.cancel();
+    selectedScreenshotNotifier.dispose();
+    userStateVersion.dispose();
+    enrichVersion.dispose();
+    infoVersion.dispose();
+    communityVersion.dispose();
+    relatedVersion.dispose();
     super.dispose();
   }
 
@@ -280,68 +366,129 @@ class GameDetailsController extends SafeChangeNotifier {
       debugPrint('[Metacritic] Excepción: $e');
     } finally {
       isLoadingMetacritic = false;
+      _bump(infoVersion);
       notify();
     }
   }
 
-  /// Origen: _loadPreferences, líneas 253-296.
-  Future<void> loadPreferences() async {
-    final prefs = await _settingsService.loadGameDetailsPreferences();
-    localizeLinks = prefs.localizeLinks;
-    infoTabOrder = prefs.order;
-    infoTabHidden = prefs.hidden;
-    notify();
+  /// Carga preferencias de ordenación y visibilidad del tab Info.
+  Future<void> loadPreferences({
+    Future<GameDetailsPreferences>? prefsFuture,
+  }) async {
+    try {
+      final prefs =
+          await (prefsFuture ?? _settingsService.loadGameDetailsPreferences());
+      if (isDisposed) return;
+      localizeLinks = prefs.localizeLinks;
+      infoTabOrder = prefs.order;
+      infoTabHidden = prefs.hidden;
+      _bump(infoVersion);
+      _bump(enrichVersion);
+      notify();
+    } catch (e) {
+      debugPrint('[GameDetailsController] loadPreferences failed: $e');
+    }
   }
 
-  /// Origen: _fetchTimeToBeat, líneas 298-334.
   /// Incluye fallback de duracionde → IGDB si el primero no encuentra datos.
-  Future<void> fetchTimeToBeat() async {
-    final igdbId = game.igdbId;
-    final id = igdbId;
+  Future<void> fetchTimeToBeat({
+    Future<GameDetailsPreferences>? prefsFuture,
+  }) async {
+    try {
+      final igdbId = game.igdbId;
+      final id = igdbId;
 
-    final prefs = await _settingsService.loadGameDetailsPreferences();
-    final source = prefs.timeSourcePref;
+      final prefs =
+          await (prefsFuture ?? _settingsService.loadGameDetailsPreferences());
+      if (isDisposed) return;
+      final source = prefs.timeSourcePref;
 
-    Map<String, dynamic>? ttb;
+      Map<String, dynamic>? ttb;
 
-    if (source == 'duracionde') {
-      final title = game.title.isNotEmpty ? game.title : '';
-      ttb = await DuracionDeService.getTimeToBeat(id, title: title);
+      if (source == 'duracionde') {
+        final title = game.title.isNotEmpty ? game.title : '';
+        ttb = await DuracionDeService.getTimeToBeat(id, title: title);
 
-      if (ttb == null || ttb['found'] == false) {
-        // Fallback silencioso a IGDB
-        final igdbTtb = await IGDBService.getTimeToBeat(id);
-        if (igdbTtb != null) {
-          ttb = {...igdbTtb, '_source': 'igdb_fallback'};
+        if (ttb == null || ttb['found'] == false) {
+          final igdbTtb = await IGDBService.getTimeToBeat(id);
+          if (igdbTtb != null) {
+            ttb = {...igdbTtb, '_source': 'igdb_fallback'};
+          } else {
+            ttb = null;
+          }
         } else {
-          ttb = null;
+          ttb = {...ttb, '_source': 'duracionde'};
         }
       } else {
-        ttb = {...ttb, '_source': 'duracionde'};
+        final igdbTtb = await IGDBService.getTimeToBeat(id);
+        if (igdbTtb != null) {
+          ttb = {...igdbTtb, '_source': 'igdb'};
+        }
       }
-    } else {
-      final igdbTtb = await IGDBService.getTimeToBeat(id);
-      if (igdbTtb != null) {
-        ttb = {...igdbTtb, '_source': 'igdb'};
-      }
-    }
 
-    if (ttb != null) {
-      timeToBeat = ttb;
-      notify();
+      if (ttb != null && !isDisposed) {
+        timeToBeat = ttb;
+        _bump(infoVersion);
+        notify();
+      }
+    } catch (e) {
+      debugPrint('[GameDetailsController] fetchTimeToBeat failed: $e');
     }
   }
 
-  /// Origen: _fetchRelatedGames, líneas 336-355.
+  static const _relatedTypeOrder = [
+    8,
+    9,
+    4,
+    2,
+    1,
+    10,
+    11,
+    14,
+    3,
+    13,
+    6,
+    7,
+    12,
+    5,
+    0,
+  ];
+
+  void _rebuildGroupedRelatedGames(List<dynamic> items) {
+    final grouped = <int?, List<Map<String, dynamic>>>{};
+    for (final raw in items) {
+      if (raw is! Map) continue;
+      final g = Map<String, dynamic>.from(raw);
+      final rawType = g['game_type'];
+      final key = rawType is num
+          ? rawType.toInt()
+          : int.tryParse(rawType?.toString() ?? '');
+      grouped.putIfAbsent(key, () => []).add(g);
+    }
+    final sortedKeys = grouped.keys.toList()
+      ..sort((a, b) {
+        final ai = _relatedTypeOrder.indexOf(a ?? -1);
+        final bi = _relatedTypeOrder.indexOf(b ?? -1);
+        return (ai < 0 ? 999 : ai).compareTo(bi < 0 ? 999 : bi);
+      });
+    groupedRelatedGames = [
+      for (final key in sortedKeys) (type: key, games: grouped[key]!),
+    ];
+  }
+
+  /// Carga juegos relacionados desde IGDB y los pre-agrupa por categoría.
   Future<void> fetchRelatedGames() async {
     final igdbId = game.igdbId;
     try {
       final results = await IGDBService.getRelatedGames(igdbId);
+      if (isDisposed) return;
       relatedGames = results;
+      _rebuildGroupedRelatedGames(results);
     } catch (e) {
       debugPrint('[GameDetailsController] fetchRelatedGames failed: $e');
     } finally {
       isLoadingRelated = false;
+      _bump(relatedVersion);
       notify();
     }
   }
@@ -387,16 +534,18 @@ class GameDetailsController extends SafeChangeNotifier {
     final hasCategory = game.category != null || game.gameType != null;
     final hasScreenshots = game.screenshots.isNotEmpty;
 
-    final cached = _sessionEnrichedData[game.igdbId];
+    final cached = _getSessionEnrichedCache(game.igdbId);
     if (cached != null) {
       enrichedData = Map<String, dynamic>.from(cached);
       isEnriching = false;
+      _bump(enrichVersion);
+      _bump(infoVersion);
       notify();
       if (!hasCover || !hasDeveloper || !hasSummary || !hasReleaseDate) {
         await _repo.backfillCoverUrl(
           igdbId: game.igdbId,
           enrichedData: enrichedData,
-          currentCoverUrl: null,
+          currentCoverUrl: game.coverUrl,
         );
       }
       final cachedScreenshots = enrichedData['screenshots'];
@@ -417,6 +566,8 @@ class GameDetailsController extends SafeChangeNotifier {
         game.genres.isNotEmpty &&
         game.platforms.isNotEmpty) {
       isEnriching = false;
+      _bump(enrichVersion);
+      _bump(infoVersion);
       notify();
       return;
     }
@@ -424,26 +575,26 @@ class GameDetailsController extends SafeChangeNotifier {
     final igdbId = game.igdbId;
 
     try {
-      final game = await IGDBService.getGameById(igdbId);
-      if (game != null && !isDisposed) {
+      final igdbGame = await IGDBService.getGameById(igdbId);
+      if (igdbGame != null && !isDisposed) {
         // Extraer desarrollador
         String? developer;
         int? developerId;
         // Extraer publisher (principal)
         String? publisher;
         int? publisherId;
-        if (game['involved_companies'] != null &&
-            (game['involved_companies'] as List).isNotEmpty) {
-          final companies = game['involved_companies'] as List;
+        if (igdbGame['involved_companies'] != null &&
+            (igdbGame['involved_companies'] as List).isNotEmpty) {
+          final companies = igdbGame['involved_companies'] as List;
           try {
             final dev = companies.firstWhere((c) => c['developer'] == true);
             developer = dev['company']['name'];
-            developerId = dev['company']['id'];
+            developerId = (dev['company']['id'] as num?)?.toInt();
           } catch (e, st) {
             debugPrint('[IGDB] No explicit developer found, using first company: $e\n$st');
             try {
               developer = companies[0]['company']['name'];
-              developerId = companies[0]['company']['id'];
+              developerId = (companies[0]['company']['id'] as num?)?.toInt();
             } catch (e2, st2) {
               debugPrint('[IGDB] Error extracting fallback developer: $e2\n$st2');
             }
@@ -451,7 +602,7 @@ class GameDetailsController extends SafeChangeNotifier {
           try {
             final pub = companies.firstWhere((c) => c['publisher'] == true);
             publisher = pub['company']['name'];
-            publisherId = pub['company']['id'];
+            publisherId = (pub['company']['id'] as num?)?.toInt();
           } catch (e, st) {
             // No hay publisher marcado explícitamente: lo dejamos vacío en
             // lugar de asumir uno, para no mostrar datos incorrectos.
@@ -468,58 +619,69 @@ class GameDetailsController extends SafeChangeNotifier {
           }
         }
 
+        final releaseTs = igdbGame['first_release_date'] is num
+            ? (igdbGame['first_release_date'] as num).toInt()
+            : int.tryParse(igdbGame['first_release_date']?.toString() ?? '');
+
         // Poblar enrichedData con TODOS los campos de IGDB.
         enrichedData = {
-          if (game['summary'] != null) 'summary': game['summary'],
+          if (igdbGame['summary'] != null) 'summary': igdbGame['summary'],
           'developer': developer,
           'developer_id': developerId,
           'publisher': publisher,
           'publisher_id': publisherId,
-          if (game['name'] != null) 'title': game['name'],
-          if (game['url'] != null) 'url': game['url'],
-          if (game['cover'] != null)
-            'cover_url': IGDBService.getCoverUrl(game['cover']['image_id']),
-          if (game['first_release_date'] != null)
+          if (igdbGame['name'] != null) 'title': igdbGame['name'],
+          if (igdbGame['url'] != null) 'url': igdbGame['url'],
+          if (igdbGame['cover'] is Map)
+            'cover_url': IGDBService.getCoverUrl(igdbGame['cover']['image_id']),
+          if (releaseTs != null)
             'release_date': DateTime.fromMillisecondsSinceEpoch(
-              game['first_release_date'] * 1000,
+              releaseTs * 1000,
             ).toIso8601String(),
-          if (game['category'] != null) 'category': game['category'],
-          if (game['game_type'] != null) 'game_type': game['game_type'],
-          if (game['parent_game'] != null) 'parent_game': game['parent_game'],
-          if (game['version_parent'] != null)
-            'version_parent': game['version_parent'],
-          if (game['remake_of'] != null) 'remake_of': game['remake_of'],
-          if (game['remaster_of'] != null) 'remaster_of': game['remaster_of'],
-          if (game['aggregated_rating'] != null)
-            'aggregated_rating': game['aggregated_rating'],
-          'platforms': game['platforms'] != null
-              ? (game['platforms'] as List).map((p) => p['name']).toList()
+          if (igdbGame['category'] != null) 'category': igdbGame['category'],
+          if (igdbGame['game_type'] != null) 'game_type': igdbGame['game_type'],
+          if (igdbGame['parent_game'] != null)
+            'parent_game': igdbGame['parent_game'],
+          if (igdbGame['version_parent'] != null)
+            'version_parent': igdbGame['version_parent'],
+          if ((igdbGame['remake_of'] ?? igdbGame['remakes']) != null)
+            'remake_of': igdbGame['remake_of'] ?? igdbGame['remakes'],
+          if ((igdbGame['remaster_of'] ?? igdbGame['remasters']) != null)
+            'remaster_of': igdbGame['remaster_of'] ?? igdbGame['remasters'],
+          if (igdbGame['aggregated_rating'] != null)
+            'aggregated_rating': igdbGame['aggregated_rating'],
+          'platforms': igdbGame['platforms'] != null
+              ? (igdbGame['platforms'] as List).map((p) => p['name']).toList()
               : [],
-          'genres': game['genres'] != null
-              ? (game['genres'] as List).map((g) => g['name']).toList()
+          'genres': igdbGame['genres'] != null
+              ? (igdbGame['genres'] as List).map((g) => g['name']).toList()
               : [],
-          'screenshots': game['screenshots'] != null
-              ? (game['screenshots'] as List).map((s) => s['image_id']).toList()
+          'screenshots': igdbGame['screenshots'] != null
+              ? (igdbGame['screenshots'] as List)
+                    .map((s) => s['image_id'])
+                    .toList()
               : [],
-          'artworks': game['artworks'] != null
-              ? (game['artworks'] as List).map((a) => a['image_id']).toList()
+          'artworks': igdbGame['artworks'] != null
+              ? (igdbGame['artworks'] as List)
+                    .map((a) => a['image_id'])
+                    .toList()
               : [],
-          'videos': game['videos'] != null
-              ? (game['videos'] as List).map((v) => v['video_id']).toList()
+          'videos': igdbGame['videos'] != null
+              ? (igdbGame['videos'] as List).map((v) => v['video_id']).toList()
               : [],
-          'themes': game['themes'] != null
-              ? (game['themes'] as List).map((t) => t['name']).toList()
+          'themes': igdbGame['themes'] != null
+              ? (igdbGame['themes'] as List).map((t) => t['name']).toList()
               : [],
-          'game_modes': game['game_modes'] != null
-              ? (game['game_modes'] as List).map((m) => m['name']).toList()
+          'game_modes': igdbGame['game_modes'] != null
+              ? (igdbGame['game_modes'] as List).map((m) => m['name']).toList()
               : [],
-          'player_perspectives': game['player_perspectives'] != null
-              ? (game['player_perspectives'] as List)
+          'player_perspectives': igdbGame['player_perspectives'] != null
+              ? (igdbGame['player_perspectives'] as List)
                     .map((p) => p['name'])
                     .toList()
               : [],
-          'websites': game['websites'] != null
-              ? (game['websites'] as List)
+          'websites': igdbGame['websites'] != null
+              ? (igdbGame['websites'] as List)
                     .map(
                       (w) => {
                         'url': w['url'],
@@ -528,25 +690,29 @@ class GameDetailsController extends SafeChangeNotifier {
                     )
                     .toList()
               : [],
-          if (game['collection'] != null ||
-              (game['collections'] is List &&
-                  (game['collections'] as List).isNotEmpty))
+          if (igdbGame['collection'] != null ||
+              (igdbGame['collections'] is List &&
+                  (igdbGame['collections'] as List).isNotEmpty))
             'collection': () {
-              final Map col = game['collection'] != null
-                  ? game['collection'] as Map
-                  : (game['collections'] as List).first as Map;
+              final Map col = igdbGame['collection'] != null
+                  ? igdbGame['collection'] as Map
+                  : (igdbGame['collections'] as List).first as Map;
               return {'id': col['id'], 'name': col['name']};
             }(),
-          'franchises': game['franchises'] != null
-              ? (game['franchises'] as List)
+          'franchises': igdbGame['franchises'] != null
+              ? (igdbGame['franchises'] as List)
                     .map((f) => {'id': f['id'], 'name': f['name']})
                     .toList()
               : [],
-          'game_engines': game['game_engines'] != null
-              ? (game['game_engines'] as List).map((e) => e['name']).toList()
+          'game_engines': igdbGame['game_engines'] != null
+              ? (igdbGame['game_engines'] as List)
+                    .map((e) => e['name'])
+                    .toList()
               : [],
         };
-        _sessionEnrichedData[igdbId] = Map<String, dynamic>.from(enrichedData);
+        _putSessionEnrichedCache(igdbId, enrichedData);
+        _bump(enrichVersion);
+        _bump(infoVersion);
         notify();
 
         // Backfill perezoso: si la fila de `games` no tenía cover_url (u otros
@@ -555,7 +721,7 @@ class GameDetailsController extends SafeChangeNotifier {
         await _repo.backfillCoverUrl(
           igdbId: igdbId,
           enrichedData: enrichedData,
-          currentCoverUrl: this.game.coverUrl,
+          currentCoverUrl: game.coverUrl,
         );
 
         // Notificar al screen para que maneje el carrusel de screenshots
@@ -568,6 +734,8 @@ class GameDetailsController extends SafeChangeNotifier {
       debugPrint('[CORPUS DEBUG] Error enriching game data: $e');
     } finally {
       isEnriching = false;
+      _bump(enrichVersion);
+      _bump(infoVersion);
       notify();
     }
   }
@@ -582,14 +750,16 @@ class GameDetailsController extends SafeChangeNotifier {
     final userId = currentUserId;
     if (userId == null) return;
     final igdbId = game.igdbId;
+    final epoch = _mutationEpoch;
 
     try {
       final response = await _repo.fetchUserGame(
         userId: userId,
         gameId: igdbId,
       );
+      if (isDisposed || epoch != _mutationEpoch) return;
 
-      if (response != null && !isDisposed) {
+      if (response != null) {
         inLibrary = true;
         status = response['status'] ?? 'wishlist';
         rating = (response['rating'] ?? 0).toDouble();
@@ -606,75 +776,91 @@ class GameDetailsController extends SafeChangeNotifier {
               .map((p) => UserProfile.fromMap(p))
               .toList();
         }
-      } else if (!isDisposed) {
+      } else {
         final userResp = await _repo.fetchUserProfile(userId);
-        userData = userResp;
+        if (!isDisposed && epoch == _mutationEpoch) {
+          userData = userResp;
+        }
       }
     } catch (e) {
       debugPrint('[CORPUS] ERROR en fetchUserData: $e');
     } finally {
       isLoadingUserData = false;
+      _bump(userStateVersion);
       notify();
     }
   }
 
-  /// Origen: _fetchReviews, líneas 1051-1061.
+  /// Carga las reseñas propias del usuario para este juego.
   Future<void> fetchReviews() async {
     final userId = currentUserId;
     if (userId == null) return;
     final igdbId = game.igdbId;
+    final epoch = _mutationEpoch;
 
     try {
       final result = await _repo.fetchReviews(userId: userId, gameId: igdbId);
+      if (isDisposed || epoch != _mutationEpoch) return;
       reviews = result;
+      _bump(userStateVersion);
       notify();
     } catch (e) {
       debugPrint('[CORPUS] Error fetching reviews: $e');
     }
   }
 
-  /// Origen: _fetchStashReviews, líneas 1063-1089.
+  /// Carga reseñas de la comunidad Stash.
   Future<void> fetchStashReviews() async {
     final igdbId = game.igdbId;
 
     try {
       final local = await _repo.fetchStashReviewsLocal(igdbId);
+      if (isDisposed) return;
       stashReviews = local.reviews;
       isLoadingStashReviews = local.needsFetch;
+      _bump(communityVersion);
       notify();
 
       if (local.needsFetch) {
         final updated = await _repo.refreshStashReviews(igdbId);
+        if (isDisposed) return;
         if (updated != null) stashReviews = updated;
         isLoadingStashReviews = false;
+        _bump(communityVersion);
         notify();
       }
     } catch (e) {
       debugPrint('[CORPUS DEBUG] Error fetching stash reviews: $e');
       isLoadingStashReviews = false;
+      _bump(communityVersion);
       notify();
     }
   }
 
-  /// Origen: _fetchStashStats, líneas 1091-1117.
+  /// Carga estadísticas globales de la comunidad Stash.
   Future<void> fetchStashStats() async {
     final igdbId = game.igdbId;
 
     try {
       final local = await _repo.fetchStashStatsLocal(igdbId);
+      if (isDisposed) return;
       stashStats = local.stats;
       isLoadingStashStats = local.needsFetch;
+      _bump(infoVersion);
       notify();
 
       if (local.needsFetch) {
         final updated = await _repo.refreshStashStats(igdbId);
+        if (isDisposed) return;
         if (updated != null) stashStats = updated;
         isLoadingStashStats = false;
+        _bump(infoVersion);
         notify();
       }
     } catch (e) {
       debugPrint('[CORPUS DEBUG] Error fetching stash stats: $e');
       isLoadingStashStats = false;
+      _bump(infoVersion);
       notify();
     }
   }
@@ -761,6 +947,7 @@ class GameDetailsController extends SafeChangeNotifier {
         partnerIds: partnerIds,
       );
 
+      _mutationEpoch++;
       inLibrary = true;
       this.status = status;
       this.rating = rating;
@@ -769,13 +956,13 @@ class GameDetailsController extends SafeChangeNotifier {
       this.ratingSoundtrack = ratingSoundtrack;
       this.ratingVisuals = ratingVisuals;
 
-      // Fetch reviews and user data (to update partners) without awaiting
-      fetchReviews();
-      fetchUserData();
+      await Future.wait([fetchReviews(), fetchUserData()]);
+      if (isDisposed) return result;
 
       return result;
     } finally {
       isSaving = false;
+      _bump(userStateVersion);
       notify();
     }
   }
@@ -785,7 +972,9 @@ class GameDetailsController extends SafeChangeNotifier {
     if (userId == null) throw Exception('Not logged in');
     final igdbId = game.igdbId;
 
+    _mutationEpoch++;
     await _repo.deleteFromLibrary(userId: userId, gameId: igdbId);
+    if (isDisposed) return;
 
     reviews.clear();
     inLibrary = false;
@@ -796,16 +985,19 @@ class GameDetailsController extends SafeChangeNotifier {
     ratingSoundtrack = 0;
     ratingVisuals = 0;
     partnersData.clear();
+    _bump(userStateVersion);
     notify();
   }
 
   Future<bool> deleteReview(Review review) async {
     final gameId = game.igdbId;
+    _mutationEpoch++;
     final removedFromLibrary = await _repo.deleteReview(
       reviewId: review.id,
       reviewData: review,
       gameId: gameId,
     );
+    if (isDisposed) return removedFromLibrary;
 
     reviews.removeWhere((r) => r.id == review.id);
     if (removedFromLibrary) {
@@ -820,6 +1012,7 @@ class GameDetailsController extends SafeChangeNotifier {
     } else {
       await fetchUserData(); // Refresh global partners & summary ratings
     }
+    _bump(userStateVersion);
     notify();
     return removedFromLibrary;
   }
@@ -836,6 +1029,7 @@ class GameDetailsController extends SafeChangeNotifier {
 
   void loadMoreStashReviews() {
     stashReviewLimit += 5;
+    _bump(communityVersion);
     notify();
   }
 

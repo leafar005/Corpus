@@ -93,7 +93,7 @@ void main() {
             await harness.settleFrames(tester, count: 6);
 
             await harness.tapTab(tester, 'Perfil');
-            final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+            final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
             await harness.pumpUntilFound(tester, settingsBtn);
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(tester, settingsBtn);

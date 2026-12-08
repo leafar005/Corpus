@@ -27,7 +27,7 @@ class GameStashTab extends StatelessWidget {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
         child: GuestLoginPrompt(
-          icon: CorpusIconKind.ReviewsOutlined,
+          icon: CorpusIconKind.reviewsOutlined,
           message: 'Inicia sesión para ver las reseñas de la comunidad.',
         ),
       );
@@ -62,10 +62,14 @@ class GameStashTab extends StatelessWidget {
       children: [
         const SizedBox(height: 16),
         ...visibleReviews.map((review) {
-          final rating = (review['rating'] ?? 0).toDouble();
-          final comment = review['comment'] ?? '';
-          final displayName = review['stash_user_display_name'] ?? 'Usuario';
-          final avatarUrl = review['stash_user_avatar_url'];
+          final rawRating = review['rating'];
+          final rating = rawRating is num
+              ? rawRating.toDouble()
+              : double.tryParse(rawRating?.toString() ?? '') ?? 0.0;
+          final comment = review['comment']?.toString() ?? '';
+          final displayName =
+              review['stash_user_display_name']?.toString() ?? 'Usuario';
+          final avatarUrl = review['stash_user_avatar_url'] as String?;
 
           return Container(
             margin: const EdgeInsets.only(bottom: 16),
@@ -88,6 +92,9 @@ class GameStashTab extends StatelessWidget {
                         height: 32,
                         child: CorpusNetworkImage(
                           url: avatarUrl,
+                          width: 32,
+                          height: 32,
+                          cacheWidth: 96,
                           fit: BoxFit.cover,
                           placeholder: ColoredBox(
                             color: Theme.of(
@@ -95,7 +102,7 @@ class GameStashTab extends StatelessWidget {
                             ).colorScheme.surfaceContainerHighest,
                             child: const Center(
                               child: CorpusTablerIcon(
-                                CorpusIconKind.Person,
+                                CorpusIconKind.person,
                                 size: 16,
                               ),
                             ),
@@ -113,7 +120,7 @@ class GameStashTab extends StatelessWidget {
                     if (rating > 0)
                       Row(
                         children: [
-                          const CorpusTablerIcon(CorpusIconKind.Star, color: Colors.amber, size: 16),
+                          const CorpusTablerIcon(CorpusIconKind.star, color: Colors.amber, size: 16),
                           const SizedBox(width: 4),
                           Text(
                             formatRating(rating),
@@ -142,7 +149,7 @@ class GameStashTab extends StatelessWidget {
           Center(
             child: TextButton.icon(
               onPressed: controller.loadMoreStashReviews,
-              icon: const CorpusTablerIcon(CorpusIconKind.ExpandMore),
+              icon: const CorpusTablerIcon(CorpusIconKind.expandMore),
               label: const Text('Ver más reseñas'),
             ),
           ),

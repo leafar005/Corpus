@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../../models/models.dart';
@@ -215,7 +216,7 @@ class GameInfoTab extends StatelessWidget {
                     ),
                   if (metacriticUrl != null)
                     CorpusTablerIcon(
-                      CorpusIconKind.OpenInNew,
+                      CorpusIconKind.openInNew,
                       size: 14,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -238,15 +239,15 @@ class GameInfoTab extends StatelessWidget {
     if (stashStats == null) return const SizedBox.shrink();
 
     final rating = (stashStats!['stash_rating'] as num?)?.toDouble();
-    final want = stashStats!['want_count'] as int?;
-    final playing = stashStats!['playing_count'] as int?;
-    final played = stashStats!['played_count'] as int?;
+    final want = (stashStats!['want_count'] as num?)?.toInt();
+    final playing = (stashStats!['playing_count'] as num?)?.toInt();
+    final played = (stashStats!['played_count'] as num?)?.toInt();
 
     if (rating == null && want == null && playing == null && played == null) {
       return const SizedBox.shrink();
     }
 
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     Widget statCard(CorpusIconKind icon, String value, String label, Color color) {
       return Container(
@@ -298,28 +299,28 @@ class GameInfoTab extends StatelessWidget {
           children: [
             if (rating != null)
               statCard(
-                CorpusIconKind.EmojiEvents,
+                CorpusIconKind.emojiEvents,
                 formatRating(rating),
                 'Críticas',
                 Colors.amber,
               ),
             if (want != null)
               statCard(
-                CorpusIconKind.Favorite,
+                CorpusIconKind.favorite,
                 want.toString(),
                 GameStatus.wishlist.shortLabel,
                 Theme.of(context).colorScheme.primary,
               ),
             if (playing != null)
               statCard(
-                CorpusIconKind.Gamepad,
+                CorpusIconKind.gamepad,
                 playing.toString(),
                 'Jugando',
                 Colors.green,
               ),
             if (played != null)
               statCard(
-                CorpusIconKind.VideogameAsset,
+                CorpusIconKind.videogameAsset,
                 played.toString(),
                 'Jugado',
                 Colors.blueAccent,
@@ -403,7 +404,7 @@ class GameInfoTab extends StatelessWidget {
           'Principal',
           principal,
           Colors.blueAccent,
-          CorpusIconKind.Speed,
+          CorpusIconKind.speed,
         ),
         const SizedBox(width: 8),
         _buildTimeToBeatCard(
@@ -411,7 +412,7 @@ class GameInfoTab extends StatelessWidget {
           'Extras',
           extras,
           Colors.purpleAccent,
-          CorpusIconKind.Explore,
+          CorpusIconKind.explore,
         ),
         const SizedBox(width: 8),
         _buildTimeToBeatCard(
@@ -419,7 +420,7 @@ class GameInfoTab extends StatelessWidget {
           'Completista',
           completionist,
           Colors.amber,
-          CorpusIconKind.EmojiEvents,
+          CorpusIconKind.emojiEvents,
         ),
       ],
     );
@@ -619,7 +620,10 @@ class GameInfoTab extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: platformsList.map((p) {
-              final style = IgdbConstants.getPlatformStyle(p.toString());
+              final platformName = p is Map
+                  ? (p['name']?.toString() ?? '')
+                  : p.toString();
+              final style = IgdbConstants.getPlatformStyle(platformName);
               return Chip(
                 avatar: style['icon'] != null
                     ? Image.asset(
@@ -634,7 +638,7 @@ class GameInfoTab extends StatelessWidget {
                             )
                           : null),
                 label: Text(
-                  p.toString(),
+                  platformName,
                   style: TextStyle(
                     color: style['textColor'],
                     fontWeight: FontWeight.bold,
@@ -678,6 +682,7 @@ class GameInfoTab extends StatelessWidget {
     }
 
     if (key == 'hltb') {
+      if (timeToBeat == null) return const SizedBox.shrink();
       final source = timeToBeat?['_source'] as String?;
       String titleText = 'Tiempo estimado';
       if (source == 'duracionde') {
@@ -705,7 +710,7 @@ class GameInfoTab extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 28),
         child: Row(
           children: [
-            CorpusTablerIcon(CorpusIconKind.Memory,
+            CorpusTablerIcon(CorpusIconKind.memory,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               size: 18,
             ),

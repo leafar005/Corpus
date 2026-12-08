@@ -10,6 +10,7 @@ import '../../../models/models.dart';
 import '../../../widgets/full_screen_gallery.dart';
 import '../../../theme/corpus_theme_extension.dart';
 import '../../../widgets/corpus_network_image.dart';
+import '../../../widgets/corpus_user_avatar.dart';
 import '../../../widgets/design/corpus_button.dart';
 import 'package:corpus/utils/game_status_ui.dart';
 import 'package:corpus/utils/igdb_constants.dart';
@@ -61,12 +62,29 @@ class GameHeroSection extends StatelessWidget {
     final igdbId = gameData.igdbId;
     if (igdbId == 0) return;
 
-    showDialog(
+    BuildContext? dialogContext;
+    var dialogOpen = true;
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
       routeSettings: const RouteSettings(name: 'loading_dialog'),
-      builder: (_) => const Center(child: CircularProgressIndicator()),
+      builder: (dCtx) {
+        dialogContext = dCtx;
+        return const PopScope(
+          canPop: false,
+          child: Center(child: CircularProgressIndicator()),
+        );
+      },
     );
+
+    void closeLoadingDialog() {
+      if (!dialogOpen) return;
+      dialogOpen = false;
+      final dCtx = dialogContext;
+      if (dCtx != null && dCtx.mounted) {
+        Navigator.of(dCtx).pop();
+      }
+    }
 
     try {
       final data = await controller.fetchFriendActivityForGame(
@@ -74,8 +92,8 @@ class GameHeroSection extends StatelessWidget {
         gameId: igdbId,
       );
 
+      closeLoadingDialog();
       if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
 
       if (data.review != null) {
         context.pushReviewDetails(
@@ -92,8 +110,8 @@ class GameHeroSection extends StatelessWidget {
         );
       }
     } catch (e) {
+      closeLoadingDialog();
       if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error al cargar la actividad: $e')),
       );
@@ -155,20 +173,10 @@ class GameHeroSection extends StatelessWidget {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        CircleAvatar(
+                        CorpusUserAvatar(
+                          url: avatarUrl,
                           radius: 34,
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          backgroundImage: avatarUrl != null
-                              ? NetworkImage(avatarUrl)
-                              : null,
-                          child: avatarUrl == null
-                              ? const CorpusTablerIcon(
-                                  CorpusIconKind.Person,
-                                  size: 34,
-                                )
-                              : null,
+                          fallbackIconSize: 34,
                         ),
                         Positioned(
                           bottom: -2,
@@ -313,7 +321,7 @@ class GameHeroSection extends StatelessWidget {
 
     final icon = inLibrary
         ? GameStatusUi.iconForString(status)
-        : CorpusIconKind.Add;
+        : CorpusIconKind.add;
     final textColor = color == Theme.of(context).colorScheme.secondary
         ? Theme.of(context).scaffoldBackgroundColor
         : Colors.white;
@@ -362,7 +370,7 @@ class GameHeroSection extends StatelessWidget {
                       height: 50,
                       child: Center(
                         child: CorpusTablerIcon(
-                          CorpusIconKind.MoreVert,
+                          CorpusIconKind.moreVert,
                           color: menuIconColor,
                           size: 20,
                         ),
@@ -379,7 +387,7 @@ class GameHeroSection extends StatelessWidget {
                       height: 50,
                       child: Center(
                         child: CorpusTablerIcon(
-                          CorpusIconKind.MoreVert,
+                          CorpusIconKind.moreVert,
                           color: menuIconColor,
                           size: 20,
                         ),
@@ -403,7 +411,7 @@ class GameHeroSection extends StatelessWidget {
                 value: 'add',
                 child: Row(
                   children: [
-                    CorpusTablerIcon(CorpusIconKind.Add, size: 20),
+                    CorpusTablerIcon(CorpusIconKind.add, size: 20),
                     SizedBox(width: 8),
                     Text('Añadir reseña'),
                   ],
@@ -413,7 +421,7 @@ class GameHeroSection extends StatelessWidget {
                 value: 'edit',
                 child: Row(
                   children: [
-                    CorpusTablerIcon(CorpusIconKind.Edit, size: 20),
+                    CorpusTablerIcon(CorpusIconKind.edit, size: 20),
                     SizedBox(width: 8),
                     Text('Editar'),
                   ],
@@ -424,7 +432,7 @@ class GameHeroSection extends StatelessWidget {
                 child: Row(
                   children: [
                     CorpusTablerIcon(
-                      CorpusIconKind.Delete,
+                      CorpusIconKind.delete,
                       size: 20,
                       color: Colors.redAccent,
                     ),
@@ -443,11 +451,17 @@ class GameHeroSection extends StatelessWidget {
     );
   }
 
+  static int? _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value == null) return null;
+    return int.tryParse(value.toString());
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final enrichedData = controller.enrichedData;
-    final selectedScreenshotUrl = controller.selectedScreenshotUrl;
 
     final String? coverUrl =
         gameData.coverUrl ?? enrichedData['cover_url'];
@@ -465,8 +479,9 @@ class GameHeroSection extends StatelessWidget {
     final developer = hasDeveloper
         ? gameData.developer!
         : (enrichedData['developer'] ?? 'Desconocido');
-    final developerId =
-        gameData.developerId ?? enrichedData['developer_id'];
+    final developerId = _parseInt(
+      gameData.developerId ?? enrichedData['developer_id'],
+    );
 
     final hasPublisher =
         gameData.publisher != null &&
@@ -474,15 +489,16 @@ class GameHeroSection extends StatelessWidget {
     final publisher = hasPublisher
         ? gameData.publisher!
         : enrichedData['publisher'];
-    final publisherId =
-        gameData.publisherId ?? enrichedData['publisher_id'];
+    final publisherId = _parseInt(
+      gameData.publisherId ?? enrichedData['publisher_id'],
+    );
 
     String releaseDate = 'Fecha desconocida';
     final rawReleaseDate =
         gameData.releaseDate ?? enrichedData['release_date'];
     if (rawReleaseDate != null) {
-      try {
-        final date = DateTime.parse(rawReleaseDate.toString());
+      final date = DateTime.tryParse(rawReleaseDate.toString());
+      if (date != null) {
         const months = [
           'Enero',
           'Febrero',
@@ -499,7 +515,7 @@ class GameHeroSection extends StatelessWidget {
         ];
         releaseDate =
             '${date.day} de ${months[date.month - 1]} de ${date.year}';
-      } catch (_) {}
+      }
     }
 
     final ext = CorpusThemeExtension.of(context);
@@ -523,7 +539,7 @@ class GameHeroSection extends StatelessWidget {
               : Container(
                   color: theme.colorScheme.surfaceContainerHighest,
                   child: const CorpusTablerIcon(
-                    CorpusIconKind.VideogameAsset,
+                    CorpusIconKind.videogameAsset,
                     size: 50,
                   ),
                 ),
@@ -537,7 +553,7 @@ class GameHeroSection extends StatelessWidget {
           ? () {
               context.pushGroupGames(
                 developer.toString(),
-                developerId as int,
+                developerId,
                 isCompany: true,
               );
             }
@@ -546,7 +562,7 @@ class GameHeroSection extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           CorpusTablerIcon(
-            CorpusIconKind.Business,
+            CorpusIconKind.business,
             size: 16,
             color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
           ),
@@ -578,7 +594,7 @@ class GameHeroSection extends StatelessWidget {
                 ? () {
                     context.pushGroupGames(
                       publisher.toString(),
-                      publisherId as int,
+                      publisherId,
                       isCompany: true,
                     );
                   }
@@ -587,7 +603,7 @@ class GameHeroSection extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 CorpusTablerIcon(
-                  CorpusIconKind.Storefront,
+                  CorpusIconKind.storefront,
                   size: 16,
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.9),
                 ),
@@ -651,7 +667,7 @@ class GameHeroSection extends StatelessWidget {
                   ActionChip(
                     label: const Text('Ver juego original'),
                     avatar: const CorpusTablerIcon(
-                      CorpusIconKind.ArrowForward,
+                      CorpusIconKind.arrowForward,
                       size: 16,
                     ),
                     onPressed: () {
@@ -722,7 +738,7 @@ class GameHeroSection extends StatelessWidget {
         Row(
           children: [
             CorpusTablerIcon(
-              CorpusIconKind.CalendarToday,
+              CorpusIconKind.calendarToday,
               size: 16,
               color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
             ),
@@ -769,75 +785,10 @@ class GameHeroSection extends StatelessWidget {
         SliverPersistentHeader(
           pinned: true,
           delegate: _GameDetailsHeaderDelegate(
-            topPadding: MediaQuery.of(context).padding.top,
+            topPadding: MediaQuery.paddingOf(context).top,
             backgroundColor: theme.scaffoldBackgroundColor,
             title: name,
-            leading: IconButton(
-              icon: const CorpusTablerIcon(
-                CorpusIconKind.ArrowBack,
-                color: Colors.white,
-              ),
-              onPressed: () =>
-                  AppNavigationController.instance.requestBack(context),
-            ),
-            background: Stack(
-              children: [
-                Positioned.fill(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 1000),
-                    child: selectedScreenshotUrl != null
-                        ? CorpusNetworkImage(
-                            url: selectedScreenshotUrl,
-                            key: ValueKey(selectedScreenshotUrl),
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            height: double.infinity,
-                          )
-                        : Container(
-                            key: const ValueKey('placeholder'),
-                            color: theme.scaffoldBackgroundColor,
-                          ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: Container(color: Colors.black.withValues(alpha: 0.3)),
-                ),
-                Positioned(
-                  top: -2,
-                  bottom: -2,
-                  left: 0,
-                  right: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        stops: const [
-                          0.0,
-                          0.12,
-                          0.22,
-                          0.35,
-                          0.5,
-                          0.65,
-                          0.8,
-                          1.0,
-                        ],
-                        colors: [
-                          theme.scaffoldBackgroundColor,
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.9),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.7),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.5),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.3),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.15),
-                          theme.scaffoldBackgroundColor.withValues(alpha: 0.05),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            screenshotNotifier: controller.selectedScreenshotNotifier,
           ),
         ),
         if (isDesktop)
@@ -932,17 +883,15 @@ class GameHeroSection extends StatelessWidget {
 
 class _GameDetailsHeaderDelegate extends SliverPersistentHeaderDelegate {
   final double topPadding;
-  final Widget background;
-  final Widget leading;
   final String title;
   final Color backgroundColor;
+  final ValueNotifier<String?> screenshotNotifier;
 
   _GameDetailsHeaderDelegate({
     required this.topPadding,
-    required this.background,
-    required this.leading,
     required this.title,
     required this.backgroundColor,
+    required this.screenshotNotifier,
   });
 
   @override
@@ -957,11 +906,15 @@ class _GameDetailsHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    final theme = Theme.of(context);
     final double maxShrink = maxExtent - minExtent;
     final double progress = maxShrink > 0
         ? (shrinkOffset / maxShrink).clamp(0.0, 1.0)
         : 0.0;
     final double titleOpacity = ((progress - 0.6) / 0.4).clamp(0.0, 1.0);
+    final foregroundColor =
+        Color.lerp(Colors.white, theme.colorScheme.onSurface, titleOpacity) ??
+        theme.colorScheme.onSurface;
 
     return Container(
       color: backgroundColor,
@@ -973,7 +926,73 @@ class _GameDetailsHeaderDelegate extends SliverPersistentHeaderDelegate {
             left: 0,
             right: 0,
             height: maxExtent,
-            child: background,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: ValueListenableBuilder<String?>(
+                    valueListenable: screenshotNotifier,
+                    builder: (context, selectedScreenshotUrl, _) {
+                      return AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 1000),
+                        child: selectedScreenshotUrl != null
+                            ? CorpusNetworkImage(
+                                url: selectedScreenshotUrl,
+                                key: ValueKey(selectedScreenshotUrl),
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                height: double.infinity,
+                              )
+                            : Container(
+                                key: const ValueKey('placeholder'),
+                                color: backgroundColor,
+                              ),
+                      );
+                    },
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: -2,
+                  bottom: -2,
+                  left: 0,
+                  right: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        stops: const [
+                          0.0,
+                          0.12,
+                          0.22,
+                          0.35,
+                          0.5,
+                          0.65,
+                          0.8,
+                          1.0,
+                        ],
+                        colors: [
+                          backgroundColor,
+                          backgroundColor.withValues(alpha: 0.9),
+                          backgroundColor.withValues(alpha: 0.7),
+                          backgroundColor.withValues(alpha: 0.5),
+                          backgroundColor.withValues(alpha: 0.3),
+                          backgroundColor.withValues(alpha: 0.15),
+                          backgroundColor.withValues(alpha: 0.05),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           Positioned(
             top: topPadding,
@@ -985,16 +1004,22 @@ class _GameDetailsHeaderDelegate extends SliverPersistentHeaderDelegate {
               child: AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
-                leading: leading,
-                title: Opacity(
-                  opacity: titleOpacity,
-                  child: CorpusPackAwareTitle(
-                    title,
-                    abbreviateIfLong: true,
-                    baseFontSize: 20,
-                    color: Colors.white,
+                leading: IconButton(
+                  icon: CorpusTablerIcon(
+                    CorpusIconKind.arrowBack,
+                    color: foregroundColor,
                   ),
+                  onPressed: () =>
+                      AppNavigationController.instance.requestBack(context),
                 ),
+                title: titleOpacity > 0.01
+                    ? CorpusPackAwareTitle(
+                        title,
+                        abbreviateIfLong: true,
+                        baseFontSize: 20,
+                        color: foregroundColor.withValues(alpha: titleOpacity),
+                      )
+                    : null,
                 centerTitle: false,
               ),
             ),
@@ -1007,9 +1032,8 @@ class _GameDetailsHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant _GameDetailsHeaderDelegate oldDelegate) {
     return topPadding != oldDelegate.topPadding ||
-        background != oldDelegate.background ||
-        leading != oldDelegate.leading ||
         title != oldDelegate.title ||
-        backgroundColor != oldDelegate.backgroundColor;
+        backgroundColor != oldDelegate.backgroundColor ||
+        screenshotNotifier != oldDelegate.screenshotNotifier;
   }
 }

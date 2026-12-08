@@ -71,23 +71,23 @@ void main() {
           await harness.tapTab(tester, 'Actividad');
           await harness.pumpUntilFound(
             tester,
-            harness.findCorpusIcon(CorpusIconKind.ThumbUpAltOutlined),
+            harness.findCorpusIcon(CorpusIconKind.thumbUpAltOutlined),
           );
           await harness.settleFrames(tester, count: 6);
 
           await harness.tapWhenReady(
             tester,
-            harness.findCorpusIcon(CorpusIconKind.ThumbUpAltOutlined),
+            harness.findCorpusIcon(CorpusIconKind.thumbUpAltOutlined),
           );
           await harness.pumpUntilFound(
             tester,
-            harness.findCorpusIcon(CorpusIconKind.ThumbUp),
+            harness.findCorpusIcon(CorpusIconKind.thumbUp),
           );
           expect(backend.tableRows('review_likes'), hasLength(1));
 
           // 5. Abrir hilo de ReviewDetailsScreen desde el botón de comentarios.
           final chatBtn =
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline);
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline);
           await harness.waitForPushDebounce(tester);
           await harness.tapWhenReady(tester, chatBtn);
 

@@ -70,6 +70,17 @@ class ReviewModal {
     required double currentRatingVisuals,
     required String currentStatus,
     String initialComment = '',
+    String initialCompletionType = 'story',
+    String? initialPlatform,
+    double? initialPlayTimeHours,
+    bool initialIsReplay = false,
+    int? initialReplayNumber,
+    DateTime? initialPlayedFrom,
+    DateTime? initialPlayedUntil,
+    int initialProgressPercent = 0,
+    DateTime? initialReviewDate,
+    List<String>? initialExistingImages,
+    List<XFile>? initialNewImages,
     required OnSaveReview onSave,
     bool inLibrary = false,
   }) {
@@ -81,7 +92,7 @@ class ReviewModal {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width > kDesktopBreakpoint
+        maxWidth: MediaQuery.sizeOf(context).width > kDesktopBreakpoint
             ? 880
             : 640,
       ),
@@ -97,6 +108,17 @@ class ReviewModal {
         currentRatingVisuals: currentRatingVisuals,
         currentStatus: currentStatus,
         initialComment: initialComment,
+        initialCompletionType: initialCompletionType,
+        initialPlatform: initialPlatform,
+        initialPlayTimeHours: initialPlayTimeHours,
+        initialIsReplay: initialIsReplay,
+        initialReplayNumber: initialReplayNumber,
+        initialPlayedFrom: initialPlayedFrom,
+        initialPlayedUntil: initialPlayedUntil,
+        initialProgressPercent: initialProgressPercent,
+        initialReviewDate: initialReviewDate,
+        initialExistingImages: initialExistingImages,
+        initialNewImages: initialNewImages,
         onSave: onSave,
         inLibrary: inLibrary,
       ),
@@ -116,6 +138,17 @@ class _ReviewModalContent extends StatefulWidget {
   final double currentRatingVisuals;
   final String currentStatus;
   final String initialComment;
+  final String initialCompletionType;
+  final String? initialPlatform;
+  final double? initialPlayTimeHours;
+  final bool initialIsReplay;
+  final int? initialReplayNumber;
+  final DateTime? initialPlayedFrom;
+  final DateTime? initialPlayedUntil;
+  final int initialProgressPercent;
+  final DateTime? initialReviewDate;
+  final List<String>? initialExistingImages;
+  final List<XFile>? initialNewImages;
   final OnSaveReview onSave;
   final bool inLibrary;
 
@@ -131,6 +164,17 @@ class _ReviewModalContent extends StatefulWidget {
     required this.currentRatingVisuals,
     required this.currentStatus,
     this.initialComment = '',
+    this.initialCompletionType = 'story',
+    this.initialPlatform,
+    this.initialPlayTimeHours,
+    this.initialIsReplay = false,
+    this.initialReplayNumber,
+    this.initialPlayedFrom,
+    this.initialPlayedUntil,
+    this.initialProgressPercent = 0,
+    this.initialReviewDate,
+    this.initialExistingImages,
+    this.initialNewImages,
     required this.onSave,
     this.inLibrary = false,
   });
@@ -146,11 +190,13 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
       ReviewRepository().fetchFriendsForCoopPicker();
 
   // ── Estado del formulario ─────────────────────────────────────────────
-  late double reviewRating;
-  late double reviewRatingGameplay;
-  late double reviewRatingNarrative;
-  late double reviewRatingSoundtrack;
-  late double reviewRatingVisuals;
+  late final ValueNotifier<double> ratingNotifier;
+  late final ValueNotifier<double> gameplayNotifier;
+  late final ValueNotifier<double> narrativeNotifier;
+  late final ValueNotifier<double> soundtrackNotifier;
+  late final ValueNotifier<double> visualsNotifier;
+  late final ValueNotifier<int> progressNotifier;
+
   late String reviewStatus;
   late String reviewCompletionType;
   late bool reviewIsReplay;
@@ -158,7 +204,6 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
   String? reviewPlatform;
   DateTime? reviewPlayedFrom;
   DateTime? reviewPlayedUntil;
-  late int reviewProgressPercent;
   DateTime? reviewDate;
   late final DateTime? initialReviewDate;
   late final String initialReviewStatus;
@@ -184,32 +229,45 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
     final hasReview = widget.existingReview != null;
     final r = widget.existingReview;
 
-    reviewRating = hasReview ? (r!.rating ?? 0) : widget.currentRating;
-    reviewRatingGameplay = hasReview
-        ? (r!.ratingGameplay ?? 0)
-        : widget.currentRatingGameplay;
-    reviewRatingNarrative = hasReview
-        ? (r!.ratingNarrative ?? 0)
-        : widget.currentRatingNarrative;
-    reviewRatingSoundtrack = hasReview
-        ? (r!.ratingSoundtrack ?? 0)
-        : widget.currentRatingSoundtrack;
-    reviewRatingVisuals = hasReview
-        ? (r!.ratingVisuals ?? 0)
-        : widget.currentRatingVisuals;
+    ratingNotifier = ValueNotifier<double>(
+      (hasReview ? (r!.rating ?? 0) : widget.currentRating).clamp(0.0, 10.0),
+    );
+    gameplayNotifier = ValueNotifier<double>(
+      (hasReview ? (r!.ratingGameplay ?? 0) : widget.currentRatingGameplay)
+          .clamp(0.0, 10.0),
+    );
+    narrativeNotifier = ValueNotifier<double>(
+      (hasReview ? (r!.ratingNarrative ?? 0) : widget.currentRatingNarrative)
+          .clamp(0.0, 10.0),
+    );
+    soundtrackNotifier = ValueNotifier<double>(
+      (hasReview ? (r!.ratingSoundtrack ?? 0) : widget.currentRatingSoundtrack)
+          .clamp(0.0, 10.0),
+    );
+    visualsNotifier = ValueNotifier<double>(
+      (hasReview ? (r!.ratingVisuals ?? 0) : widget.currentRatingVisuals)
+          .clamp(0.0, 10.0),
+    );
+    progressNotifier = ValueNotifier<int>(
+      (hasReview ? (r!.progressPercent ?? 0) : widget.initialProgressPercent)
+          .clamp(0, 100),
+    );
+
     reviewStatus = r != null ? r.status.dbValue : widget.currentStatus;
     final rawCompletion = r?.completionType;
     reviewCompletionType =
         (r != null && rawCompletion != null && rawCompletion.isNotEmpty)
         ? rawCompletion
-        : 'story';
-    reviewIsReplay = hasReview && r!.isReplay;
-    reviewReplayNumber = (hasReview ? r!.replayNumber : null) ?? 1;
-    reviewPlatform = hasReview ? r!.platform : null;
-    reviewPlayedFrom = hasReview ? r!.playedFrom : null;
-    reviewPlayedUntil = hasReview ? r!.playedUntil : null;
-    reviewProgressPercent = hasReview ? (r!.progressPercent ?? 0) : 0;
-    reviewDate = hasReview ? r!.createdAt : null;
+        : (isCollectionOnlyStatus(reviewStatus)
+              ? 'none'
+              : widget.initialCompletionType);
+    reviewIsReplay = hasReview ? r!.isReplay : widget.initialIsReplay;
+    reviewReplayNumber =
+        (hasReview ? r!.replayNumber : widget.initialReplayNumber) ?? 1;
+    reviewPlatform = hasReview ? r!.platform : widget.initialPlatform;
+    reviewPlayedFrom = hasReview ? r!.playedFrom : widget.initialPlayedFrom;
+    reviewPlayedUntil = hasReview ? r!.playedUntil : widget.initialPlayedUntil;
+    reviewDate = hasReview ? r!.createdAt : widget.initialReviewDate;
     initialReviewDate = reviewDate;
     initialReviewStatus = reviewStatus;
 
@@ -221,18 +279,22 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
     replayNumberController = TextEditingController(
       text: reviewReplayNumber.toString(),
     );
+    final resolvedPlayTime =
+        hasReview ? r!.playTimeHours : widget.initialPlayTimeHours;
     playTimeController = TextEditingController(
-      text: hasReview && r!.playTimeHours != null
-          ? r.playTimeHours.toString()
-          : '',
+      text: resolvedPlayTime != null ? resolvedPlayTime.toString() : '',
     );
     reviewPartnerIds = List<String>.from(widget.currentPartnerIds ?? []);
     friendsFuture = _fetchFriends();
 
-    newImages = [];
+    newImages = widget.initialNewImages != null
+        ? List<XFile>.from(widget.initialNewImages!)
+        : [];
     existingImages = hasReview
         ? List<String>.from(r!.imageUrls)
-        : [];
+        : (widget.initialExistingImages != null
+              ? List<String>.from(widget.initialExistingImages!)
+              : []);
 
     final rawPlatforms =
         (widget.gameData['platforms'] as List?)?.isNotEmpty == true
@@ -252,6 +314,12 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
 
   @override
   void dispose() {
+    ratingNotifier.dispose();
+    gameplayNotifier.dispose();
+    narrativeNotifier.dispose();
+    soundtrackNotifier.dispose();
+    visualsNotifier.dispose();
+    progressNotifier.dispose();
     reviewCommentController.dispose();
     partnerSearchController.dispose();
     replayNumberController.dispose();
@@ -261,19 +329,26 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
   }
 
   Future<void> _pickImages() async {
-    final picker = ImagePicker();
-    final pickedFiles = await picker.pickMultiImage(
-      imageQuality: 70,
-      maxWidth: 1080,
-    );
-    if (!mounted) return;
-    if (pickedFiles.isNotEmpty) {
-      setState(() {
-        final remaining = 4 - existingImages.length - newImages.length;
-        if (remaining > 0) {
-          newImages.addAll(pickedFiles.take(remaining));
-        }
-      });
+    try {
+      final picker = ImagePicker();
+      final pickedFiles = await picker.pickMultiImage(
+        imageQuality: 70,
+        maxWidth: 1080,
+      );
+      if (!mounted) return;
+      if (pickedFiles.isNotEmpty) {
+        setState(() {
+          final remaining = 4 - existingImages.length - newImages.length;
+          if (remaining > 0) {
+            newImages.addAll(pickedFiles.take(remaining));
+          }
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron seleccionar imágenes: $e')),
+      );
     }
   }
 
@@ -290,7 +365,13 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
       }
     }
     reviewStatus = v;
-    reviewCompletionType = 'none';
+    if (isCollectionOnlyStatus(v)) {
+      reviewCompletionType = 'none';
+    } else if (reviewCompletionType == 'none' || reviewCompletionType.isEmpty) {
+      reviewCompletionType = widget.initialCompletionType != 'none'
+          ? widget.initialCompletionType
+          : 'story';
+    }
   }
 
   Future<void> _pickPlayedDate({required bool isFrom}) async {
@@ -319,7 +400,7 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
     // Determina si el modal debe usar el layout de escritorio
     // (columnas) o el móvil (apilado), reevaluado en cada rebuild.
     final bool isDesktop =
-        MediaQuery.of(context).size.width > kDesktopBreakpoint;
+        MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     Color statusColor(String s) => GameStatusUi.colorForString(context, s);
 
@@ -357,19 +438,16 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
 
     Widget buildRatingSection() => ReviewRatingSection(
           status: reviewStatus,
-          rating: reviewRating,
-          ratingGameplay: reviewRatingGameplay,
-          ratingNarrative: reviewRatingNarrative,
-          ratingSoundtrack: reviewRatingSoundtrack,
-          ratingVisuals: reviewRatingVisuals,
-          onRatingChanged: (val) => setState(() => reviewRating = val),
-          onGameplayChanged: (val) =>
-              setState(() => reviewRatingGameplay = val),
-          onNarrativeChanged: (val) =>
-              setState(() => reviewRatingNarrative = val),
-          onSoundtrackChanged: (val) =>
-              setState(() => reviewRatingSoundtrack = val),
-          onVisualsChanged: (val) => setState(() => reviewRatingVisuals = val),
+          ratingListenable: ratingNotifier,
+          gameplayListenable: gameplayNotifier,
+          narrativeListenable: narrativeNotifier,
+          soundtrackListenable: soundtrackNotifier,
+          visualsListenable: visualsNotifier,
+          onRatingChanged: (val) => ratingNotifier.value = val,
+          onGameplayChanged: (val) => gameplayNotifier.value = val,
+          onNarrativeChanged: (val) => narrativeNotifier.value = val,
+          onSoundtrackChanged: (val) => soundtrackNotifier.value = val,
+          onVisualsChanged: (val) => visualsNotifier.value = val,
         );
 
     Widget buildCommentSection() => ReviewCommentAndImagesSection(
@@ -409,9 +487,8 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
           playedUntil: reviewPlayedUntil,
           onPickPlayedFrom: () => _pickPlayedDate(isFrom: true),
           onPickPlayedUntil: () => _pickPlayedDate(isFrom: false),
-          progressPercent: reviewProgressPercent,
-          onProgressChanged: (val) =>
-              setState(() => reviewProgressPercent = val),
+          progressListenable: progressNotifier,
+          onProgressChanged: (val) => progressNotifier.value = val,
         );
 
     // Más aire lateral en escritorio, ahora que el modal es más
@@ -420,7 +497,7 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
 
     return Padding(
       padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
         top: isDesktop ? 32 : 24,
       ),
       child: Column(
@@ -441,7 +518,7 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
                 ),
                 TextButton.icon(
                   icon: const CorpusTablerIcon(
-                    CorpusIconKind.EditCalendar,
+                    CorpusIconKind.editCalendar,
                     size: 16,
                   ),
                   label: Text(() {
@@ -525,7 +602,7 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
                             children: [
                               IconButton(
                                 icon: const CorpusTablerIcon(
-                                  CorpusIconKind.ArrowBack,
+                                  CorpusIconKind.arrowBack,
                                 ),
                                 tooltip: 'Cambiar estado',
                                 onPressed: () => setState(
@@ -570,7 +647,7 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
                               const SizedBox(height: 12),
                             ],
                             buildExtraInfoSection(),
-                          ] else ...[
+                          ] else if (!isCollectionOnlyStatus(reviewStatus)) ...[
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -621,61 +698,142 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
                           onPressed: isLocalSaving
                               ? null
                               : () async {
-                                  setState(() => isLocalSaving = true);
-                                  final success = await widget.onSave(
-                                    reviewId: reviewId,
-                                    rating: reviewRating,
-                                    ratingGameplay: reviewRatingGameplay,
-                                    ratingNarrative: reviewRatingNarrative,
-                                    ratingSoundtrack: reviewRatingSoundtrack,
-                                    ratingVisuals: reviewRatingVisuals,
-                                    comment: reviewCommentController.text,
-                                    status: reviewStatus,
-                                    completionType: isCollectionOnlyStatus(reviewStatus)
-                                        ? 'none'
-                                        : reviewCompletionType,
-                                    isReplay:
-                                        !isCollectionOnlyStatus(reviewStatus) &&
-                                        reviewIsReplay,
-                                    replayNumber: reviewIsReplay
-                                        ? (int.tryParse(
-                                                replayNumberController.text
-                                                    .trim(),
-                                              ) ??
-                                              reviewReplayNumber)
-                                        : null,
-                                    platform: reviewPlatform,
-                                    playTimeHours: double.tryParse(
-                                      playTimeController.text
-                                          .trim()
-                                          .replaceAll(',', '.'),
-                                    ),
-                                    playedFrom: reviewPlayedFrom,
-                                    playedUntil: reviewPlayedUntil,
-                                    progressPercent: reviewProgressPercent > 0
-                                        ? reviewProgressPercent
-                                        : null,
-                                    reviewDate: (hasReview &&
-                                            !userPickedReviewDate &&
-                                            reviewStatus == initialReviewStatus)
-                                        ? null
-                                        : reviewDate,
-                                    newImages: newImages,
-                                    existingImages: existingImages,
-                                    partnerIds: reviewPartnerIds,
-                                  );
-                                  if (!mounted || !context.mounted) return;
-                                  if (success) {
-                                    final route = ModalRoute.of(context);
-                                    if (route != null && route.isCurrent) {
-                                      Navigator.of(context).pop();
-                                      AppNavigationController.instance
-                                          .syncBrowserHistoryAfterProgrammaticPop();
+                                  if (!isCollectionOnlyStatus(reviewStatus)) {
+                                    if (reviewPlayedFrom != null &&
+                                        reviewPlayedUntil != null &&
+                                        reviewPlayedFrom!.isAfter(
+                                          reviewPlayedUntil!,
+                                        )) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'La fecha de inicio no puede ser posterior a la fecha de fin',
+                                          ),
+                                        ),
+                                      );
+                                      return;
                                     }
-                                  } else {
-                                    setState(
-                                      () => isLocalSaving = false,
+
+                                    final rawPlayTime = playTimeController.text
+                                        .trim()
+                                        .replaceAll(',', '.');
+                                    if (rawPlayTime.isNotEmpty) {
+                                      final parsedHours = double.tryParse(
+                                        rawPlayTime,
+                                      );
+                                      if (parsedHours == null ||
+                                          parsedHours < 0) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Introduce un tiempo de juego válido (≥ 0)',
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                    }
+
+                                    if (reviewIsReplay) {
+                                      final parsedReplay = int.tryParse(
+                                        replayNumberController.text.trim(),
+                                      );
+                                      if (parsedReplay != null &&
+                                          parsedReplay <= 0) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'El número de rejugada debe ser mayor que 0',
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                    }
+                                  }
+
+                                  setState(() => isLocalSaving = true);
+                                  var savedAndClosed = false;
+                                  try {
+                                    final success = await widget.onSave(
+                                      reviewId: reviewId,
+                                      rating: ratingNotifier.value,
+                                      ratingGameplay: gameplayNotifier.value,
+                                      ratingNarrative: narrativeNotifier.value,
+                                      ratingSoundtrack:
+                                          soundtrackNotifier.value,
+                                      ratingVisuals: visualsNotifier.value,
+                                      comment: reviewCommentController.text,
+                                      status: reviewStatus,
+                                      completionType:
+                                          isCollectionOnlyStatus(reviewStatus)
+                                          ? 'none'
+                                          : reviewCompletionType,
+                                      isReplay:
+                                          !isCollectionOnlyStatus(
+                                            reviewStatus,
+                                          ) &&
+                                          reviewIsReplay,
+                                      replayNumber: reviewIsReplay
+                                          ? (int.tryParse(
+                                                  replayNumberController.text
+                                                      .trim(),
+                                                ) ??
+                                                reviewReplayNumber)
+                                          : null,
+                                      platform: reviewPlatform,
+                                      playTimeHours: double.tryParse(
+                                        playTimeController.text
+                                            .trim()
+                                            .replaceAll(',', '.'),
+                                      ),
+                                      playedFrom: reviewPlayedFrom,
+                                      playedUntil: reviewPlayedUntil,
+                                      progressPercent:
+                                          progressNotifier.value > 0
+                                          ? progressNotifier.value
+                                          : null,
+                                      reviewDate:
+                                          (hasReview &&
+                                              !userPickedReviewDate &&
+                                              reviewStatus ==
+                                                  initialReviewStatus)
+                                          ? null
+                                          : reviewDate,
+                                      newImages: newImages,
+                                      existingImages: existingImages,
+                                      partnerIds: reviewPartnerIds,
                                     );
+                                    if (!mounted || !context.mounted) return;
+                                    if (success) {
+                                      final route = ModalRoute.of(context);
+                                      if (route != null && route.isCurrent) {
+                                        savedAndClosed = true;
+                                        Navigator.of(context).pop();
+                                        AppNavigationController.instance
+                                            .syncBrowserHistoryAfterProgrammaticPop();
+                                      }
+                                    }
+                                  } catch (e) {
+                                    if (mounted && context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Error al guardar la reseña: $e',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } finally {
+                                    if (mounted && !savedAndClosed) {
+                                      setState(() => isLocalSaving = false);
+                                    }
                                   }
                                 },
                           style: ElevatedButton.styleFrom(
@@ -687,10 +845,15 @@ class _ReviewModalContentState extends State<_ReviewModalContent> {
                             ).scaffoldBackgroundColor,
                           ),
                           child: isLocalSaving
-                              ? CircularProgressIndicator(
-                                  color: Theme.of(
-                                    context,
-                                  ).scaffoldBackgroundColor,
+                              ? SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Theme.of(
+                                      context,
+                                    ).scaffoldBackgroundColor,
+                                  ),
                                 )
                               : Text(
                                   isCollectionOnlyStatus(reviewStatus) ||

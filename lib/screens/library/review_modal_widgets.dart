@@ -5,7 +5,8 @@ import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:corpus/widgets/corpus_user_avatar.dart';
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../theme/corpus_theme_extension.dart';
@@ -52,48 +53,43 @@ class ReviewSubRatingSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final muted = cs.onSurfaceVariant;
+    final primary = cs.primary;
+    final ratingLabel = value > 0 ? formatRating(value) : '-';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            CorpusTablerIcon(
-              icon,
-              size: 16,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            CorpusTablerIcon(icon, size: 16, color: muted),
             const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
+            Text(label, style: TextStyle(fontSize: 13, color: muted)),
           ],
         ),
         Row(
           children: [
             Expanded(
               child: Slider(
-                value: value,
+                value: value.clamp(0.0, 10.0),
                 min: 0,
                 max: 10,
                 divisions: 100,
-                activeColor: Theme.of(context).colorScheme.primary,
-                label: value > 0 ? formatRating(value) : '-',
+                activeColor: primary,
+                label: ratingLabel,
                 onChanged: onChanged,
               ),
             ),
             SizedBox(
               width: 32,
               child: Text(
-                value > 0 ? formatRating(value) : '-',
+                ratingLabel,
                 textAlign: TextAlign.right,
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: primary,
                 ),
               ),
             ),
@@ -128,12 +124,13 @@ class ReviewChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final ext = theme.extension<CorpusThemeExtension>();
     final isSelected = currentValue == value;
     final textColor = isSelected
-        ? (color == Theme.of(context).colorScheme.secondary
-              ? Theme.of(context).scaffoldBackgroundColor
-              : Colors.white)
-        : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
+        ? (color == cs.secondary ? theme.scaffoldBackgroundColor : Colors.white)
+        : cs.onSurface.withValues(alpha: 0.7);
 
     return ChoiceChip(
       label: Row(
@@ -142,9 +139,7 @@ class ReviewChoiceChip extends StatelessWidget {
           CorpusTablerIcon(
             icon,
             size: 18,
-            color: isSelected
-                ? textColor
-                : Theme.of(context).colorScheme.onSurfaceVariant,
+            color: isSelected ? textColor : cs.onSurfaceVariant,
           ),
           const SizedBox(width: 6),
           Text(label),
@@ -153,21 +148,15 @@ class ReviewChoiceChip extends StatelessWidget {
       selected: isSelected,
       onSelected: (_) => onSelected(value),
       selectedColor: color,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: cs.surface,
       labelStyle: TextStyle(
         color: textColor,
         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
       ),
       shape: RoundedRectangleBorder(
-        borderRadius:
-            Theme.of(context).extension<CorpusThemeExtension>()?.radiusLarge ??
-            BorderRadius.circular(20),
+        borderRadius: ext?.radiusLarge ?? BorderRadius.circular(20),
       ),
-      side: BorderSide(
-        color: isSelected
-            ? color
-            : Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      side: BorderSide(color: isSelected ? color : cs.onSurfaceVariant),
       showCheckmark: false,
     );
   }
@@ -190,32 +179,45 @@ class RemovableImageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radiusSmall =
+        Theme.of(context).extension<CorpusThemeExtension>()?.radiusSmall ??
+        BorderRadius.circular(8);
     return Stack(
       children: [
         Container(
           margin: const EdgeInsets.only(right: 8, top: 8),
-          decoration: BoxDecoration(
-            borderRadius:
-                Theme.of(context)
-                    .extension<CorpusThemeExtension>()
-                    ?.radiusSmall ??
-                BorderRadius.circular(8),
-          ),
+          decoration: BoxDecoration(borderRadius: radiusSmall),
           clipBehavior: Clip.hardEdge,
           child: imageWidget,
         ),
         Positioned(
           top: 0,
           right: 0,
-          child: GestureDetector(
-            onTap: onRemove,
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: const BoxDecoration(
-                color: Colors.red,
-                shape: BoxShape.circle,
+          child: Semantics(
+            button: true,
+            label: 'Eliminar imagen',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onRemove,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const CorpusTablerIcon(
+                      CorpusIconKind.close,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
               ),
-              child: const CorpusTablerIcon(CorpusIconKind.Close, size: 16, color: Colors.white),
             ),
           ),
         ),
@@ -342,7 +344,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: 'none',
                 label: 'Nada',
-                icon: CorpusIconKind.DoNotDisturbAlt,
+                icon: CorpusIconKind.doNotDisturbAlt,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -350,7 +352,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: 'story',
                 label: 'Historia',
-                icon: CorpusIconKind.AutoStories,
+                icon: CorpusIconKind.autoStories,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -358,7 +360,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: 'story_extras',
                 label: 'Historia + Extras',
-                icon: CorpusIconKind.Extension,
+                icon: CorpusIconKind.extensionFilled,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -366,7 +368,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: '100_percent',
                 label: 'Platino',
-                icon: CorpusIconKind.EmojiEvents,
+                icon: CorpusIconKind.emojiEvents,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -390,7 +392,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: 'none',
                 label: 'Nada',
-                icon: CorpusIconKind.DoNotDisturbAlt,
+                icon: CorpusIconKind.doNotDisturbAlt,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -398,7 +400,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: 'endless',
                 label: 'Sin Fin',
-                icon: CorpusIconKind.AllInclusive,
+                icon: CorpusIconKind.allInclusive,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -406,7 +408,7 @@ class ReviewCompletionTypeSection extends StatelessWidget {
               ReviewChoiceChip(
                 value: 'on_hold',
                 label: 'En Pausa',
-                icon: CorpusIconKind.Pause,
+                icon: CorpusIconKind.pause,
                 currentValue: completionType,
                 color: primary,
                 onSelected: onChanged,
@@ -426,11 +428,11 @@ class ReviewRatingSection extends StatelessWidget {
   const ReviewRatingSection({
     super.key,
     required this.status,
-    required this.rating,
-    required this.ratingGameplay,
-    required this.ratingNarrative,
-    required this.ratingSoundtrack,
-    required this.ratingVisuals,
+    required this.ratingListenable,
+    required this.gameplayListenable,
+    required this.narrativeListenable,
+    required this.soundtrackListenable,
+    required this.visualsListenable,
     required this.onRatingChanged,
     required this.onGameplayChanged,
     required this.onNarrativeChanged,
@@ -439,11 +441,11 @@ class ReviewRatingSection extends StatelessWidget {
   });
 
   final String status;
-  final double rating;
-  final double ratingGameplay;
-  final double ratingNarrative;
-  final double ratingSoundtrack;
-  final double ratingVisuals;
+  final ValueListenable<double> ratingListenable;
+  final ValueListenable<double> gameplayListenable;
+  final ValueListenable<double> narrativeListenable;
+  final ValueListenable<double> soundtrackListenable;
+  final ValueListenable<double> visualsListenable;
   final ValueChanged<double> onRatingChanged;
   final ValueChanged<double> onGameplayChanged;
   final ValueChanged<double> onNarrativeChanged;
@@ -466,32 +468,38 @@ class ReviewRatingSection extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: Slider(
-                value: rating,
-                min: 0,
-                max: 10,
-                divisions: 100,
-                activeColor: secondary,
-                label: rating > 0 ? formatRating(rating) : '-',
-                onChanged: onRatingChanged,
-              ),
-            ),
-            SizedBox(
-              width: 40,
-              child: Text(
-                rating > 0 ? formatRating(rating) : '-',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: secondary,
+        ValueListenableBuilder<double>(
+          valueListenable: ratingListenable,
+          builder: (context, rating, _) {
+            final safeRating = rating.clamp(0.0, 10.0);
+            return Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    value: safeRating,
+                    min: 0,
+                    max: 10,
+                    divisions: 100,
+                    activeColor: secondary,
+                    label: safeRating > 0 ? formatRating(safeRating) : '-',
+                    onChanged: onRatingChanged,
+                  ),
                 ),
-              ),
-            ),
-          ],
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    safeRating > 0 ? formatRating(safeRating) : '-',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: secondary,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -499,33 +507,45 @@ class ReviewRatingSection extends StatelessWidget {
             tilePadding: EdgeInsets.zero,
             title: const Text('Desglosar nota', style: TextStyle(fontSize: 14)),
             children: [
-              ReviewSubRatingSlider(
-                label: 'Gameplay',
-                icon: CorpusIconKind.SportsEsports,
-                value: ratingGameplay,
-                formatRating: formatRating,
-                onChanged: onGameplayChanged,
+              ValueListenableBuilder<double>(
+                valueListenable: gameplayListenable,
+                builder: (context, val, _) => ReviewSubRatingSlider(
+                  label: 'Gameplay',
+                  icon: CorpusIconKind.sportsEsports,
+                  value: val,
+                  formatRating: formatRating,
+                  onChanged: onGameplayChanged,
+                ),
               ),
-              ReviewSubRatingSlider(
-                label: 'Narrativa',
-                icon: CorpusIconKind.AutoStories,
-                value: ratingNarrative,
-                formatRating: formatRating,
-                onChanged: onNarrativeChanged,
+              ValueListenableBuilder<double>(
+                valueListenable: narrativeListenable,
+                builder: (context, val, _) => ReviewSubRatingSlider(
+                  label: 'Narrativa',
+                  icon: CorpusIconKind.autoStories,
+                  value: val,
+                  formatRating: formatRating,
+                  onChanged: onNarrativeChanged,
+                ),
               ),
-              ReviewSubRatingSlider(
-                label: 'Banda Sonora',
-                icon: CorpusIconKind.MusicNote,
-                value: ratingSoundtrack,
-                formatRating: formatRating,
-                onChanged: onSoundtrackChanged,
+              ValueListenableBuilder<double>(
+                valueListenable: soundtrackListenable,
+                builder: (context, val, _) => ReviewSubRatingSlider(
+                  label: 'Banda Sonora',
+                  icon: CorpusIconKind.musicNote,
+                  value: val,
+                  formatRating: formatRating,
+                  onChanged: onSoundtrackChanged,
+                ),
               ),
-              ReviewSubRatingSlider(
-                label: 'Gráficos',
-                icon: CorpusIconKind.Brush,
-                value: ratingVisuals,
-                formatRating: formatRating,
-                onChanged: onVisualsChanged,
+              ValueListenableBuilder<double>(
+                valueListenable: visualsListenable,
+                builder: (context, val, _) => ReviewSubRatingSlider(
+                  label: 'Gráficos',
+                  icon: CorpusIconKind.brush,
+                  value: val,
+                  formatRating: formatRating,
+                  onChanged: onVisualsChanged,
+                ),
               ),
             ],
           ),
@@ -668,7 +688,7 @@ class ReviewCommentAndImagesSection extends StatelessWidget {
         if (existingImages.length + newImages.length < 4)
           OutlinedButton.icon(
             icon: const CorpusTablerIcon(
-              CorpusIconKind.AddPhotoAlternate,
+              CorpusIconKind.addPhotoAlternate,
               size: 18,
             ),
             label: const Text('Adjuntar imagen (máx 4)'),
@@ -701,7 +721,7 @@ class ReviewExtraInfoSection extends StatelessWidget {
     required this.playedUntil,
     required this.onPickPlayedFrom,
     required this.onPickPlayedUntil,
-    required this.progressPercent,
+    required this.progressListenable,
     required this.onProgressChanged,
   });
 
@@ -723,7 +743,7 @@ class ReviewExtraInfoSection extends StatelessWidget {
   final DateTime? playedUntil;
   final VoidCallback onPickPlayedFrom;
   final VoidCallback onPickPlayedUntil;
-  final int progressPercent;
+  final ValueListenable<int> progressListenable;
   final ValueChanged<int> onProgressChanged;
 
   static bool _isCollectionOnly(String s) =>
@@ -813,17 +833,10 @@ class ReviewExtraInfoSection extends StatelessWidget {
                             (f) => DropdownMenuEntry<String>(
                               value: f.id,
                               label: f.effectiveName,
-                              leadingIcon: CircleAvatar(
+                              leadingIcon: CorpusUserAvatar(
+                                url: f.avatarUrl,
                                 radius: 12,
-                                backgroundImage: f.avatarUrl != null
-                                    ? NetworkImage(f.avatarUrl!)
-                                    : null,
-                                child: f.avatarUrl == null
-                                    ? const CorpusTablerIcon(
-                                        CorpusIconKind.Person,
-                                        size: 16,
-                                      )
-                                    : null,
+                                fallbackIconSize: 16,
                               ),
                             ),
                           )
@@ -857,22 +870,15 @@ class ReviewExtraInfoSection extends StatelessWidget {
                           ),
                         );
                         return ListTile(
-                          leading: CircleAvatar(
+                          leading: CorpusUserAvatar(
+                            url: friend.avatarUrl,
                             radius: 16,
-                            backgroundImage: friend.avatarUrl != null
-                                ? NetworkImage(friend.avatarUrl!)
-                                : null,
-                            child: friend.avatarUrl == null
-                                ? const CorpusTablerIcon(
-                                    CorpusIconKind.Person,
-                                    size: 16,
-                                  )
-                                : null,
+                            fallbackIconSize: 16,
                           ),
                           title: Text(friend.effectiveName),
                           trailing: IconButton(
                             icon: const CorpusTablerIcon(
-                              CorpusIconKind.RemoveCircleOutline,
+                              CorpusIconKind.removeCircleOutline,
                               color: Colors.redAccent,
                             ),
                             onPressed: () => onRemovePartner(id),
@@ -945,7 +951,7 @@ class ReviewExtraInfoSection extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const CorpusTablerIcon(
-                  CorpusIconKind.CalendarToday,
+                  CorpusIconKind.calendarToday,
                   size: 16,
                 ),
                 label: Text(
@@ -964,7 +970,7 @@ class ReviewExtraInfoSection extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const CorpusTablerIcon(
-                  CorpusIconKind.CalendarToday,
+                  CorpusIconKind.calendarToday,
                   size: 16,
                 ),
                 label: Text(
@@ -980,32 +986,38 @@ class ReviewExtraInfoSection extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Text('Progreso', style: TextStyle(color: hintColor, fontSize: 13)),
-        Row(
-          children: [
-            Expanded(
-              child: Slider(
-                value: progressPercent.toDouble(),
-                min: 0,
-                max: 100,
-                divisions: 100,
-                activeColor: primary,
-                label: '$progressPercent%',
-                onChanged: (val) => onProgressChanged(val.round()),
-              ),
-            ),
-            SizedBox(
-              width: 48,
-              child: Text(
-                '$progressPercent%',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: primary,
+        ValueListenableBuilder<int>(
+          valueListenable: progressListenable,
+          builder: (context, progressPercent, _) {
+            final safePercent = progressPercent.clamp(0, 100);
+            return Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    value: safePercent.toDouble(),
+                    min: 0,
+                    max: 100,
+                    divisions: 100,
+                    activeColor: primary,
+                    label: '$safePercent%',
+                    onChanged: (val) => onProgressChanged(val.round()),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                SizedBox(
+                  width: 48,
+                  child: Text(
+                    '$safePercent%',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: primary,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );

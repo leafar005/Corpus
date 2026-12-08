@@ -1367,6 +1367,18 @@ class ReviewRepository {
     return list;
   }
 
+  /// Fecha efectiva canónica de una entrada del diario:
+  /// `effective_date` → `played_until` → `played_from` → `created_at`.
+  static DateTime? resolveEffectiveJournalDate(Map<String, dynamic> row) {
+    final raw =
+        row['effective_date'] ??
+        row['played_until'] ??
+        row['played_from'] ??
+        row['created_at'];
+    if (raw == null) return null;
+    return DateTime.tryParse(raw.toString())?.toUtc();
+  }
+
   /// Fetches a page of journal entries (playing/beaten/completed) for the Journal tab.
   Future<List<Map<String, dynamic>>> fetchJournalPage({
     required String userId,
@@ -1392,6 +1404,41 @@ class ReviewRepository {
         'games.title',
         '%${escapeLikePattern(trimmedSearch)}%',
       );
+    }
+
+    if (safeOrderColumn == 'effective_date') {
+      final res = await query
+          .order('created_at', ascending: false)
+          .limit(5000);
+      var list = (res as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+
+      if (year != null) {
+        list = list.where((r) {
+          final dt = resolveEffectiveJournalDate(r);
+          return dt != null && dt.toLocal().year == year;
+        }).toList();
+      }
+
+      list.sort((a, b) {
+        final da = resolveEffectiveJournalDate(a);
+        final db = resolveEffectiveJournalDate(b);
+        if (da != null && db != null) return db.compareTo(da);
+        if (db != null) return 1;
+        if (da != null) return -1;
+        return 0;
+      });
+
+      final start = from.clamp(0, list.length);
+      final end = (to + 1).clamp(start, list.length);
+      final page = list.sublist(start, end);
+      await Future.wait([
+        injectPartners(page),
+        _injectReviewPostStats(page),
+      ]);
+      return page;
     }
 
     if (year != null) {
@@ -1424,6 +1471,25 @@ class ReviewRepository {
       orderColumn,
       kAllowedJournalOrderColumns,
     );
+
+    if (safeOrderColumn == 'effective_date') {
+      final res = await _client
+          .from('reviews')
+          .select('played_until, played_from, created_at')
+          .eq('user_id', userId)
+          .inFilter('status', ['playing', 'beaten', 'completed'])
+          .limit(5000);
+
+      final Set<int> years = {};
+      for (final r in (res as List).whereType<Map>()) {
+        final dt = resolveEffectiveJournalDate(Map<String, dynamic>.from(r));
+        if (dt != null) years.add(dt.toLocal().year);
+      }
+
+      final sorted = years.toList()..sort((a, b) => b.compareTo(a));
+      return sorted;
+    }
+
     final res = await _client
         .from('reviews')
         .select(safeOrderColumn)
@@ -1454,7 +1520,7 @@ class ReviewRepository {
     final payload = <String, dynamic>{
       'gameTitle': gameTitle,
       'gameId': gameId.toString(),
-      if (metacriticSlug != null) 'metacriticSlug': metacriticSlug,
+      'metacriticSlug': ?metacriticSlug,
     };
     final response = await _client.functions.invoke(
       'get-metacritic-score',
@@ -1597,7 +1663,7 @@ class ReviewRepository {
         .from('user_games')
         .select('rating, status, games!inner($kGameCardColumns)')
         .eq('user_id', userId)
-        .eq('status', 'beaten')
+        .inFilter('status', const ['beaten', 'completed'])
         .order('updated_at', ascending: false)
         .limit(2000);
 
@@ -1633,7 +1699,11 @@ class ReviewRepository {
           .limit(50);
       if ((response as List).isEmpty) break;
       final ids = response.map((e) => (e as Map)['id']).toList();
-      await _client.from('reviews').delete().inFilter('id', ids);
+      await _client
+          .from('reviews')
+          .delete()
+          .eq('user_id', userId)
+          .inFilter('id', ids);
     }
 
     while (true) {

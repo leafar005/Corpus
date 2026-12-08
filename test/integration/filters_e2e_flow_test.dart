@@ -162,7 +162,7 @@ void main() {
             // 5. Limpiar búsqueda de texto, filtrar por Género Rol (RPG) y ordenar Alfabético Ascendente.
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await tester.pump(const Duration(milliseconds: 550));
             await harness.settleFrames(tester, count: 6);

@@ -9,6 +9,7 @@ import 'game_details/game_info_tab.dart';
 import 'game_details/game_hero_section.dart';
 
 import 'package:image_picker/image_picker.dart';
+import '../../globals.dart';
 import '../../services/igdb_service.dart';
 import '../../utils/igdb_constants.dart';
 import 'package:corpus/routes/corpus_router.dart';
@@ -18,6 +19,8 @@ import '../../widgets/achievement_toast.dart';
 import '../../models/models.dart';
 import '../../utils/format_utils.dart';
 import '../../utils/validation_utils.dart';
+
+enum _GameDetailsTab { info, community, media, related, links }
 
 class GameDetailsScreen extends StatefulWidget {
   final Game gameData;
@@ -38,7 +41,9 @@ class GameDetailsScreen extends StatefulWidget {
 class _GameDetailsScreenState extends State<GameDetailsScreen> {
   late final GameDetailsController _controller;
   bool _isDeletingReview = false;
-  int _selectedMainTabIndex = 0;
+  bool _didAutoOpenReview = false;
+  bool _isNavigatingToGame = false;
+  _GameDetailsTab _selectedTab = _GameDetailsTab.info;
 
   final TextEditingController _commentController = TextEditingController();
   final TextEditingController _ratingController = TextEditingController();
@@ -79,7 +84,8 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
         if (_controller.rating > 0) {
           _ratingController.text = formatRating(_controller.rating);
         }
-        if (widget.autoOpenReview && mounted) {
+        if (widget.autoOpenReview && !_didAutoOpenReview && mounted) {
+          _didAutoOpenReview = true;
           _showReviewModal();
         }
       },
@@ -179,109 +185,140 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
   }
 
   Future<void> _navigateToOriginalGame(int id, String? name) async {
-    final cleanData = <String, dynamic>{'igdb_id': id, 'id': id};
-    if (name != null) {
-      cleanData['title'] = name;
-    }
+    if (_isNavigatingToGame) return;
+    _isNavigatingToGame = true;
 
-    bool foundInRam = false;
-    if (_relatedGames.isNotEmpty) {
-      try {
-        final match = _relatedGames.firstWhere(
-          (g) => (g is Map) && ((g['id'] == id) || (g['igdb_id'] == id)),
-          orElse: () => null,
-        );
-        if (match is Map) {
-          final matchMap = Map<String, dynamic>.from(match);
-          cleanData.addAll(matchMap);
-          if (matchMap['name'] != null) cleanData['title'] = matchMap['name'];
-          final coverMap = matchMap['cover'] as Map?;
-          final coverId = coverMap?['image_id'] as String?;
-          if (coverId != null) {
-            cleanData['cover_url'] = IGDBService.getCoverUrl(coverId);
-          }
-          if (matchMap['first_release_date'] != null) {
-            cleanData['release_date'] = DateTime.fromMillisecondsSinceEpoch(
-              (matchMap['first_release_date'] as int) * 1000,
-            ).toIso8601String();
-          }
-          if (matchMap['genres'] != null && matchMap['genres'] is List) {
-            cleanData['genres'] = (matchMap['genres'] as List)
-                .map((gen) => gen is Map ? gen['name'] : gen)
-                .toList();
-          }
-          foundInRam = true;
-        }
-      } catch (e) {
-        debugPrint(
-          '[GameDetails] Error buscando juego en _relatedGames (RAM): $e',
-        );
+    try {
+      final cleanData = <String, dynamic>{'igdb_id': id, 'id': id};
+      if (name != null) {
+        cleanData['title'] = name;
       }
-    }
 
-    final hasCover =
-        cleanData['cover_url'] != null &&
-        (cleanData['cover_url'] as String).isNotEmpty;
-    if (!foundInRam || !hasCover) {
-      bool showingSpinner = false;
-      try {
-        final localDbGame = await _controller.fetchCatalogGameById(id);
-
-        if (localDbGame != null &&
-            (localDbGame['cover_url'] as String?)?.isNotEmpty == true) {
-          cleanData.addAll(localDbGame);
-        } else {
-          showingSpinner = true;
-          if (!mounted) return;
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            routeSettings: const RouteSettings(name: 'loading_dialog'),
-            builder: (context) =>
-                const Center(child: CircularProgressIndicator()),
+      bool foundInRam = false;
+      if (_relatedGames.isNotEmpty) {
+        try {
+          final match = _relatedGames.firstWhere(
+            (g) => (g is Map) && ((g['id'] == id) || (g['igdb_id'] == id)),
+            orElse: () => null,
           );
-          final igdbGame = await IGDBService.getGameById(id);
-          if (showingSpinner && mounted) {
-            Navigator.of(context, rootNavigator: true).pop();
-            showingSpinner = false;
-          }
-          if (igdbGame != null) {
-            cleanData['title'] = igdbGame['name'] ?? cleanData['title'];
-            if (igdbGame['cover'] != null) {
-              final newCoverUrl = IGDBService.getCoverUrl(
-                igdbGame['cover']['image_id'],
-              );
-              cleanData['cover_url'] = newCoverUrl;
-              unawaited(_controller.backfillMissingCoverInCatalog(id, newCoverUrl));
+          if (match is Map) {
+            final matchMap = Map<String, dynamic>.from(match);
+            cleanData.addAll(matchMap);
+            if (matchMap['name'] != null) cleanData['title'] = matchMap['name'];
+            final coverMap = matchMap['cover'] as Map?;
+            final coverId = coverMap?['image_id'] as String?;
+            if (coverId != null) {
+              cleanData['cover_url'] = IGDBService.getCoverUrl(coverId);
             }
-            if (igdbGame['summary'] != null) {
-              cleanData['summary'] = igdbGame['summary'];
-            }
-            if (igdbGame['first_release_date'] != null) {
+            final rawRel = matchMap['first_release_date'];
+            final relTs = rawRel is num
+                ? rawRel.toInt()
+                : int.tryParse(rawRel?.toString() ?? '');
+            if (relTs != null) {
               cleanData['release_date'] = DateTime.fromMillisecondsSinceEpoch(
-                (igdbGame['first_release_date'] as int) * 1000,
+                relTs * 1000,
               ).toIso8601String();
             }
-            if (igdbGame['genres'] != null && igdbGame['genres'] is List) {
-              cleanData['genres'] = (igdbGame['genres'] as List)
+            if (matchMap['genres'] != null && matchMap['genres'] is List) {
+              cleanData['genres'] = (matchMap['genres'] as List)
                   .map((gen) => gen is Map ? gen['name'] : gen)
                   .toList();
             }
+            foundInRam = true;
           }
-        }
-      } catch (e) {
-        debugPrint(
-          '[GameDetails] Error enriqueciendo datos desde IGDB/Supabase: $e',
-        );
-        if (showingSpinner && mounted) {
-          Navigator.of(context, rootNavigator: true).pop();
+        } catch (e) {
+          debugPrint(
+            '[GameDetails] Error buscando juego en _relatedGames (RAM): $e',
+          );
         }
       }
+
+      final hasCover =
+          cleanData['cover_url'] != null &&
+          (cleanData['cover_url'] as String).isNotEmpty;
+      if (!foundInRam || !hasCover) {
+        BuildContext? dialogContext;
+        var dialogOpen = false;
+        void closeDialog() {
+          if (!dialogOpen) return;
+          dialogOpen = false;
+          final dCtx = dialogContext;
+          if (dCtx != null && dCtx.mounted) {
+            Navigator.of(dCtx).pop();
+          }
+        }
+
+        try {
+          final localDbGame = await _controller.fetchCatalogGameById(id);
+
+          if (localDbGame != null &&
+              (localDbGame['cover_url'] as String?)?.isNotEmpty == true) {
+            cleanData.addAll(localDbGame);
+          } else {
+            if (!mounted) return;
+            dialogOpen = true;
+            unawaited(
+              showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                routeSettings: const RouteSettings(name: 'loading_dialog'),
+                builder: (dCtx) {
+                  dialogContext = dCtx;
+                  return const PopScope(
+                    canPop: false,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                },
+              ),
+            );
+            final igdbGame = await IGDBService.getGameById(id);
+            closeDialog();
+            if (igdbGame != null) {
+              cleanData['title'] = igdbGame['name'] ?? cleanData['title'];
+              if (igdbGame['cover'] is Map) {
+                final newCoverUrl = IGDBService.getCoverUrl(
+                  igdbGame['cover']['image_id'],
+                );
+                cleanData['cover_url'] = newCoverUrl;
+                unawaited(
+                  _controller.backfillMissingCoverInCatalog(id, newCoverUrl),
+                );
+              }
+              if (igdbGame['summary'] != null) {
+                cleanData['summary'] = igdbGame['summary'];
+              }
+              final rawRel = igdbGame['first_release_date'];
+              final relTs = rawRel is num
+                  ? rawRel.toInt()
+                  : int.tryParse(rawRel?.toString() ?? '');
+              if (relTs != null) {
+                cleanData['release_date'] = DateTime.fromMillisecondsSinceEpoch(
+                  relTs * 1000,
+                ).toIso8601String();
+              }
+              if (igdbGame['genres'] != null && igdbGame['genres'] is List) {
+                cleanData['genres'] = (igdbGame['genres'] as List)
+                    .map((gen) => gen is Map ? gen['name'] : gen)
+                    .toList();
+              }
+            }
+          }
+        } catch (e) {
+          debugPrint(
+            '[GameDetails] Error enriqueciendo datos desde IGDB/Supabase: $e',
+          );
+          closeDialog();
+        }
+      }
+
+      if (!mounted) return;
+
+      await context.openGameDetailsAdaptive(Game.fromMap(cleanData));
+    } finally {
+      if (mounted) {
+        _isNavigatingToGame = false;
+      }
     }
-
-    if (!mounted) return;
-
-    await context.openGameDetailsAdaptive(Game.fromMap(cleanData));
   }
 
   void _showReviewModal({Review? existingReview}) {
@@ -433,32 +470,29 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
     }
   }
 
-  Widget _buildTabButton(int index, String title) {
-    final isSelected = _selectedMainTabIndex == index;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedMainTabIndex = index),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.transparent,
-                width: 3,
-              ),
-            ),
-          ),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+  Widget _buildTabButton(_GameDetailsTab tab, String title, bool isSelected) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _selectedTab = tab),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
               color: isSelected
                   ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                  : Colors.transparent,
+              width: 3,
             ),
+          ),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            color: isSelected
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -467,14 +501,10 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
 
   Widget _buildNavBar({
     required bool isDesktop,
-    required int infoTabIdx,
-    required int communityTabIdx,
-    required int mediaTabIdx,
-    required int relatedTabIdx,
-    required int linksTabIdx,
     required bool hasMedia,
     required bool hasRelated,
     required bool hasLinks,
+    required _GameDetailsTab effectiveTab,
   }) {
     return Container(
       margin: EdgeInsets.only(
@@ -496,11 +526,34 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            _buildTabButton(infoTabIdx, 'Información'),
-            _buildTabButton(communityTabIdx, 'Comunidad'),
-            if (hasMedia) _buildTabButton(mediaTabIdx, 'Media'),
-            if (hasRelated) _buildTabButton(relatedTabIdx, 'Relacionado'),
-            if (hasLinks) _buildTabButton(linksTabIdx, 'Links'),
+            _buildTabButton(
+              _GameDetailsTab.info,
+              'Información',
+              effectiveTab == _GameDetailsTab.info,
+            ),
+            _buildTabButton(
+              _GameDetailsTab.community,
+              'Comunidad',
+              effectiveTab == _GameDetailsTab.community,
+            ),
+            if (hasMedia)
+              _buildTabButton(
+                _GameDetailsTab.media,
+                'Media',
+                effectiveTab == _GameDetailsTab.media,
+              ),
+            if (hasRelated)
+              _buildTabButton(
+                _GameDetailsTab.related,
+                'Relacionado',
+                effectiveTab == _GameDetailsTab.related,
+              ),
+            if (hasLinks)
+              _buildTabButton(
+                _GameDetailsTab.links,
+                'Links',
+                effectiveTab == _GameDetailsTab.links,
+              ),
           ],
         ),
       ),
@@ -510,7 +563,10 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([
+        _controller.userStateVersion,
+        _controller.enrichVersion,
+      ]),
       builder: (context, _) => _buildContent(context),
     );
   }
@@ -670,62 +726,69 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
     // Group related games by game_type
 
     // Mostrar siempre la pestaña Relacionado
-    // ignore: prefer_const_declarations
-    final bool hasRelated = true;
+    const bool hasRelated = true;
 
-    // Asignar índices dinámicamente para evitar huecos
-    int tabIdx = 0;
-    final int infoTabIdx = tabIdx++;
-    final int communityTabIdx = tabIdx++;
-    final int mediaTabIdx = hasMedia ? tabIdx++ : -1;
-    final int relatedTabIdx = tabIdx++;
-    final int linksTabIdx = hasLinks ? tabIdx++ : -1;
+    final _GameDetailsTab effectiveTab = switch (_selectedTab) {
+      _GameDetailsTab.media when !hasMedia => _GameDetailsTab.info,
+      _GameDetailsTab.links when !hasLinks => _GameDetailsTab.info,
+      _ => _selectedTab,
+    };
 
     Widget buildCurrentTabContent() {
-      if (_selectedMainTabIndex == infoTabIdx) {
-        return GameInfoTab(
-          gameData: widget.gameData,
-          enrichedData: _enrichedData,
-          summary: summary,
-          collectionName: collectionName,
-          collectionId: collectionId,
-          franchisesData: franchisesData,
-          genresList: genresList,
-          themesList: themesList,
-          platformsList: platformsList,
-          gameEnginesList: gameEnginesList,
-          infoTabOrder: _infoTabOrder,
-          infoTabHidden: _infoTabHidden,
-          isLoadingMetacritic: _isLoadingMetacritic,
-          metacriticScore: _metacriticScore,
-          metacriticUserScore: _metacriticUserScore,
-          metacriticCriticCount: _metacriticCriticCount,
-          metacriticUserRatingCount: _metacriticUserRatingCount,
-          metacriticUrl: _metacriticUrl,
-          isLoadingStashStats: _isLoadingStashStats,
-          stashStats: _stashStats,
-          timeToBeat: _timeToBeat,
-        );
-      } else if (_selectedMainTabIndex == communityTabIdx) {
-        return GameStashTab(controller: _controller);
-      } else if (hasMedia && _selectedMainTabIndex == mediaTabIdx) {
-        return GameMediaTab(
-          screenshotsList: screenshotsList,
-          artworksList: artworksList,
-          videosList: videosList,
-        );
-      } else if (_selectedMainTabIndex == relatedTabIdx) {
-        return GameRelatedTab(controller: _controller);
-      } else if (hasLinks && _selectedMainTabIndex == linksTabIdx) {
-        return GameLinksTab(
-          websitesList: websitesList,
-          localizeLinks: _controller.localizeLinks,
-        );
+      switch (effectiveTab) {
+        case _GameDetailsTab.info:
+          return ValueListenableBuilder<int>(
+            valueListenable: _controller.infoVersion,
+            builder: (context, _, _) => GameInfoTab(
+              gameData: widget.gameData,
+              enrichedData: _enrichedData,
+              summary: summary,
+              collectionName: collectionName,
+              collectionId: collectionId,
+              franchisesData: franchisesData,
+              genresList: genresList,
+              themesList: themesList,
+              platformsList: platformsList,
+              gameEnginesList: gameEnginesList,
+              infoTabOrder: _infoTabOrder,
+              infoTabHidden: _infoTabHidden,
+              isLoadingMetacritic: _isLoadingMetacritic,
+              metacriticScore: _metacriticScore,
+              metacriticUserScore: _metacriticUserScore,
+              metacriticCriticCount: _metacriticCriticCount,
+              metacriticUserRatingCount: _metacriticUserRatingCount,
+              metacriticUrl: _metacriticUrl,
+              isLoadingStashStats: _isLoadingStashStats,
+              stashStats: _stashStats,
+              timeToBeat: _timeToBeat,
+            ),
+          );
+        case _GameDetailsTab.community:
+          return ValueListenableBuilder<int>(
+            valueListenable: _controller.communityVersion,
+            builder: (context, _, _) => GameStashTab(controller: _controller),
+          );
+        case _GameDetailsTab.media:
+          return GameMediaTab(
+            screenshotsList: screenshotsList,
+            artworksList: artworksList,
+            videosList: videosList,
+          );
+        case _GameDetailsTab.related:
+          return ValueListenableBuilder<int>(
+            valueListenable: _controller.relatedVersion,
+            builder: (context, _, _) => GameRelatedTab(controller: _controller),
+          );
+        case _GameDetailsTab.links:
+          return GameLinksTab(
+            websitesList: websitesList,
+            localizeLinks: _controller.localizeLinks,
+          );
       }
-      return const SizedBox.shrink();
     }
 
-    final bool isDesktop = MediaQuery.of(context).size.width > 800;
+    final bool isDesktop =
+        MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -749,30 +812,41 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
               pinned: true,
               delegate: _GameDetailsTabBarDelegate(
                 height: 56.0,
-                child: _buildNavBar(
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                selectedTab: effectiveTab,
+                hasMedia: hasMedia,
+                hasLinks: hasLinks,
+                builder: (_) => _buildNavBar(
                   isDesktop: isDesktop,
-                  infoTabIdx: infoTabIdx,
-                  communityTabIdx: communityTabIdx,
-                  mediaTabIdx: mediaTabIdx,
-                  relatedTabIdx: relatedTabIdx,
-                  linksTabIdx: linksTabIdx,
                   hasMedia: hasMedia,
                   hasRelated: hasRelated,
                   hasLinks: hasLinks,
+                  effectiveTab: effectiveTab,
                 ),
               ),
             ),
-            tabContentSliver: SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  isDesktop ? 0 : 24.0,
-                  24.0,
-                  isDesktop ? 0 : 24.0,
-                  0,
-                ),
-                child: buildCurrentTabContent(),
-              ),
-            ),
+            tabContentSliver: (effectiveTab == _GameDetailsTab.media ||
+                    effectiveTab == _GameDetailsTab.related)
+                ? SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      isDesktop ? 0 : 24.0,
+                      24.0,
+                      isDesktop ? 0 : 24.0,
+                      0,
+                    ),
+                    sliver: buildCurrentTabContent(),
+                  )
+                : SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        isDesktop ? 0 : 24.0,
+                        24.0,
+                        isDesktop ? 0 : 24.0,
+                        0,
+                      ),
+                      child: buildCurrentTabContent(),
+                    ),
+                  ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 60)),
         ],
@@ -782,10 +856,21 @@ class _GameDetailsScreenState extends State<GameDetailsScreen> {
 }
 
 class _GameDetailsTabBarDelegate extends SliverPersistentHeaderDelegate {
-  final Widget child;
+  final WidgetBuilder builder;
   final double height;
+  final Color backgroundColor;
+  final _GameDetailsTab selectedTab;
+  final bool hasMedia;
+  final bool hasLinks;
 
-  _GameDetailsTabBarDelegate({required this.child, required this.height});
+  _GameDetailsTabBarDelegate({
+    required this.builder,
+    required this.height,
+    required this.backgroundColor,
+    required this.selectedTab,
+    required this.hasMedia,
+    required this.hasLinks,
+  });
 
   @override
   double get minExtent => height;
@@ -800,13 +885,17 @@ class _GameDetailsTabBarDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: child,
+      color: backgroundColor,
+      child: builder(context),
     );
   }
 
   @override
   bool shouldRebuild(covariant _GameDetailsTabBarDelegate oldDelegate) {
-    return oldDelegate.child != child || oldDelegate.height != height;
+    return oldDelegate.height != height ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.selectedTab != selectedTab ||
+        oldDelegate.hasMedia != hasMedia ||
+        oldDelegate.hasLinks != hasLinks;
   }
 }

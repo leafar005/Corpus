@@ -2,8 +2,8 @@
 // Origen: _buildMediaTab -> líneas 3465-3644.
 
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import '../../../services/igdb_service.dart';
 import '../../../utils/url_utils.dart';
 import '../../../widgets/full_screen_gallery.dart';
@@ -27,181 +27,182 @@ class GameMediaTab extends StatefulWidget {
 }
 
 class _GameMediaTabState extends State<GameMediaTab> {
-  // Origen: _selectedMediaTabIndex (campo del State original). Es puramente
-  // local a esta pestaña: qué sub-tab (Capturas/Videos/Artworks) se ve.
   int _selectedMediaTabIndex = 0;
 
   @override
   Widget build(BuildContext context) {
-    final List<Map<String, dynamic>> availableTabs = [];
+    final availableTabs = <Map<String, dynamic>>[];
     if (widget.screenshotsList.isNotEmpty) {
       availableTabs.add({
         'id': 0,
         'label': 'Capturas',
-        'icon': CorpusIconKind.ScreenshotMonitor,
+        'icon': CorpusIconKind.screenshotMonitor,
       });
     }
     if (widget.videosList.isNotEmpty) {
       availableTabs.add({
         'id': 1,
         'label': 'Tráilers',
-        'icon': CorpusIconKind.VideoLibrary,
+        'icon': CorpusIconKind.videoLibrary,
       });
     }
     if (widget.artworksList.isNotEmpty) {
-      availableTabs.add({'id': 2, 'label': 'Artworks', 'icon': CorpusIconKind.Brush});
+      availableTabs.add({
+        'id': 2,
+        'label': 'Artworks',
+        'icon': CorpusIconKind.brush,
+      });
     }
 
-    if (availableTabs.isEmpty) return const SizedBox.shrink();
+    if (availableTabs.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
 
     final int activeTabId =
         availableTabs.any((t) => t['id'] == _selectedMediaTabIndex)
         ? _selectedMediaTabIndex
-        : availableTabs.first['id'];
+        : availableTabs.first['id'] as int;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (availableTabs.length > 1) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: availableTabs.map((tab) {
-                final isSelected = tab['id'] == activeTabId;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: ChoiceChip(
-                    label: Text(tab['label']),
-                    showCheckmark: false,
-                    avatar: CorpusTablerIcon(tab['icon'],
-                      size: 18,
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.onSurface
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    selected: isSelected,
-                    onSelected: (bool selected) {
-                      if (selected) {
-                        setState(() => _selectedMediaTabIndex = tab['id']);
-                      }
-                    },
-                    selectedColor: Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: 0.4),
-                    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 24),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final radiusMedium = CorpusThemeExtension.of(context).radiusMedium;
+
+    final Widget activeSliver = switch (activeTabId) {
+      0 => _buildGalleryGrid(
+        urls: [
+          for (final id in widget.screenshotsList)
+            IGDBService.getScreenshotUrl(id.toString()),
         ],
-        if (activeTabId == 0)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 300,
-              childAspectRatio: 16 / 9,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-            ),
-            itemCount: widget.screenshotsList.length,
-            itemBuilder: (context, index) {
-              final url = IGDBService.getScreenshotUrl(
-                widget.screenshotsList[index].toString(),
-              );
-              return InkWell(
-                onTap: () {
-                  final List<String> urls = widget.screenshotsList
-                      .map((id) => IGDBService.getScreenshotUrl(id.toString()))
-                      .toList();
-                  showFullScreenGallery(context, urls, index);
-                },
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                child: ClipRRect(
-                  borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                  child: CorpusNetworkImage(url: url, fit: BoxFit.cover),
+        maxCrossAxisExtent: 300,
+        childAspectRatio: 16 / 9,
+        radiusMedium: radiusMedium,
+      ),
+      1 => SliverGrid(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 300,
+          childAspectRatio: 16 / 9,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final videoId = widget.videosList[index].toString();
+          final thumbUrl = IGDBService.getVideoThumbnailUrl(videoId);
+          final videoUrl = IGDBService.getVideoUrl(videoId);
+          return InkWell(
+            onTap: () => openUrl(videoUrl),
+            borderRadius: radiusMedium,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRRect(
+                  borderRadius: radiusMedium,
+                  child: CorpusNetworkImage(
+                    url: thumbUrl,
+                    cacheWidth: 600,
+                    fit: BoxFit.cover,
+                  ),
                 ),
-              );
-            },
-          ),
-        if (activeTabId == 1)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 300,
-              childAspectRatio: 16 / 9,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-            ),
-            itemCount: widget.videosList.length,
-            itemBuilder: (context, index) {
-              final videoId = widget.videosList[index].toString();
-              final thumbUrl = IGDBService.getVideoThumbnailUrl(videoId);
-              final videoUrl = IGDBService.getVideoUrl(videoId);
-              return InkWell(
-                onTap: () => openUrl(videoUrl),
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                      child: CorpusNetworkImage(
-                        url: thumbUrl,
-                        fit: BoxFit.cover,
-                      ),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    borderRadius: radiusMedium,
+                  ),
+                  child: const Center(
+                    child: CorpusTablerIcon(
+                      CorpusIconKind.playCircleFill,
+                      size: 48,
+                      color: Colors.white,
                     ),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                      ),
-                      child: const Center(
-                        child: CorpusTablerIcon(CorpusIconKind.PlayCircleFill,
-                          size: 48,
-                          color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }, childCount: widget.videosList.length),
+      ),
+      _ => _buildGalleryGrid(
+        urls: [
+          for (final id in widget.artworksList)
+            IGDBService.getArtworkUrl(id.toString()),
+        ],
+        maxCrossAxisExtent: 200,
+        childAspectRatio: 1,
+        radiusMedium: radiusMedium,
+      ),
+    };
+
+    return SliverMainAxisGroup(
+      slivers: [
+        if (availableTabs.length > 1)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 24),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: availableTabs.map((tab) {
+                    final isSelected = tab['id'] == activeTabId;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: ChoiceChip(
+                        label: Text(tab['label'] as String),
+                        showCheckmark: false,
+                        avatar: CorpusTablerIcon(
+                          tab['icon'] as CorpusIconKind,
+                          size: 18,
+                          color: isSelected
+                              ? cs.onSurface
+                              : cs.onSurfaceVariant,
                         ),
+                        selected: isSelected,
+                        onSelected: (bool selected) {
+                          if (selected) {
+                            setState(
+                              () => _selectedMediaTabIndex = tab['id'] as int,
+                            );
+                          }
+                        },
+                        selectedColor: cs.primary.withValues(alpha: 0.4),
+                        backgroundColor: theme.scaffoldBackgroundColor,
                       ),
-                    ),
-                  ],
+                    );
+                  }).toList(),
                 ),
-              );
-            },
-          ),
-        if (activeTabId == 2)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 200,
-              childAspectRatio: 1,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
+              ),
             ),
-            itemCount: widget.artworksList.length,
-            itemBuilder: (context, index) {
-              final url = IGDBService.getArtworkUrl(
-                widget.artworksList[index].toString(),
-              );
-              return InkWell(
-                onTap: () {
-                  final List<String> urls = widget.artworksList
-                      .map((id) => IGDBService.getArtworkUrl(id.toString()))
-                      .toList();
-                  showFullScreenGallery(context, urls, index);
-                },
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                child: ClipRRect(
-                  borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                  child: CorpusNetworkImage(url: url, fit: BoxFit.cover),
-                ),
-              );
-            },
           ),
+        activeSliver,
       ],
+    );
+  }
+
+  Widget _buildGalleryGrid({
+    required List<String> urls,
+    required double maxCrossAxisExtent,
+    required double childAspectRatio,
+    required BorderRadius radiusMedium,
+  }) {
+    return SliverGrid(
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: maxCrossAxisExtent,
+        childAspectRatio: childAspectRatio,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
+      delegate: SliverChildBuilderDelegate((context, index) {
+        return InkWell(
+          onTap: () => showFullScreenGallery(context, urls, index),
+          borderRadius: radiusMedium,
+          child: ClipRRect(
+            borderRadius: radiusMedium,
+            child: CorpusNetworkImage(
+              url: urls[index],
+              cacheWidth: 600,
+              fit: BoxFit.cover,
+            ),
+          ),
+        );
+      }, childCount: urls.length),
     );
   }
 }

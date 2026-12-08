@@ -47,13 +47,10 @@ class _FilterOptionScreenState extends State<FilterOptionScreen> {
     super.initState();
     _selected = Set<int>.from(widget.initialSelected);
 
-    _labels = widget.items
-        .map(
-          (item) =>
-              widget.labelFormatter?.call(item['name'] as String) ??
-              item['name'] as String,
-        )
-        .toList();
+    _labels = widget.items.map((item) {
+      final rawName = item['name']?.toString() ?? '';
+      return widget.labelFormatter?.call(rawName) ?? rawName;
+    }).toList();
 
     if (widget.isPlatform) {
       _brandColors = _labels
@@ -178,7 +175,7 @@ class _FilterOptionScreenState extends State<FilterOptionScreen> {
               child: Row(
                 children: [
                   if (flatItem == 'PC & Mac') ...[
-                    CorpusTablerIcon(CorpusIconKind.Computer,
+                    CorpusTablerIcon(CorpusIconKind.computer,
                       size: 18,
                       color: scheme.onSurfaceVariant,
                     ),

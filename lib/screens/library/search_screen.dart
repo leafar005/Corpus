@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/globals.dart';
@@ -41,10 +42,17 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   final _debouncer = Debouncer();
 
   bool _isInitialSearchLoading = false;
-  List<dynamic> _results = [];
+  List<Game> _results = [];
   int _searchOffset = 0;
+  int _popularVersion = 0;
+  int _searchVersion = 0;
+  bool _hasMoreSearch = true;
+  bool _isLoadingMoreSearch = false;
+  bool _isLoadingMorePopular = false;
+  String? _searchError;
+  bool _hasLoadedExplore = false;
 
-  final List<dynamic> _popularGames = [];
+  final List<Game> _popularGames = [];
   String _popularGamesError = '';
   bool _isInitialPopularLoading = false;
   bool _hasMorePopularGamesCache = true;
@@ -56,14 +64,22 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   Map<int, double> _userGamesCache = {};
 
   final List<Map<String, dynamic>> _bundles = [];
-  bool _isBundlesLoading = true;
+  bool _isBundlesLoading = false;
   String? _bundlesError;
+
+  static List<Game> _parseGames(List<dynamic> raw) {
+    return raw
+        .whereType<Map>()
+        .map((g) => Game.fromMap(Map<String, dynamic>.from(g)))
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
     initPagination();
     _fetchUserGamesCache();
+    _session.libraryUpdate.addListener(_onLibraryUpdated);
 
     final externalQuery = ExploreNavigation.targetQuery.value;
     if (externalQuery != null && externalQuery.isNotEmpty) {
@@ -74,8 +90,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
       _searchController.text = widget.initialQuery!;
       _performSearch(isInitial: true);
     } else {
-      _fetchPopularGames(isInitial: true);
-      _fetchBundles();
+      _ensureExploreLoaded();
     }
     ExploreNavigation.targetQuery.addListener(_onExternalSearch);
     // Solo la instancia raíz del tab Explorar escucha la señal de scroll-al-inicio.
@@ -84,9 +99,22 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
     }
   }
 
+  void _onLibraryUpdated() {
+    if (mounted) _fetchUserGamesCache();
+  }
+
+  void _ensureExploreLoaded() {
+    if (_hasLoadedExplore) return;
+    _hasLoadedExplore = true;
+    _fetchPopularGames(isInitial: true);
+    _fetchBundles();
+  }
+
   void _onExternalSearch() {
+    if (!mounted) return;
     final query = ExploreNavigation.targetQuery.value;
     if (query == null || query.isEmpty) return;
+    _debouncer.cancel();
     _searchController.text = query;
     ExploreNavigation.targetQuery.value = null;
     _performSearch(isInitial: true);
@@ -103,6 +131,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
 
   @override
   void dispose() {
+    _session.libraryUpdate.removeListener(_onLibraryUpdated);
     ExploreNavigation.targetQuery.removeListener(_onExternalSearch);
     if (widget.initialQuery == null && !widget.isSelectionMode) {
       _session.scrollToTopFor(CorpusTab.explore).removeListener(_onScrollToTop);
@@ -125,17 +154,26 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   }
 
   Future<void> _fetchPopularGames({required bool isInitial}) async {
-    if (!isInitial && (isLoadingMore || !hasMore)) return;
+    if (!isInitial && (_isLoadingMorePopular || !_hasMorePopularGamesCache)) {
+      return;
+    }
 
+    final version = ++_popularVersion;
     if (isInitial) {
       _popularOffset = 0;
       _popularGames.clear();
-      hasMore = true;
+      _hasMorePopularGamesCache = true;
+      _isLoadingMorePopular = false;
       _popularGamesError = '';
+      if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+        hasMore = true;
+        isLoadingMore = false;
+      }
       setState(() {
         _isInitialPopularLoading = true;
       });
     } else {
+      _isLoadingMorePopular = true;
       setState(() {
         isLoadingMore = true;
       });
@@ -143,35 +181,43 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
 
     try {
       final games = await IGDBService.getPopularGames(offset: _popularOffset);
-      if (mounted) {
-        setState(() {
-          if (games.isEmpty) {
-            hasMore = false;
-            _hasMorePopularGamesCache = false;
-          } else {
-            _popularGames.addAll(games);
-            _popularOffset += 35;
-          }
-          _popularGamesError = '';
+      if (!mounted || version != _popularVersion) return;
+      final parsed = _parseGames(games);
+      final hasMorePages = parsed.length == 35;
+      setState(() {
+        _popularGames.addAll(parsed);
+        _popularOffset += parsed.length;
+        _hasMorePopularGamesCache = hasMorePages;
+        _popularGamesError = '';
+        _isLoadingMorePopular = false;
+        if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+          hasMore = _hasMorePopularGamesCache;
           isLoadingMore = false;
-        });
-        if (hasMore) {
-          triggerScrollCheck();
         }
+      });
+      if (_hasMorePopularGamesCache &&
+          _searchController.text.trim().isEmpty &&
+          !_filters.hasFilters) {
+        triggerScrollCheck();
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _popularGamesError = e.toString();
+      if (!mounted || version != _popularVersion) return;
+      setState(() {
+        _popularGamesError = e.toString();
+        _isLoadingMorePopular = false;
+        if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
           hasMore = false;
-          _hasMorePopularGamesCache = false;
-        });
-      }
+          isLoadingMore = false;
+        }
+      });
     } finally {
-      if (mounted) {
+      if (mounted && version == _popularVersion) {
         setState(() {
           if (isInitial) _isInitialPopularLoading = false;
-          isLoadingMore = false;
+          _isLoadingMorePopular = false;
+          if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+            isLoadingMore = false;
+          }
         });
       }
     }
@@ -187,18 +233,19 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
       final newBundles = await _homeRepo.fetchActiveBundles();
       final now = DateTime.now();
       newBundles.retainWhere((b) {
-        if (b['end_date'] == null) return true;
-        final endDate = DateTime.parse(b['end_date']);
-        return endDate.isAfter(now);
+        final rawEnd = b['end_date']?.toString();
+        if (rawEnd == null || rawEnd.isEmpty) return true;
+        final endDate = DateTime.tryParse(rawEnd);
+        return endDate == null || endDate.isAfter(now);
       });
 
       newBundles.sort((a, b) {
-        final dateA = a['end_date'] != null
-            ? DateTime.parse(a['end_date'])
-            : DateTime(2100);
-        final dateB = b['end_date'] != null
-            ? DateTime.parse(b['end_date'])
-            : DateTime(2100);
+        final rawA = a['end_date']?.toString();
+        final rawB = b['end_date']?.toString();
+        final dateA =
+            (rawA != null ? DateTime.tryParse(rawA) : null) ?? DateTime(2100);
+        final dateB =
+            (rawB != null ? DateTime.tryParse(rawB) : null) ?? DateTime(2100);
         return dateA.compareTo(dateB);
       });
 
@@ -221,23 +268,31 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   }
 
   Future<void> _fetchUserGamesCache() async {
-    final map = await _homeRepo.fetchUserGameRatingsMap();
-    if (mounted) {
+    try {
+      final map = await _homeRepo.fetchUserGameRatingsMap();
+      if (!mounted) return;
       setState(() {
         _userGamesCache = map;
       });
+    } catch (e) {
+      debugPrint('[SearchScreen] Error loading user games cache: $e');
     }
   }
 
   void _onSearchChanged(String query) {
-    // Esperamos 500ms después de que el usuario deje de escribir
     _debouncer.run(() {
+      if (!mounted) return;
       if (query.trim().isEmpty && !_filters.hasFilters) {
+        _searchVersion++;
+        _isLoadingMoreSearch = false;
         setState(() {
           _results = [];
+          _searchError = null;
           _isInitialSearchLoading = false;
+          isLoadingMore = _isLoadingMorePopular;
           hasMore = _hasMorePopularGamesCache;
         });
+        _ensureExploreLoaded();
       } else {
         _performSearch(isInitial: true);
       }
@@ -252,35 +307,42 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
       ),
     );
 
-    if (result != null && mounted) {
-      setState(() {
-        _filters = result;
-        if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
-          _searchVersion++;
-          _results = [];
-          _isInitialSearchLoading = false;
-          isLoadingMore = false;
-          hasMore = _hasMorePopularGamesCache;
-        }
-      });
-      if (_searchController.text.trim().isNotEmpty || _filters.hasFilters) {
-        _performSearch(isInitial: true);
+    if (!mounted || result == null) return;
+    setState(() {
+      _filters = result;
+      if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+        _searchVersion++;
+        _results = [];
+        _searchError = null;
+        _isInitialSearchLoading = false;
+        _isLoadingMoreSearch = false;
+        isLoadingMore = _isLoadingMorePopular;
+        hasMore = _hasMorePopularGamesCache;
       }
+    });
+    if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+      _ensureExploreLoaded();
+    } else {
+      _performSearch(isInitial: true);
     }
   }
 
-  int _searchVersion = 0;
-
   Future<void> _performSearch({required bool isInitial}) async {
-    if (!isInitial && (isLoadingMore || !hasMore)) return;
+    if (!isInitial && (_isLoadingMoreSearch || !_hasMoreSearch)) return;
 
+    final int version = ++_searchVersion;
     if (isInitial) {
       _searchOffset = 0;
       _results.clear();
+      _hasMoreSearch = true;
+      _isLoadingMoreSearch = false;
+      _searchError = null;
       hasMore = true;
+      isLoadingMore = false;
+    } else {
+      _isLoadingMoreSearch = true;
     }
 
-    final int version = ++_searchVersion;
     setState(() {
       if (isInitial) {
         _isInitialSearchLoading = true;
@@ -308,31 +370,42 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
 
       debugPrint('[DEBUG] searchGames devolvió ${games.length} resultados');
 
-      if (mounted && version == _searchVersion) {
-        setState(() {
-          if (games.isEmpty) {
-            hasMore = false;
-          } else {
-            _results.addAll(games);
-            _searchOffset += 35;
-          }
-        });
-      }
+      if (!mounted || version != _searchVersion) return;
+      final parsed = _parseGames(games);
+      final hasMorePages = parsed.length == 35;
+      setState(() {
+        _results.addAll(parsed);
+        _searchOffset += parsed.length;
+        _hasMoreSearch = hasMorePages;
+        _searchError = null;
+        hasMore = _hasMoreSearch;
+      });
     } catch (e, st) {
       debugPrint('[SearchScreen] Error en searchGames: $e\n$st');
-      if (mounted && version == _searchVersion) {
-        setState(() {
-          hasMore = false;
-        });
-      }
+      if (!mounted || version != _searchVersion) return;
+      setState(() {
+        _searchError = e.toString();
+        _hasMoreSearch = false;
+        hasMore = false;
+      });
     } finally {
       if (mounted && version == _searchVersion) {
+        _isLoadingMoreSearch = false;
         setState(() {
           if (isInitial) _isInitialSearchLoading = false;
           isLoadingMore = false;
         });
         if (hasMore) {
-          triggerScrollCheck();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || version != _searchVersion || !hasMore || isLoadingMore) {
+              return;
+            }
+            if (scrollController.hasClients &&
+                scrollController.positions.length == 1 &&
+                scrollController.position.maxScrollExtent <= 0) {
+              loadMore();
+            }
+          });
         }
       }
     }
@@ -387,22 +460,23 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
               context,
             ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
           ),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const CorpusTablerIcon.clear(size: 20),
-                  onPressed: () {
-                    _searchController.clear();
-                    _onSearchChanged('');
-                    setState(() {});
-                  },
-                )
-              : null,
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _searchController,
+            builder: (context, value, _) {
+              if (value.text.isEmpty) return const SizedBox.shrink();
+              return IconButton(
+                icon: const CorpusTablerIcon.clear(size: 20),
+                onPressed: () {
+                  _debouncer.cancel();
+                  _searchController.clear();
+                  _onSearchChanged('');
+                },
+              );
+            },
+          ),
         ),
         style: const TextStyle(fontSize: 16),
-        onChanged: (value) {
-          setState(() {});
-          _onSearchChanged(value);
-        },
+        onChanged: _onSearchChanged,
       ),
     );
   }
@@ -430,6 +504,11 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
 
   Widget _buildBody() {
     if (_searchController.text.trim().isEmpty && !_filters.hasFilters) {
+      if (!_hasLoadedExplore) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _ensureExploreLoaded();
+        });
+      }
       if (_popularGamesError.isNotEmpty) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,10 +516,22 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
             _buildFiltersHeader(),
             Expanded(
               child: Center(
-                child: Text(
-                  'Error cargando tendencias:\n$_popularGamesError',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Error cargando tendencias: no se pudieron cargar en este momento.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonal(
+                      onPressed: () => _fetchPopularGames(isInitial: true),
+                      child: const Text('Reintentar'),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -465,6 +556,39 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
         children: [
           _buildFiltersHeader(),
           const Expanded(child: Center(child: CircularProgressIndicator())),
+        ],
+      );
+    }
+
+    if (_results.isEmpty && _searchError != null && !_isInitialSearchLoading) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildFiltersHeader(),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Error al buscar juegos. Inténtalo de nuevo.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonal(
+                      onPressed: () => _performSearch(isInitial: true),
+                      child: const Text('Reintentar'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       );
     }
@@ -595,7 +719,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
     );
   }
 
-  Widget _buildGrid(List<dynamic> gamesList) {
+  Widget _buildGrid(List<Game> gamesList) {
     return CustomScrollView(
       controller: scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
@@ -629,7 +753,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
                     );
                   }
 
-                  final game = Game.fromMap(gamesList[index]);
+                  final game = gamesList[index];
                   final bool isInLibrary = _userGamesCache.containsKey(
                     game.igdbId,
                   );

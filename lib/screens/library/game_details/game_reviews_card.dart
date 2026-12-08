@@ -127,17 +127,17 @@ class GameReviewsCard extends StatelessWidget {
   CorpusIconKind _getCompletionTypeIcon(String type) {
     switch (type) {
       case 'story':
-        return CorpusIconKind.AutoStories;
+        return CorpusIconKind.autoStories;
       case 'story_extras':
-        return CorpusIconKind.Extension;
+        return CorpusIconKind.extensionFilled;
       case '100_percent':
-        return CorpusIconKind.EmojiEvents;
+        return CorpusIconKind.emojiEvents;
       case 'endless':
-        return CorpusIconKind.AllInclusive;
+        return CorpusIconKind.allInclusive;
       case 'on_hold':
-        return CorpusIconKind.Pause;
+        return CorpusIconKind.pause;
       default:
-        return CorpusIconKind.Flag;
+        return CorpusIconKind.flag;
     }
   }
 
@@ -168,13 +168,15 @@ class GameReviewsCard extends StatelessWidget {
         final statusText = review.status.shortLabel;
 
         return GestureDetector(
-          onTap: () {
-            context.pushReviewDetails(
-              gameData,
-              userData?.toMap() ?? {},
-              review.toMap(),
-            );
-          },
+          onTap: review.id.isEmpty
+              ? null
+              : () {
+                  context.pushReviewDetails(
+                    gameData,
+                    userData?.toMap() ?? {},
+                    review.toMap(),
+                  );
+                },
           child: Container(
             margin: const EdgeInsets.only(top: 16),
             padding: const EdgeInsets.all(16),
@@ -216,7 +218,7 @@ class GameReviewsCard extends StatelessWidget {
                           if (isReplay)
                             _buildInfoBadge(
                               'Rejugada${replayNumber != null ? ' #$replayNumber' : ''}',
-                              CorpusIconKind.Replay,
+                              CorpusIconKind.replay,
                               Colors.orangeAccent,
                             ),
                           if (rPlatform != null)
@@ -238,7 +240,6 @@ class GameReviewsCard extends StatelessWidget {
                                     iconPath,
                                     width: 12,
                                     height: 12,
-                                    color: pColor,
                                   );
                                 } else if (fallbackIcon != null) {
                                   customIcon = CorpusTablerIcon(fallbackIcon,
@@ -249,7 +250,7 @@ class GameReviewsCard extends StatelessWidget {
 
                                 return _buildInfoBadge(
                                   rPlatform,
-                                  CorpusIconKind.Devices,
+                                  CorpusIconKind.devices,
                                   pColor,
                                   customIcon: customIcon,
                                 );
@@ -263,7 +264,7 @@ class GameReviewsCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: CorpusTablerIcon(CorpusIconKind.EditOutlined,
+                            icon: CorpusTablerIcon(CorpusIconKind.editOutlined,
                               size: 20,
                               color: Theme.of(
                                 context,
@@ -275,7 +276,7 @@ class GameReviewsCard extends StatelessWidget {
                             onPressed: () => onEditReview?.call(review),
                           ),
                           IconButton(
-                            icon: CorpusTablerIcon(CorpusIconKind.DeleteOutline,
+                            icon: CorpusTablerIcon(CorpusIconKind.deleteOutline,
                               size: 20,
                               color: Theme.of(
                                 context,
@@ -313,7 +314,7 @@ class GameReviewsCard extends StatelessWidget {
                 if (rating > 0) ...[
                   Row(
                     children: [
-                      CorpusTablerIcon(CorpusIconKind.Star,
+                      CorpusTablerIcon(CorpusIconKind.star,
                         color: Theme.of(context).colorScheme.secondary,
                         size: 20,
                       ),
@@ -378,6 +379,7 @@ class GameReviewsCard extends StatelessWidget {
                                 child: CorpusNetworkImage(
                                   url: imageUrls[idx],
                                   height: 100,
+                                  cacheWidth: 480,
                                   fit: BoxFit.fitHeight,
                                 ),
                               ),
@@ -387,32 +389,41 @@ class GameReviewsCard extends StatelessWidget {
                       ),
                     )
                   else
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                        childAspectRatio: 16 / 9,
-                      ),
-                      itemCount: imageUrls.length,
-                      itemBuilder: (context, idx) {
-                        return GestureDetector(
-                          onTap: () => onShowFullScreenGallery?.call(
-                            context,
-                            List<String>.from(imageUrls),
-                            idx,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: CorpusThemeExtension.of(context).radiusSmall,
-                            child: CorpusNetworkImage(
-                              url: imageUrls[idx],
-                              fit: BoxFit.cover,
-                              width: double.infinity,
-                              height: double.infinity,
-                            ),
-                          ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const spacing = 8.0;
+                        final tileWidth = (constraints.maxWidth - spacing) / 2;
+                        final tileHeight = tileWidth / (16 / 9);
+                        final radius = CorpusThemeExtension.of(
+                          context,
+                        ).radiusSmall;
+                        return Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: [
+                            for (int idx = 0; idx < imageUrls.length; idx++)
+                              SizedBox(
+                                width: tileWidth,
+                                height: tileHeight,
+                                child: GestureDetector(
+                                  onTap: () => onShowFullScreenGallery?.call(
+                                    context,
+                                    imageUrls,
+                                    idx,
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: radius,
+                                    child: CorpusNetworkImage(
+                                      url: imageUrls[idx],
+                                      fit: BoxFit.cover,
+                                      width: tileWidth,
+                                      height: tileHeight,
+                                      cacheWidth: 480,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         );
                       },
                     ),
@@ -427,7 +438,7 @@ class GameReviewsCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            CorpusTablerIcon(CorpusIconKind.AccessTime,
+                            CorpusTablerIcon(CorpusIconKind.accessTime,
                               size: 14,
                               color: Theme.of(
                                 context,
@@ -449,7 +460,7 @@ class GameReviewsCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            CorpusTablerIcon(CorpusIconKind.CalendarToday,
+                            CorpusTablerIcon(CorpusIconKind.calendarToday,
                               size: 14,
                               color: Theme.of(
                                 context,
@@ -474,7 +485,7 @@ class GameReviewsCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            CorpusTablerIcon(CorpusIconKind.PieChart,
+                            CorpusTablerIcon(CorpusIconKind.pieChart,
                               size: 14,
                               color: Theme.of(
                                 context,
