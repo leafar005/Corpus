@@ -6,19 +6,18 @@ import 'corpus_logger.dart';
 class StorageUtils {
   static final _log = CorpusLogger('StorageUtils');
 
-  /// Extrae el path relativo dentro del bucket `user_uploads` a partir de su URL
-  /// pública (eliminando query params y `#fragment` y rechazando rutas inseguras).
-  @visibleForTesting
-  static String? extractUserUploadPath(String url) {
+  /// Extrae el path relativo dentro de [bucket] a partir de su URL pública
+  /// (eliminando query params y `#fragment` y rechazando rutas inseguras).
+  static String? extractBucketPath(String url, String bucket) {
     final trimmed = url.trim();
-    if (trimmed.isEmpty) return null;
+    if (trimmed.isEmpty || bucket.trim().isEmpty) return null;
 
     final parsed = Uri.tryParse(trimmed);
     var pathCandidate = parsed != null && parsed.path.isNotEmpty
         ? parsed.path
         : trimmed.split('#').first.split('?').first;
 
-    final marker = '/user_uploads/';
+    final marker = '/${bucket.trim()}/';
     final idx = pathCandidate.indexOf(marker);
     if (idx == -1) return null;
 
@@ -43,6 +42,12 @@ class StorageUtils {
     }
     return clean;
   }
+
+  /// Extrae el path relativo dentro del bucket `user_uploads` a partir de su URL
+  /// pública (eliminando query params y `#fragment` y rechazando rutas inseguras).
+  @visibleForTesting
+  static String? extractUserUploadPath(String url) =>
+      extractBucketPath(url, 'user_uploads');
 
   /// Elimina múltiples imágenes del bucket `user_uploads` usando sus URLs públicas.
   ///

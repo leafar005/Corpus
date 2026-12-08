@@ -1,3 +1,4 @@
+import 'package:corpus/env.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Eventos de cambio de autenticación desacoplados de `supabase_flutter`.
@@ -105,7 +106,7 @@ class AuthRepository {
     try {
       await _client.auth.signInWithPassword(
         email: email.trim(),
-        password: password.trim(),
+        password: password,
       );
     } on AuthException catch (e) {
       throw AuthRepositoryException(e.message);
@@ -120,12 +121,12 @@ class AuthRepository {
     required String email,
     required String password,
     required String username,
-    String emailRedirectTo = 'https://corpus-games.vercel.app',
+    String emailRedirectTo = Env.appRedirectUrl,
   }) async {
     try {
       final response = await _client.auth.signUp(
         email: email.trim(),
-        password: password.trim(),
+        password: password,
         data: {'username': username.trim()},
         emailRedirectTo: emailRedirectTo,
       );
@@ -138,7 +139,7 @@ class AuthRepository {
   /// Envía un enlace de recuperación de contraseña al correo indicado.
   Future<void> resetPasswordForEmail(
     String email, {
-    String redirectTo = 'https://corpus-games.vercel.app',
+    String redirectTo = Env.appRedirectUrl,
   }) async {
     try {
       await _client.auth.resetPasswordForEmail(

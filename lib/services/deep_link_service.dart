@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../repositories/activity_repository.dart';
@@ -133,12 +132,25 @@ class DeepLinkService {
         data,
         activityRepo: activityRepo,
       );
-      if (deepRoute == null) return;
+      if (deepRoute == null) {
+        _showNavigationError('No se encontró el contenido de esta notificación.');
+        return;
+      }
 
       await _pushDeepRoute(deepRoute);
     } catch (e) {
       _log.error('Error navegando deep link', error: e);
+      _showNavigationError('No se pudo abrir el enlace en este momento.');
     }
+  }
+
+  static void _showNavigationError(String message) {
+    final context = navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Ejecuta la navegación diferida si llegó un deep link en arranque en frío

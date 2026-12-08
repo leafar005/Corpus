@@ -21,9 +21,8 @@ enum CorpusTab {
 /// (`[ARQ-02]`), garantizando aislamiento entre sesiones y limpieza automática al
 /// cerrar o cambiar de cuenta en `AuthGate`.
 class SessionState {
-  SessionState({bool enablePeriodicAnimations = true})
-    : _enablePeriodicAnimations = enablePeriodicAnimations,
-      _tabScrollToTop = {
+  SessionState({this.enablePeriodicAnimations = true})
+    : _tabScrollToTop = {
         for (final tab in CorpusTab.values) tab: ValueNotifier<int>(0),
       };
 
@@ -45,6 +44,7 @@ class SessionState {
   }
 
   final ValueNotifier<int> libraryUpdate = ValueNotifier<int>(0);
+  final ValueNotifier<int> groupsUpdate = ValueNotifier<int>(0);
   final ValueNotifier<Set<String>> onlineUsers = ValueNotifier<Set<String>>(
     <String>{},
   );
@@ -61,17 +61,14 @@ class SessionState {
   final ValueNotifier<bool> floatingMobileNav = ValueNotifier<bool>(
     UserSettingsService.defaultFloatingMobileNav,
   );
+  final ValueNotifier<int> homeAppearanceUpdate = ValueNotifier<int>(0);
+  final ValueNotifier<int> infoTabAppearanceUpdate = ValueNotifier<int>(0);
 
   final Map<CorpusTab, ValueNotifier<int>> _tabScrollToTop;
 
-  bool _enablePeriodicAnimations;
-  bool _isDisposed = false;
-
   /// Controla si los carruseles/tickers periódicos están activos por defecto.
-  bool get enablePeriodicAnimations => _enablePeriodicAnimations;
-  set enablePeriodicAnimations(bool value) {
-    _enablePeriodicAnimations = value;
-  }
+  bool enablePeriodicAnimations;
+  bool _isDisposed = false;
 
   /// Indica si este contenedor ya fue liberado con [dispose].
   bool get isDisposed => _isDisposed;
@@ -89,6 +86,24 @@ class SessionState {
   void notifyLibraryUpdated() {
     if (_isDisposed) return;
     libraryUpdate.value++;
+  }
+
+  /// Notifica a los listeners que las colecciones personalizadas del usuario han cambiado.
+  void notifyGroupsUpdated() {
+    if (_isDisposed) return;
+    groupsUpdate.value++;
+  }
+
+  /// Notifica que cambió la configuración de apariencia del inicio.
+  void notifyHomeAppearanceUpdated() {
+    if (_isDisposed) return;
+    homeAppearanceUpdate.value++;
+  }
+
+  /// Notifica que cambió la configuración de la pestaña Información.
+  void notifyInfoTabAppearanceUpdated() {
+    if (_isDisposed) return;
+    infoTabAppearanceUpdate.value++;
   }
 
   /// Marca optimísticamente un conjunto de historias como vistas en esta sesión.
@@ -122,6 +137,7 @@ class SessionState {
   void resetValuesToDefaults() {
     if (_isDisposed) return;
     libraryUpdate.value = 0;
+    groupsUpdate.value = 0;
     onlineUsers.value = <String>{};
     viewedStoryIds.value = <String>{};
     unreadActivityCount.value = 0;
@@ -133,6 +149,8 @@ class SessionState {
     }
     mobileGridColumns.value = UserSettingsService.defaultMobileGridColumns;
     floatingMobileNav.value = UserSettingsService.defaultFloatingMobileNav;
+    homeAppearanceUpdate.value = 0;
+    infoTabAppearanceUpdate.value = 0;
   }
 
   /// Libera todos los [ValueNotifier] de esta sesión (idempotente).
@@ -140,6 +158,7 @@ class SessionState {
     if (_isDisposed) return;
     _isDisposed = true;
     libraryUpdate.dispose();
+    groupsUpdate.dispose();
     onlineUsers.dispose();
     viewedStoryIds.dispose();
     unreadActivityCount.dispose();
@@ -151,6 +170,8 @@ class SessionState {
     }
     mobileGridColumns.dispose();
     floatingMobileNav.dispose();
+    homeAppearanceUpdate.dispose();
+    infoTabAppearanceUpdate.dispose();
   }
 }
 

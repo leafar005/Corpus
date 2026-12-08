@@ -35,6 +35,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  int _nextNotificationId = 1;
   StreamSubscription<RemoteMessage>? _foregroundWebSub;
   StreamSubscription<Map<String, dynamic>>? _webSwClickSub;
   StreamSubscription<RemoteMessage>? _foregroundMobileSub;
@@ -169,12 +170,12 @@ class NotificationService {
 
   // ─── Permisos ──────────────────────────────────────────────────────────────
 
-  Future<void> requestPermissions() async {
-    if (!_isSupported) return;
+  Future<bool> requestPermissions() async {
+    if (!_isSupported) return false;
 
     try {
       if (kIsWeb) {
-        if (!_hasFirebaseApp) return;
+        if (!_hasFirebaseApp) return false;
         // En web: pedir permiso a través de la API de Firebase Messaging
         final settings = await FirebaseMessaging.instance.requestPermission(
           alert: true,
@@ -184,10 +185,13 @@ class NotificationService {
         debugPrint(
           '[NotificationService] Permiso web: ${settings.authorizationStatus}',
         );
-        return;
+        return settings.authorizationStatus ==
+                AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
       }
 
       if (Platform.isAndroid) {
+        var granted = false;
         if (_hasFirebaseApp) {
           final messaging = FirebaseMessaging.instance;
           final settings = await messaging.requestPermission(
@@ -202,14 +206,18 @@ class NotificationService {
           debugPrint(
             '[NotificationService] Permiso Android: ${settings.authorizationStatus}',
           );
+          granted =
+              settings.authorizationStatus == AuthorizationStatus.authorized ||
+              settings.authorizationStatus == AuthorizationStatus.provisional;
         }
 
         // Solicitar también el permiso nativo POST_NOTIFICATIONS (Android 13+)
-        await _localNotifications
+        final nativeGranted = await _localNotifications
             .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin
             >()
             ?.requestNotificationsPermission();
+        return nativeGranted ?? granted;
       }
 
       if (Platform.isWindows) {
@@ -218,9 +226,12 @@ class NotificationService {
         debugPrint(
           '[NotificationService] Windows: permisos de notificación por defecto.',
         );
+        return true;
       }
+      return false;
     } catch (e) {
       debugPrint('[NotificationService] Error solicitando permisos: $e');
+      return false;
     }
   }
 
@@ -359,9 +370,11 @@ class NotificationService {
     required String title,
     required String body,
     Map<String, dynamic>? data,
-    int id = 0,
+    int? id,
   }) async {
     if (!_isSupported || kIsWeb) return; // En web lo gestiona el service worker
+
+    final notificationId = id ?? (_nextNotificationId++ & 0x7fffffff);
 
     const androidDetails = AndroidNotificationDetails(
       'corpus_default',
@@ -390,7 +403,7 @@ class NotificationService {
 
     try {
       await _localNotifications.show(
-        id,
+        notificationId,
         title,
         body,
         details,
@@ -403,7 +416,7 @@ class NotificationService {
 
   // ─── Notificación de prueba ────────────────────────────────────────────────
 
-  Future<void> sendTestNotification() async {
+  Future<bool> sendTestNotification() async {
     try {
       final hasUser = Supabase.instance.client.auth.currentUser != null;
       if (hasUser && _hasFirebaseApp) {
@@ -424,7 +437,7 @@ class NotificationService {
             debugPrint(
               '[NotificationService] Test notification enviada al token: ${token.substring(0, token.length.clamp(0, 12))}...',
             );
-            return;
+            return true;
           } on FunctionException catch (e) {
             if (e.status == 404) {
               await Supabase.instance.client.functions.invoke(
@@ -434,7 +447,7 @@ class NotificationService {
                   'data': {'type': 'test'},
                 },
               );
-              return;
+              return true;
             }
             debugPrint('[NotificationService] Error enviando push de prueba: $e');
           }
@@ -444,12 +457,13 @@ class NotificationService {
       debugPrint('[NotificationService] Error enviando push de prueba: $e');
     }
 
-    // Fallback: mostrar en local (útil para Windows donde no hay FCM)
+    // Fallback: mostrar en local (útil para Windows o entorno sin Firebase)
     await showNotification(
       title: 'Corpus — Notificación de prueba',
       body: 'Las notificaciones funcionan correctamente.',
       id: 9999,
     );
+    return true;
   }
 
   // ─── Handlers internos ────────────────────────────────────────────────────

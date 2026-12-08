@@ -351,18 +351,21 @@ class SocialRepository {
     return res.count;
   }
 
-  /// Suscribe en tiempo real a nuevas solicitudes de amistad dirigidas a [userId].
+  /// Suscribe en tiempo real a cambios en solicitudes de amistad dirigidas a [userId].
   RealtimeUnsubscribe? subscribePendingFriendRequests({
     required String userId,
     required VoidCallback onNewPendingRequest,
+    VoidCallback? onPendingChanged,
+    VoidCallback? onReconnected,
   }) {
     final client = _clientOrNull;
     if (client == null) return null;
 
+    var subscribedOnce = false;
     final channel = client
         .channel('pending_friend_requests:$userId')
         .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
+          event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'friendships',
           filter: PostgresChangeFilter(
@@ -371,12 +374,24 @@ class SocialRepository {
             value: userId,
           ),
           callback: (payload) {
-            if (payload.newRecord['status'] == 'pending') {
+            if (payload.eventType == PostgresChangeEvent.insert &&
+                payload.newRecord['status'] == 'pending') {
               onNewPendingRequest();
+            } else if (payload.eventType == PostgresChangeEvent.update ||
+                payload.eventType == PostgresChangeEvent.delete) {
+              onPendingChanged?.call();
             }
           },
         )
-        .subscribe();
+        .subscribe((status, error) {
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            if (subscribedOnce) {
+              onReconnected?.call();
+            } else {
+              subscribedOnce = true;
+            }
+          }
+        });
 
     return () async {
       await client.removeChannel(channel);

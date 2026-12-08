@@ -245,7 +245,7 @@ abstract final class ShelfPlatforms {
       shortLabel: 'GB',
       color: Color(0xFF9E9E9E),
       textColor: Color(0xFF212121),
-      fallbackIcon: CorpusIconKind.VideogameAsset,
+      fallbackIcon: CorpusIconKind.videogameAsset,
       group: 'Nintendo',
     ),
     ShelfPlatform(
@@ -253,7 +253,7 @@ abstract final class ShelfPlatforms {
       label: 'Game Boy Advance',
       shortLabel: 'GBA',
       color: Color(0xFF6A5ACD),
-      fallbackIcon: CorpusIconKind.VideogameAsset,
+      fallbackIcon: CorpusIconKind.videogameAsset,
       group: 'Nintendo',
     ),
 
@@ -263,7 +263,7 @@ abstract final class ShelfPlatforms {
       label: 'Sega Mega Drive / Genesis',
       shortLabel: 'Mega Drive',
       color: Color(0xFF0060A8),
-      fallbackIcon: CorpusIconKind.VideogameAsset,
+      fallbackIcon: CorpusIconKind.videogameAsset,
       group: 'Sega',
     ),
     ShelfPlatform(
@@ -271,7 +271,7 @@ abstract final class ShelfPlatforms {
       label: 'Sega Master System',
       shortLabel: 'Master Sys',
       color: Color(0xFFB71C1C),
-      fallbackIcon: CorpusIconKind.VideogameAsset,
+      fallbackIcon: CorpusIconKind.videogameAsset,
       group: 'Sega',
     ),
     ShelfPlatform(
@@ -279,7 +279,7 @@ abstract final class ShelfPlatforms {
       label: 'Sega Dreamcast',
       shortLabel: 'Dreamcast',
       color: Color(0xFFFF6D00),
-      fallbackIcon: CorpusIconKind.VideogameAsset,
+      fallbackIcon: CorpusIconKind.videogameAsset,
       group: 'Sega',
     ),
 
@@ -305,7 +305,7 @@ abstract final class ShelfPlatforms {
       label: 'Epic Games Store',
       shortLabel: 'Epic',
       color: Color(0xFF2F2F2F),
-      fallbackIcon: CorpusIconKind.StorefrontRounded,
+      fallbackIcon: CorpusIconKind.store,
       group: 'PC y digital',
     ),
     ShelfPlatform(
@@ -313,7 +313,7 @@ abstract final class ShelfPlatforms {
       label: 'GOG',
       shortLabel: 'GOG',
       color: Color(0xFF86328A),
-      fallbackIcon: CorpusIconKind.StoreRounded,
+      fallbackIcon: CorpusIconKind.store,
       group: 'PC y digital',
     ),
     ShelfPlatform(
@@ -321,7 +321,7 @@ abstract final class ShelfPlatforms {
       label: 'EA App (Origin)',
       shortLabel: 'EA',
       color: Color(0xFFFF4747),
-      fallbackIcon: CorpusIconKind.StoreRounded,
+      fallbackIcon: CorpusIconKind.store,
       group: 'PC y digital',
     ),
     ShelfPlatform(
@@ -329,7 +329,7 @@ abstract final class ShelfPlatforms {
       label: 'Ubisoft Connect',
       shortLabel: 'Ubisoft',
       color: Color(0xFF0070FF),
-      fallbackIcon: CorpusIconKind.StoreRounded,
+      fallbackIcon: CorpusIconKind.store,
       group: 'PC y digital',
     ),
     ShelfPlatform(
@@ -337,7 +337,7 @@ abstract final class ShelfPlatforms {
       label: 'Battle.net',
       shortLabel: 'Battle.net',
       color: Color(0xFF00AEFF),
-      fallbackIcon: CorpusIconKind.CloudRounded,
+      fallbackIcon: CorpusIconKind.cloudRounded,
       group: 'PC y digital',
     ),
     ShelfPlatform(
@@ -757,7 +757,7 @@ abstract final class ShelfPlatforms {
           ? '${platformName.substring(0, 10)}…'
           : platformName,
       color: Colors.blueGrey.shade700,
-      fallbackIcon: CorpusIconKind.SportsEsports,
+      fallbackIcon: CorpusIconKind.sportsEsports,
     );
   }
 
@@ -785,7 +785,7 @@ abstract final class ShelfPlatforms {
         label: 'Amazon Fire TV',
         shortLabel: 'Fire TV',
         color: Colors.orange,
-        fallbackIcon: CorpusIconKind.Tv,
+        fallbackIcon: CorpusIconKind.tv,
         textColor: Colors.black87,
         group: 'Otras',
       );
@@ -808,7 +808,7 @@ abstract final class ShelfPlatforms {
           ? '${trimmed.substring(0, 10)}…'
           : trimmed,
       color: Colors.blueGrey.withValues(alpha: 0.3),
-      fallbackIcon: CorpusIconKind.DeviceUnknown,
+      fallbackIcon: CorpusIconKind.deviceUnknown,
     );
   }
 

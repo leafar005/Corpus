@@ -36,6 +36,21 @@ class AchievementUtils {
     return trimmed;
   }
 
+  /// Calcula en `O(M)` la fecha más reciente de desbloqueo por grupo/saga.
+  static Map<String, DateTime> latestUnlockedByGroup(
+    Map<String, DateTime> unlocked,
+  ) {
+    final byGroup = <String, DateTime>{};
+    for (final entry in unlocked.entries) {
+      final groupId = extractSagaGroupId(entry.key);
+      final existing = byGroup[groupId];
+      if (existing == null || entry.value.isAfter(existing)) {
+        byGroup[groupId] = entry.value;
+      }
+    }
+    return byGroup;
+  }
+
   /// Limpia sufijos entre paréntesis o niveles numéricos finales del nombre de saga.
   static String cleanSagaBaseName(String rawName) {
     return rawName

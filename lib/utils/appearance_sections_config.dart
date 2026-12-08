@@ -20,11 +20,11 @@ class HomeSectionsConfig {
   };
 
   static const Map<String, CorpusIconKind> itemIcons = {
-    'hero': CorpusIconKind.ViewCarouselOutlined,
-    'bundles_ending_soon': CorpusIconKind.LocalOfferOutlined,
-    'stash_activity': CorpusIconKind.PublicOutlined,
-    'wishlist_anticipated': CorpusIconKind.FavoriteBorder,
-    'anticipated_games': CorpusIconKind.EventAvailableOutlined,
+    'hero': CorpusIconKind.viewCarouselOutlined,
+    'bundles_ending_soon': CorpusIconKind.localOfferOutlined,
+    'stash_activity': CorpusIconKind.publicOutlined,
+    'wishlist_anticipated': CorpusIconKind.favoriteBorder,
+    'anticipated_games': CorpusIconKind.eventAvailableOutlined,
   };
 }
 
@@ -50,14 +50,14 @@ class InfoTabSectionsConfig {
   };
 
   static const Map<String, CorpusIconKind> itemIcons = {
-    'franchise': CorpusIconKind.CollectionsBookmarkOutlined,
-    'genres_themes': CorpusIconKind.CategoryOutlined,
-    'platforms': CorpusIconKind.Devices,
-    'metacritic': CorpusIconKind.RateReviewOutlined,
-    'stash_stats': CorpusIconKind.GroupsOutlined,
-    'summary': CorpusIconKind.DescriptionOutlined,
-    'hltb': CorpusIconKind.TimerOutlined,
-    'engine': CorpusIconKind.Memory,
+    'franchise': CorpusIconKind.collectionsBookmarkOutlined,
+    'genres_themes': CorpusIconKind.categoryOutlined,
+    'platforms': CorpusIconKind.devices,
+    'metacritic': CorpusIconKind.rateReviewOutlined,
+    'stash_stats': CorpusIconKind.groupsOutlined,
+    'summary': CorpusIconKind.descriptionOutlined,
+    'hltb': CorpusIconKind.timerOutlined,
+    'engine': CorpusIconKind.memory,
   };
 }
 

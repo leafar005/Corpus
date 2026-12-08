@@ -44,61 +44,56 @@ const _monthsShort = [
 /// Formato largo: "5 de Agosto de 2026".
 /// Acepta [null] o cadenas malformadas y devuelve `''` en esos casos.
 String formatDateLong(String? isoString) {
-  if (isoString == null) return '';
-  try {
-    final date = DateTime.parse(isoString).toLocal();
-    return '${date.day} de ${_monthsLong[date.month - 1]} de ${date.year}';
-  } catch (_) {
-    return '';
-  }
+  if (isoString == null || isoString.isEmpty) return '';
+  final parsed = DateTime.tryParse(isoString);
+  if (parsed == null) return '';
+  final date = parsed.toLocal();
+  return '${date.day} de ${_monthsLong[date.month - 1]} de ${date.year}';
 }
 
 /// Formato corto: "5 Ago. 2026".
 /// Pensado para columnas o fichas con espacio horizontal limitado.
 String formatDateShort(String? isoString) {
-  if (isoString == null) return '';
-  try {
-    final date = DateTime.parse(isoString).toLocal();
-    return '${date.day} ${_monthsShort[date.month - 1]}. ${date.year}';
-  } catch (_) {
-    return '';
-  }
+  if (isoString == null || isoString.isEmpty) return '';
+  final parsed = DateTime.tryParse(isoString);
+  if (parsed == null) return '';
+  final date = parsed.toLocal();
+  return '${date.day} ${_monthsShort[date.month - 1]}. ${date.year}';
 }
 
 /// Formato relativo: "hace 5 minutos", "hace 2 horas", etc.
 /// Si ha pasado un mes (30 días) o más, devuelve la fecha.
 String formatDateRelative(String? isoString, {DateTime? now}) {
-  if (isoString == null) return '';
-  try {
-    final date = DateTime.parse(isoString).toLocal();
-    final ref = now ?? DateTime.now();
-    final difference = ref.difference(date);
+  if (isoString == null || isoString.isEmpty) return '';
+  final parsed = DateTime.tryParse(isoString);
+  if (parsed == null) return '';
+  final date = parsed.toLocal();
+  final ref = now ?? DateTime.now();
+  final difference = ref.difference(date);
 
-    if (difference.inHours < 24) {
-      if (difference.inHours >= 1) {
-        return difference.inHours == 1
-            ? 'hace 1 hora'
-            : 'hace ${difference.inHours} horas';
-      }
-      if (difference.inMinutes >= 1) {
-        return difference.inMinutes == 1
-            ? 'hace 1 minuto'
-            : 'hace ${difference.inMinutes} minutos';
-      }
-      return 'hace un momento';
-    }
+  if (difference.isNegative || difference.inMinutes < 1) {
+    return 'hace un momento';
+  }
 
-    final int days = difference.inDays;
-    if (days >= 30) {
-      return formatDateShort(isoString);
-    } else if (days >= 7) {
-      final int weeks = days ~/ 7;
-      return weeks == 1 ? 'hace 1 semana' : 'hace $weeks semanas';
-    } else {
-      return days == 1 ? 'hace 1 día' : 'hace $days días';
+  if (difference.inHours < 24) {
+    if (difference.inHours >= 1) {
+      return difference.inHours == 1
+          ? 'hace 1 hora'
+          : 'hace ${difference.inHours} horas';
     }
-  } catch (_) {
-    return '';
+    return difference.inMinutes == 1
+        ? 'hace 1 minuto'
+        : 'hace ${difference.inMinutes} minutos';
+  }
+
+  final int days = difference.inDays;
+  if (days >= 30) {
+    return formatDateShort(isoString);
+  } else if (days >= 7) {
+    final int weeks = days ~/ 7;
+    return weeks == 1 ? 'hace 1 semana' : 'hace $weeks semanas';
+  } else {
+    return days == 1 ? 'hace 1 día' : 'hace $days días';
   }
 }
 

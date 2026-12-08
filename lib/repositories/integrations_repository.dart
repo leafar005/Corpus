@@ -141,10 +141,12 @@ class IntegrationsRepository {
     required int minPlaytimeMinutes,
   }) async {
     try {
-      final res = await _client.functions.invoke(
-        'steam-library-import',
-        body: {'minPlaytimeMinutes': minPlaytimeMinutes},
-      );
+      final res = await _client.functions
+          .invoke(
+            'steam-library-import',
+            body: {'minPlaytimeMinutes': minPlaytimeMinutes},
+          )
+          .timeout(const Duration(seconds: 130));
       final data = res.data;
       if (data == null) return null;
       if (data is Map) return Map<String, dynamic>.from(data);

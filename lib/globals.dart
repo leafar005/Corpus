@@ -7,6 +7,9 @@ import 'utils/igdb_constants.dart';
 /// Uso: `MediaQuery.sizeOf(context).width > kDesktopBreakpoint`
 const double kDesktopBreakpoint = 800.0;
 
+/// Versión visible de la aplicación (sincronizada con `pubspec.yaml`).
+const String kAppVersion = '1.3.2';
+
 // Notificador global para el tema claro/oscuro
 final ThemeNotifier themeNotifier = ThemeNotifier();
 

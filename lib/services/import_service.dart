@@ -21,6 +21,16 @@ class CsvGameRow {
   double? playTimeHours;
   String? completionType;
   String? dateAdded;
+  double? ratingGameplay;
+  double? ratingNarrative;
+  double? ratingSoundtrack;
+  double? ratingVisuals;
+  bool isReplay;
+  int? replayNumber;
+  DateTime? playedFrom;
+  DateTime? playedUntil;
+  int? progressPercent;
+  DateTime? reviewDate;
 
   String matchStatus; // 'matched', 'ambiguous', 'notFound'
   Map<String, dynamic>? igdbData;
@@ -42,6 +52,16 @@ class CsvGameRow {
     this.playTimeHours,
     this.completionType,
     this.dateAdded,
+    this.ratingGameplay,
+    this.ratingNarrative,
+    this.ratingSoundtrack,
+    this.ratingVisuals,
+    this.isReplay = false,
+    this.replayNumber,
+    this.playedFrom,
+    this.playedUntil,
+    this.progressPercent,
+    this.reviewDate,
     this.matchStatus = 'notFound',
     this.igdbData,
     this.candidates = const [],
@@ -421,6 +441,8 @@ class ImportService {
         }),
       );
 
+      if (isCancelled != null && isCancelled()) return;
+
       onProgress(processed > total ? total : processed, total);
       if (end < uniqueQueries.length && !kDisableIsolatesForTests) {
         await Future<void>.delayed(const Duration(milliseconds: 260));
@@ -651,8 +673,24 @@ class ImportService {
           'play_time_hours': (row.playTimeHours ?? 0) > 0
               ? row.playTimeHours
               : null,
-          'is_replay': false,
-          'created_at': ?effectiveLastPlayedAt,
+          if ((row.ratingGameplay ?? 0) > 0)
+            'rating_gameplay': row.ratingGameplay,
+          if ((row.ratingNarrative ?? 0) > 0)
+            'rating_narrative': row.ratingNarrative,
+          if ((row.ratingSoundtrack ?? 0) > 0)
+            'rating_soundtrack': row.ratingSoundtrack,
+          if ((row.ratingVisuals ?? 0) > 0)
+            'rating_visuals': row.ratingVisuals,
+          'is_replay': row.isReplay,
+          if (row.isReplay && row.replayNumber != null)
+            'replay_number': row.replayNumber,
+          if (row.playedFrom != null)
+            'played_from': row.playedFrom!.toIso8601String(),
+          if (row.playedUntil != null)
+            'played_until': row.playedUntil!.toIso8601String(),
+          if (row.progressPercent != null)
+            'progress_percent': row.progressPercent,
+          'created_at': ?(row.reviewDate?.toIso8601String() ?? effectiveLastPlayedAt),
         });
       }
 

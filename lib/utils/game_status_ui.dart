@@ -6,13 +6,13 @@ import 'package:flutter/material.dart';
 extension GameStatusUi on GameStatus {
   /// Icono representativo para UI.
   CorpusIconKind get icon => switch (this) {
-    GameStatus.wishlist => CorpusIconKind.Favorite,
-    GameStatus.toPlay => CorpusIconKind.Bookmark,
-    GameStatus.playing => CorpusIconKind.VideogameAsset,
-    GameStatus.beaten => CorpusIconKind.CheckCircle,
-    GameStatus.completed => CorpusIconKind.EmojiEvents,
-    GameStatus.abandoned => CorpusIconKind.CancelOutlined,
-    GameStatus.onHold => CorpusIconKind.PauseCircleOutline,
+    GameStatus.wishlist => CorpusIconKind.favorite,
+    GameStatus.toPlay => CorpusIconKind.bookmark,
+    GameStatus.playing => CorpusIconKind.videogameAsset,
+    GameStatus.beaten => CorpusIconKind.checkCircle,
+    GameStatus.completed => CorpusIconKind.emojiEvents,
+    GameStatus.abandoned => CorpusIconKind.cancelOutlined,
+    GameStatus.onHold => CorpusIconKind.pauseCircleOutline,
   };
 
   /// Color del estado contextual al tema de Flutter.

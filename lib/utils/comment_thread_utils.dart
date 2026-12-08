@@ -144,7 +144,7 @@ List<Map<String, dynamic>> orderCommentsThreaded(
     result.add({
       ...comment,
       '_thread_depth': 0,
-      if (replyToUsername != null) '_reply_to_username': replyToUsername,
+      '_reply_to_username': ?replyToUsername,
     });
   }
 

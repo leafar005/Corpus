@@ -5,6 +5,12 @@
 /// El archivo `.env.json` está en .gitignore.
 /// Usa `.env.json.example` como plantilla para configurar tu entorno local.
 class Env {
+  // ── App URL / Deep-link Redirects ──────────────────────────────────────────
+  static const String appRedirectUrl = String.fromEnvironment(
+    'APP_REDIRECT_URL',
+    defaultValue: 'https://corpus-games.vercel.app',
+  );
+
   // ── Supabase ───────────────────────────────────────────────────────────────
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',

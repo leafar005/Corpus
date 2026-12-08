@@ -30,6 +30,15 @@ class LocalPreferencesHandle {
   }
 }
 
+/// Preferencias de la pestaña Información de `GameDetailsScreen`.
+typedef GameDetailsPreferences = ({
+  List<String> order,
+  Set<String> hidden,
+  bool localizeLinks,
+  String timeSourcePref,
+});
+
+/// Servicio tipado de preferencias locales (`SharedPreferences`) y ajustes sincronizados.
 class UserSettingsService {
   UserSettingsService._internal();
   static final UserSettingsService _instance = UserSettingsService._internal();
@@ -307,12 +316,7 @@ class UserSettingsService {
   }
 
   /// Lee las preferencias de la pestaña Información de `GameDetailsScreen`.
-  Future<({
-    List<String> order,
-    Set<String> hidden,
-    bool localizeLinks,
-    String timeSourcePref,
-  })> loadGameDetailsPreferences() async {
+  Future<GameDetailsPreferences> loadGameDetailsPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     final savedOrder = prefs.getStringList(InfoTabSectionsConfig.orderKey);
     final savedHidden =

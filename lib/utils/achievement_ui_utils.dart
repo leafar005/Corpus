@@ -27,57 +27,57 @@ abstract final class AchievementUiUtils {
   static CorpusIconKind iconForName(String? iconName) {
     switch (iconName) {
       case 'hourglass_empty':
-        return CorpusIconKind.HourglassEmpty;
+        return CorpusIconKind.hourglassEmpty;
       case 'menu_book':
-        return CorpusIconKind.MenuBook;
+        return CorpusIconKind.menuBook;
       case 'rocket_launch':
-        return CorpusIconKind.RocketLaunch;
+        return CorpusIconKind.rocketLaunch;
       case 'gamepad':
-        return CorpusIconKind.Gamepad;
+        return CorpusIconKind.gamepad;
       case 'computer':
-        return CorpusIconKind.Computer;
+        return CorpusIconKind.computer;
       case 'devices':
-        return CorpusIconKind.Devices;
+        return CorpusIconKind.devices;
       case 'swords':
-        return CorpusIconKind.Colorize;
+        return CorpusIconKind.colorize;
       case 'category':
-        return CorpusIconKind.Category;
+        return CorpusIconKind.category;
       case 'person':
-        return CorpusIconKind.Person;
+        return CorpusIconKind.person;
       case 'visibility':
-        return CorpusIconKind.Visibility;
+        return CorpusIconKind.visibility;
       case 'psychology':
-        return CorpusIconKind.Psychology;
+        return CorpusIconKind.psychology;
       case 'fireplace':
-        return CorpusIconKind.Fireplace;
+        return CorpusIconKind.fireplace;
       case 'sports_esports':
-        return CorpusIconKind.SportsEsports;
+        return CorpusIconKind.sportsEsports;
       case 'pets':
-        return CorpusIconKind.Pets;
+        return CorpusIconKind.pets;
       case 'explore':
-        return CorpusIconKind.Explore;
+        return CorpusIconKind.explore;
       case 'local_police':
-        return CorpusIconKind.LocalPolice;
+        return CorpusIconKind.localPolice;
       case 'science':
-        return CorpusIconKind.Science;
+        return CorpusIconKind.science;
       case 'shield':
-        return CorpusIconKind.Shield;
+        return CorpusIconKind.shield;
       case 'plumbing':
-        return CorpusIconKind.Plumbing;
+        return CorpusIconKind.plumbing;
       case 'catching_pokemon':
-        return CorpusIconKind.CatchingPokemon;
+        return CorpusIconKind.catchingPokemon;
       case 'biotech':
-        return CorpusIconKind.Biotech;
+        return CorpusIconKind.biotech;
       case 'local_fire_department':
-        return CorpusIconKind.LocalFireDepartment;
+        return CorpusIconKind.localFireDepartment;
       case 'visibility_off':
-        return CorpusIconKind.VisibilityOff;
+        return CorpusIconKind.visibilityOff;
       case 'auto_awesome':
-        return CorpusIconKind.AutoAwesome;
+        return CorpusIconKind.autoAwesome;
       case 'colorize':
-        return CorpusIconKind.Colorize;
+        return CorpusIconKind.colorize;
       default:
-        return CorpusIconKind.EmojiEvents;
+        return CorpusIconKind.emojiEvents;
     }
   }
 
