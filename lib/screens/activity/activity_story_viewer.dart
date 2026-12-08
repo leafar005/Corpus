@@ -139,9 +139,12 @@ class _ActivityStoryViewerState extends State<ActivityStoryViewer>
   }
 
   Future<void> _submitComment() async {
+    final slideKey = '${_controller.groupIndex}:${_controller.activityIndex}';
     try {
       final submitted = await _controller.submitComment(_commentController.text);
-      if (submitted && mounted) {
+      if (submitted &&
+          mounted &&
+          '${_controller.groupIndex}:${_controller.activityIndex}' == slideKey) {
         _commentController.clear();
       }
     } catch (e) {
@@ -199,6 +202,9 @@ class _ActivityStoryViewerState extends State<ActivityStoryViewer>
       body: Focus(
         autofocus: true,
         onKeyEvent: (node, event) {
+          if (_commentFocusNode.hasFocus) {
+            return KeyEventResult.ignored;
+          }
           if (event is KeyDownEvent) {
             if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
               _handleNavResult(_controller.goPrevious());
@@ -296,12 +302,12 @@ class _ActivityStoryViewerState extends State<ActivityStoryViewer>
                         child: RepaintBoundary(
                           child: ImageFiltered(
                             imageFilter: ImageFilter.blur(
-                              sigmaX: 12,
-                              sigmaY: 12,
+                              sigmaX: 6,
+                              sigmaY: 6,
                             ),
                             child: CorpusNetworkImage(
                               url: coverUrl,
-                              cacheWidth: 96,
+                              cacheWidth: 64,
                               fit: BoxFit.cover,
                               width: double.infinity,
                               height: double.infinity,
@@ -344,61 +350,11 @@ class _ActivityStoryViewerState extends State<ActivityStoryViewer>
                             dateStr: dateStr,
                           ),
                           Expanded(
-                            child: Stack(
-                              children: [
-                                SingleChildScrollView(
-                                  controller: _scrollController,
-                                  padding: EdgeInsets.fromLTRB(
-                                    20,
-                                    8,
-                                    20,
-                                    _controller.isReviewSlide ? 8 : 24,
-                                  ),
-                                  child: ActivityRepository.isGroupedActivity(
-                                        activity,
-                                      )
-                                      ? StoryGroupedStatusSlide(
-                                          activity: activity,
-                                          actionIcon: actionIcon,
-                                          actionColor: actionColor,
-                                          isOwn: isOwn,
-                                          displayName: displayName,
-                                          status: status,
-                                          onOpenGameDetails: _openGameDetails,
-                                        )
-                                      : activity['action_type'] == 'reviewed' &&
-                                            review != null
-                                      ? StoryReviewSlide(
-                                          gameData: gameData,
-                                          review: review,
-                                          gameTitle: gameTitle,
-                                          coverUrl: coverUrl,
-                                          status: status,
-                                          rating: rating,
-                                          comment: comment,
-                                          playTimeHours: playTimeHours,
-                                          replayCount: replayCount,
-                                          isOwn: isOwn,
-                                          displayName: displayName,
-                                          onOpenGameDetails: _openGameDetails,
-                                          onOpenFullReview: _openFullReview,
-                                        )
-                                      : StoryStatusSlide(
-                                          gameData: gameData,
-                                          gameTitle: gameTitle,
-                                          coverUrl: coverUrl,
-                                          actionIcon: actionIcon,
-                                          actionColor: actionColor,
-                                          actionText: actionText,
-                                          isOwn: isOwn,
-                                          displayName: displayName,
-                                          status: status,
-                                          rating: rating,
-                                          comment: comment,
-                                          onOpenGameDetails: _openGameDetails,
-                                        ),
-                                ),
-                                GestureDetector(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final viewportWidth = constraints.maxWidth;
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
                                   onHorizontalDragUpdate: (_) {
                                     if (!_controller.isPaused) {
                                       _togglePause(true);
@@ -418,48 +374,84 @@ class _ActivityStoryViewerState extends State<ActivityStoryViewer>
                                       );
                                     }
                                   },
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        flex: 1,
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.translucent,
-                                          onTapDown: (_) => _togglePause(true),
-                                          onTapUp: (_) => _togglePause(false),
-                                          onTapCancel: () =>
-                                              _togglePause(false),
-                                          onTap: () => _handleNavResult(
-                                            _controller.goPrevious(),
-                                          ),
-                                        ),
+                                  onTapDown: (_) => _togglePause(true),
+                                  onTapCancel: () => _togglePause(false),
+                                  onTapUp: (details) {
+                                    _togglePause(false);
+                                    final dx = details.localPosition.dx;
+                                    if (viewportWidth > 0) {
+                                      if (dx < viewportWidth * 0.25) {
+                                        _handleNavResult(
+                                          _controller.goPrevious(),
+                                        );
+                                      } else if (dx > viewportWidth * 0.75) {
+                                        _handleNavResult(
+                                          _controller.goNext(),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  child: SizedBox.expand(
+                                    child: SingleChildScrollView(
+                                      controller: _scrollController,
+                                      padding: EdgeInsets.fromLTRB(
+                                        20,
+                                        8,
+                                        20,
+                                        _controller.isReviewSlide ? 8 : 24,
                                       ),
-                                      Expanded(
-                                        flex: 2,
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.translucent,
-                                          onTapDown: (_) => _togglePause(true),
-                                          onTapUp: (_) => _togglePause(false),
-                                          onTapCancel: () =>
-                                              _togglePause(false),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        flex: 1,
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.translucent,
-                                          onTapDown: (_) => _togglePause(true),
-                                          onTapUp: (_) => _togglePause(false),
-                                          onTapCancel: () =>
-                                              _togglePause(false),
-                                          onTap: () => _handleNavResult(
-                                            _controller.goNext(),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                      child: ActivityRepository.isGroupedActivity(
+                                            activity,
+                                          )
+                                          ? StoryGroupedStatusSlide(
+                                              activity: activity,
+                                              actionIcon: actionIcon,
+                                              actionColor: actionColor,
+                                              isOwn: isOwn,
+                                              displayName: displayName,
+                                              status: status,
+                                              onOpenGameDetails:
+                                                  _openGameDetails,
+                                            )
+                                          : activity['action_type'] ==
+                                                    'reviewed' &&
+                                                review != null
+                                          ? StoryReviewSlide(
+                                              gameData: gameData,
+                                              review: review,
+                                              gameTitle: gameTitle,
+                                              coverUrl: coverUrl,
+                                              status: status,
+                                              rating: rating,
+                                              comment: comment,
+                                              playTimeHours: playTimeHours,
+                                              replayCount: replayCount,
+                                              isOwn: isOwn,
+                                              displayName: displayName,
+                                              onOpenGameDetails:
+                                                  _openGameDetails,
+                                              onOpenFullReview:
+                                                  _openFullReview,
+                                            )
+                                          : StoryStatusSlide(
+                                              gameData: gameData,
+                                              gameTitle: gameTitle,
+                                              coverUrl: coverUrl,
+                                              actionIcon: actionIcon,
+                                              actionColor: actionColor,
+                                              actionText: actionText,
+                                              isOwn: isOwn,
+                                              displayName: displayName,
+                                              status: status,
+                                              rating: rating,
+                                              comment: comment,
+                                              onOpenGameDetails:
+                                                  _openGameDetails,
+                                            ),
+                                    ),
                                   ),
-                                ),
-                              ],
+                                );
+                              },
                             ),
                           ),
                           if (_controller.isReviewSlide)

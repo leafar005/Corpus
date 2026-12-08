@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/utils/igdb_constants.dart';
 import 'package:corpus/utils/format_utils.dart';
 import '../../state/session_state.dart';
 import '../../widgets/corpus_network_image.dart';
+import '../../widgets/corpus_user_avatar.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../library/review_modal.dart';
 import '../../widgets/full_screen_gallery.dart';
@@ -17,6 +19,7 @@ import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 import '../../widgets/coop_badge.dart';
 import 'review_details/review_details_controller.dart';
+import 'activity_formatters.dart';
 import 'widgets/comment_composer.dart';
 import 'widgets/comment_thread_section.dart';
 import 'widgets/post_action_bar.dart';
@@ -47,6 +50,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   final FocusNode _commentFocusNode = FocusNode();
   XFile? _commentImage;
   Map<String, dynamic>? _selectedGameForComment;
+  late bool _pendingFocusComment;
 
   Map<String, dynamic> get _currentReviewData => _controller.currentReviewData;
   bool get _isLoading => _controller.isLoading;
@@ -59,22 +63,28 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _pendingFocusComment = widget.focusComment;
     _controller = ReviewDetailsController(
       initialReviewData: widget.reviewData,
       game: widget.gameData,
       postId: widget.postId,
     );
-    _controller.fetchInteractions();
+    _controller.addListener(_maybeRequestPendingFocus);
+    _controller.fetchInteractions().then((_) => _maybeRequestPendingFocus());
     _controller.fetchPartner();
-    if (widget.focusComment) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _commentFocusNode.requestFocus();
-      });
-    }
+  }
+
+  void _maybeRequestPendingFocus() {
+    if (!mounted || !_pendingFocusComment || _isLoading) return;
+    _pendingFocusComment = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _commentFocusNode.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_maybeRequestPendingFocus);
     _controller.dispose();
     _commentController.dispose();
     _commentFocusNode.dispose();
@@ -82,7 +92,14 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   }
 
   Future<void> _toggleLike() async {
-    await _controller.toggleLike();
+    try {
+      await _controller.toggleLike();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo actualizar el like: $e')),
+      );
+    }
   }
 
   Future<void> _submitComment() async {
@@ -94,11 +111,18 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
     }
 
     try {
-      await _controller.submitComment(
+      final sent = await _controller.submitComment(
         content: content,
         commentImage: _commentImage,
         attachedGame: _selectedGameForComment,
       );
+      if (!mounted) return;
+      if (!sent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo enviar el comentario')),
+        );
+        return;
+      }
       _commentController.clear();
       setState(() {
         _commentImage = null;
@@ -312,17 +336,17 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   CorpusIconKind _getCompletionTypeIcon(String type) {
     switch (type) {
       case 'story':
-        return CorpusIconKind.AutoStories;
+        return CorpusIconKind.autoStories;
       case 'story_extras':
-        return CorpusIconKind.Extension;
+        return CorpusIconKind.extensionFilled;
       case '100_percent':
-        return CorpusIconKind.EmojiEvents;
+        return CorpusIconKind.emojiEvents;
       case 'endless':
-        return CorpusIconKind.AllInclusive;
+        return CorpusIconKind.allInclusive;
       case 'on_hold':
-        return CorpusIconKind.Pause;
+        return CorpusIconKind.pause;
       default:
-        return CorpusIconKind.Flag;
+        return CorpusIconKind.flag;
     }
   }
 
@@ -393,79 +417,81 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
     final title = widget.gameData.title.isNotEmpty
         ? widget.gameData.title
         : 'Desconocido';
     final coverUrl = widget.gameData.coverUrl ?? '';
-    final username = widget.userData?['username'] ?? 'Jugador';
-    final avatarUrl = widget.userData?['avatar_url'];
     final currentUserId = _controller.currentUserId;
 
-    // Extract all fields from reviewData
-    final rating = (_currentReviewData['rating'] ?? 0).toDouble();
-    final comment =
-        _currentReviewData['comment'] ?? _currentReviewData['content'] ?? '';
-    final metadata =
-        _currentReviewData['metadata'] as Map<String, dynamic>? ?? {};
-    final status =
-        _currentReviewData['status'] ?? metadata['status'] ?? 'unknown';
-    final createdAt = _currentReviewData['created_at'];
-    final completionType = _currentReviewData['completion_type'] ?? 'story';
-    final isReplay = _currentReviewData['is_replay'] ?? false;
-    final replayNumber = _currentReviewData['replay_number'];
-    final platform = _currentReviewData['platform'];
-    final List<dynamic> imageUrls = _currentReviewData['image_urls'] ?? [];
-    final playTimeHours = (_currentReviewData['play_time_hours'] ?? 0)
-        .toDouble();
-    final playedFrom = _currentReviewData['played_from'];
-    final playedUntil = _currentReviewData['played_until'];
-    final progressPercent = _currentReviewData['progress_percent'];
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const CorpusTablerIcon(CorpusIconKind.arrowBack),
+          onPressed: () =>
+              AppNavigationController.instance.requestBack(context),
+        ),
+        title: CorpusScreenTitle(
+          title,
+          abbreviateIfLong: true,
+          trailingBalanceWidth:
+              CorpusVisuallyBalancedTitle.defaultLeadingWidth,
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          final rawAuthor = _currentReviewData['users'] is Map
+              ? Map<String, dynamic>.from(_currentReviewData['users'] as Map)
+              : widget.userData;
+          final displayName = ActivityFormatters.displayName(
+            rawAuthor ?? const <String, dynamic>{},
+          );
+          final username = (rawAuthor?['username'] as String?)?.trim();
+          final avatarUrl = rawAuthor?['avatar_url'] as String?;
+          final rating = (_currentReviewData['rating'] ?? 0).toDouble();
+          final comment =
+              _currentReviewData['comment'] ??
+              _currentReviewData['content'] ??
+              '';
+          final metadata =
+              _currentReviewData['metadata'] as Map<String, dynamic>? ?? {};
+          final status =
+              _currentReviewData['status'] ?? metadata['status'] ?? 'unknown';
+          final createdAt = _currentReviewData['created_at'] as String?;
+          final completionType =
+              _currentReviewData['completion_type'] ?? 'story';
+          final isReplay = _currentReviewData['is_replay'] ?? false;
+          final replayNumber = _currentReviewData['replay_number'];
+          final platform = _currentReviewData['platform'];
+          final List<dynamic> imageUrls =
+              _currentReviewData['image_urls'] ?? [];
+          final playTimeHours =
+              (_currentReviewData['play_time_hours'] as num?)?.toDouble() ??
+              0.0;
+          final playedFrom = _currentReviewData['played_from'];
+          final playedUntil = _currentReviewData['played_until'];
+          final progressPercent = _currentReviewData['progress_percent'];
 
-    final ratingGameplay = (_currentReviewData['rating_gameplay'] ?? 0)
-        .toDouble();
-    final ratingNarrative = (_currentReviewData['rating_narrative'] ?? 0)
-        .toDouble();
-    final ratingSoundtrack = (_currentReviewData['rating_soundtrack'] ?? 0)
-        .toDouble();
-    final ratingVisuals = (_currentReviewData['rating_visuals'] ?? 0)
-        .toDouble();
+          final ratingGameplay =
+              (_currentReviewData['rating_gameplay'] ?? 0).toDouble();
+          final ratingNarrative =
+              (_currentReviewData['rating_narrative'] ?? 0).toDouble();
+          final ratingSoundtrack =
+              (_currentReviewData['rating_soundtrack'] ?? 0).toDouble();
+          final ratingVisuals =
+              (_currentReviewData['rating_visuals'] ?? 0).toDouble();
+          final dateStr = createdAt != null ? formatDateLong(createdAt) : '';
+          final reviewAuthorId = _currentReviewData['user_id'] as String?;
+          final reviewId = _currentReviewData['id'] as String?;
 
-    final dateStr = createdAt != null ? formatDateLong(createdAt) : '';
-
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        return Scaffold(
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          appBar: AppBar(
-            leading: IconButton(
-              icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack),
-              onPressed: () =>
-                  AppNavigationController.instance.requestBack(context),
-            ),
-            title: CorpusScreenTitle(
-              title,
-              abbreviateIfLong: true,
-              trailingBalanceWidth:
-                  CorpusVisuallyBalancedTitle.defaultLeadingWidth,
-            ),
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            actions: [
-              IconButton(
-                icon: const CorpusTablerIcon(CorpusIconKind.Share),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Compartir próximamente')),
-                  );
-                },
-              ),
-            ],
-          ),
-          body: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
+          if (_isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Column(
                   children: [
                     Expanded(
                       child: SingleChildScrollView(
@@ -477,26 +503,20 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                               // User Info
                               GestureDetector(
                                 onTap: () {
-                                  final userId = _currentReviewData['user_id'];
-                                  if (userId != null) {
-                                    context.pushProfile(userId: userId);
+                                  if (reviewAuthorId != null) {
+                                    context.pushProfile(userId: reviewAuthorId);
                                   }
                                 },
                                 child: Row(
                                   children: [
-                                    CircleAvatar(
+                                    CorpusUserAvatar(
+                                      url: avatarUrl,
                                       radius: 24,
-                                      backgroundColor: Theme.of(
-                                        context,
-                                      ).colorScheme.surfaceContainerHighest,
-                                      backgroundImage: avatarUrl != null
-                                          ? NetworkImage(avatarUrl)
-                                          : null,
-                                      child: avatarUrl == null
-                                          ? const CorpusTablerIcon(
-                                              CorpusIconKind.Person,
-                                            )
-                                          : null,
+                                      fallback: const Center(
+                                        child: CorpusTablerIcon(
+                                          CorpusIconKind.person,
+                                        ),
+                                      ),
                                     ),
                                     const SizedBox(width: 12),
                                     Column(
@@ -504,32 +524,34 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          username,
+                                          displayName,
                                           style: const TextStyle(
                                             fontSize: 18,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        Text(
-                                          '@$username',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
+                                        if (username != null &&
+                                            username.isNotEmpty)
+                                          Text(
+                                            '@$username',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onSurfaceVariant,
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     ),
                                     const Spacer(),
-                                    if (_currentReviewData['user_id'] ==
-                                        currentUserId)
+                                    if (currentUserId != null &&
+                                        reviewAuthorId == currentUserId)
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           IconButton(
                                             icon: CorpusTablerIcon(
-                                              CorpusIconKind.EditOutlined,
+                                              CorpusIconKind.editOutlined,
                                               color: Theme.of(
                                                 context,
                                               ).colorScheme.onSurfaceVariant,
@@ -537,18 +559,19 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                             tooltip: 'Editar reseña',
                                             onPressed: _editReview,
                                           ),
-                                          IconButton(
-                                            icon: CorpusTablerIcon(
-                                              CorpusIconKind.DeleteOutline,
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.onSurfaceVariant,
+                                          if (reviewId != null &&
+                                              reviewId.isNotEmpty)
+                                            IconButton(
+                                              icon: CorpusTablerIcon(
+                                                CorpusIconKind.deleteOutline,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurfaceVariant,
+                                              ),
+                                              tooltip: 'Eliminar reseña',
+                                              onPressed: () =>
+                                                  _deleteReview(reviewId),
                                             ),
-                                            tooltip: 'Eliminar reseña',
-                                            onPressed: () => _deleteReview(
-                                              _currentReviewData['id'],
-                                            ),
-                                          ),
                                         ],
                                       ),
                                   ],
@@ -570,7 +593,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                   if (isReplay)
                                     _buildInfoBadge(
                                       'Rejugada${replayNumber != null ? ' #$replayNumber' : ''}',
-                                      CorpusIconKind.Replay,
+                                      CorpusIconKind.replay,
                                       Colors.orangeAccent,
                                     ),
                                   if (platform != null)
@@ -607,7 +630,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
 
                                         return _buildInfoBadge(
                                           platform,
-                                          CorpusIconKind.Devices,
+                                          CorpusIconKind.devices,
                                           pColor,
                                           customIcon: customIcon,
                                         );
@@ -633,6 +656,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                       child: Container(
                                         width: 100,
                                         height: 140,
+                                        clipBehavior: Clip.antiAlias,
                                         decoration: BoxDecoration(
                                           borderRadius: Theme.of(context)
                                               .extension<
@@ -642,24 +666,23 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                           color: Theme.of(
                                             context,
                                           ).primaryColorDark,
-                                          image: coverUrl.isNotEmpty
-                                              ? DecorationImage(
-                                                  image: NetworkImage(coverUrl),
-                                                  fit: BoxFit.cover,
-                                                )
-                                              : null,
                                         ),
-                                        child: coverUrl.isEmpty
-                                            ? Center(
+                                        child: coverUrl.isNotEmpty
+                                            ? CorpusNetworkImage(
+                                                url: coverUrl,
+                                                width: 100,
+                                                height: 140,
+                                                fit: BoxFit.cover,
+                                              )
+                                            : Center(
                                                 child: CorpusTablerIcon(
-                                                  CorpusIconKind.VideogameAsset,
+                                                  CorpusIconKind.videogameAsset,
                                                   color: Theme.of(context)
                                                       .colorScheme
                                                       .onSurface
                                                       .withValues(alpha: 0.54),
                                                 ),
-                                              )
-                                            : null,
+                                              ),
                                       ),
                                     ),
                                   ),
@@ -675,7 +698,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                           Row(
                                             children: [
                                               CorpusTablerIcon(
-                                                CorpusIconKind.Star,
+                                                CorpusIconKind.star,
                                                 color: Theme.of(
                                                   context,
                                                 ).colorScheme.secondary,
@@ -706,25 +729,25 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                                 _buildSubRatingBadge(
                                                   'Gameplay',
                                                   ratingGameplay,
-                                                  CorpusIconKind.SportsEsports,
+                                                  CorpusIconKind.sportsEsports,
                                                 ),
                                               if (ratingNarrative > 0)
                                                 _buildSubRatingBadge(
                                                   'Narrativa',
                                                   ratingNarrative,
-                                                  CorpusIconKind.AutoStories,
+                                                  CorpusIconKind.autoStories,
                                                 ),
                                               if (ratingSoundtrack > 0)
                                                 _buildSubRatingBadge(
                                                   'Banda Sonora',
                                                   ratingSoundtrack,
-                                                  CorpusIconKind.MusicNote,
+                                                  CorpusIconKind.musicNote,
                                                 ),
                                               if (ratingVisuals > 0)
                                                 _buildSubRatingBadge(
                                                   'Visuales',
                                                   ratingVisuals,
-                                                  CorpusIconKind.Brush,
+                                                  CorpusIconKind.brush,
                                                 ),
                                             ],
                                           ),
@@ -793,7 +816,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                 const SizedBox(height: 16),
                                 if (isDesktop)
                                   SizedBox(
-                                    height: 140,
+                                    height: 280,
                                     child: ListView.builder(
                                       scrollDirection: Axis.horizontal,
                                       itemCount: imageUrls.length,
@@ -820,8 +843,9 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                                   >()!
                                                   .radiusSmall,
                                               child: CorpusNetworkImage(
-                                                url: imageUrls[idx],
-                                                height: isDesktop ? 280 : 140,
+                                                url: imageUrls[idx].toString(),
+                                                height: 280,
+                                                cacheWidth: 720,
                                                 fit: BoxFit.fitHeight,
                                               ),
                                             ),
@@ -831,43 +855,51 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                     ),
                                   )
                                 else
-                                  GridView.builder(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    gridDelegate:
-                                        const SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: 2,
-                                          crossAxisSpacing: 8,
-                                          mainAxisSpacing: 8,
-                                          childAspectRatio: 16 / 9,
-                                        ),
-                                    itemCount: imageUrls.length,
-                                    itemBuilder: (context, idx) {
-                                      return GestureDetector(
-                                        onTap: () {
-                                          final strUrls = imageUrls
-                                              .map((e) => e.toString())
-                                              .toList();
-                                          showFullScreenGallery(
-                                            context,
-                                            strUrls,
-                                            idx,
-                                          );
-                                        },
-                                        child: ClipRRect(
-                                          borderRadius: Theme.of(context)
-                                              .extension<
-                                                CorpusThemeExtension
-                                              >()!
-                                              .radiusSmall,
-                                          child: CorpusNetworkImage(
-                                            url: imageUrls[idx],
-                                            fit: BoxFit.cover,
-                                            width: double.infinity,
-                                            height: double.infinity,
-                                          ),
-                                        ),
+                                  LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      const spacing = 8.0;
+                                      final tileWidth =
+                                          (constraints.maxWidth - spacing) / 2;
+                                      final tileHeight = tileWidth / (16 / 9);
+                                      final strUrls = imageUrls
+                                          .map((e) => e.toString())
+                                          .toList();
+                                      final radius = Theme.of(context)
+                                          .extension<CorpusThemeExtension>()!
+                                          .radiusSmall;
+                                      return Wrap(
+                                        spacing: spacing,
+                                        runSpacing: spacing,
+                                        children: [
+                                          for (
+                                            int idx = 0;
+                                            idx < imageUrls.length;
+                                            idx++
+                                          )
+                                            SizedBox(
+                                              width: tileWidth,
+                                              height: tileHeight,
+                                              child: GestureDetector(
+                                                onTap: () =>
+                                                    showFullScreenGallery(
+                                                      context,
+                                                      strUrls,
+                                                      idx,
+                                                    ),
+                                                child: ClipRRect(
+                                                  borderRadius: radius,
+                                                  child: CorpusNetworkImage(
+                                                    url: imageUrls[idx]
+                                                        ?.toString(),
+                                                    fit: BoxFit.cover,
+                                                    width: tileWidth,
+                                                    height: tileHeight,
+                                                    cacheWidth: 480,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       );
                                     },
                                   ),
@@ -898,7 +930,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                           child: Row(
                                             children: [
                                               CorpusTablerIcon(
-                                                CorpusIconKind.AccessTime,
+                                                CorpusIconKind.accessTime,
                                                 size: 16,
                                                 color: Theme.of(
                                                   context,
@@ -924,7 +956,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                           child: Row(
                                             children: [
                                               CorpusTablerIcon(
-                                                CorpusIconKind.CalendarToday,
+                                                CorpusIconKind.calendarToday,
                                                 size: 16,
                                                 color: Theme.of(
                                                   context,
@@ -949,7 +981,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                                         Row(
                                           children: [
                                             CorpusTablerIcon(
-                                              CorpusIconKind.PieChart,
+                                              CorpusIconKind.pieChart,
                                               size: 16,
                                               color: Theme.of(
                                                 context,
@@ -1050,9 +1082,9 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                             setState(() => _selectedGameForComment = game),
                       ),
                   ],
-                ),
-        );
-      },
+                );
+        },
+      ),
     );
   }
 

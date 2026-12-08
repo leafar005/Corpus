@@ -34,8 +34,11 @@ class PostThreadController extends SafeChangeNotifier {
   List<Map<String, dynamic>> _threadedComments = const [];
   bool _isLoading = true;
   bool _isSubmitting = false;
+  bool _isTogglingLike = false;
+  final Set<String> _deletingCommentIds = <String>{};
   String? _replyToCommentId;
   String? _replyToUsername;
+  String? _replyPrefix;
 
   String? get postId => _postId;
   int get likesCount => _likesCount;
@@ -49,7 +52,13 @@ class PostThreadController extends SafeChangeNotifier {
   String? get replyToCommentId => _replyToCommentId;
   String? get replyToUsername => _replyToUsername;
 
-  static final RegExp _replyMentionRegex = RegExp(r'^@\w+\s*');
+  String _stripActiveReplyPrefix(String text) {
+    final activePrefix = _replyPrefix;
+    if (activePrefix != null && text.startsWith(activePrefix)) {
+      return text.substring(activePrefix.length);
+    }
+    return text;
+  }
 
   /// Inicia una respuesta a [comment], actualizando el prefijo `@usuario` en [textController].
   void startReply(
@@ -57,16 +66,20 @@ class PostThreadController extends SafeChangeNotifier {
     TextEditingController textController, [
     FocusNode? focusNode,
   ]) {
-    final user = comment['users'] as Map<String, dynamic>?;
-    final targetUsername = user?['username']?.toString() ?? 'Usuario';
-    final prefix = '@$targetUsername ';
-    final withoutOldPrefix = textController.text.replaceFirst(
-      _replyMentionRegex,
-      '',
-    );
+    final commentId = comment['id'];
+    if (commentId is! String || commentId.isEmpty) return;
 
-    _replyToCommentId = comment['id'] as String?;
+    final user = comment['users'] as Map<String, dynamic>?;
+    final rawUsername =
+        (user?['username'] ?? user?['display_name'])?.toString().trim();
+    final targetUsername =
+        (rawUsername != null && rawUsername.isNotEmpty) ? rawUsername : 'Usuario';
+    final prefix = '@$targetUsername ';
+    final withoutOldPrefix = _stripActiveReplyPrefix(textController.text);
+
+    _replyToCommentId = commentId;
     _replyToUsername = targetUsername;
+    _replyPrefix = prefix;
     textController.text = prefix + withoutOldPrefix;
     textController.selection = TextSelection.fromPosition(
       TextPosition(offset: textController.text.length),
@@ -81,11 +94,9 @@ class PostThreadController extends SafeChangeNotifier {
     _replyToCommentId = null;
     _replyToUsername = null;
     if (textController != null) {
-      textController.text = textController.text.replaceFirst(
-        _replyMentionRegex,
-        '',
-      );
+      textController.text = _stripActiveReplyPrefix(textController.text);
     }
+    _replyPrefix = null;
     notifyListeners();
   }
 
@@ -126,20 +137,14 @@ class PostThreadController extends SafeChangeNotifier {
 
   Future<void> fetchInteractions({bool resolveLatestReviewPost = false}) async {
     final userId = _currentUserId;
-    if (userId == null) {
-      _isLoading = false;
-      notifyListeners();
-      return;
-    }
 
     try {
       if ((_postId == null || resolveLatestReviewPost) && reviewId != null) {
         final resolved = _normalizePostId(
           await _repo.resolvePostIdForReview(reviewId!, create: false),
         );
-        if (resolveLatestReviewPost) {
-          _postId = resolved;
-        } else if (resolved != null) {
+        if (isDisposed) return;
+        if (resolveLatestReviewPost || resolved != null) {
           _postId = resolved;
         }
       }
@@ -155,15 +160,17 @@ class PostThreadController extends SafeChangeNotifier {
         return;
       }
 
-      final result = await _repo.fetchInteractions(pid, userId);
+      final result = await _repo.fetchInteractions(pid, userId ?? '');
+      if (isDisposed) return;
       _likesCount = result.likesCount;
-      _hasLiked = result.hasLiked;
+      _hasLiked = userId != null && result.hasLiked;
       _setComments(result.comments);
       _commentsCount = result.comments.length;
       _isLoading = false;
       notifyListeners();
     } catch (e) {
       debugPrint('[PostThreadController] fetchInteractions failed: $e');
+      if (isDisposed) return;
       _isLoading = false;
       notifyListeners();
     }
@@ -171,18 +178,21 @@ class PostThreadController extends SafeChangeNotifier {
 
   Future<void> toggleLike() async {
     final userId = _currentUserId;
-    if (userId == null) return;
+    if (userId == null || _isTogglingLike || isDisposed) return;
 
+    _isTogglingLike = true;
     final wasLiked = _hasLiked;
+    final prevCount = _likesCount;
     _hasLiked = !wasLiked;
-    _likesCount += wasLiked ? -1 : 1;
+    _likesCount = (prevCount + (wasLiked ? -1 : 1)).clamp(0, 1 << 30);
     notifyListeners();
 
     try {
       final pid = await _ensurePostId();
+      if (isDisposed) return;
       if (pid == null) {
         _hasLiked = wasLiked;
-        _likesCount += wasLiked ? 1 : -1;
+        _likesCount = prevCount;
         notifyListeners();
         return;
       }
@@ -193,10 +203,14 @@ class PostThreadController extends SafeChangeNotifier {
         currentlyLiked: wasLiked,
       );
     } catch (e) {
-      _hasLiked = wasLiked;
-      _likesCount += wasLiked ? 1 : -1;
-      notifyListeners();
+      if (!isDisposed) {
+        _hasLiked = wasLiked;
+        _likesCount = prevCount;
+        notifyListeners();
+      }
       rethrow;
+    } finally {
+      _isTogglingLike = false;
     }
   }
 
@@ -206,7 +220,7 @@ class PostThreadController extends SafeChangeNotifier {
     Map<String, dynamic>? attachedGame,
     String? parentCommentId,
   }) async {
-    if (_isSubmitting) return false;
+    if (_isSubmitting || isDisposed) return false;
     final userId = _currentUserId;
     if (userId == null) return false;
 
@@ -220,10 +234,10 @@ class PostThreadController extends SafeChangeNotifier {
 
     try {
       final pid = await _ensurePostId();
-      if (pid == null) return false;
+      if (isDisposed || pid == null) return false;
 
       final targetParentId = parentCommentId ?? _replyToCommentId;
-      await _repo.submitComment(
+      final inserted = await _repo.submitComment(
         postId: pid,
         userId: userId,
         content: trimmed,
@@ -231,18 +245,41 @@ class PostThreadController extends SafeChangeNotifier {
         attachedGame: attachedGame,
         parentCommentId: targetParentId,
       );
+      if (isDisposed) return false;
       _replyToCommentId = null;
       _replyToUsername = null;
-      await fetchInteractions();
+      _replyPrefix = null;
+      if (inserted.isNotEmpty) {
+        _setComments([..._comments, inserted]);
+        _commentsCount = _comments.length;
+      } else {
+        await fetchInteractions();
+      }
       return true;
     } finally {
-      _isSubmitting = false;
-      notifyListeners();
+      if (!isDisposed) {
+        _isSubmitting = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> deleteComment(String commentId, {String? imageUrl}) async {
-    await _repo.deleteComment(commentId: commentId, imageUrl: imageUrl);
-    await fetchInteractions();
+    if (commentId.isEmpty || _deletingCommentIds.contains(commentId)) return;
+    _deletingCommentIds.add(commentId);
+    try {
+      await _repo.deleteComment(commentId: commentId, imageUrl: imageUrl);
+      if (isDisposed) return;
+      final updated = _comments
+          .where(
+            (c) => c['id'] != commentId && c['parent_comment_id'] != commentId,
+          )
+          .toList();
+      _setComments(updated);
+      _commentsCount = updated.length;
+      notifyListeners();
+    } finally {
+      _deletingCommentIds.remove(commentId);
+    }
   }
 }

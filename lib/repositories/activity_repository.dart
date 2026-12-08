@@ -568,7 +568,7 @@ class ActivityRepository {
       return ReviewInteractionsResult(
         comments: comments,
         likesCount: stats.likesCount,
-        hasLiked: stats.likedByMe,
+        hasLiked: currentUserId.isNotEmpty && stats.likedByMe,
       );
     }
 
@@ -583,7 +583,9 @@ class ActivityRepository {
     return ReviewInteractionsResult(
       comments: comments,
       likesCount: likes.length,
-      hasLiked: likes.any((like) => like['user_id'] == currentUserId),
+      hasLiked:
+          currentUserId.isNotEmpty &&
+          likes.any((like) => like['user_id'] == currentUserId),
     );
   }
 
@@ -615,8 +617,9 @@ class ActivityRepository {
     }
   }
 
-  /// Inserta un comentario en un post (`postId`), subiendo la imagen si se proporciona.
-  Future<void> submitComment({
+  /// Inserta un comentario en un post (`postId`), subiendo la imagen si se proporciona,
+  /// y devuelve la fila insertada con datos básicos del autor.
+  Future<Map<String, dynamic>> submitComment({
     required String postId,
     required String userId,
     required String? content,
@@ -652,14 +655,19 @@ class ActivityRepository {
     }
 
     try {
-      await _client.from('review_comments').insert({
-        'user_id': trimmedUserId,
-        'post_id': trimmedPostId,
-        'content': hasText ? trimmedContent : null,
-        'image_url': imageUrl,
-        'attached_game': attachedGame,
-        'parent_comment_id': ?parentCommentId,
-      });
+      final inserted = await _client
+          .from('review_comments')
+          .insert({
+            'user_id': trimmedUserId,
+            'post_id': trimmedPostId,
+            'content': hasText ? trimmedContent : null,
+            'image_url': imageUrl,
+            'attached_game': attachedGame,
+            'parent_comment_id': ?parentCommentId,
+          })
+          .select('$kReviewCommentColumns, users($kPublicUserBasicColumns)')
+          .single();
+      return Map<String, dynamic>.from(inserted);
     } catch (_) {
       if (imageUrl != null) {
         try {
@@ -1043,6 +1051,59 @@ class ActivityRepository {
     List<Map<String, dynamic>> items,
   ) => _groupActivityItems(items);
 
+  /// Añade una página entrante [incoming] al final de [existing], reagrupando
+  /// únicamente la cola en la ventana de 60 minutos (o con `post_id` compartido
+  /// en el límite de página) para evitar `O(N log N)` sobre todo el historial.
+  static List<Map<String, dynamic>> appendActivityPage({
+    required List<Map<String, dynamic>> existing,
+    required List<Map<String, dynamic>> incoming,
+  }) {
+    if (existing.isEmpty) return _groupActivityItems(incoming);
+    if (incoming.isEmpty) return existing;
+
+    final incomingPostIds = incoming
+        .map((e) => e['post_id'] as String?)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    DateTime? seamAnchor;
+    for (var i = existing.length - 1; i >= 0; i--) {
+      final parsed = DateTime.tryParse(existing[i]['created_at'] as String? ?? '');
+      if (parsed != null) {
+        seamAnchor = parsed;
+        break;
+      }
+    }
+    seamAnchor ??= DateTime.tryParse(incoming.first['created_at'] as String? ?? '');
+    final cutoff = seamAnchor?.add(const Duration(minutes: 60));
+
+    int splitIndex = existing.length;
+    if (cutoff != null) {
+      for (var i = existing.length - 1; i >= 0; i--) {
+        final item = existing[i];
+        final pid = item['post_id'] as String?;
+        final parsed = DateTime.tryParse(item['created_at'] as String? ?? '');
+        final withinWindow = parsed == null || !parsed.isAfter(cutoff);
+        final sharesPost = pid != null && incomingPostIds.contains(pid);
+        if (withinWindow || sharesPost) {
+          splitIndex = i;
+        } else if (incomingPostIds.isEmpty) {
+          break;
+        }
+      }
+    } else {
+      splitIndex = (existing.length - 10).clamp(0, existing.length);
+    }
+
+    final head = existing.sublist(0, splitIndex);
+    final regroupedTail = _groupActivityItems([
+      ...existing.sublist(splitIndex),
+      ...incoming,
+    ]);
+    return [...head, ...regroupedTail];
+  }
+
   static List<Map<String, dynamic>> _groupActivityItems(
     List<Map<String, dynamic>> items,
   ) {
@@ -1292,8 +1353,9 @@ class ActivityRepository {
 
   /// Suscribe a inserciones en `public.activity_feed` para refrescar el feed.
   RealtimeUnsubscribe? subscribeToActivityFeedInserts(
-    VoidCallback onInsert,
-  ) {
+    VoidCallback onInsert, {
+    void Function(Map<String, dynamic> newRecord)? onInsertRecord,
+  }) {
     final client = _clientOrNull;
     if (client == null) return null;
 
@@ -1303,7 +1365,19 @@ class ActivityRepository {
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'activity_feed',
-          callback: (_) => onInsert(),
+          callback: (payload) {
+            if (onInsertRecord != null) {
+              Map<String, dynamic> record = const {};
+              try {
+                record = Map<String, dynamic>.from(payload.newRecord);
+              } catch (_) {
+                record = const {};
+              }
+              onInsertRecord(record);
+            } else {
+              onInsert();
+            }
+          },
         )
         .subscribe();
 

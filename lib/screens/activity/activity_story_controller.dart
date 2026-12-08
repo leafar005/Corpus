@@ -67,6 +67,7 @@ class ActivityStoryController extends SafeChangeNotifier {
   int _likesCount = 0;
   bool _hasLiked = false;
   bool _isSubmittingComment = false;
+  final Set<String> _togglingLikeKeys = <String>{};
 
   bool get isEmpty => groups.isEmpty;
   int get groupIndex => _groupIndex;
@@ -235,7 +236,7 @@ class ActivityStoryController extends SafeChangeNotifier {
     final reviewId = review?['id'] as String?;
     final userId = currentUserId;
 
-    if (!isReviewSlide || userId == null) {
+    if (!isReviewSlide) {
       if (_likesCount != 0 || _hasLiked) {
         _likesCount = 0;
         _hasLiked = false;
@@ -251,11 +252,11 @@ class ActivityStoryController extends SafeChangeNotifier {
       }
       if (postId == null || isDisposed || seq != _interactionSeq) return;
 
-      final result = await _repo.fetchInteractions(postId, userId);
+      final result = await _repo.fetchInteractions(postId, userId ?? '');
       if (isDisposed || seq != _interactionSeq) return;
 
       _likesCount = result.likesCount;
-      _hasLiked = result.hasLiked;
+      _hasLiked = userId != null && result.hasLiked;
       notify();
     } catch (e) {
       debugPrint('[ActivityStoryController] fetchInteractions failed: $e');
@@ -285,29 +286,78 @@ class ActivityStoryController extends SafeChangeNotifier {
     unawaited(
       _repo
           .markStoriesViewed(userId: myId, activityIds: unseenIds)
-          .catchError((_) {}),
+          .catchError((Object e) {
+            debugPrint(
+              '[ActivityStoryController] markStoriesViewed failed: $e',
+            );
+          }),
     );
+  }
+
+  void _updateTargetSlidePostStats(
+    Map<String, dynamic> targetActivity,
+    Map<String, dynamic>? targetReview,
+    PostStats stats,
+  ) {
+    final map = stats.toMap();
+    targetActivity['_post'] = map;
+    if (stats.postId.isNotEmpty) {
+      targetActivity['post_id'] ??= stats.postId;
+    }
+    if (targetReview != null) {
+      final mutableReview = Map<String, dynamic>.from(targetReview);
+      mutableReview['_post'] = map;
+      targetActivity['_review'] = mutableReview;
+    }
   }
 
   /// Alterna el like sobre la historia de reseña actual con rollback optimista.
   Future<void> toggleLike() async {
     if (isEmpty || isDisposed) return;
-    final reviewId = currentReview?['id'] as String?;
+    final targetSeq = _interactionSeq;
+    final lockKey = '$_groupIndex:$_activityIndex';
+    if (!_togglingLikeKeys.add(lockKey)) return;
+
+    final targetActivity = currentActivity;
+    final targetReview = currentReview;
+    final reviewId = targetReview?['id'] as String?;
     final userId = currentUserId;
     String? postId = currentPostId;
-    if ((postId == null && reviewId == null) || userId == null) return;
+    if ((postId == null && reviewId == null) || userId == null) {
+      _togglingLikeKeys.remove(lockKey);
+      return;
+    }
 
     final wasLiked = _hasLiked;
+    final prevCount = _likesCount;
+    final nextCount = (prevCount + (wasLiked ? -1 : 1)).clamp(0, 1 << 30);
+    final prevStats =
+        PostStats.fromDynamic(
+          targetActivity['_post'] ?? targetReview?['_post'],
+          fallbackPostId: postId,
+        ) ??
+        PostStats(
+          postId: postId ?? '',
+          likesCount: prevCount,
+          likedByMe: wasLiked,
+        );
+    final nextStats = prevStats.copyWith(
+      likedByMe: !wasLiked,
+      likesCount: nextCount,
+    );
+
     _hasLiked = !wasLiked;
-    _likesCount += wasLiked ? -1 : 1;
+    _likesCount = nextCount;
+    _updateTargetSlidePostStats(targetActivity, targetReview, nextStats);
     notify();
 
     try {
       postId ??= await _repo.resolvePostIdForReview(reviewId!, create: true);
       if (postId == null) {
-        if (!isDisposed) {
+        _updateTargetSlidePostStats(targetActivity, targetReview, prevStats);
+        if (!isDisposed && _interactionSeq == targetSeq) {
           _hasLiked = wasLiked;
-          _likesCount += wasLiked ? 1 : -1;
+          _likesCount = prevCount;
           notify();
         }
         return;
@@ -318,13 +368,23 @@ class ActivityStoryController extends SafeChangeNotifier {
         userId: userId,
         currentlyLiked: wasLiked,
       );
+      if (nextStats.postId != postId) {
+        _updateTargetSlidePostStats(
+          targetActivity,
+          targetReview,
+          nextStats.copyWith(postId: postId),
+        );
+      }
     } catch (e) {
       debugPrint('[ActivityStoryController] toggleLike failed: $e');
-      if (!isDisposed) {
+      _updateTargetSlidePostStats(targetActivity, targetReview, prevStats);
+      if (!isDisposed && _interactionSeq == targetSeq) {
         _hasLiked = wasLiked;
-        _likesCount += wasLiked ? 1 : -1;
+        _likesCount = prevCount;
         notify();
       }
+    } finally {
+      _togglingLikeKeys.remove(lockKey);
     }
   }
 
@@ -334,6 +394,7 @@ class ActivityStoryController extends SafeChangeNotifier {
     final content = rawContent.trim();
     if (content.isEmpty || _isSubmittingComment) return false;
 
+    final targetSeq = _interactionSeq;
     final reviewId = currentReview?['id'] as String?;
     final userId = currentUserId;
     String? postId = currentPostId;
@@ -344,7 +405,7 @@ class ActivityStoryController extends SafeChangeNotifier {
 
     try {
       postId ??= await _repo.resolvePostIdForReview(reviewId!, create: true);
-      if (postId == null) return false;
+      if (postId == null || isDisposed) return false;
 
       await _repo.submitComment(
         postId: postId,
@@ -353,7 +414,7 @@ class ActivityStoryController extends SafeChangeNotifier {
         commentImage: null,
         attachedGame: null,
       );
-      if (!isDisposed) {
+      if (!isDisposed && _interactionSeq == targetSeq) {
         await loadReviewInteractions();
       }
       return true;

@@ -1,3 +1,4 @@
+import 'package:corpus/globals.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/routes/corpus_router.dart';
@@ -7,6 +8,7 @@ import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/widgets/corpus_user_avatar.dart';
 import 'package:corpus/widgets/full_screen_gallery.dart';
 import 'package:corpus/widgets/mention_text.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +44,7 @@ class CommentThreadSection extends StatelessWidget {
     }
 
     final ordered = isPreThreaded ? comments : orderCommentsThreaded(comments);
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,12 +54,9 @@ class CommentThreadSection extends StatelessWidget {
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: ordered.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) => _CommentCard(
+        for (int index = 0; index < ordered.length; index++) ...[
+          if (index > 0) const SizedBox(height: 12),
+          _CommentCard(
             comment: ordered[index],
             currentUserId: currentUserId,
             authorId: authorId,
@@ -65,7 +64,7 @@ class CommentThreadSection extends StatelessWidget {
             onReply: onReply,
             onDeleteComment: onDeleteComment,
           ),
-        ),
+        ],
       ],
     );
   }
@@ -118,18 +117,22 @@ class _CommentCard extends StatelessWidget {
         ],
       ),
     );
-    if (confirm == true) {
-      await onDeleteComment(
-        comment['id'] as String,
-        comment['image_url'] as String?,
-      );
+    if (confirm == true && context.mounted) {
+      final commentId = comment['id'];
+      if (commentId is String && commentId.isNotEmpty) {
+        await onDeleteComment(
+          commentId,
+          comment['image_url'] as String?,
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final user = comment['users'] as Map<String, dynamic>?;
+    final userRaw = comment['users'];
+    final user = userRaw is Map ? Map<String, dynamic>.from(userRaw) : null;
     final commentUserId = comment['user_id'] as String?;
     final isMine = currentUserId != null && commentUserId == currentUserId;
     final isAuthor = authorId != null && commentUserId == authorId;
@@ -140,13 +143,21 @@ class _CommentCard extends StatelessWidget {
     final replyToUsername = comment['_reply_to_username'] as String?;
     final content = comment['content'] as String?;
     final imageUrl = comment['image_url'] as String?;
-    final attachedGame = comment['attached_game'] as Map<String, dynamic>?;
+    final attachedRaw = comment['attached_game'];
+    final attachedGame = attachedRaw is Map
+        ? Map<String, dynamic>.from(attachedRaw)
+        : null;
     final avatarUrl = user?['avatar_url'] as String?;
-    final username = user?['username']?.toString() ?? 'Usuario';
-    final displayName =
-        (user?['display_name']?.toString().trim().isNotEmpty ?? false)
-        ? user!['display_name'].toString().trim()
+    final rawUsername = user?['username']?.toString().trim();
+    final username = (rawUsername != null && rawUsername.isNotEmpty)
+        ? rawUsername
+        : 'Usuario';
+    final rawDisplay = user?['display_name']?.toString().trim();
+    final displayName = (rawDisplay != null && rawDisplay.isNotEmpty)
+        ? rawDisplay
         : username;
+    final avatarInitial =
+        displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : '?';
 
     final cardContent = Container(
       decoration: BoxDecoration(
@@ -167,18 +178,16 @@ class _CommentCard extends StatelessWidget {
                   onTap: commentUserId == null
                       ? null
                       : () => context.pushProfile(userId: commentUserId),
-                  child: CircleAvatar(
+                  child: CorpusUserAvatar(
+                    url: avatarUrl,
                     radius: isReply ? 15 : 18,
                     backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                    backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
-                        ? NetworkImage(avatarUrl)
-                        : null,
-                    child: (avatarUrl == null || avatarUrl.isEmpty)
-                        ? Text(
-                            displayName[0].toUpperCase(),
-                            style: theme.textTheme.labelMedium,
-                          )
-                        : null,
+                    fallback: Center(
+                      child: Text(
+                        avatarInitial,
+                        style: theme.textTheme.labelMedium,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -265,6 +274,7 @@ class _CommentCard extends StatelessWidget {
                             child: CorpusNetworkImage(
                               url: imageUrl,
                               height: isDesktop ? 260 : 150,
+                              cacheWidth: 480,
                               fit: BoxFit.cover,
                             ),
                           ),
@@ -292,7 +302,7 @@ class _CommentCard extends StatelessWidget {
               children: [
                 IconButton(
                   icon: CorpusTablerIcon(
-                    CorpusIconKind.Reply,
+                    CorpusIconKind.reply,
                     size: 18,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -305,7 +315,7 @@ class _CommentCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   IconButton(
                     icon: CorpusTablerIcon(
-                      CorpusIconKind.DeleteOutline,
+                      CorpusIconKind.deleteOutline,
                       size: 18,
                       color: theme.colorScheme.error,
                     ),
@@ -368,9 +378,13 @@ class _AttachedGamePreview extends StatelessWidget {
             ),
             clipBehavior: Clip.antiAlias,
             child: coverUrl != null
-                ? CorpusNetworkImage(url: coverUrl, fit: BoxFit.cover)
+                ? CorpusNetworkImage(
+                    url: coverUrl,
+                    fit: BoxFit.cover,
+                    cacheWidth: isDesktop ? 280 : 220,
+                  )
                 : const Center(
-                    child: CorpusTablerIcon(CorpusIconKind.VideogameAsset),
+                    child: CorpusTablerIcon(CorpusIconKind.videogameAsset),
                   ),
           ),
           const SizedBox(height: 4),

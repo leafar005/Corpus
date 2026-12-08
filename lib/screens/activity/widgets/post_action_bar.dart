@@ -40,13 +40,13 @@ class PostActionBar extends StatelessWidget {
             onPressed: onLikeTap,
             icon: CorpusTablerIcon(
               likedByMe
-                  ? CorpusIconKind.ThumbUp
-                  : CorpusIconKind.ThumbUpAltOutlined,
+                  ? CorpusIconKind.thumbUp
+                  : CorpusIconKind.thumbUpAltOutlined,
               size: 18,
               color: likedByMe ? primary : onSurface,
             ),
             label: Text(
-              likesCount.toString(),
+              likesCount.clamp(0, 1 << 30).toString(),
               style: TextStyle(color: likedByMe ? primary : onSurface),
             ),
             style: OutlinedButton.styleFrom(
@@ -62,10 +62,10 @@ class PostActionBar extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onCommentTap,
             icon: const CorpusTablerIcon(
-              CorpusIconKind.ChatBubbleOutline,
+              CorpusIconKind.chatBubbleOutline,
               size: 18,
             ),
-            label: Text(commentsCount.toString()),
+            label: Text(commentsCount.clamp(0, 1 << 30).toString()),
             style: OutlinedButton.styleFrom(
               foregroundColor: onSurface,
               side: BorderSide(color: borderDefault),
@@ -94,14 +94,14 @@ class PostActionBar extends StatelessWidget {
               children: [
                 CorpusTablerIcon(
                   likedByMe
-                      ? CorpusIconKind.ThumbUp
-                      : CorpusIconKind.ThumbUpAltOutlined,
+                      ? CorpusIconKind.thumbUp
+                      : CorpusIconKind.thumbUpAltOutlined,
                   size: 18,
                   color: likeColor,
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '$likesCount',
+                  '${likesCount.clamp(0, 1 << 30)}',
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: likeColor,
                     fontWeight: likedByMe ? FontWeight.w700 : FontWeight.w500,
@@ -121,13 +121,13 @@ class PostActionBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 CorpusTablerIcon(
-                  CorpusIconKind.ChatBubbleOutline,
+                  CorpusIconKind.chatBubbleOutline,
                   size: 18,
                   color: commentColor,
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '$commentsCount',
+                  '${commentsCount.clamp(0, 1 << 30)}',
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: commentColor,
                     fontWeight: FontWeight.w500,

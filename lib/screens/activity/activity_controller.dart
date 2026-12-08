@@ -43,12 +43,19 @@ class ActivityController extends SafeChangeNotifier {
 
   bool isLoadingMore = false;
 
+  int _fetchEpoch = 0;
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+
   // ── Franja de amigos (stories) ───────────────────────────────────────
   List<Map<String, dynamic>> _friendsStrip = [];
   List<Map<String, dynamic>> get friendsStrip => _friendsStrip;
 
   Map<String, List<Map<String, dynamic>>> _userStories = {};
   Map<String, List<Map<String, dynamic>>> get userStories => _userStories;
+
+  Set<String> _viewedStoryIds = const {};
+  Set<String> get viewedStoryIds => _viewedStoryIds;
 
   bool _isLoadingFriendsStrip = true;
   bool get isLoadingFriendsStrip => _isLoadingFriendsStrip;
@@ -57,6 +64,46 @@ class ActivityController extends SafeChangeNotifier {
   int get pendingRequestsCount => _pendingRequestsCount;
 
   bool get isGuest => _userId == null;
+
+  final Set<String> _togglingLikes = <String>{};
+
+  // Memoización de sortFriendsStrip para no re-ordenar en rebuilds no relacionados.
+  List<Map<String, dynamic>>? _cachedFriendsInput;
+  Map<String, List<Map<String, dynamic>>>? _cachedStoriesInput;
+  Set<String>? _cachedOnlineInput;
+  Set<String>? _cachedViewedInput;
+  List<Map<String, dynamic>> _cachedSortedFriends = const [];
+
+  List<Map<String, dynamic>> getSortedFriends(
+    Set<String> onlineUserIds, [
+    Set<String>? viewedIdsOverride,
+  ]) {
+    final effectiveViewed = viewedIdsOverride ?? _viewedStoryIds;
+    final onlineSame =
+        _cachedOnlineInput != null &&
+        setEquals(_cachedOnlineInput, onlineUserIds);
+    final viewedSame =
+        _cachedViewedInput != null &&
+        setEquals(_cachedViewedInput, effectiveViewed);
+    if (identical(_cachedFriendsInput, _friendsStrip) &&
+        identical(_cachedStoriesInput, _userStories) &&
+        onlineSame &&
+        viewedSame) {
+      return _cachedSortedFriends;
+    }
+
+    _cachedFriendsInput = _friendsStrip;
+    _cachedStoriesInput = _userStories;
+    _cachedOnlineInput = Set<String>.from(onlineUserIds);
+    _cachedViewedInput = Set<String>.from(effectiveViewed);
+    _cachedSortedFriends = ActivityRepository.sortFriendsStrip(
+      friends: _friendsStrip,
+      userStories: _userStories,
+      onlineUserIds: onlineUserIds,
+      viewedStoryIds: effectiveViewed,
+    );
+    return _cachedSortedFriends;
+  }
 
   // ── Realtime ─────────────────────────────────────────────────────────
   RealtimeUnsubscribe? _realtimeUnsub;
@@ -70,6 +117,7 @@ class ActivityController extends SafeChangeNotifier {
     if (isDisposed) return;
     if (isGuest) {
       _isLoading = false;
+      _isLoadingFriendsStrip = false;
       notifyListeners();
     } else {
       fetchActivity(isRefresh: true);
@@ -77,18 +125,54 @@ class ActivityController extends SafeChangeNotifier {
       _subscribeRealtime();
     }
 
-    // Si el invitado inicia sesión, cargamos el feed.
+    // Reacciona tanto al inicio como al cierre de sesión.
     _authSub = _repo.onAuthEvent.listen((_) {
       if (isDisposed) return;
       _userId = _repo.currentUserId;
-      if (_userId == null) return;
+      if (_userId == null) {
+        _resetSignedOutState();
+        return;
+      }
       if (_realtimeUnsub != null) return; // Ya activo.
       _isLoading = true;
+      _isLoadingFriendsStrip = true;
       notifyListeners();
       fetchActivity(isRefresh: true);
       fetchFriendsStrip();
       _subscribeRealtime();
     });
+  }
+
+  void _resetSignedOutState() {
+    _fetchEpoch++;
+    _realtimeDebounceTimer?.cancel();
+    _realtimeDebounceTimer = null;
+    final unsub = _realtimeUnsub;
+    _realtimeUnsub = null;
+    if (unsub != null) {
+      unawaited(
+        unsub().catchError((Object e) {
+          debugPrint('[ActivityController] Error removing channel: $e');
+        }),
+      );
+    }
+    _activities = [];
+    _friendsStrip = [];
+    _userStories = {};
+    _viewedStoryIds = const {};
+    _cachedFriendsInput = null;
+    _cachedStoriesInput = null;
+    _cachedOnlineInput = null;
+    _cachedViewedInput = null;
+    _cachedSortedFriends = const [];
+    _pendingRequestsCount = 0;
+    _errorMessage = null;
+    _offset = 0;
+    hasMore = true;
+    isLoadingMore = false;
+    _isLoading = false;
+    _isLoadingFriendsStrip = false;
+    notifyListeners();
   }
 
   @override
@@ -120,60 +204,67 @@ class ActivityController extends SafeChangeNotifier {
     bool silent = false,
   }) async {
     if (isDisposed) return false;
+    final int epoch;
+    final prevHasMore = hasMore;
     if (isRefresh) {
+      epoch = ++_fetchEpoch;
       _offset = 0;
       hasMore = true;
+      _errorMessage = null;
       if (!silent && _activities.isEmpty) {
         _isLoading = true;
         notifyListeners();
       }
     } else {
       if (isLoadingMore || !hasMore) return hasMore;
+      epoch = _fetchEpoch;
       isLoadingMore = true;
+      _errorMessage = null;
       notifyListeners();
     }
 
     try {
       final result = await _repo.fetchActivityPage(_offset);
-      if (isDisposed) return false;
+      if (isDisposed || epoch != _fetchEpoch) return false;
 
       if (isRefresh) {
         _activities = result.mergedActivities;
       } else {
-        // Rehacer la agrupación sobre la lista acumulada para que un grupo
-        // que cruza el límite de página no quede partido.
-        _activities = ActivityRepository.groupActivityItems([
-          ..._activities,
-          ...result.mergedActivities,
-        ]);
+        _activities = ActivityRepository.appendActivityPage(
+          existing: _activities,
+          incoming: result.mergedActivities,
+        );
       }
       _offset = result.nextOffset;
       hasMore = result.hasMore;
+      _errorMessage = null;
       _isLoading = false;
       isLoadingMore = false;
       notifyListeners();
       return hasMore;
     } catch (e) {
       debugPrint('[ActivityController] Error cargando actividad: $e');
-      if (isDisposed) return false;
+      if (isDisposed || epoch != _fetchEpoch) return false;
       _isLoading = false;
       isLoadingMore = false;
-      hasMore = false;
+      hasMore = isRefresh ? (_activities.isNotEmpty && prevHasMore) : prevHasMore;
+      _errorMessage = e.toString();
       notifyListeners();
-      return false;
+      return hasMore;
     }
   }
 
   /// Recarga in-place el rango ya cargado (sin cambiar offset/hasMore).
   Future<void> refreshInPlace() async {
     if (isDisposed) return;
-    if (_activities.isEmpty) {
-      fetchActivity(isRefresh: true, silent: true);
+    if (_activities.isEmpty || _offset <= 0) {
+      await fetchActivity(isRefresh: true, silent: true);
       return;
     }
+    final epoch = _fetchEpoch;
     try {
       final result = await _repo.fetchActivityPage(0, limit: _offset);
-      if (isDisposed) return;
+      if (isDisposed || epoch != _fetchEpoch) return;
       _activities = result.mergedActivities;
       notifyListeners();
     } catch (e) {
@@ -184,46 +275,18 @@ class ActivityController extends SafeChangeNotifier {
   // ── Friends strip ────────────────────────────────────────────────────
 
   Future<void> fetchFriendsStrip() async {
-    if (isDisposed) return;
-    try {
-      final myId = _userId;
-      if (myId == null) return;
-
-      final result = await _repo.fetchFriendsStrip(myId);
-      if (isDisposed) return;
-      final friendIds = result.friends
-          .map((f) => f['id'] as String?)
-          .whereType<String>()
-          .toList();
-
-      final stories = friendIds.isNotEmpty
-          ? await _repo.fetchRecentStoriesForUsers(friendIds)
-          : <String, List<Map<String, dynamic>>>{};
-      if (isDisposed) return;
-
-      _friendsStrip = result.friends;
-      _userStories = stories;
-      _pendingRequestsCount = result.pendingCount;
-      _isLoadingFriendsStrip = false;
-      notifyListeners();
-
-      return; // Las viewed IDs se devuelven via retorno o se notifican
-      // El screen las inyecta en viewedStoryIdsNotifier.
-    } catch (e) {
-      if (isDisposed) return;
-      _isLoadingFriendsStrip = false;
-      notifyListeners();
-    }
+    await fetchFriendsStripWithViewed();
   }
 
-  /// Versión que devuelve los IDs vistos para que el screen los inyecte
-  /// en `viewedStoryIdsNotifier`.
+  /// Carga la franja de amigos, historias y IDs ya vistos, devolviendo estos últimos.
   Future<Set<String>> fetchFriendsStripWithViewed() async {
     final myId = _userId;
-    if (myId == null) return {};
+    if (isDisposed || myId == null) return _viewedStoryIds;
 
     try {
       final result = await _repo.fetchFriendsStrip(myId);
+      if (isDisposed) return _viewedStoryIds;
+
       final friendIds = result.friends
           .map((f) => f['id'] as String?)
           .whereType<String>()
@@ -232,6 +295,7 @@ class ActivityController extends SafeChangeNotifier {
       final stories = friendIds.isNotEmpty
           ? await _repo.fetchRecentStoriesForUsers(friendIds)
           : <String, List<Map<String, dynamic>>>{};
+      if (isDisposed) return _viewedStoryIds;
 
       final allActivityIds = stories.values
           .expand((list) => list)
@@ -244,23 +308,27 @@ class ActivityController extends SafeChangeNotifier {
               activityIds: allActivityIds,
             )
           : <String>{};
+      if (isDisposed) return _viewedStoryIds;
 
       _friendsStrip = result.friends;
       _userStories = stories;
+      _viewedStoryIds = viewed;
       _pendingRequestsCount = result.pendingCount;
       _isLoadingFriendsStrip = false;
       notifyListeners();
       return viewed;
     } catch (e) {
+      if (isDisposed) return _viewedStoryIds;
       _isLoadingFriendsStrip = false;
       notifyListeners();
-      return {};
+      return _viewedStoryIds;
     }
   }
 
   // ── Likes ────────────────────────────────────────────────────────────
 
   void _applyPostStats(int index, PostStats stats) {
+    if (index < 0 || index >= _activities.length) return;
     final current = Map<String, dynamic>.from(_activities[index]);
     final statsMap = stats.toMap();
     current['_post'] = statsMap;
@@ -269,9 +337,7 @@ class ActivityController extends SafeChangeNotifier {
     }
 
     final review = current['_review'];
-    if (review is Map<String, dynamic>) {
-      review['_post'] = statsMap;
-    } else if (review is Map) {
+    if (review is Map) {
       final copy = Map<String, dynamic>.from(review);
       copy['_post'] = statsMap;
       current['_review'] = copy;
@@ -279,30 +345,57 @@ class ActivityController extends SafeChangeNotifier {
 
     final groupedItems = current['_grouped_items'];
     if (groupedItems is List && groupedItems.isNotEmpty) {
-      final first = groupedItems.first;
-      if (first is Map<String, dynamic>) {
-        first['_post'] = statsMap;
+      final updatedGroup = List<dynamic>.from(groupedItems);
+      final first = updatedGroup.first;
+      if (first is Map) {
+        final firstCopy = Map<String, dynamic>.from(first);
+        firstCopy['_post'] = statsMap;
+        updatedGroup[0] = firstCopy;
       }
+      current['_grouped_items'] = updatedGroup;
     }
 
     _activities[index] = current;
   }
 
+  int _findActivityIndex({
+    String? activityId,
+    String? postId,
+    String? reviewId,
+  }) {
+    for (var i = 0; i < _activities.length; i++) {
+      final item = _activities[i];
+      if (activityId != null && item['id'] == activityId) return i;
+      final itemReview = item['_review'] as Map<String, dynamic>?;
+      final itemPostId =
+          (item['post_id'] as String?) ??
+          PostStats.fromDynamic(item['_post'] ?? itemReview?['_post'])?.postId;
+      if (postId != null && itemPostId == postId) return i;
+      if (reviewId != null && itemReview?['id'] == reviewId) return i;
+    }
+    return -1;
+  }
+
   /// Alterna like en una actividad por índice (individual o agrupada).
   /// Hace optimistic update y revierte si la petición falla.
   Future<void> toggleLike(int index) async {
-    if (index < 0 || index >= _activities.length) return;
+    if (isDisposed || index < 0 || index >= _activities.length) return;
     final activity = _activities[index];
     final currentUserId = _userId;
     if (currentUserId == null) return;
 
+    final activityId = activity['id'] as String?;
     final review = activity['_review'] as Map<String, dynamic>?;
+    final reviewId = review?['id'] as String?;
     String? postId =
         (activity['post_id'] as String?) ??
         (PostStats.fromDynamic(activity['_post'])?.postId) ??
         (PostStats.fromDynamic(review?['_post'])?.postId);
 
-    if (postId == null && review?['id'] == null) return;
+    if (postId == null && reviewId == null) return;
+
+    final lockKey = postId ?? activityId ?? 'review:$reviewId';
+    if (!_togglingLikes.add(lockKey)) return;
 
     final stats =
         PostStats.fromDynamic(
@@ -321,13 +414,19 @@ class ActivityController extends SafeChangeNotifier {
     notifyListeners();
 
     try {
-      postId ??= await _repo.resolvePostIdForReview(
-        review!['id'] as String,
-        create: true,
+      postId ??= await _repo.resolvePostIdForReview(reviewId!, create: true);
+      if (isDisposed) return;
+
+      final resolvedIdx = _findActivityIndex(
+        activityId: activityId,
+        postId: postId,
+        reviewId: reviewId,
       );
       if (postId == null) {
-        _applyPostStats(index, stats);
-        notifyListeners();
+        if (resolvedIdx != -1) {
+          _applyPostStats(resolvedIdx, stats);
+          notifyListeners();
+        }
         return;
       }
 
@@ -336,15 +435,33 @@ class ActivityController extends SafeChangeNotifier {
         userId: currentUserId,
         currentlyLiked: hasLiked,
       );
+      if (isDisposed) return;
 
       if (nextStats.postId != postId) {
-        _applyPostStats(index, nextStats.copyWith(postId: postId));
-        notifyListeners();
+        final finalIdx = _findActivityIndex(
+          activityId: activityId,
+          postId: postId,
+          reviewId: reviewId,
+        );
+        if (finalIdx != -1) {
+          _applyPostStats(finalIdx, nextStats.copyWith(postId: postId));
+          notifyListeners();
+        }
       }
     } catch (e) {
       debugPrint('[ActivityController] toggleLike failed: $e');
-      _applyPostStats(index, stats);
-      notifyListeners();
+      if (isDisposed) return;
+      final revertIdx = _findActivityIndex(
+        activityId: activityId,
+        postId: postId,
+        reviewId: reviewId,
+      );
+      if (revertIdx != -1) {
+        _applyPostStats(revertIdx, stats);
+        notifyListeners();
+      }
+    } finally {
+      _togglingLikes.remove(lockKey);
     }
   }
 
@@ -363,6 +480,17 @@ class ActivityController extends SafeChangeNotifier {
     });
   }
 
+  void onRealtimeRecord(Map<String, dynamic> record) {
+    if (isDisposed) return;
+    final uid = record['user_id'] as String?;
+    if (uid != null && uid.isNotEmpty) {
+      final isRelevant =
+          uid == _userId || _friendsStrip.any((f) => f['id'] == uid);
+      if (!isRelevant) return;
+    }
+    onRealtimeEvent();
+  }
+
   void _triggerRealtimeRefresh() {
     if (isDisposed) return;
     refreshInPlace();
@@ -377,6 +505,9 @@ class ActivityController extends SafeChangeNotifier {
 
   void _subscribeRealtime() {
     if (isDisposed || _realtimeUnsub != null) return;
-    _realtimeUnsub = _repo.subscribeToActivityFeedInserts(onRealtimeEvent);
+    _realtimeUnsub = _repo.subscribeToActivityFeedInserts(
+      onRealtimeEvent,
+      onInsertRecord: onRealtimeRecord,
+    );
   }
 }

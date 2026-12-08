@@ -49,25 +49,25 @@ class ActivityFormatters {
   }
 
   static CorpusIconKind actionIcon(String actionType, String? status) {
-    if (actionType == 'reviewed') return CorpusIconKind.RateReviewRounded;
-    if (actionType == 'achievement') return CorpusIconKind.EmojiEventsRounded;
+    if (actionType == 'reviewed') return CorpusIconKind.rateReviewRounded;
+    if (actionType == 'achievement') return CorpusIconKind.emojiEvents;
     switch (status) {
       case 'beaten':
       case 'completed':
-        return CorpusIconKind.CheckCircle;
+        return CorpusIconKind.checkCircle;
       case 'playing':
-        return CorpusIconKind.SportsEsports;
+        return CorpusIconKind.sportsEsports;
       case 'wishlist':
-        return CorpusIconKind.Favorite;
+        return CorpusIconKind.favorite;
       case 'to_play':
       case 'backlog':
-        return CorpusIconKind.Bookmark;
+        return CorpusIconKind.bookmark;
       case 'abandoned':
-        return CorpusIconKind.Cancel;
+        return CorpusIconKind.cancel;
       case 'on_hold':
-        return CorpusIconKind.PauseCircle;
+        return CorpusIconKind.pauseCircle;
       default:
-        return CorpusIconKind.Flag;
+        return CorpusIconKind.flag;
     }
   }
 
@@ -98,9 +98,11 @@ class ActivityFormatters {
   }
 
   static String displayName(Map<String, dynamic> userData) {
-    return userData['display_name'] as String? ??
-        userData['username'] as String? ??
-        'Usuario';
+    final display = (userData['display_name'] as String?)?.trim();
+    if (display != null && display.isNotEmpty) return display;
+    final username = (userData['username'] as String?)?.trim();
+    if (username != null && username.isNotEmpty) return username;
+    return 'Usuario';
   }
 
   /// Texto de acción para una publicación agrupada de varios juegos con el

@@ -13,6 +13,7 @@ import '../activity/activity_story_viewer.dart';
 import '../activity/widgets/post_action_bar.dart';
 import '../../repositories/activity_repository.dart';
 import '../../widgets/corpus_network_image.dart';
+import '../../widgets/corpus_user_avatar.dart';
 import '../../widgets/paginated_scroll_mixin.dart';
 import '../../models/models.dart';
 import '../../utils/game_status_ui.dart';
@@ -45,9 +46,8 @@ class _ActivityScreenState extends State<ActivityScreen>
     _session = SessionScope.of(context);
     _controller = ActivityController();
     initPagination();
-    if (!_controller.isGuest) {
-      _session.libraryUpdate.addListener(_onLibraryUpdated);
-    }
+    _controller.addListener(_onControllerUpdated);
+    _session.libraryUpdate.addListener(_onLibraryUpdated);
     _controller.init();
     _session.scrollToTopFor(CorpusTab.activity).addListener(_onScrollToTop);
   }
@@ -57,8 +57,25 @@ class _ActivityScreenState extends State<ActivityScreen>
     disposePagination();
     _session.scrollToTopFor(CorpusTab.activity).removeListener(_onScrollToTop);
     _session.libraryUpdate.removeListener(_onLibraryUpdated);
+    _controller.removeListener(_onControllerUpdated);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onControllerUpdated() {
+    hasMore = _controller.hasMore;
+    isLoadingMore = _controller.isLoadingMore;
+    final viewed = _controller.viewedStoryIds;
+    if (viewed.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_session.isDisposed) {
+          _session.markStoriesViewedLocal(viewed);
+        }
+      });
+    }
+    if (hasMore && !_controller.isLoading && !isLoadingMore) {
+      triggerScrollCheck();
+    }
   }
 
   void _onScrollToTop() {
@@ -73,12 +90,15 @@ class _ActivityScreenState extends State<ActivityScreen>
   }
 
   void _onLibraryUpdated() {
-    if (mounted) _controller.fetchActivity(isRefresh: true, silent: true);
+    if (mounted && !_controller.isGuest) {
+      _controller.fetchActivity(isRefresh: true, silent: true);
+    }
   }
 
   @override
   Future<void> loadMore() async {
     final stillHasMore = await _controller.fetchActivity(isRefresh: false);
+    if (!mounted) return;
     hasMore = stillHasMore;
     isLoadingMore = _controller.isLoadingMore;
     if (hasMore) triggerScrollCheck();
@@ -136,11 +156,11 @@ class _ActivityScreenState extends State<ActivityScreen>
 
   Future<void> _openFriendsScreen() async {
     await context.pushFriends();
+    if (!mounted) return;
     // Al volver, refrescamos por si se aceptaron/enviaron solicitudes.
-    if (mounted) {
-      final viewed = await _controller.fetchFriendsStripWithViewed();
-      _session.markStoriesViewedLocal(viewed);
-    }
+    final viewed = await _controller.fetchFriendsStripWithViewed();
+    if (!mounted) return;
+    _session.markStoriesViewedLocal(viewed);
   }
 
   Future<void> _fetchFriendsStrip() async {
@@ -182,10 +202,18 @@ class _ActivityScreenState extends State<ActivityScreen>
   // CARD
   // ──────────────────────────────────────────
 
+  Future<void> _pushAndRefresh(Future<dynamic> navFuture) async {
+    try {
+      await navFuture;
+      if (!mounted) return;
+      await _controller.refreshInPlace();
+    } catch (e) {
+      debugPrint('[ActivityScreen] Error tras navegación: $e');
+    }
+  }
+
   void _openGameDetailsForMap(Map<String, dynamic> gameData) {
-    context
-        .openGameDetailsAdaptive(Game.fromMap(gameData))
-        .then((_) => _controller.refreshInPlace());
+    _pushAndRefresh(context.openGameDetailsAdaptive(Game.fromMap(gameData)));
   }
 
   Widget _buildMoreGamesCard({
@@ -270,17 +298,17 @@ class _ActivityScreenState extends State<ActivityScreen>
         }
         return;
       }
-      context
-          .pushGroupedPostDetails(
-            postId: postId,
-            actorData: userData,
-            status: status,
-            createdAt: activity['created_at'] as String?,
-            initialGames: games,
-            initialStats: stats,
-            focusComment: focusComment,
-          )
-          .then((_) => _controller.refreshInPlace());
+      _pushAndRefresh(
+        context.pushGroupedPostDetails(
+          postId: postId,
+          actorData: userData,
+          status: status,
+          createdAt: activity['created_at'] as String?,
+          initialGames: games,
+          initialStats: stats,
+          focusComment: focusComment,
+        ),
+      );
     }
 
     final actorLabel = isOwnActivity ? 'Tú' : displayName;
@@ -329,17 +357,12 @@ class _ActivityScreenState extends State<ActivityScreen>
                   },
                   child: Row(
                     children: [
-                      CircleAvatar(
+                      CorpusUserAvatar(
+                        url: avatarUrl,
                         radius: 24,
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        backgroundImage: avatarUrl != null
-                            ? NetworkImage(avatarUrl)
-                            : null,
-                        child: avatarUrl == null
-                            ? CorpusTablerIcon.user(size: 24)
-                            : null,
+                        fallback: const Center(
+                          child: CorpusTablerIcon.user(size: 24),
+                        ),
                       ),
                       const SizedBox(width: 12),
                     ],
@@ -396,29 +419,36 @@ class _ActivityScreenState extends State<ActivityScreen>
             // ── Tira horizontal de GameCards (3:4) + tarjeta "+N" ──
             SizedBox(
               height: 148,
-              child: ListView.separated(
+              child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
+                itemExtent: 148 * IgdbConstants.coverAspectRatio + 10,
                 itemCount: stripCount,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (context, i) {
                   if (i < visibleGames.length) {
                     final gMap = visibleGames[i];
                     final game = Game.fromMap(gMap);
-                    return AspectRatio(
-                      aspectRatio: IgdbConstants.coverAspectRatio,
-                      child: GameCard(
-                        game: game,
-                        onReturn: () => _controller.refreshInPlace(),
-                        onTap: (_) => _openGameDetailsForMap(gMap),
+                    return Padding(
+                      key: ValueKey(game.igdbId),
+                      padding: const EdgeInsets.only(right: 10),
+                      child: AspectRatio(
+                        aspectRatio: IgdbConstants.coverAspectRatio,
+                        child: GameCard(
+                          game: game,
+                          onReturn: () => _controller.refreshInPlace(),
+                          onTap: (_) => _openGameDetailsForMap(gMap),
+                        ),
                       ),
                     );
                   }
-                  return AspectRatio(
-                    aspectRatio: IgdbConstants.coverAspectRatio,
-                    child: _buildMoreGamesCard(
-                      extraCount: extraCount,
-                      onTap: () => openGroupedDetails(),
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: AspectRatio(
+                      aspectRatio: IgdbConstants.coverAspectRatio,
+                      child: _buildMoreGamesCard(
+                        extraCount: extraCount,
+                        onTap: () => openGroupedDetails(),
+                      ),
                     ),
                   );
                 },
@@ -454,10 +484,7 @@ class _ActivityScreenState extends State<ActivityScreen>
         activity['_partners'] as List<dynamic>? ??
         [];
 
-    final displayName =
-        userData['display_name'] as String? ??
-        userData['username'] as String? ??
-        'Usuario';
+    final displayName = ActivityFormatters.displayName(userData);
     final avatarUrl = userData['avatar_url'] as String?;
     final gameTitle = gameData['title'] as String? ?? 'Juego desconocido';
     final coverUrl = gameData['cover_url'] as String?;
@@ -475,7 +502,7 @@ class _ActivityScreenState extends State<ActivityScreen>
 
     final myId = _controller.currentUserId;
     final activityUserId = userData['id'] as String?;
-    final isOwnActivity = myId == activityUserId;
+    final isOwnActivity = myId != null && myId == activityUserId;
 
     final actionText = _getActionText(
       actionType,
@@ -514,15 +541,15 @@ class _ActivityScreenState extends State<ActivityScreen>
 
     void openReview({String? targetPostId, bool focusComment = false}) {
       if (review == null) return;
-      context
-          .pushReviewDetails(
-            Game.fromMap(gameData),
-            userData,
-            review,
-            postId: targetPostId ?? postId,
-            focusComment: focusComment,
-          )
-          .then((_) => _controller.refreshInPlace());
+      _pushAndRefresh(
+        context.pushReviewDetails(
+          Game.fromMap(gameData),
+          userData,
+          review,
+          postId: targetPostId ?? postId,
+          focusComment: focusComment,
+        ),
+      );
     }
 
     void openReviewComments() => openReview(focusComment: true);
@@ -535,17 +562,17 @@ class _ActivityScreenState extends State<ActivityScreen>
       // postId para no mezclar la reseña del estado nuevo con los comentarios
       // del estado antiguo.
       if (actionType == 'status_change' && postId != null) {
-        context
-            .pushGroupedPostDetails(
-              postId: postId,
-              actorData: userData,
-              status: effectiveStatus,
-              createdAt: activity['created_at'] as String?,
-              initialGames: gameData.isNotEmpty ? [gameData] : null,
-              initialStats: stats,
-              focusComment: focusComment,
-            )
-            .then((_) => _controller.refreshInPlace());
+        await _pushAndRefresh(
+          context.pushGroupedPostDetails(
+            postId: postId,
+            actorData: userData,
+            status: effectiveStatus,
+            createdAt: activity['created_at'] as String?,
+            initialGames: gameData.isNotEmpty ? [gameData] : null,
+            initialStats: stats,
+            focusComment: focusComment,
+          ),
+        );
         return;
       }
 
@@ -559,21 +586,23 @@ class _ActivityScreenState extends State<ActivityScreen>
           uId,
           internalGameId,
         );
-        if (review != null && mounted) {
-          context
-              .pushReviewDetails(
-                Game.fromMap(gameData),
-                userData,
-                review,
-                postId:
-                    postId ?? PostStats.fromDynamic(review['_post'])?.postId,
-                focusComment: focusComment,
-              )
-              .then((_) => _controller.refreshInPlace());
+        if (!mounted) return;
+        if (review != null) {
+          await _pushAndRefresh(
+            context.pushReviewDetails(
+              Game.fromMap(gameData),
+              userData,
+              review,
+              postId:
+                  postId ?? PostStats.fromDynamic(review['_post'])?.postId,
+              focusComment: focusComment,
+            ),
+          );
           return;
         }
       }
 
+      if (!mounted) return;
       openGameDetails();
     }
 
@@ -602,17 +631,12 @@ class _ActivityScreenState extends State<ActivityScreen>
                   },
                   child: Row(
                     children: [
-                      CircleAvatar(
+                      CorpusUserAvatar(
+                        url: avatarUrl,
                         radius: 24,
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        backgroundImage: avatarUrl != null
-                            ? NetworkImage(avatarUrl)
-                            : null,
-                        child: avatarUrl == null
-                            ? CorpusTablerIcon.user(size: 24)
-                            : null,
+                        fallback: const Center(
+                          child: CorpusTablerIcon.user(size: 24),
+                        ),
                       ),
                       const SizedBox(width: 12),
                     ],
@@ -671,24 +695,23 @@ class _ActivityScreenState extends State<ActivityScreen>
                   Container(
                     width: 100,
                     height: 140,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       borderRadius: CorpusThemeExtension.of(context).radiusSmall,
                       color: Theme.of(
                         context,
                       ).colorScheme.surfaceContainerHighest,
-                      image: DecorationImage(
-                        image: NetworkImage(coverUrl),
-                        fit: BoxFit.cover,
+                      border: Border.all(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.outlineVariant.withValues(alpha: 0.4),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Theme.of(
-                            context,
-                          ).shadowColor.withValues(alpha: 0.4),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                    ),
+                    child: CorpusNetworkImage(
+                      url: coverUrl,
+                      width: 100,
+                      height: 140,
+                      fit: BoxFit.cover,
                     ),
                   ),
                 if (coverUrl != null) const SizedBox(width: 16),
@@ -824,7 +847,7 @@ class _ActivityScreenState extends State<ActivityScreen>
             // ── Imágenes adjuntas ──
             if (imageUrls.isNotEmpty) ...[
               const SizedBox(height: 16),
-              if (MediaQuery.of(context).size.width > 600)
+              if (MediaQuery.sizeOf(context).width > 600)
                 SizedBox(
                   height: 120,
                   child: ListView.builder(
@@ -840,11 +863,17 @@ class _ActivityScreenState extends State<ActivityScreen>
                                 .toList();
                             showFullScreenGallery(context, strUrls, idx);
                           },
-                          child: ClipRRect(
-                            borderRadius: CorpusThemeExtension.of(context).radiusSmall,
+                          child: Container(
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              borderRadius: CorpusThemeExtension.of(
+                                context,
+                              ).radiusSmall,
+                            ),
                             child: CorpusNetworkImage(
-                              url: imageUrls[idx] as String,
+                              url: imageUrls[idx]?.toString() ?? '',
                               height: 120,
+                              cacheWidth: 480,
                               fit: BoxFit.fitHeight,
                             ),
                           ),
@@ -854,33 +883,38 @@ class _ActivityScreenState extends State<ActivityScreen>
                   ),
                 )
               else
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                    childAspectRatio: 16 / 9,
-                  ),
-                  itemCount: imageUrls.length,
-                  itemBuilder: (context, idx) {
-                    return GestureDetector(
-                      onTap: () {
-                        final strUrls = imageUrls
-                            .map((e) => e.toString())
-                            .toList();
-                        showFullScreenGallery(context, strUrls, idx);
-                      },
-                      child: ClipRRect(
-                        borderRadius: CorpusThemeExtension.of(context).radiusSmall,
-                        child: CorpusNetworkImage(
-                          url: imageUrls[idx] as String,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: double.infinity,
-                        ),
-                      ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = 8.0;
+                    final tileWidth = (constraints.maxWidth - spacing) / 2;
+                    final tileHeight = tileWidth / (16 / 9);
+                    final strUrls = imageUrls.map((e) => e.toString()).toList();
+                    final radius = CorpusThemeExtension.of(context).radiusSmall;
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        for (int idx = 0; idx < imageUrls.length; idx++)
+                          SizedBox(
+                            width: tileWidth,
+                            height: tileHeight,
+                            child: GestureDetector(
+                              onTap: () =>
+                                  showFullScreenGallery(context, strUrls, idx),
+                              child: Container(
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(borderRadius: radius),
+                                child: CorpusNetworkImage(
+                                  url: imageUrls[idx]?.toString() ?? '',
+                                  fit: BoxFit.cover,
+                                  width: tileWidth,
+                                  height: tileHeight,
+                                  cacheWidth: 480,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     );
                   },
                 ),
@@ -899,13 +933,13 @@ class _ActivityScreenState extends State<ActivityScreen>
                     : () => handleStatusChangeTap(focusComment: true),
                 trailing: (previousPostWithComments != null && isReview)
                     ? TextButton(
-                        onPressed: () => context
-                            .pushGroupedPostDetails(
-                              postId: previousPostWithComments.postId,
-                              actorData: userData,
-                              focusComment: true,
-                            )
-                            .then((_) => _controller.refreshInPlace()),
+                        onPressed: () => _pushAndRefresh(
+                          context.pushGroupedPostDetails(
+                            postId: previousPostWithComments.postId,
+                            actorData: userData,
+                            focusComment: true,
+                          ),
+                        ),
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -1008,11 +1042,9 @@ class _ActivityScreenState extends State<ActivityScreen>
               builder: (context, child) {
                 final onlineUsers = _session.onlineUsers.value;
                 final viewedIds = _session.viewedStoryIds.value;
-                final sortedFriends = ActivityRepository.sortFriendsStrip(
-                  friends: _controller.friendsStrip,
-                  userStories: _controller.userStories,
-                  onlineUserIds: onlineUsers,
-                  viewedStoryIds: viewedIds,
+                final sortedFriends = _controller.getSortedFriends(
+                  onlineUsers,
+                  viewedIds,
                 );
 
                 return ListView.builder(
@@ -1022,10 +1054,7 @@ class _ActivityScreenState extends State<ActivityScreen>
                   itemBuilder: (context, index) {
                     final friend = sortedFriends[index];
                     final friendId = friend['id'] as String?;
-                    final displayName =
-                        friend['display_name'] as String? ??
-                        friend['username'] as String? ??
-                        'Usuario';
+                    final displayName = ActivityFormatters.displayName(friend);
                     final avatarUrl = friend['avatar_url'] as String?;
 
                     // Lógica del juego en curso
@@ -1152,13 +1181,49 @@ class _ActivityScreenState extends State<ActivityScreen>
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        if (_controller.isGuest) {
-          return Scaffold(
-            appBar: AppBar(title: const CorpusScreenTitle('Actividad')),
-            body: Center(
+    return Scaffold(
+      appBar: AppBar(
+        title: const CorpusScreenTitle('Actividad'),
+        actions: [
+          ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              if (_controller.isGuest) return const SizedBox.shrink();
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: ValueListenableBuilder<int>(
+                      valueListenable: _session.unreadNotificationsCount,
+                      builder: (context, count, _) => Badge(
+                        isLabelVisible: count > 0,
+                        label: Text(count.toString()),
+                        child: const CorpusTablerIcon.bell(),
+                      ),
+                    ),
+                    tooltip: 'Notificaciones',
+                    onPressed: () => context.pushNotificationsFeed(),
+                  ),
+                  IconButton(
+                    icon: Badge(
+                      isLabelVisible: _controller.pendingRequestsCount > 0,
+                      label: Text(_controller.pendingRequestsCount.toString()),
+                      child: const CorpusTablerIcon.users(),
+                    ),
+                    tooltip: 'Amigos',
+                    onPressed: _openFriendsScreen,
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: _controller,
+        builder: (context, _) {
+          if (_controller.isGuest) {
+            return Center(
               child: GuestLoginPrompt(
                 iconWidget: CorpusTablerIcon.users(
                   size: 56,
@@ -1168,91 +1233,89 @@ class _ActivityScreenState extends State<ActivityScreen>
                 ),
                 message: 'Inicia sesión para ver la actividad de tus amigos.',
               ),
-            ),
-          );
-        }
+            );
+          }
 
-        return Scaffold(
-          appBar: AppBar(
-            title: const CorpusScreenTitle('Actividad'),
-            actions: [
-              IconButton(
-                icon: ValueListenableBuilder<int>(
-                  valueListenable: _session.unreadNotificationsCount,
-                  builder: (context, count, _) => Badge(
-                    isLabelVisible: count > 0,
-                    label: Text(count.toString()),
-                    child: const CorpusTablerIcon.bell(),
-                  ),
-                ),
-                tooltip: 'Notificaciones',
-                onPressed: () => context.pushNotificationsFeed(),
-              ),
-              IconButton(
-                icon: Badge(
-                  isLabelVisible: _controller.pendingRequestsCount > 0,
-                  label: Text(_controller.pendingRequestsCount.toString()),
-                  child: const CorpusTablerIcon.users(),
-                ),
-                tooltip: 'Amigos',
-                onPressed: _openFriendsScreen,
-              ),
-            ],
-          ),
-          body: _controller.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
-                  onRefresh: () async {
-                    await _controller.fetchActivity(isRefresh: true);
-                    await _fetchFriendsStrip();
-                  },
-                  child: _controller.activities.isEmpty
-                      ? ListView(
-                          controller: scrollController,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.only(
-                            bottom: getBottomSpacer(context),
-                          ),
+          if (_controller.isLoading) {
+            return const Center(child: CircularProgressIndicator());
+          }
 
-                          children: [
-                            _buildFriendsHeaderSection(),
-                            _buildEmptyState(),
-                          ],
-                        )
-                      : ListView.builder(
-                          controller: scrollController,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.only(
-                            bottom: getBottomSpacer(context),
-                          ),
+          final showErrorEmpty =
+              _controller.activities.isEmpty &&
+              _controller.errorMessage != null;
 
-                          itemCount:
-                              _controller.activities.length +
-                              1 +
-                              (hasMore ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index == 0) {
-                              return _buildFriendsHeaderSection();
-                            }
-                            final activityIndex = index - 1;
-                            if (activityIndex >=
-                                _controller.activities.length) {
-                              return const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(16.0),
-                                  child: CircularProgressIndicator(),
+          return RefreshIndicator(
+            onRefresh: () async {
+              await _controller.fetchActivity(isRefresh: true);
+              await _fetchFriendsStrip();
+            },
+            child: _controller.activities.isEmpty
+                ? ListView(
+                    controller: scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(bottom: getBottomSpacer(context)),
+                    children: [
+                      _buildFriendsHeaderSection(),
+                      if (showErrorEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            children: [
+                              Text(
+                                'No se pudo cargar la actividad.',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
                                 ),
-                              );
-                            }
-                            return _buildActivityCard(
-                              _controller.activities[activityIndex],
-                              activityIndex,
-                            );
-                          },
-                        ),
-                ),
-        );
-      },
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: () => _controller.fetchActivity(
+                                  isRefresh: true,
+                                ),
+                                icon: const CorpusTablerIcon(
+                                  CorpusIconKind.refresh,
+                                  size: 18,
+                                ),
+                                label: const Text('Reintentar'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        _buildEmptyState(),
+                    ],
+                  )
+                : ListView.builder(
+                    controller: scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(bottom: getBottomSpacer(context)),
+                    itemCount:
+                        _controller.activities.length +
+                        1 +
+                        (_controller.hasMore ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return _buildFriendsHeaderSection();
+                      }
+                      final activityIndex = index - 1;
+                      if (activityIndex >= _controller.activities.length) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(16.0),
+                            child: CircularProgressIndicator(),
+                          ),
+                        );
+                      }
+                      return _buildActivityCard(
+                        _controller.activities[activityIndex],
+                        activityIndex,
+                      );
+                    },
+                  ),
+          );
+        },
+      ),
     );
   }
 }

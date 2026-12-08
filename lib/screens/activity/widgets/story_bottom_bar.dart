@@ -36,7 +36,7 @@ class StoryBottomBar extends StatelessWidget {
           12,
           8,
           12,
-          8 + MediaQuery.of(context).viewInsets.bottom,
+          8 + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Row(
           children: [
@@ -55,8 +55,8 @@ class StoryBottomBar extends StatelessWidget {
                   children: [
                     CorpusTablerIcon(
                       hasLiked
-                          ? CorpusIconKind.ThumbUp
-                          : CorpusIconKind.ThumbUpAltOutlined,
+                          ? CorpusIconKind.thumbUp
+                          : CorpusIconKind.thumbUpAltOutlined,
                       size: 22,
                       color: hasLiked ? cs.primary : cs.onSurfaceVariant,
                     ),
@@ -112,7 +112,7 @@ class StoryBottomBar extends StatelessWidget {
               )
             else
               IconButton(
-                icon: CorpusTablerIcon(CorpusIconKind.Send, color: cs.primary),
+                icon: CorpusTablerIcon(CorpusIconKind.send, color: cs.primary),
                 tooltip: 'Enviar',
                 onPressed: onSubmitComment,
               ),

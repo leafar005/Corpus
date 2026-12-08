@@ -71,12 +71,14 @@ class ReviewDetailsController extends SafeChangeNotifier {
   Future<void> fetchPartner() async {
     final partners = currentReviewData['partners'];
     if (partners is List) {
-      partnersData = List<Map<String, dynamic>>.from(partners);
-      notify();
+      partnersData = partners
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     } else {
       partnersData = [];
-      notify();
     }
+    notify();
   }
 
   Future<void> fetchInteractions({bool resolveLatestReviewPost = false}) =>
@@ -112,7 +114,9 @@ class ReviewDetailsController extends SafeChangeNotifier {
   Future<void> deleteReview(String reviewId) async {
     final gameId = game.igdbId;
     final currentUserId = _currentUserId;
-    if (currentUserId == null) return;
+    if (currentUserId == null) {
+      throw StateError('User not authenticated');
+    }
 
     await _reviewRepo.deleteReview(
       reviewId: reviewId,
@@ -188,22 +192,38 @@ class ReviewDetailsController extends SafeChangeNotifier {
         partnerIds: partnerIds,
       );
 
-      final updatedReview = await _activityRepo.fetchUpdatedReview(
-        currentReviewData['id'] as String,
-        fallbackUserData: currentReviewData['users'] as Map<String, dynamic>?,
-      );
+      final targetReviewId =
+          reviewId ?? (currentReviewData['id'] as String?);
+      if (targetReviewId != null && targetReviewId.isNotEmpty) {
+        final fallbackUser = currentReviewData['users'] is Map
+            ? Map<String, dynamic>.from(currentReviewData['users'] as Map)
+            : null;
+        final updatedReview = await _activityRepo.fetchUpdatedReview(
+          targetReviewId,
+          fallbackUserData: fallbackUser,
+        );
 
-      if (updatedReview != null) {
-        currentReviewData = updatedReview;
+        if (!isDisposed && updatedReview != null) {
+          currentReviewData = updatedReview;
+        }
       }
+      if (isDisposed) return result;
 
       await fetchPartner();
-      unawaited(postThread.fetchInteractions(resolveLatestReviewPost: true));
+      if (!isDisposed) {
+        try {
+          await postThread.fetchInteractions(resolveLatestReviewPost: true);
+        } catch (e) {
+          debugPrint('[ReviewDetailsController] postThread refresh failed: $e');
+        }
+      }
 
       return result;
     } finally {
-      _isSavingReview = false;
-      notify();
+      if (!isDisposed) {
+        _isSavingReview = false;
+        notify();
+      }
     }
   }
 }

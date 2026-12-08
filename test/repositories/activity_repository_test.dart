@@ -1255,11 +1255,20 @@ void main() {
         when(
           () => mockRepo.onAuthEvent,
         ).thenAnswer((_) => const Stream<CorpusAuthChangeEvent>.empty());
-        when(() => mockRepo.subscribeToActivityFeedInserts(any())).thenAnswer((
-          inv,
-        ) {
+        when(
+          () => mockRepo.subscribeToActivityFeedInserts(
+            any(),
+            onInsertRecord: any(named: 'onInsertRecord'),
+          ),
+        ).thenAnswer((inv) {
           final cb = inv.positionalArguments[0] as void Function();
-          return realRepo.subscribeToActivityFeedInserts(cb);
+          final onRecord =
+              inv.namedArguments[#onInsertRecord]
+                  as void Function(Map<String, dynamic>)?;
+          return realRepo.subscribeToActivityFeedInserts(
+            cb,
+            onInsertRecord: onRecord,
+          );
         });
         when(
           () => mockRepo.fetchActivityPage(any(), limit: any(named: 'limit')),
@@ -1345,11 +1354,20 @@ void main() {
         when(
           () => mockRepo.onAuthEvent,
         ).thenAnswer((_) => const Stream<CorpusAuthChangeEvent>.empty());
-        when(() => mockRepo.subscribeToActivityFeedInserts(any())).thenAnswer((
-          inv,
-        ) {
+        when(
+          () => mockRepo.subscribeToActivityFeedInserts(
+            any(),
+            onInsertRecord: any(named: 'onInsertRecord'),
+          ),
+        ).thenAnswer((inv) {
           final cb = inv.positionalArguments[0] as void Function();
-          return realRepo.subscribeToActivityFeedInserts(cb);
+          final onRecord =
+              inv.namedArguments[#onInsertRecord]
+                  as void Function(Map<String, dynamic>)?;
+          return realRepo.subscribeToActivityFeedInserts(
+            cb,
+            onInsertRecord: onRecord,
+          );
         });
         when(
           () => mockRepo.fetchActivityPage(any(), limit: any(named: 'limit')),

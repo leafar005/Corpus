@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:corpus/globals.dart';
 import 'package:corpus/models/models.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
@@ -45,14 +46,23 @@ class CommentComposer extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>?> onGameChanged;
   final List<Map<String, dynamic>> suggestedGames;
 
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 80,
-    );
-    if (file != null) {
-      onImageChanged(file);
+  Future<void> _pickImage(BuildContext context) async {
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+      if (!context.mounted) return;
+      if (file != null) {
+        onImageChanged(file);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo seleccionar la imagen: $e')),
+        );
+      }
     }
   }
 
@@ -78,6 +88,7 @@ class CommentComposer extends StatelessWidget {
   Future<void> _pickGame(BuildContext context) async {
     if (suggestedGames.isEmpty) {
       final game = await context.pushSearch(isSelectionMode: true);
+      if (!context.mounted) return;
       final normalized = _normalizePickedGame(game);
       if (normalized != null) {
         onGameChanged(normalized);
@@ -106,7 +117,7 @@ class CommentComposer extends StatelessWidget {
                   ...suggestedGames.map(
                     (game) => ListTile(
                       leading: const CorpusTablerIcon(
-                        CorpusIconKind.VideogameAsset,
+                        CorpusIconKind.videogameAsset,
                       ),
                       title: Text(
                         (game['name'] ?? game['title'])?.toString() ?? 'Juego',
@@ -115,7 +126,7 @@ class CommentComposer extends StatelessWidget {
                     ),
                   ),
                   ListTile(
-                    leading: const CorpusTablerIcon(CorpusIconKind.Search),
+                    leading: const CorpusTablerIcon(CorpusIconKind.search),
                     title: const Text('Buscar otro juego...'),
                     onTap: () => Navigator.pop(
                       sheetContext,
@@ -132,6 +143,7 @@ class CommentComposer extends StatelessWidget {
     if (choice == null || !context.mounted) return;
     if (choice['_open_search'] == true) {
       final searched = await context.pushSearch(isSelectionMode: true);
+      if (!context.mounted) return;
       final normalized = _normalizePickedGame(searched);
       if (normalized != null) {
         onGameChanged(normalized);
@@ -144,14 +156,14 @@ class CommentComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     return Container(
       padding: EdgeInsets.only(
         left: 16,
         right: 16,
         top: 8,
-        bottom: MediaQuery.of(context).padding.bottom + 8,
+        bottom: MediaQuery.paddingOf(context).bottom + 8,
       ),
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
@@ -178,7 +190,7 @@ class CommentComposer extends StatelessWidget {
                   ),
                   IconButton(
                     icon: const CorpusTablerIcon(
-                      CorpusIconKind.Close,
+                      CorpusIconKind.close,
                       size: 18,
                     ),
                     onPressed: onClearReply,
@@ -226,7 +238,7 @@ class CommentComposer extends StatelessWidget {
                             shape: BoxShape.circle,
                           ),
                           child: const CorpusTablerIcon(
-                            CorpusIconKind.Close,
+                            CorpusIconKind.close,
                             color: Colors.white,
                             size: 16,
                           ),
@@ -245,9 +257,9 @@ class CommentComposer extends StatelessWidget {
           Row(
             children: [
               IconButton(
-                onPressed: isSubmitting ? null : _pickImage,
+                onPressed: isSubmitting ? null : () => _pickImage(context),
                 icon: CorpusTablerIcon(
-                  CorpusIconKind.AddPhotoAlternate,
+                  CorpusIconKind.addPhotoAlternate,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
                 tooltip: 'Adjuntar imagen',
@@ -255,7 +267,7 @@ class CommentComposer extends StatelessWidget {
               IconButton(
                 onPressed: isSubmitting ? null : () => _pickGame(context),
                 icon: CorpusTablerIcon(
-                  CorpusIconKind.VideogameAsset,
+                  CorpusIconKind.videogameAsset,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
                 tooltip: 'Citar juego',
@@ -264,6 +276,8 @@ class CommentComposer extends StatelessWidget {
                 child: Focus(
                   onKeyEvent: (_, event) {
                     if (isDesktop &&
+                        !isSubmitting &&
+                        !controller.value.composing.isValid &&
                         event is KeyDownEvent &&
                         event.logicalKey == LogicalKeyboardKey.enter &&
                         !HardwareKeyboard.instance.isShiftPressed) {
@@ -307,7 +321,7 @@ class CommentComposer extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : CorpusTablerIcon(
-                        CorpusIconKind.Send,
+                        CorpusIconKind.send,
                         color: theme.colorScheme.primary,
                       ),
                 tooltip: 'Enviar',
@@ -347,15 +361,16 @@ class _SelectedGameChipPreview extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: CorpusThemeExtension.of(context).radiusSmall,
                 color: theme.colorScheme.surfaceContainerHighest,
-                image: coverUrl != null
-                    ? DecorationImage(
-                        image: NetworkImage(coverUrl),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
               ),
-              child: coverUrl == null
-                  ? Center(
+              clipBehavior: Clip.antiAlias,
+              child: coverUrl != null
+                  ? CorpusNetworkImage(
+                      url: coverUrl,
+                      width: 80,
+                      height: 110,
+                      fit: BoxFit.cover,
+                    )
+                  : Center(
                       child: Padding(
                         padding: const EdgeInsets.all(6),
                         child: Text(
@@ -367,8 +382,7 @@ class _SelectedGameChipPreview extends StatelessWidget {
                           style: theme.textTheme.labelSmall,
                         ),
                       ),
-                    )
-                  : null,
+                    ),
             ),
             Positioned(
               top: -8,
@@ -382,7 +396,7 @@ class _SelectedGameChipPreview extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   child: const CorpusTablerIcon(
-                    CorpusIconKind.Close,
+                    CorpusIconKind.close,
                     color: Colors.white,
                     size: 16,
                   ),

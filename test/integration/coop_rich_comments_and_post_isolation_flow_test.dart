@@ -157,7 +157,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline).at(1),
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline).at(1),
             );
             await harness.pumpUntilFound(
               tester,
@@ -225,7 +225,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline).first,
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline).first,
             );
             await harness.pumpUntilFound(
               tester,
@@ -286,12 +286,12 @@ void main() {
             await harness.tapTab(tester, 'Actividad');
             await harness.pumpUntilFound(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline),
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline),
             );
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline).first,
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline).first,
             );
             await harness.pumpUntilFound(
               tester,
@@ -304,7 +304,7 @@ void main() {
               find.descendant(
                 of: find.byType(GroupedPostDetailsScreen),
                 matching: harness.findCorpusIcon(
-                  CorpusIconKind.ThumbUpAltOutlined,
+                  CorpusIconKind.thumbUpAltOutlined,
                 ),
               ),
             );
@@ -312,7 +312,7 @@ void main() {
               tester,
               find.descendant(
                 of: find.byType(GroupedPostDetailsScreen),
-                matching: harness.findCorpusIcon(CorpusIconKind.ThumbUp),
+                matching: harness.findCorpusIcon(CorpusIconKind.thumbUp),
               ),
             );
 
@@ -375,7 +375,7 @@ void main() {
             expect(
               find.descendant(
                 of: find.byType(ReviewDetailsScreen),
-                matching: harness.findCorpusIcon(CorpusIconKind.ThumbUp),
+                matching: harness.findCorpusIcon(CorpusIconKind.thumbUp),
               ),
               findsNothing,
             );
@@ -431,17 +431,17 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUpAltOutlined),
+              harness.findCorpusIcon(CorpusIconKind.thumbUpAltOutlined),
             );
             await harness.pumpUntilFound(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUp),
+              harness.findCorpusIcon(CorpusIconKind.thumbUp),
             );
 
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline),
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline),
             );
             await harness.pumpUntilFound(
               tester,
@@ -473,7 +473,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Settings),
+              harness.findCorpusIcon(CorpusIconKind.settings),
             );
             await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
             await tester.dragUntilVisible(
@@ -519,7 +519,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Settings),
+              harness.findCorpusIcon(CorpusIconKind.settings),
             );
             await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
             await tester.dragUntilVisible(

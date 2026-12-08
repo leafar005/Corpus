@@ -7,6 +7,7 @@ import 'package:corpus/utils/game_status_ui.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/widgets/corpus_user_avatar.dart';
 import 'package:flutter/material.dart';
 
 import '../activity_formatters.dart';
@@ -39,29 +40,43 @@ class StoryProgressBars extends StatelessWidget {
           return Expanded(
             child: Padding(
               padding: EdgeInsets.only(right: i < totalCount - 1 ? 4 : 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: SizedBox(
-                  height: 3,
-                  child: i < currentIndex
-                      ? ColoredBox(color: cs.onSurface)
-                      : i == currentIndex
-                      ? AnimatedBuilder(
+              child: SizedBox(
+                height: 3,
+                child: i < currentIndex
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: cs.onSurface,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      )
+                    : i == currentIndex
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: cs.onSurface.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                        child: AnimatedBuilder(
                           animation: progressAnimation,
                           builder: (context, _) {
-                            return LinearProgressIndicator(
-                              value: progressAnimation.value,
-                              backgroundColor: cs.onSurface.withValues(
-                                alpha: 0.3,
+                            return FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: progressAnimation.value.clamp(0.0, 1.0),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: cs.onSurface,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
                               ),
-                              color: cs.onSurface,
                             );
                           },
-                        )
-                      : ColoredBox(
-                          color: cs.onSurface.withValues(alpha: 0.3),
                         ),
-                ),
+                      )
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: cs.onSurface.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
               ),
             ),
           );
@@ -103,20 +118,11 @@ class StoryHeader extends StatelessWidget {
             onTap: () {
               if (userId != null) context.pushProfile(userId: userId);
             },
-            child: CircleAvatar(
+            child: CorpusUserAvatar(
+              url: safeAvatar,
               radius: 18,
               backgroundColor: cs.surfaceContainerHighest,
-              backgroundImage: safeAvatar != null
-                  ? ResizeImage.resizeIfNeeded(
-                      72,
-                      null,
-                      NetworkImage(safeAvatar),
-                    )
-                  : null,
-              onBackgroundImageError: safeAvatar != null ? (_, _) {} : null,
-              child: safeAvatar == null
-                  ? const CorpusTablerIcon(CorpusIconKind.Person, size: 18)
-                  : null,
+              fallbackIconSize: 18,
             ),
           ),
           const SizedBox(width: 10),
@@ -142,7 +148,7 @@ class StoryHeader extends StatelessWidget {
             ),
           ),
           IconButton(
-            icon: const CorpusTablerIcon(CorpusIconKind.Close),
+            icon: const CorpusTablerIcon(CorpusIconKind.close),
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
@@ -571,14 +577,14 @@ class StoryReviewSlide extends StatelessWidget {
               _metaChip(
                 cs,
                 ext,
-                icon: CorpusIconKind.AccessTime,
+                icon: CorpusIconKind.accessTime,
                 label: '${playTimeHours!.toStringAsFixed(1)} h',
               ),
             if (replayCount > 0)
               _metaChip(
                 cs,
                 ext,
-                icon: CorpusIconKind.Replay,
+                icon: CorpusIconKind.replay,
                 label: 'Replay ×$replayCount',
                 color: cs.secondary,
               ),
@@ -605,7 +611,7 @@ class StoryReviewSlide extends StatelessWidget {
         FilledButton.icon(
           onPressed: () => onOpenFullReview(gameData, review),
           icon: const CorpusTablerIcon(
-            CorpusIconKind.ArticleOutlined,
+            CorpusIconKind.articleOutlined,
             size: 18,
           ),
           label: const Text('Ver reseña completa'),
@@ -662,7 +668,7 @@ class StoryRatingRow extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CorpusTablerIcon(CorpusIconKind.Star, color: cs.secondary, size: 20),
+        CorpusTablerIcon(CorpusIconKind.star, color: cs.secondary, size: 20),
         const SizedBox(width: 4),
         Text(
           formatRating(rating),
