@@ -86,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_controller.reload().whenComplete(_reportInitialLoadComplete));
 
     _session.libraryUpdate.addListener(_onLibraryUpdated);
+    _session.homeAppearanceUpdate.addListener(_onHomeAppearanceUpdated);
     _latestReviewsScrollController.addListener(_updateScrollArrows);
     _bundlesScrollController.addListener(_updateBundlesScrollArrows);
     _session.scrollToTopFor(CorpusTab.home).addListener(_onScrollToTop);
@@ -140,6 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _canScrollBundlesRight.dispose();
     _currentBundlePage.dispose();
     _session.libraryUpdate.removeListener(_onLibraryUpdated);
+    _session.homeAppearanceUpdate.removeListener(_onHomeAppearanceUpdated);
     _authSub?.cancel();
     super.dispose();
   }
@@ -156,7 +158,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onLibraryUpdated() {
-    if (mounted) _controller.reload();
+    if (mounted) _controller.reload(libraryOnly: true);
+  }
+
+  void _onHomeAppearanceUpdated() {
+    if (mounted) _controller.reloadAppearance();
   }
 
   Future<void> _handleRefresh() async {
@@ -214,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
               slivers.add(
                 SliverToBoxAdapter(
                   child: SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.75,
+                    height: MediaQuery.sizeOf(context).height * 0.75,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -347,6 +353,57 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBundlesEndingSoonSection(List<Map<String, dynamic>> bundles) {
+    final now = DateTime.now();
+    final preparedBundles = bundles.map((bundle) {
+      final rawEnd = bundle['end_date']?.toString();
+      final endDate = rawEnd != null ? DateTime.tryParse(rawEnd) : null;
+      final diff = endDate != null ? endDate.difference(now) : Duration.zero;
+      final days = diff.isNegative ? 0 : diff.inDays;
+      final hours = diff.isNegative ? 0 : (diff.inHours % 24);
+
+      final allGames = <Map<String, dynamic>>[];
+      final tiers = bundle['tiers'] as List<dynamic>? ?? const [];
+      for (final tier in tiers) {
+        if (tier is! Map) continue;
+        final games = tier['games'] as List<dynamic>? ?? const [];
+        for (final game in games) {
+          if (game is Map) {
+            allGames.add(Map<String, dynamic>.from(game));
+          }
+        }
+      }
+
+      allGames.sort((a, b) {
+        final aPop =
+            (a['total_rating_count'] as num?)?.toInt() ??
+            (a['follows'] as num?)?.toInt() ??
+            (a['metacritic_score'] as num?)?.toInt() ??
+            0;
+        final bPop =
+            (b['total_rating_count'] as num?)?.toInt() ??
+            (b['follows'] as num?)?.toInt() ??
+            (b['metacritic_score'] as num?)?.toInt() ??
+            0;
+        return bPop.compareTo(aPop);
+      });
+
+      final bundleGames = List<({ValueKey<String> key, Game game})>.generate(
+        allGames.length,
+        (i) {
+          final g = allGames[i];
+          return (
+            key: ValueKey<String>(
+              '${g['steamAppId'] ?? g['title'] ?? g['id']}_$i',
+            ),
+            game: Game.fromMap(g),
+          );
+        },
+        growable: false,
+      );
+
+      return (bundle: bundle, days: days, hours: hours, games: bundleGames);
+    }).toList(growable: false);
+
     return Container(
       key: const ValueKey('bundles_loaded'),
       color: Colors.transparent,
@@ -362,49 +419,24 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 PageView.builder(
                   controller: _bundlesScrollController,
-                  itemCount: bundles.length,
+                  itemCount: preparedBundles.length,
                   onPageChanged: (index) {
                     _currentBundlePage.value = index;
                   },
                   itemBuilder: (context, index) {
-                    final bundle = bundles[index];
-                    final endDate = DateTime.parse(bundle['end_date']);
-                    final difference = endDate.difference(DateTime.now());
-                    final days = difference.inDays;
-                    final hours = difference.inHours % 24;
-
-                    // Extraer los primeros 4 juegos para mostrarlos
-                    List<Map<String, dynamic>> allGames = [];
-                    final tiers = bundle['tiers'] as List<dynamic>? ?? [];
-                    for (final tier in tiers) {
-                      final games = tier['games'] as List<dynamic>? ?? [];
-                      for (final game in games) {
-                        if (game is Map<String, dynamic>) {
-                          allGames.add(game);
-                        }
-                      }
-                    }
-
-                    // Ordenar por popularidad
-                    allGames.sort((a, b) {
-                      final aPop =
-                          (a['total_rating_count'] as num?)?.toInt() ??
-                          (a['follows'] as num?)?.toInt() ??
-                          (a['metacritic_score'] as num?)?.toInt() ??
-                          0;
-                      final bPop =
-                          (b['total_rating_count'] as num?)?.toInt() ??
-                          (b['follows'] as num?)?.toInt() ??
-                          (b['metacritic_score'] as num?)?.toInt() ??
-                          0;
-                      return bPop.compareTo(aPop);
-                    });
+                    final entry = preparedBundles[index];
+                    final bundle = entry.bundle;
+                    final days = entry.days;
+                    final hours = entry.hours;
+                    final bundleGames = entry.games;
                     const coverWidth = 125.0;
 
                     final isHumble = (bundle['store_name'] ?? '')
+                        .toString()
                         .toLowerCase()
                         .contains('humble');
                     final isFanatical = (bundle['store_name'] ?? '')
+                        .toString()
                         .toLowerCase()
                         .contains('fanatical');
                     Widget storeIcon;
@@ -421,7 +453,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         height: 48,
                       );
                     } else {
-                      storeIcon = CorpusTablerIcon(CorpusIconKind.LocalOffer,
+                      storeIcon = CorpusTablerIcon(CorpusIconKind.localOffer,
                         size: 48,
                         color: Theme.of(context).colorScheme.primary,
                       );
@@ -441,7 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              bundle['store_name'] ?? 'Tienda',
+                              bundle['store_name']?.toString() ?? 'Tienda',
                               style: TextStyle(
                                 color: isP5r
                                     ? Colors.white54
@@ -453,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              bundle['title'] ?? 'Bundle',
+                              bundle['title']?.toString() ?? 'Bundle',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: isP5r ? 20 : 22,
@@ -495,11 +527,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           final storeIconWidth = _isDesktop ? 48.0 + 12.0 : 0.0;
                           const mobileCoverGridWidth = 132.0;
 
-                          int desktopCoverCount = allGames.length;
-                          if (_isDesktop && allGames.isNotEmpty) {
+                          int desktopCoverCount = bundleGames.length;
+                          if (_isDesktop && bundleGames.isNotEmpty) {
                             desktopCoverCount = 1;
                             for (
-                              int count = allGames.length;
+                              int count = bundleGames.length;
                               count >= 1;
                               count--
                             ) {
@@ -523,7 +555,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const SizedBox(width: 12),
                               ],
                               Expanded(child: bundleInfo),
-                              if (allGames.isNotEmpty) ...[
+                              if (bundleGames.isNotEmpty) ...[
                                 const SizedBox(width: 12),
                                 if (_isDesktop)
                                   Row(
@@ -541,12 +573,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                             aspectRatio:
                                                 IgdbConstants.coverAspectRatio,
                                             child: GameCard(
-                                              key: ValueKey(
-                                                allGames[i]['steamAppId'] ??
-                                                    allGames[i]['title'] ??
-                                                    i,
-                                              ),
-                                              game: Game.fromMap(allGames[i]),
+                                              key: bundleGames[i].key,
+                                              game: bundleGames[i].game,
                                               onReturn: () {},
                                             ),
                                           ),
@@ -557,33 +585,24 @@ class _HomeScreenState extends State<HomeScreen> {
                                 else
                                   SizedBox(
                                     width: mobileCoverGridWidth,
-                                    child: GridView.builder(
-                                      padding: EdgeInsets.zero,
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      gridDelegate:
-                                          const SliverGridDelegateWithFixedCrossAxisCount(
-                                            crossAxisCount: 2,
-                                            mainAxisSpacing: 6,
-                                            crossAxisSpacing: 6,
-                                            childAspectRatio:
-                                                IgdbConstants.coverAspectRatio,
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final item in bundleGames.take(4))
+                                          SizedBox(
+                                            width: (mobileCoverGridWidth - 6) / 2,
+                                            child: AspectRatio(
+                                              aspectRatio: IgdbConstants
+                                                  .coverAspectRatio,
+                                              child: GameCard(
+                                                key: item.key,
+                                                game: item.game,
+                                                onReturn: () {},
+                                              ),
+                                            ),
                                           ),
-                                      itemCount: allGames.length > 4
-                                          ? 4
-                                          : allGames.length,
-                                      itemBuilder: (context, index) {
-                                        return GameCard(
-                                          key: ValueKey(
-                                            allGames[index]['steamAppId'] ??
-                                                allGames[index]['title'] ??
-                                                index,
-                                          ),
-                                          game: Game.fromMap(allGames[index]),
-                                          onReturn: () {},
-                                        );
-                                      },
+                                      ],
                                     ),
                                   ),
                               ],
@@ -605,7 +624,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         builder: (context, canScroll, child) {
                           if (!canScroll) return const SizedBox.shrink();
                           return IconButton(
-                            icon: const CorpusTablerIcon(CorpusIconKind.ChevronLeft, size: 24),
+                            icon: const CorpusTablerIcon(CorpusIconKind.chevronLeft, size: 24),
                             style: IconButton.styleFrom(
                               backgroundColor: Colors.black.withValues(
                                 alpha: 0.5,
@@ -634,7 +653,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         builder: (context, canScroll, child) {
                           if (!canScroll) return const SizedBox.shrink();
                           return IconButton(
-                            icon: const CorpusTablerIcon(CorpusIconKind.ChevronRight, size: 24),
+                            icon: const CorpusTablerIcon(CorpusIconKind.chevronRight, size: 24),
                             style: IconButton.styleFrom(
                               backgroundColor: Colors.black.withValues(
                                 alpha: 0.5,
@@ -699,6 +718,7 @@ class _HomeScreenState extends State<HomeScreen> {
       text: TextSpan(text: text, style: style),
       maxLines: maxLines,
       textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: maxWidth);
     return painter.didExceedMaxLines;
   }
@@ -707,21 +727,22 @@ class _HomeScreenState extends State<HomeScreen> {
     Map<String, dynamic> review,
     Map<String, dynamic>? game,
   ) {
+    final parentContext = context;
     showModalBottomSheet(
-      context: context,
+      context: parentContext,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+      backgroundColor: Theme.of(parentContext).colorScheme.surfaceContainer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) {
+      builder: (sheetContext) {
         return DraggableScrollableSheet(
           initialChildSize: 0.5,
           minChildSize: 0.3,
           maxChildSize: 0.9,
           expand: false,
-          builder: (context, scrollController) {
-            final bottomPadding = MediaQuery.of(context).padding.bottom;
+          builder: (sheetScrollContext, scrollController) {
+            final bottomPadding = MediaQuery.paddingOf(sheetScrollContext).bottom;
             return SingleChildScrollView(
               controller: scrollController,
               padding: EdgeInsets.fromLTRB(20, 12, 20, 32 + bottomPadding),
@@ -735,7 +756,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       margin: const EdgeInsets.only(bottom: 20),
                       decoration: BoxDecoration(
                         color: Theme.of(
-                          context,
+                          sheetContext,
                         ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
                         borderRadius: BorderRadius.circular(2),
                       ),
@@ -747,10 +768,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         InkWell(
                           onTap: () {
                             if (review['game_id'] != null) {
-                              Navigator.pop(
-                                context,
-                              ); // Close the bottom sheet first
-                              context.pushGameDetails(
+                              Navigator.pop(sheetContext);
+                              if (!mounted) return;
+                              parentContext.pushGameDetails(
                                 Game.fromMap({
                                   'id': review['game_id'],
                                   if (game['title'] != null)
@@ -769,7 +789,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               width: 44,
                               height: 56,
                               fit: BoxFit.cover,
-                              placeholder: const CorpusTablerIcon(CorpusIconKind.VideogameAsset),
+                              placeholder: const CorpusTablerIcon(CorpusIconKind.videogameAsset),
                             ),
                           ),
                         ),
@@ -799,7 +819,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       fit: BoxFit.cover,
                                       placeholder: const Center(
                                         child: CorpusTablerIcon(
-                                          CorpusIconKind.Person,
+                                          CorpusIconKind.person,
                                           size: 18,
                                         ),
                                       ),
@@ -830,7 +850,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const CorpusTablerIcon(CorpusIconKind.Star,
+                            const CorpusTablerIcon(CorpusIconKind.star,
                               size: 16,
                               color: Colors.amber,
                             ),
@@ -861,129 +881,135 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildStashActivity(List<Map<String, dynamic>> latestReviews) {
-    return Container(
-      key: const ValueKey('stash_activity_loaded'),
-      color: Colors.transparent,
-      padding: const EdgeInsets.symmetric(vertical: 48.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.0),
-            child: CorpusSectionTitle('Actividad Global de Stash'),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 180,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                ListView.builder(
-                  clipBehavior: Clip.none,
-                  controller: _latestReviewsScrollController,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(left: 16.0),
-                  itemCount: latestReviews.length,
-                  itemBuilder: (context, index) {
-                    final review = latestReviews[index];
-                    final game = review['games'];
-                    final comment = review['comment'] ?? '';
-                    const commentStyle = TextStyle(fontSize: 13);
-                    final isTruncated = _isTextTruncated(
-                      comment,
-                      commentStyle,
-                      280 - 24,
-                      4,
-                    );
+    return Builder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        final cs = theme.colorScheme;
+        final radiusSmall = CorpusThemeExtension.of(context).radiusSmall;
+        final mutedStyle = TextStyle(fontSize: 12, color: cs.onSurfaceVariant);
 
-                    return GestureDetector(
-                      onTap: () => _showFullReviewSheet(review, game),
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 16),
-                        child: SizedBox(
-                          width: 280,
-                          child: CorpusCard(
-                            bordered: true,
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+        return Container(
+          key: const ValueKey('stash_activity_loaded'),
+          color: Colors.transparent,
+          padding: const EdgeInsets.symmetric(vertical: 48.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.0),
+                child: CorpusSectionTitle('Actividad Global de Stash'),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 180,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ListView.builder(
+                      clipBehavior: Clip.none,
+                      controller: _latestReviewsScrollController,
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(left: 16.0),
+                      itemCount: latestReviews.length,
+                      itemBuilder: (context, index) {
+                        final review = latestReviews[index];
+                        final game = review['games'];
+                        final comment = review['comment'] ?? '';
+                        const commentStyle = TextStyle(fontSize: 13);
+                        final isTruncated = _isTextTruncated(
+                          comment,
+                          commentStyle,
+                          280 - 24,
+                          4,
+                        );
+
+                        return GestureDetector(
+                          onTap: () => _showFullReviewSheet(review, game),
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 16),
+                            child: SizedBox(
+                              width: 280,
+                              child: CorpusCard(
+                                bordered: true,
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (game?['cover_url'] != null)
-                                      InkWell(
-                                        onTap: () {
-                                          if (review['game_id'] != null) {
-                                            context.pushGameDetails(
-                                              Game.fromMap({
-                                                'id': review['game_id'],
-                                                if (game?['title'] != null)
-                                                  'title': game!['title'],
-                                                if (game?['cover_url'] != null)
-                                                  'cover_url':
-                                                      game!['cover_url'],
-                                              }),
-                                            );
-                                          }
-                                        },
-                                        child: ClipRRect(
-                                          borderRadius: Theme.of(context)
-                                              .extension<
-                                                CorpusThemeExtension
-                                              >()!
-                                              .radiusSmall,
-                                          child: CorpusNetworkImage(
-                                            url: game['cover_url'],
-                                            width: 40,
-                                            height: 50,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        ),
-                                      ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            game?['title'] ??
-                                                'Juego Desconocido',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
+                                    Row(
+                                      children: [
+                                        if (game?['cover_url'] != null)
+                                          InkWell(
+                                            onTap: () {
+                                              if (review['game_id'] != null) {
+                                                context.pushGameDetails(
+                                                  Game.fromMap({
+                                                    'id': review['game_id'],
+                                                    if (game?['title'] != null)
+                                                      'title': game!['title'],
+                                                    if (game?['cover_url'] !=
+                                                        null)
+                                                      'cover_url':
+                                                          game!['cover_url'],
+                                                  }),
+                                                );
+                                              }
+                                            },
+                                            child: ClipRRect(
+                                              borderRadius: radiusSmall,
+                                              child: CorpusNetworkImage(
+                                                url: game['cover_url'],
+                                                width: 40,
+                                                height: 50,
+                                                cacheWidth: 96,
+                                                fit: BoxFit.cover,
+                                              ),
                                             ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                          Row(
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
-                                              ClipOval(
-                                                child: SizedBox(
-                                                  width: 16,
-                                                  height: 16,
-                                                  child: CorpusNetworkImage(
-                                                    url: review['stash_user_avatar_url'] as String?,
-                                                    fit: BoxFit.cover,
-                                                    placeholder: const Center(
-                                                      child: CorpusTablerIcon(
-                                                        CorpusIconKind.Person,
-                                                        size: 16,
+                                              Text(
+                                                game?['title'] ??
+                                                    'Juego Desconocido',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              Row(
+                                                children: [
+                                                  ClipOval(
+                                                    child: SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child: CorpusNetworkImage(
+                                                        url: review['stash_user_avatar_url']
+                                                            as String?,
+                                                        width: 16,
+                                                        height: 16,
+                                                        cacheWidth: 48,
+                                                        fit: BoxFit.cover,
+                                                        placeholder: const Center(
+                                                          child:
+                                                              CorpusTablerIcon(
+                                                                CorpusIconKind
+                                                                    .person,
+                                                                size: 16,
+                                                              ),
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Expanded(
-                                                child: Text(
-                                                  review['stash_user_display_name'] ??
-                                                      'Usuario',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Expanded(
+                                                    child: Text(
+                                                      review['stash_user_display_name'] ??
+                                                          'Usuario',
+                                                      style: mutedStyle,
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -998,7 +1024,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const CorpusTablerIcon(CorpusIconKind.Star,
+                                          const CorpusTablerIcon(CorpusIconKind.star,
                                             size: 14,
                                             color: Colors.amber,
                                           ),
@@ -1060,7 +1086,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             shape: BoxShape.circle,
                           ),
                           child: IconButton(
-                            icon: const CorpusTablerIcon(CorpusIconKind.ChevronLeft,
+                            icon: const CorpusTablerIcon(CorpusIconKind.chevronLeft,
                               color: Colors.white,
                             ),
                             onPressed: () {
@@ -1093,7 +1119,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             shape: BoxShape.circle,
                           ),
                           child: IconButton(
-                            icon: const CorpusTablerIcon(CorpusIconKind.ChevronRight,
+                            icon: const CorpusTablerIcon(CorpusIconKind.chevronRight,
                               color: Colors.white,
                             ),
                             onPressed: () {
@@ -1114,6 +1140,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+    );
+      },
     );
   }
 }
@@ -1153,52 +1181,50 @@ class _SectionShimmerState extends State<_SectionShimmer>
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: AnimatedBuilder(
-              animation: _anim,
-              builder: (context, child) => Container(
-                width: 220,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: _anim.value),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 160,
-            child: ListView.builder(
-              clipBehavior: Clip.none,
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16),
-              itemCount: 4,
-              itemBuilder: (_, child) => AnimatedBuilder(
-                animation: _anim,
-                builder: (context, child2) => Container(
-                  width: 260,
-                  margin: const EdgeInsets.only(right: 16),
+    final baseColor = Theme.of(context).colorScheme.onSurface;
+    final cardRadius = CorpusThemeExtension.of(context).radiusLarge;
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (context, _) {
+        final shimmerColor = baseColor.withValues(alpha: _anim.value);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Container(
+                  width: 220,
+                  height: 20,
                   decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: _anim.value),
-                    borderRadius: CorpusThemeExtension.of(context).radiusLarge,
+                    color: shimmerColor,
+                    borderRadius: BorderRadius.circular(6),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 160,
+                child: ListView.builder(
+                  clipBehavior: Clip.none,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(left: 16),
+                  itemCount: 4,
+                  itemBuilder: (_, _) => Container(
+                    width: 260,
+                    margin: const EdgeInsets.only(right: 16),
+                    decoration: BoxDecoration(
+                      color: shimmerColor,
+                      borderRadius: cardRadius,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

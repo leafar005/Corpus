@@ -786,6 +786,47 @@ void main() {
       expect(find.byType(Image), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'HeroBackdropCarousel mantiene el filtro oscuro (scrim) fijo a ancho completo durante todo el paneo',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 800,
+                height: 600,
+                child: HeroBackdropCarousel(
+                  itemCount: 2,
+                  switchDuration: const Duration(seconds: 10),
+                  enableAutoPlay: false,
+                  enableInitialFade: false,
+                  imageProviderBuilder: (index) => NetworkImage(
+                    'https://images.igdb.com/igdb/image/upload/t_1080p/sc_$index.jpg',
+                  ),
+                  overlayBuilder: (_, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final scrimFinder = find.byKey(const ValueKey('hero_backdrop_scrim'));
+      expect(scrimFinder, findsOneWidget);
+      final initialRect = tester.getRect(scrimFinder);
+      expect(initialRect.size, const Size(800, 600));
+
+      // Mitad del paneo (5 s)
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.getRect(scrimFinder), initialRect);
+
+      // Final del paneo (10 s)
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.getRect(scrimFinder), initialRect);
+    },
+  );
 }
 
 class _FakeStopwatch implements Stopwatch {

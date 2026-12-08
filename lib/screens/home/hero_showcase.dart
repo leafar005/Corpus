@@ -88,7 +88,10 @@ class _HeroShowcaseState extends State<HeroShowcase> {
   String? _screenshotForGame(Map<String, dynamic> game) {
     final key = _gameIdentity(game);
     return _selectedScreenshots.putIfAbsent(key, () {
-      final screenshots = game['screenshots_list'] as List<String>? ?? [];
+      final raw = game['screenshots_list'];
+      final screenshots = raw is List
+          ? raw.whereType<String>().toList()
+          : const <String>[];
       if (screenshots.isEmpty) return null;
       return screenshots[_random.nextInt(screenshots.length)];
     });
@@ -102,9 +105,10 @@ class _HeroShowcaseState extends State<HeroShowcase> {
     final cleanData = Map<String, dynamic>.from(gameData);
     cleanData['cover_url'] = coverUrl;
 
-    if (gameData['first_release_date'] != null) {
+    final releaseTs = (gameData['first_release_date'] as num?)?.toInt();
+    if (releaseTs != null) {
       cleanData['release_date'] = DateTime.fromMillisecondsSinceEpoch(
-        gameData['first_release_date'] * 1000,
+        releaseTs * 1000,
       ).toIso8601String();
     }
 
@@ -160,6 +164,7 @@ class _HeroShowcaseState extends State<HeroShowcase> {
                     highlight: widget.userName,
                     animated: true,
                     instant: _titleTyped,
+                    prefixColor: Colors.white,
                     onAnimationComplete: () {
                       if (!_titleTyped && mounted) {
                         setState(() => _titleTyped = true);
@@ -227,7 +232,7 @@ class _HeroShowcaseState extends State<HeroShowcase> {
                   CorpusButton(
                     onPressed: () =>
                         _navigateToGameDetails(gameData, coverUrl, true),
-                    icon: CorpusIconKind.Edit,
+                    icon: CorpusIconKind.edit,
                     label: 'Editar reseña',
                   ),
                 ],
@@ -446,7 +451,7 @@ class GuestHeroShowcase extends StatelessWidget {
                   const SizedBox(height: 24),
                   CorpusButton(
                     onPressed: () => openLoginScreen(context),
-                    icon: CorpusIconKind.Login,
+                    icon: CorpusIconKind.login,
                     label: 'Iniciar sesión',
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
@@ -510,6 +515,7 @@ class EmptyPlayingHero extends StatelessWidget {
                   CorpusHeroTitle(
                     prefix: 'Bienvenido,',
                     highlight: userName,
+                    prefixColor: Colors.white,
                   ),
                   const SizedBox(height: 16),
                   TypewriterText(
@@ -525,7 +531,7 @@ class EmptyPlayingHero extends StatelessWidget {
                   const SizedBox(height: 24),
                   CorpusButton(
                     onPressed: onSearchPressed,
-                    icon: CorpusIconKind.Search,
+                    icon: CorpusIconKind.search,
                     label: 'Buscar un juego',
                   ),
                 ],

@@ -291,28 +291,31 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
     super.dispose();
   }
 
-  Widget _buildImageLayer(
-    ImageProvider? provider,
-    double panValue,
-    double screenWidth,
+  Widget _buildScaledImage(
+    ImageProvider provider,
+    int targetCacheWidth,
   ) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final targetCacheWidth = (screenWidth * dpr).round().clamp(480, 1280);
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (provider != null)
-            _buildPanningImageLayer(
-              ResizeImage.resizeIfNeeded(targetCacheWidth, null, provider),
-              panValue,
-              screenWidth,
-              errorBuilder: (_, _, _) => Container(color: Colors.black),
-            )
-          else
-            Container(color: Colors.black),
-          Container(color: Colors.black.withValues(alpha: widget.scrimAlpha)),
-        ],
+    return Transform.scale(
+      scale: 1.08,
+      child: Image(
+        image: ResizeImage.resizeIfNeeded(
+          targetCacheWidth,
+          null,
+          provider,
+        ),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded) return child;
+          return AnimatedOpacity(
+            opacity: frame == null ? 0 : 1,
+            duration: const Duration(seconds: 1),
+            curve: Curves.easeOut,
+            child: child,
+          );
+        },
+        errorBuilder: (_, _, _) => const ColoredBox(color: Colors.black),
       ),
     );
   }
@@ -417,33 +420,77 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
       ],
     );
 
-    final content = AnimatedBuilder(
-      animation: Listenable.merge([_panController, _crossFadeController]),
-      child: staticOverlay,
-      builder: (context, child) {
-        final sw = MediaQuery.sizeOf(context).width;
-        return Stack(
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final fallbackWidth = MediaQuery.sizeOf(context).width;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cw = constraints.hasBoundedWidth && constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : fallbackWidth;
+        final targetCacheWidth = (cw * dpr).round().clamp(480, 1280);
+
+        final prevLayer = _previousProvider != null
+            ? ClipRect(
+                child: Transform.translate(
+                  offset: Offset(
+                    (1.0 - (_previousPanValue * 2)) * (cw * 0.04),
+                    0,
+                  ),
+                  child: _buildScaledImage(
+                    _previousProvider!,
+                    targetCacheWidth,
+                  ),
+                ),
+              )
+            : null;
+
+        final Widget currentLayer = _currentProvider == null
+            ? const ColoredBox(color: Colors.black)
+            : AnimatedBuilder(
+                animation: _panController,
+                child: _buildScaledImage(
+                  _currentProvider!,
+                  targetCacheWidth,
+                ),
+                builder: (context, child) {
+                  final offsetX =
+                      (1.0 - (_panController.value * 2)) * (cw * 0.04);
+                  return ClipRect(
+                    child: Transform.translate(
+                      offset: Offset(offsetX, 0),
+                      child: child,
+                    ),
+                  );
+                },
+              );
+
+        final content = Stack(
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
-            Container(color: Colors.black),
-            if (_previousProvider != null)
-              _buildImageLayer(_previousProvider, _previousPanValue, sw),
+            const ColoredBox(color: Colors.black),
+            ?prevLayer,
             FadeTransition(
               opacity: _previousProvider == null && widget.enableInitialFade
                   ? const AlwaysStoppedAnimation<double>(1.0)
                   : _fadeAnimation,
-              child: _buildImageLayer(_currentProvider, _panController.value, sw),
+              child: currentLayer,
             ),
-            ?child,
+            if (widget.scrimAlpha > 0)
+              ColoredBox(
+                key: const ValueKey('hero_backdrop_scrim'),
+                color: Colors.black.withValues(alpha: widget.scrimAlpha),
+              ),
+            staticOverlay,
           ],
         );
+
+        return widget.enableInitialFade
+            ? FadeTransition(opacity: _initialFadeController, child: content)
+            : content;
       },
     );
-
-    return widget.enableInitialFade
-        ? FadeTransition(opacity: _initialFadeController, child: content)
-        : content;
   }
 }
 
@@ -515,39 +562,6 @@ class HeroResponsiveLayout extends StatelessWidget {
       },
     );
   }
-}
-
-Widget _buildPanningImageLayer(
-  ImageProvider provider,
-  double panValue,
-  double screenWidth, {
-  Widget Function(BuildContext, Object, StackTrace?)? errorBuilder,
-}) {
-  // El offsetX se calcula fuera del árbol de widgets — sin layout pass extra por frame
-  final offsetX = (1.0 - (panValue * 2)) * (screenWidth * 0.04);
-
-  return Transform.translate(
-    offset: Offset(offsetX, 0),
-    child: Transform.scale(
-      scale: 1.08,
-      child: Image(
-        image: provider,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (wasSynchronouslyLoaded) return child;
-          return AnimatedOpacity(
-            opacity: frame == null ? 0 : 1,
-            duration: const Duration(seconds: 1),
-            curve: Curves.easeOut,
-            child: child,
-          );
-        },
-        errorBuilder: errorBuilder,
-      ),
-    ),
-  );
 }
 
 class _BottomFadeGradient extends StatelessWidget {

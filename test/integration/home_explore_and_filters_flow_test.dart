@@ -6,6 +6,7 @@ import 'package:corpus/screens/library/filter_screen.dart';
 import 'package:corpus/screens/library/game_details_screen.dart';
 import 'package:corpus/services/igdb_service.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/game_card.dart';
 import 'package:corpus/widgets/typewriter_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,10 @@ void main() {
             gameIds: const <int>[
               FakeSupabaseBackend.eldenRingId,
               FakeSupabaseBackend.witcher3Id,
+              FakeSupabaseBackend.hollowKnightId,
+              FakeSupabaseBackend.baldursGate3Id,
+              FakeSupabaseBackend.silksongId,
+              FakeSupabaseBackend.eldenRingDlcId,
             ],
           );
 
@@ -86,6 +91,13 @@ void main() {
             );
             await harness.settleFrames(tester, count: 6);
             expect(find.text('Oportunidades Finales'), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byKey(const ValueKey('bundles_loaded')),
+                matching: find.byType(GameCard),
+              ),
+              findsNWidgets(5),
+            );
 
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
@@ -207,7 +219,7 @@ void main() {
             // 3. Limpiar búsqueda vuelve a mostrar Tendencias y Bundles.
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await tester.pump(const Duration(milliseconds: 550));
             await harness.settleFrames(tester, count: 6);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import '../../models/models.dart';
 import '../../services/igdb_service.dart';
 import 'package:corpus/routes/corpus_router.dart';
@@ -31,22 +32,21 @@ class AnticipatedGamesSection extends StatefulWidget {
 
 class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
   Timer? _timer;
-  late DateTime _now;
+  late final ValueNotifier<DateTime> _nowNotifier = ValueNotifier<DateTime>(
+    DateTime.now(),
+  );
   final PageController _pageController = PageController();
   final ValueNotifier<int> _currentPage = ValueNotifier(0);
 
   @override
   void initState() {
     super.initState();
-    _now = DateTime.now();
     final shouldTick =
         widget.enableAutoTick ?? SessionScope.of(context).enablePeriodicAnimations;
     if (shouldTick) {
       _timer = Timer.periodic(const Duration(seconds: 30), (timer) {
         if (!mounted || !TickerMode.valuesOf(context).enabled) return;
-        setState(() {
-          _now = DateTime.now();
-        });
+        _nowNotifier.value = DateTime.now();
       });
     }
   }
@@ -54,6 +54,7 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
   @override
   void dispose() {
     _timer?.cancel();
+    _nowNotifier.dispose();
     _pageController.dispose();
     _currentPage.dispose();
     super.dispose();
@@ -63,7 +64,7 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
   Widget build(BuildContext context) {
     if (widget.games.isEmpty) return const SizedBox.shrink();
 
-    final isDesktop = MediaQuery.of(context).size.width > 800;
+    final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
@@ -73,19 +74,23 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
           CorpusSectionTitle(widget.title),
           const SizedBox(height: 8),
           if (isDesktop)
-            GridView.builder(
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 2.5,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-              ),
-              itemCount: widget.games.length,
-              itemBuilder: (context, index) {
-                return _buildGameCard(widget.games[index]);
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const spacing = 16.0;
+                final itemWidth = (constraints.maxWidth - spacing) / 2;
+                final itemHeight = itemWidth / 2.5;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: [
+                    for (final game in widget.games)
+                      SizedBox(
+                        width: itemWidth,
+                        height: itemHeight,
+                        child: _buildGameCard(game),
+                      ),
+                  ],
+                );
               },
             )
           else
@@ -145,165 +150,214 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
     );
   }
 
-  Widget _buildGameCard(dynamic game) {
-    final title = game['name'] ?? 'Desconocido';
-    final releaseTimestamp = game['first_release_date'] as int?;
-    String dateStr = 'Fecha por confirmar';
+  Widget _buildGameCard(dynamic rawGame) {
+    final game = rawGame is Map
+        ? Map<String, dynamic>.from(rawGame)
+        : const <String, dynamic>{};
+    return _AnticipatedGameCard(
+      game: game,
+      countdownStyle: widget.countdownStyle,
+      nowListenable: _nowNotifier,
+    );
+  }
+}
 
-    String days = '00';
-    String hours = '00';
-    String minutes = '00';
+class _AnticipatedGameCard extends StatefulWidget {
+  const _AnticipatedGameCard({
+    required this.game,
+    required this.countdownStyle,
+    required this.nowListenable,
+  });
 
-    if (releaseTimestamp != null) {
-      final releaseDate = DateTime.fromMillisecondsSinceEpoch(
-        releaseTimestamp * 1000,
-      );
-      dateStr =
-          '${releaseDate.day.toString().padLeft(2, '0')}/${releaseDate.month.toString().padLeft(2, '0')}/${releaseDate.year}';
+  final Map<String, dynamic> game;
+  final String countdownStyle;
+  final ValueNotifier<DateTime> nowListenable;
 
-      final difference = releaseDate.difference(_now);
-      if (difference.isNegative) {
-        days = '00';
-        hours = '00';
-        minutes = '00';
-      } else {
-        days = difference.inDays.toString().padLeft(2, '0');
-        hours = (difference.inHours % 24).toString().padLeft(2, '0');
-        minutes = (difference.inMinutes % 60).toString().padLeft(2, '0');
-      }
-    }
+  @override
+  State<_AnticipatedGameCard> createState() => _AnticipatedGameCardState();
+}
+
+class _AnticipatedGameCardState extends State<_AnticipatedGameCard> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = widget.game;
+    final title = game['name']?.toString() ?? 'Desconocido';
+    final releaseTimestamp = (game['first_release_date'] as num?)?.toInt();
+    final releaseDate = releaseTimestamp != null
+        ? DateTime.fromMillisecondsSinceEpoch(releaseTimestamp * 1000)
+        : null;
+    final dateStr = releaseDate != null
+        ? '${releaseDate.day.toString().padLeft(2, '0')}/${releaseDate.month.toString().padLeft(2, '0')}/${releaseDate.year}'
+        : 'Fecha por confirmar';
 
     String backgroundUrl = '';
-    if (game['artworks'] != null && game['artworks'].isNotEmpty) {
-      backgroundUrl = IGDBService.getScreenshotUrl(
-        game['artworks'][0]['image_id'],
-      );
-    } else if (game['cover'] != null) {
-      backgroundUrl = IGDBService.getCoverUrl(game['cover']['image_id']);
+    final rawArtworks = game['artworks'];
+    final rawCover = game['cover'];
+    if (rawArtworks is List && rawArtworks.isNotEmpty) {
+      final first = rawArtworks.first;
+      if (first is Map) {
+        backgroundUrl = IGDBService.getScreenshotUrl(
+          first['image_id']?.toString(),
+        );
+      }
+    } else if (rawCover is Map) {
+      backgroundUrl = IGDBService.getCoverUrl(rawCover['image_id']?.toString());
     }
 
-    bool isHovered = false;
-    return StatefulBuilder(
-      builder: (context, setState) {
-        return MouseRegion(
-          onEnter: (_) => setState(() => isHovered = true),
-          onExit: (_) => setState(() => isHovered = false),
-          cursor: SystemMouseCursors.click,
-          child: AnimatedScale(
-            scale: isHovered ? 1.03 : 1.0,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            child: GestureDetector(
-              onTap: () {
-                if (game['id'] != null) {
-                  context.pushGameDetails(
-                    Game.fromMap({'igdb_id': game['id'], 'title': title}),
-                  );
-                }
-              },
-              child: CorpusCard(
-                bordered: true,
-                padding: EdgeInsets.zero,
-                color: const Color(0xFF0A0A0A),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (backgroundUrl.isNotEmpty)
-                      Positioned.fill(
-                        child: ColorFiltered(
-                          colorFilter: ColorFilter.mode(
-                            Colors.black.withValues(alpha: 0.55),
-                            BlendMode.srcOver,
-                          ),
-                          child: CorpusNetworkImage(
-                            url: backgroundUrl,
-                            cacheWidth: 640,
-                            fit: BoxFit.cover,
-                          ),
+    final gameId = (game['id'] as num?)?.toInt();
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      cursor: SystemMouseCursors.click,
+      child: AnimatedScale(
+        scale: _isHovered ? 1.03 : 1.0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        child: GestureDetector(
+          onTap: () {
+            if (gameId != null) {
+              context.pushGameDetails(
+                Game.fromMap({'igdb_id': gameId, 'title': title}),
+              );
+            }
+          },
+          child: CorpusCard(
+            bordered: true,
+            padding: EdgeInsets.zero,
+            color: const Color(0xFF0A0A0A),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (backgroundUrl.isNotEmpty)
+                  Positioned.fill(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CorpusNetworkImage(
+                          url: backgroundUrl,
+                          cacheWidth: 640,
+                          fit: BoxFit.cover,
+                        ),
+                        ColoredBox(
+                          color: Colors.black.withValues(alpha: 0.55),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        dateStr,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            dateStr,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const Spacer(),
-                          if (widget.countdownStyle == 'days_only')
-                            Row(
+                      const Spacer(),
+                      ValueListenableBuilder<DateTime>(
+                        valueListenable: widget.nowListenable,
+                        builder: (context, now, _) {
+                          String days = '00';
+                          String hours = '00';
+                          String minutes = '00';
+                          if (releaseDate != null) {
+                            final difference = releaseDate.difference(now);
+                            if (!difference.isNegative) {
+                              days = difference.inDays.toString().padLeft(2, '0');
+                              hours =
+                                  (difference.inHours % 24).toString().padLeft(2, '0');
+                              minutes = (difference.inMinutes % 60)
+                                  .toString()
+                                  .padLeft(2, '0');
+                            }
+                          }
+                          if (widget.countdownStyle == 'days_only') {
+                            return Row(
                               children: [
-                                _buildCountdownSection(days, 'DÍAS RESTANTES'),
+                                _buildCountdownSection(
+                                  context,
+                                  days,
+                                  'DÍAS RESTANTES',
+                                ),
                               ],
-                            )
-                          else
-                            Row(
-                              children: [
-                                _buildCountdownSection(days, 'DAYS'),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text(
-                                    '|',
-                                    style: TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 32,
-                                      fontWeight: FontWeight.w300,
-                                    ),
+                            );
+                          }
+                          return Row(
+                            children: [
+                              _buildCountdownSection(context, days, 'DAYS'),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8),
+                                child: Text(
+                                  '|',
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w300,
                                   ),
                                 ),
-                                _buildCountdownSection(hours, 'HOURS'),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text(
-                                    '|',
-                                    style: TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 32,
-                                      fontWeight: FontWeight.w300,
-                                    ),
+                              ),
+                              _buildCountdownSection(context, hours, 'HOURS'),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8),
+                                child: Text(
+                                  '|',
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w300,
                                   ),
                                 ),
-                                _buildCountdownSection(minutes, 'MINUTES'),
-                              ],
-                            ),
-                        ],
+                              ),
+                              _buildCountdownSection(
+                                context,
+                                minutes,
+                                'MINUTES',
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
-  Widget _buildCountdownSection(String value, String label) {
+  Widget _buildCountdownSection(
+    BuildContext context,
+    String value,
+    String label,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: value
               .split('')
-              .map((char) => _buildDigitBox(char))
+              .map((char) => _buildDigitBox(context, char))
               .toList(),
         ),
         const SizedBox(height: 8),
@@ -319,7 +373,7 @@ class _AnticipatedGamesSectionState extends State<AnticipatedGamesSection> {
     );
   }
 
-  Widget _buildDigitBox(String digit) {
+  Widget _buildDigitBox(BuildContext context, String digit) {
     final isP5r = CorpusThemeExtension.of(context).useDynamicFrames;
 
     if (isP5r) {
