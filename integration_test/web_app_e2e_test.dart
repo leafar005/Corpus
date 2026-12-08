@@ -48,7 +48,7 @@ void main() {
   Future<void> openSettingsFromProfile(WidgetTester tester) async {
     await harness.tapTab(tester, 'Perfil');
     await pumpBrowserHistoryEvents(tester);
-    final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+    final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
     await harness.pumpUntilFound(tester, settingsBtn);
     await harness.tapWhenReady(tester, settingsBtn);
     await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
@@ -217,7 +217,7 @@ void main() {
             // 3. Limpiar búsqueda y filtros -> Tendencias en Explorar
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await tester.pump(const Duration(milliseconds: 550));
             await harness.settleFrames(tester, count: 6);
@@ -584,7 +584,7 @@ void main() {
           await harness.pumpUntilFound(tester, find.textContaining('gamerweb'));
 
           // 4. Cerrar sesión desde Ajustes -> vuelve a invitado.
-          final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+          final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
           await harness.tapWhenReady(tester, settingsBtn);
           await harness.pumpUntilFound(tester, find.text('Cerrar sesión'));
           await pumpBrowserHistoryEvents(tester);
@@ -867,17 +867,17 @@ void main() {
             // 3. Dar Like en Actividad y abrir comentarios
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUpAltOutlined),
+              harness.findCorpusIcon(CorpusIconKind.thumbUpAltOutlined),
             );
             await harness.pumpUntilFound(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUp),
+              harness.findCorpusIcon(CorpusIconKind.thumbUp),
             );
             expect(backend.tableRows('review_likes'), hasLength(1));
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline),
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline),
             );
             await harness.pumpUntilFound(
               tester,
@@ -1062,7 +1062,7 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await harness.pumpUntilFound(
               tester,
@@ -1220,7 +1220,7 @@ void main() {
             // 3. EditProfileScreen + HallOfFameSelectorScreen -> Guardar sin saltar a Inicio
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Settings),
+              harness.findCorpusIcon(CorpusIconKind.settings),
             );
             await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
             await pumpBrowserHistoryEvents(tester);

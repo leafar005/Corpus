@@ -151,7 +151,7 @@ void main() {
           // Al registrarse en Supabase, el AuthGate de main.dart detecta la sesión
           // y nos lleva directamente a la aplicación principal (sin pasar por Login de nuevo).
           final searchIcon = find.byWidgetPredicate(
-            (w) => w is CorpusTablerIcon && w.kind == CorpusIconKind.Search,
+            (w) => w is CorpusTablerIcon && w.kind == CorpusIconKind.search,
           );
           await waitFor(searchIcon, timeout: const Duration(seconds: 15));
           expect(

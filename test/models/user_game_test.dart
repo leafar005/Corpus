@@ -4,7 +4,7 @@ import 'package:corpus/models/models.dart';
 void main() {
   group('UserGame model (ARQ-09 / ARQ-10)', () {
     test('fromMap parses nested game, completion_type, partners and rating', () {
-      final userGame = UserGame.fromMap({
+      final userGame = UserGame.fromMap(const {
         'user_id': 'u-1',
         'game_id': 420,
         'status': 'completed',
@@ -34,7 +34,7 @@ void main() {
     });
 
     test('partnerIds and partners lists are unmodifiable', () {
-      final userGame = UserGame.fromMap({
+      final userGame = UserGame.fromMap(const {
         'user_id': 'u-1',
         'game_id': 1,
         'status': 'playing',
@@ -59,7 +59,7 @@ void main() {
         rating: 8.5,
         comment: 'Nice',
         completionType: 'story',
-        game: Game(igdbId: 10, title: 'Celeste'),
+        game: const Game(igdbId: 10, title: 'Celeste'),
       );
 
       final cleared = original.copyWith(
