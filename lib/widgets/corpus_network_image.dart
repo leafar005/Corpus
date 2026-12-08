@@ -14,7 +14,8 @@ import 'package:flutter/material.dart';
 /// - [fit]          BoxFit (por defecto cover).
 /// - [width]/[height] Dimensiones opcionales.
 /// - [placeholder]  Widget mostrado mientras carga o si la URL es vacía.
-/// - [cacheWidth]   Hint de resolución para el decodificador de imagen.
+/// - [cacheWidth]   Hint de ancho de decodificación.
+/// - [cacheHeight]  Hint de alto de decodificación.
 class CorpusNetworkImage extends StatelessWidget {
   const CorpusNetworkImage({
     super.key,
@@ -24,6 +25,9 @@ class CorpusNetworkImage extends StatelessWidget {
     this.height,
     this.placeholder,
     this.cacheWidth,
+    this.cacheHeight,
+    this.maxWidthDiskCache,
+    this.maxHeightDiskCache,
     this.alignment = Alignment.center,
     this.filterQuality = FilterQuality.low,
     @visibleForTesting this.debugForceWebBranch,
@@ -35,6 +39,9 @@ class CorpusNetworkImage extends StatelessWidget {
   final double? height;
   final Widget? placeholder;
   final int? cacheWidth;
+  final int? cacheHeight;
+  final int? maxWidthDiskCache;
+  final int? maxHeightDiskCache;
   final Alignment alignment;
   final FilterQuality filterQuality;
   final bool? debugForceWebBranch;
@@ -56,11 +63,19 @@ class CorpusNetworkImage extends StatelessWidget {
     final src = url?.trim() ?? '';
     if (src.isEmpty) return _empty(context);
 
-    final int? effectiveCacheWidth = cacheWidth ??
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final int? effectiveCacheWidth =
+        cacheWidth ??
         ((width != null && width!.isFinite && width! > 0)
-            ? (width! * MediaQuery.devicePixelRatioOf(context))
-                .round()
-                .clamp(64, 1280)
+            ? (width! * dpr).round().clamp(64, 1280)
+            : null);
+    final int? effectiveCacheHeight =
+        cacheHeight ??
+        ((effectiveCacheWidth == null &&
+                height != null &&
+                height!.isFinite &&
+                height! > 0)
+            ? (height! * dpr).round().clamp(64, 1280)
             : null);
 
     // Web: CachedNetworkImage usa sqflite que no soporta web.
@@ -75,6 +90,7 @@ class CorpusNetworkImage extends StatelessWidget {
         alignment: alignment,
         filterQuality: filterQuality,
         cacheWidth: effectiveCacheWidth,
+        cacheHeight: effectiveCacheHeight,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
           return _empty(context);
@@ -92,6 +108,9 @@ class CorpusNetworkImage extends StatelessWidget {
       alignment: alignment,
       filterQuality: filterQuality,
       memCacheWidth: effectiveCacheWidth,
+      memCacheHeight: effectiveCacheHeight,
+      maxWidthDiskCache: maxWidthDiskCache,
+      maxHeightDiskCache: maxHeightDiskCache,
       fadeInDuration: _fadeDuration,
       fadeOutDuration: const Duration(milliseconds: 100),
       placeholder: (context, url) => _empty(context),
