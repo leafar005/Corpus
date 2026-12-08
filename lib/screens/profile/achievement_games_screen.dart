@@ -46,7 +46,9 @@ class AchievementGamesScreen extends StatefulWidget {
 
 class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
   final ScrollController _scrollController = ScrollController();
-  List<dynamic> _results = [];
+  List<Map<String, dynamic>> _results = [];
+  List<Game> _parsedResults = [];
+  final Set<int> _seenIds = <int>{};
   bool _isLoading = false;
   int _searchOffset = 0;
   bool _hasMoreSearchResults = true;
@@ -59,10 +61,11 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchUserGamesCache().then((_) {
-      _performSearch(isInitial: true);
+    _fetchUserGamesCache(preserveExisting: false).then((_) {
+      if (mounted) _performSearch(isInitial: true);
     });
     _scrollController.addListener(() {
+      if (!mounted) return;
       if (_scrollController.position.pixels >=
           _scrollController.position.maxScrollExtent - 500) {
         _performSearch(isInitial: false);
@@ -83,27 +86,40 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchUserGamesCache() async {
+  void _syncParsedResults() {
+    _parsedResults = _results.map(Game.fromMap).toList(growable: false);
+  }
+
+  Future<void> _fetchUserGamesCache({bool preserveExisting = true}) async {
     if (!mounted) return;
-    setState(() {
-      _isLoading = true;
-    });
+    if (!preserveExisting) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
     try {
       final data = await AchievementsRepository()
           .fetchUserGamesAndReviewsForSaga(widget.userId);
       if (data.isEmpty &&
           (widget.userId == null || widget.userId!.trim().isEmpty) &&
           AchievementsRepository().currentUserId == null) {
-        if (mounted) setState(() => _isLoading = false);
+        if (mounted && !preserveExisting) setState(() => _isLoading = false);
         return;
       }
 
       if (mounted) {
-        _userGamesStatus = {
-          for (final item in data)
-            if (item['games'] is Map && item['games']['igdb_id'] != null)
-              item['games']['igdb_id'] as int: item['status'] as String,
-        };
+        final nextStatus = <int, String>{};
+        for (final item in data) {
+          final gameMap = item['games'];
+          if (gameMap is Map) {
+            final igdbId = (gameMap['igdb_id'] as num?)?.toInt();
+            final status = item['status']?.toString();
+            if (igdbId != null && status != null) {
+              nextStatus[igdbId] = status;
+            }
+          }
+        }
+        _userGamesStatus = nextStatus;
 
         final beatenMatchingGames =
             AchievementUtils.matchingCompletedGamesForGroup(
@@ -112,12 +128,36 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
             );
         _completedGamesCount = beatenMatchingGames.length;
         _injectedBeatenGames = beatenMatchingGames;
-        _results = List.from(_injectedBeatenGames);
+
+        if (!preserveExisting) {
+          _results = List<Map<String, dynamic>>.from(_injectedBeatenGames);
+          _seenIds
+            ..clear()
+            ..addAll(
+              _results
+                  .map((r) => (r['id'] as num?)?.toInt() ?? (r['igdb_id'] as num?)?.toInt() ?? 0)
+                  .where((id) => id != 0),
+            );
+          _syncParsedResults();
+        } else {
+          for (final beaten in _injectedBeatenGames) {
+            final gId =
+                (beaten['id'] as num?)?.toInt() ??
+                (beaten['igdb_id'] as num?)?.toInt() ??
+                0;
+            if (gId != 0 && _seenIds.add(gId)) {
+              _results.add(beaten);
+            }
+          }
+          _sortResults();
+          _syncParsedResults();
+          setState(() {});
+        }
       }
     } catch (e) {
       debugPrint('[CORPUS] Error cargando caché de usuario: $e');
     } finally {
-      if (mounted) {
+      if (mounted && !preserveExisting) {
         setState(() {
           _isLoading = false;
         });
@@ -127,14 +167,14 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
 
   void _sortResults() {
     _results.sort((a, b) {
-      final aId = a['id'] ?? a['igdb_id'] ?? 0;
-      final bId = b['id'] ?? b['igdb_id'] ?? 0;
+      final aId = (a['id'] as num?)?.toInt() ?? (a['igdb_id'] as num?)?.toInt() ?? 0;
+      final bId = (b['id'] as num?)?.toInt() ?? (b['igdb_id'] as num?)?.toInt() ?? 0;
       final aBeaten = AchievementUtils.isCompletedStatus(_userGamesStatus[aId]);
       final bBeaten = AchievementUtils.isCompletedStatus(_userGamesStatus[bId]);
       if (aBeaten && !bBeaten) return -1;
       if (!aBeaten && bBeaten) return 1;
-      final aRatings = (a['total_rating_count'] ?? 0) as int;
-      final bRatings = (b['total_rating_count'] ?? 0) as int;
+      final aRatings = (a['total_rating_count'] as num?)?.toInt() ?? 0;
+      final bRatings = (b['total_rating_count'] as num?)?.toInt() ?? 0;
       return bRatings.compareTo(aRatings);
     });
   }
@@ -143,7 +183,15 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
     if (!isInitial && (_isLoading || !_hasMoreSearchResults)) return;
     if (isInitial) {
       _searchOffset = 0;
-      _results = List.from(_injectedBeatenGames);
+      _results = List<Map<String, dynamic>>.from(_injectedBeatenGames);
+      _seenIds
+        ..clear()
+        ..addAll(
+          _results
+              .map((r) => (r['id'] as num?)?.toInt() ?? (r['igdb_id'] as num?)?.toInt() ?? 0)
+              .where((id) => id != 0),
+        );
+      _syncParsedResults();
       _hasMoreSearchResults = true;
     }
     final int version = ++_searchVersion;
@@ -174,17 +222,20 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
                     collectionId: widget.collectionId,
                     franchiseId: widget.franchiseId,
                   ),
-                )
-                .toList();
+                );
 
             for (final g in cleanGames) {
-              final int gId = g['id'] ?? g['igdb_id'] ?? 0;
-              if (!_results.any((r) => (r['id'] ?? r['igdb_id']) == gId)) {
+              final int gId =
+                  (g['id'] as num?)?.toInt() ??
+                  (g['igdb_id'] as num?)?.toInt() ??
+                  0;
+              if (gId == 0 || _seenIds.add(gId)) {
                 _results.add(g);
               }
             }
             _searchOffset += 35;
             _sortResults();
+            _syncParsedResults();
           }
         });
       }
@@ -204,7 +255,7 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack),
+          icon: const CorpusTablerIcon(CorpusIconKind.arrowBack),
           onPressed: () =>
               AppNavigationController.instance.requestBack(context),
         ),
@@ -239,20 +290,20 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
                               child: CircularProgressIndicator(),
                             );
                           }
-                          final game = _results[index];
-                          final int gameId = game['id'] ?? game['igdb_id'] ?? 0;
+                          final parsedGame = _parsedResults[index];
+                          final int gameId = parsedGame.igdbId;
                           final status = _userGamesStatus[gameId];
                           final isBeaten = AchievementUtils.isCompletedStatus(
                             status,
                           );
                           final isGrayscale = !isBeaten;
                           return GameCard(
-                            game: Game.fromMap(game),
+                            game: parsedGame,
                             isInLibrary: status != null,
                             userRating: 0.0,
                             isGrayscale: isGrayscale,
                             onReturn: () {
-                              _fetchUserGamesCache();
+                              _fetchUserGamesCache(preserveExisting: true);
                             },
                           );
                         },
@@ -302,7 +353,7 @@ class _AchievementGamesScreenState extends State<AchievementGamesScreen> {
             children: [
               Row(
                 children: [
-                  CorpusTablerIcon(widget.achievementIcon ?? CorpusIconKind.EmojiEvents,
+                  CorpusTablerIcon(widget.achievementIcon ?? CorpusIconKind.emojiEvents,
                     color:
                         widget.achievementColor ??
                         Theme.of(context).colorScheme.primary,

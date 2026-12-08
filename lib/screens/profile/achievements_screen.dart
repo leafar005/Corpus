@@ -66,24 +66,24 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final milestonesData = _sagaMilestones[groupId];
     if (milestonesData == null || milestonesData.isEmpty) return fallback;
     for (final m in milestonesData) {
-      final target = m['target'] as int;
+      final target = (m['target'] as num?)?.toInt() ?? 1;
       if (currentProgress < target) {
-        return (m['description'] as String?) ?? fallback;
+        return m['description']?.toString() ?? fallback;
       }
     }
-    return (milestonesData.last['description'] as String?) ?? fallback;
+    return milestonesData.last['description']?.toString() ?? fallback;
   }
 
   int _getNextMilestoneXp(String groupId, int currentProgress, int fallback) {
     final milestonesData = _sagaMilestones[groupId];
     if (milestonesData == null || milestonesData.isEmpty) return fallback;
     for (final m in milestonesData) {
-      final target = m['target'] as int;
+      final target = (m['target'] as num?)?.toInt() ?? 1;
       if (currentProgress < target) {
-        return (m['xp'] as int?) ?? fallback;
+        return (m['xp'] as num?)?.toInt() ?? fallback;
       }
     }
-    return (milestonesData.last['xp'] as int?) ?? fallback;
+    return (milestonesData.last['xp'] as num?)?.toInt() ?? fallback;
   }
 
   Widget _buildLevelHeader() {
@@ -162,7 +162,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         return AlertDialog(
           title: Row(
             children: [
-              CorpusTablerIcon(CorpusIconKind.Stars, color: Theme.of(context).colorScheme.primary),
+              CorpusTablerIcon(CorpusIconKind.stars, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 8),
               const Text('¿Cómo ganar XP?'),
             ],
@@ -177,31 +177,31 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               const SizedBox(height: 16),
               _buildXpRow(
                 context,
-                CorpusIconKind.PersonAdd,
+                CorpusIconKind.personAdd,
                 'Crear tu cuenta',
                 '50 XP',
               ),
               _buildXpRow(
                 context,
-                CorpusIconKind.AddCircleOutline,
+                CorpusIconKind.addCircleOutline,
                 'Añadir un juego a tu biblioteca',
                 '5 XP',
               ),
               _buildXpRow(
                 context,
-                CorpusIconKind.EmojiEvents,
+                CorpusIconKind.emojiEvents,
                 'Completar (Terminar) un juego',
                 '20 XP',
               ),
               _buildXpRow(
                 context,
-                CorpusIconKind.RateReview,
+                CorpusIconKind.rateReview,
                 'Escribir una reseña',
                 '10 XP',
               ),
               _buildXpRow(
                 context,
-                CorpusIconKind.WorkspacePremium,
+                CorpusIconKind.workspacePremium,
                 'Desbloquear logros',
                 'Variable',
               ),
@@ -246,21 +246,26 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredAchievements = _allAchievements.where((ach) {
-      if (_searchQuery.isEmpty) return true;
-      final q = _searchQuery.toLowerCase();
-      final name = (ach['name'] as String).toLowerCase();
-      final originalName =
-          (ach['original_name'] as String?)?.toLowerCase() ?? '';
-      final description = (ach['description'] as String).toLowerCase();
-      return name.contains(q) ||
-          originalName.contains(q) ||
-          description.contains(q);
-    }).toList();
+    final q = _searchQuery.trim().toLowerCase();
+    final filteredAchievements = q.isEmpty
+        ? _allAchievements
+        : _allAchievements.where((ach) {
+            final name = (ach['name'] ?? '').toString().toLowerCase();
+            final originalName =
+                (ach['original_name'] ?? '').toString().toLowerCase();
+            final description =
+                (ach['description'] ?? '').toString().toLowerCase();
+            return name.contains(q) ||
+                originalName.contains(q) ||
+                description.contains(q);
+          }).toList();
+    final latestByGroup = AchievementUtils.latestUnlockedByGroup(
+      _unlockedAchievements,
+    );
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack),
+          icon: const CorpusTablerIcon(CorpusIconKind.arrowBack),
           onPressed: () =>
               AppNavigationController.instance.requestBack(context),
         ),
@@ -268,7 +273,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const CorpusTablerIcon(CorpusIconKind.HelpOutline),
+            icon: const CorpusTablerIcon(CorpusIconKind.helpOutline),
             tooltip: '¿Cómo ganar XP?',
             onPressed: _showXpInfoDialog,
           ),
@@ -286,10 +291,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       controller: _searchController,
                       decoration: InputDecoration(
                         hintText: 'Buscar logros...',
-                        prefixIcon: const CorpusTablerIcon(CorpusIconKind.Search),
+                        prefixIcon: const CorpusTablerIcon(CorpusIconKind.search),
                         suffixIcon: _searchQuery.isNotEmpty
                             ? IconButton(
-                                icon: const CorpusTablerIcon(CorpusIconKind.Clear),
+                                icon: const CorpusTablerIcon(CorpusIconKind.clear),
                                 onPressed: () {
                                   _searchController.clear();
                                   setState(() {
@@ -327,7 +332,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     ),
                     delegate: SliverChildBuilderDelegate((context, index) {
                       final achievement = filteredAchievements[index];
-                      final String aId = achievement['id'] as String;
+                      final String aId = achievement['id']?.toString() ?? '';
                       final String groupId =
                           AchievementUtils.extractSagaGroupId(aId);
                       final milestonesData =
@@ -336,40 +341,25 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             {'target': 1},
                           ];
                       final milestones = milestonesData
-                          .map((e) => e['target'] as int)
+                          .map((e) => (e['target'] as num?)?.toInt() ?? 1)
                           .toList();
                       final currentProgress = _sagaProgress[groupId] ?? 0;
+                      final unlockedDate =
+                          latestByGroup[groupId] ?? _unlockedAchievements[aId];
                       final isUnlocked =
-                          _unlockedAchievements.containsKey(
-                            achievement['id'],
-                          ) ||
-                          _unlockedAchievements.keys.any(
-                            (key) =>
-                                key == groupId || key.startsWith('${groupId}_'),
-                          ) ||
-                          (currentProgress >= milestones.first);
+                          unlockedDate != null ||
+                          (milestones.isNotEmpty &&
+                              currentProgress >= milestones.first);
                       final displayDescription = _getNextMilestoneDescription(
                         groupId,
                         currentProgress,
-                        achievement['description'] as String,
+                        achievement['description']?.toString() ?? '',
                       );
                       final int displayXp = _getNextMilestoneXp(
                         groupId,
                         currentProgress,
-                        (achievement['xp_reward'] as int?) ?? 0,
+                        (achievement['xp_reward'] as num?)?.toInt() ?? 0,
                       );
-                      DateTime? unlockedDate =
-                          _unlockedAchievements[achievement['id']];
-                      for (final entry in _unlockedAchievements.entries) {
-                        if (entry.key == groupId ||
-                            entry.key.startsWith('${groupId}_') ||
-                            entry.key == achievement['id']) {
-                          if (unlockedDate == null ||
-                              entry.value.isAfter(unlockedDate)) {
-                            unlockedDate = entry.value;
-                          }
-                        }
-                      }
 
                       final badgeStyle = AchievementUiUtils.resolveBadgeStyle(
                         achievement: achievement,
@@ -410,7 +400,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                       userId: widget.userId,
                                       achievementId: groupId,
                                       achievementName:
-                                          achievement['name'] as String,
+                                          achievement['name']?.toString() ?? '',
                                       companyId: companyId,
                                       collectionId: collectionId,
                                       franchiseId: franchiseId,
@@ -426,7 +416,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                     ),
                                   )
                                   .then((_) {
-                                    _controller.load();
+                                    if (mounted) _controller.load();
                                   });
                             }
                           },
@@ -440,13 +430,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                   children: [
                                     Builder(
                                       builder: (context) {
-                                        final milestones =
-                                            _sagaMilestones[groupId] ??
-                                            <Map<String, dynamic>>[
-                                              {'target': 1},
-                                            ];
-                                        final maxTarget =
-                                            milestones.last['target'] as int;
+                                        final maxTarget = milestonesData.isNotEmpty
+                                            ? ((milestonesData.last['target']
+                                                      as num?)
+                                                  ?.toInt() ??
+                                                1)
+                                            : 1;
                                         final current =
                                             _sagaProgress[groupId] ?? 0;
                                         final showCircle =
@@ -496,7 +485,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  achievement['name'] as String,
+                                  achievement['name']?.toString() ?? '',
                                   textAlign: TextAlign.center,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,

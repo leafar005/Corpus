@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 import '../utils/igdb_constants.dart';
 import '../utils/postgrest_utils.dart';
+import '../utils/storage_utils.dart';
 import 'auth_repository.dart';
 
 class ProfileData {
@@ -23,6 +24,7 @@ class ProfileData {
     required this.ratings,
     required this.hallOfFame,
     required this.friendsCount,
+    this.groupsCount = 0,
   });
 
   final Map<String, dynamic>? userProfile;
@@ -43,6 +45,7 @@ class ProfileData {
   final List<Map<String, dynamic>?> hallOfFame;
 
   final int friendsCount;
+  final int groupsCount;
 
   ProfileData copyWith({
     Map<String, dynamic>? userProfile,
@@ -59,6 +62,7 @@ class ProfileData {
     List<double>? ratings,
     List<Map<String, dynamic>?>? hallOfFame,
     int? friendsCount,
+    int? groupsCount,
   }) {
     return ProfileData(
       userProfile: userProfile ?? this.userProfile,
@@ -75,6 +79,7 @@ class ProfileData {
       ratings: ratings ?? this.ratings,
       hallOfFame: hallOfFame ?? this.hallOfFame,
       friendsCount: friendsCount ?? this.friendsCount,
+      groupsCount: groupsCount ?? this.groupsCount,
     );
   }
 }
@@ -209,6 +214,22 @@ class ProfileRepository {
     }
   }
 
+  /// Devuelve el número de colecciones personalizadas (`game_groups`) del usuario.
+  Future<int> fetchGroupsCount(String userId) async {
+    final safeUserId = requireValidUuid(userId, name: 'userId');
+    try {
+      final resp = await _client
+          .from('game_groups')
+          .select('id')
+          .eq('user_id', safeUserId)
+          .count(CountOption.exact);
+      return resp.count;
+    } catch (e) {
+      debugPrint('[ProfileRepository] Error contando colecciones: $e');
+      return 0;
+    }
+  }
+
   Future<ProfileData> fetchProfileData(
     String userId, {
     bool isOwnProfile = false,
@@ -270,6 +291,7 @@ class ProfileRepository {
           .eq('status', 'accepted')
           .or('requester_id.eq.$safeUserId,addressee_id.eq.$safeUserId')
           .count(CountOption.exact),
+      fetchGroupsCount(safeUserId),
     ]);
 
     final userProfile = results[0] is Map
@@ -286,6 +308,7 @@ class ProfileRepository {
         .toList();
     final rawHallOfFame = results[7] is List ? results[7] as List : const [];
     final friendsCount = (results[8] as PostgrestResponse).count;
+    final groupsCount = results[9] as int;
 
     final currentStatusByGame = <int, String>{};
     for (final ug in allUserGamesRaw.whereType<Map>()) {
@@ -371,6 +394,7 @@ class ProfileRepository {
       ratings: ratings,
       hallOfFame: _parseHallOfFame(rawHallOfFame),
       friendsCount: friendsCount,
+      groupsCount: groupsCount,
     );
   }
 
@@ -511,7 +535,7 @@ class ProfileRepository {
     return _parseHallOfFame(raw);
   }
 
-  /// Devuelve los juegos terminados (`beaten`) del usuario actual para el
+  /// Devuelve los juegos terminados (`beaten` o `completed`) del usuario actual para el
   /// selector del Salón de la Fama.
   Future<List<Map<String, dynamic>>> fetchBeatenGamesForHallOfFame() async {
     final userId = currentUserId;
@@ -520,7 +544,7 @@ class ProfileRepository {
         .from('user_games')
         .select('games($kGameCardColumns)')
         .eq('user_id', userId)
-        .eq('status', 'beaten')
+        .inFilter('status', const ['beaten', 'completed'])
         .order('updated_at', ascending: false)
         .limit(2000);
     return (res as List<dynamic>)
@@ -553,33 +577,50 @@ class ProfileRepository {
   }
 
   /// Sube una imagen de avatar o banner a Supabase Storage y devuelve su URL pública.
-  Future<String?> uploadProfileImage({
+  /// Lanza excepción si el usuario no está autenticado o falla la subida.
+  Future<String> uploadProfileImage({
     required String bucket,
     required Uint8List bytes,
     required String ext,
     String? contentType,
   }) async {
+    final userId = requireAuthenticatedUserId(_client);
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final filePath = '$userId/$timestamp.$ext';
+
+    await _client.storage
+        .from(bucket)
+        .uploadBinary(
+          filePath,
+          bytes,
+          fileOptions: FileOptions(
+            contentType: contentType ?? 'image/jpeg',
+            upsert: true,
+          ),
+        );
+
+    return _client.storage.from(bucket).getPublicUrl(filePath);
+  }
+
+  /// Elimina una imagen previa de perfil (`avatars` / `banners`) usando su URL pública.
+  /// Solo borra rutas bajo la carpeta del usuario autenticado (best-effort).
+  Future<void> deleteProfileImageByUrl({
+    required String bucket,
+    required String? publicUrl,
+  }) async {
+    if (publicUrl == null || publicUrl.trim().isEmpty) return;
+    final userId = currentUserId;
+    if (userId == null || userId.isEmpty) return;
+
+    final path = StorageUtils.extractBucketPath(publicUrl, bucket);
+    if (path == null || !path.startsWith('$userId/')) return;
+
     try {
-      final userId = currentUserId;
-      if (userId == null) return null;
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final filePath = '$userId/$timestamp.$ext';
-
-      await _client.storage
-          .from(bucket)
-          .uploadBinary(
-            filePath,
-            bytes,
-            fileOptions: FileOptions(
-              contentType: contentType ?? 'image/jpeg',
-              upsert: true,
-            ),
-          );
-
-      return _client.storage.from(bucket).getPublicUrl(filePath);
+      await _client.storage.from(bucket).remove([path]);
     } catch (e) {
-      debugPrint('[ProfileRepository] Error uploading image to $bucket: $e');
-      return null;
+      debugPrint(
+        '[ProfileRepository] Error removing previous $bucket image ($path): $e',
+      );
     }
   }
 

@@ -7,6 +7,8 @@ import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/models/models.dart';
 import '../../repositories/review_repository.dart';
+import '../../widgets/corpus_network_image.dart';
+import '../../widgets/design/corpus_search_field.dart';
 import '../../widgets/paginated_scroll_mixin.dart';
 import '../../theme/corpus_theme_extension.dart';
 
@@ -26,12 +28,14 @@ class ProfileReviewsTab extends StatefulWidget {
   final String userId;
   final Map<String, dynamic>? userData;
   final ScrollController scrollController;
+  final bool isActive;
 
   const ProfileReviewsTab({
     super.key,
     required this.userId,
     required this.userData,
     required this.scrollController,
+    this.isActive = true,
   });
 
   @override
@@ -45,6 +49,7 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
 
   final List<Map<String, dynamic>> _reviews = [];
   int _page = 0;
+  int _loadVersion = 0;
   bool _isInitialLoading = true;
   String? _error;
   String _searchQuery = '';
@@ -59,6 +64,18 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
   }
 
   @override
+  void didUpdateWidget(covariant ProfileReviewsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.userId != oldWidget.userId) {
+      _searchQuery = '';
+      _searchController.clear();
+      _refresh();
+    } else if (widget.isActive && !oldWidget.isActive && hasMore) {
+      triggerScrollCheck();
+    }
+  }
+
+  @override
   void dispose() {
     _debouncer.dispose();
     _searchController.dispose();
@@ -67,9 +84,16 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
   }
 
   @override
-  Future<void> loadMore() async {
-    if (isLoadingMore || !hasMore) return;
-    setState(() => isLoadingMore = true);
+  Future<void> loadMore() => _loadMoreInternal();
+
+  Future<void> _loadMoreInternal({bool fromRefresh = false}) async {
+    if (!fromRefresh && (!widget.isActive || isLoadingMore || !hasMore)) {
+      return;
+    }
+    final version = _loadVersion;
+    if (!fromRefresh) {
+      setState(() => isLoadingMore = true);
+    }
 
     try {
       final from = _page * _pageSize;
@@ -82,7 +106,7 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
         searchQuery: _searchQuery,
       );
 
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _reviews.addAll(newItems);
           _page++;
@@ -96,7 +120,7 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
       }
     } catch (e) {
       debugPrint('[CORPUS] Error cargando reseñas: $e');
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _error = 'No se pudieron cargar las reseñas.';
           isLoadingMore = false;
@@ -109,13 +133,15 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
 
   Future<void> _refresh() async {
     setState(() {
+      _loadVersion++;
       _reviews.clear();
       _page = 0;
       hasMore = true;
+      isLoadingMore = true;
       _isInitialLoading = true;
       _error = null;
     });
-    await loadMore();
+    await _loadMoreInternal(fromRefresh: true);
   }
 
   Future<void> _refreshInPlace() async {
@@ -123,18 +149,24 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
       await _refresh();
       return;
     }
+    final version = _loadVersion;
+    final loadedTarget = _page > 0 ? _page * _pageSize : _pageSize;
     try {
       final newItems = await _repo.fetchProfileReviewsPage(
         userId: widget.userId,
         from: 0,
-        to: _reviews.length - 1,
+        to: loadedTarget - 1,
         searchQuery: _searchQuery,
       );
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _reviews
             ..clear()
             ..addAll(newItems);
+          hasMore = newItems.length >= loadedTarget;
+          _page = newItems.isEmpty
+              ? 0
+              : (newItems.length / _pageSize).ceil();
         });
       }
     } catch (e) {
@@ -174,38 +206,17 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
   }
 
   Widget _buildSearchBar() {
-    return TextField(
+    return CorpusSearchField(
       controller: _searchController,
-      decoration: InputDecoration(
-        hintText: 'Buscar reseña por juego...',
-        prefixIcon: const CorpusTablerIcon(CorpusIconKind.Search),
-        suffixIcon: _searchQuery.isNotEmpty
-            ? IconButton(
-                icon: const CorpusTablerIcon(CorpusIconKind.Clear),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _searchQuery = '');
-                  _refresh();
-                },
-              )
-            : null,
-        border: OutlineInputBorder(
-          borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-          borderSide: BorderSide.none,
-        ),
-        filled: true,
-        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      ),
+      hint: 'Buscar reseña por juego...',
+      showClear: _searchQuery.isNotEmpty,
+      onClear: () {
+        setState(() => _searchQuery = '');
+        _refresh();
+      },
       onChanged: (value) {
         _debouncer.run(() {
+          if (!mounted) return;
           setState(() => _searchQuery = value.trim());
           _refresh();
         });
@@ -284,29 +295,25 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
               Container(
                 width: 56,
                 height: 78,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(6),
                   color: Theme.of(context).primaryColorDark,
-                  image: coverUrl.isNotEmpty
-                      ? DecorationImage(
-                          image: ResizeImage.resizeIfNeeded(
-                            168,
-                            null,
-                            NetworkImage(coverUrl),
-                          ),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
                 ),
-                child: coverUrl.isEmpty
-                    ? CorpusTablerIcon(
-                        CorpusIconKind.VideogameAsset,
+                child: coverUrl.isNotEmpty
+                    ? CorpusNetworkImage(
+                        url: coverUrl,
+                        width: 56,
+                        height: 78,
+                        fit: BoxFit.cover,
+                      )
+                    : CorpusTablerIcon(
+                        CorpusIconKind.videogameAsset,
                         size: 18,
                         color: Theme.of(
                           context,
                         ).colorScheme.onSurface.withValues(alpha: 0.4),
-                      )
-                    : null,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -327,7 +334,7 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
                         ),
                         if (rating > 0) ...[
                           CorpusTablerIcon(
-                            CorpusIconKind.Star,
+                            CorpusIconKind.star,
                             size: 14,
                             color: Theme.of(context).colorScheme.secondary,
                           ),
@@ -361,7 +368,7 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
                     Row(
                       children: [
                         CorpusTablerIcon(
-                          CorpusIconKind.ThumbUpAltOutlined,
+                          CorpusIconKind.thumbUpAltOutlined,
                           size: 14,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -377,7 +384,7 @@ class _ProfileReviewsTabState extends State<ProfileReviewsTab>
                         ),
                         const SizedBox(width: 12),
                         CorpusTablerIcon(
-                          CorpusIconKind.ChatBubbleOutline,
+                          CorpusIconKind.chatBubbleOutline,
                           size: 14,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),

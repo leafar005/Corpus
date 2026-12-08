@@ -118,14 +118,16 @@ class ProfileMobileHeader extends StatelessWidget {
                 const SizedBox(height: nameHandleGap),
                 Row(
                   children: [
-                    Text(
-                      '@$username',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: handleFontSize,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        height: 1.1,
+                    Flexible(
+                      child: Text(
+                        '@$username',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: handleFontSize,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          height: 1.1,
+                        ),
                       ),
                     ),
                     if (profile != null && profile.id.isNotEmpty)
@@ -170,12 +172,14 @@ class MobileProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   final double topPadding;
   final bool hasCurrentlyPlaying;
+  final Object? rebuildKey;
   final Widget Function(double collapseProgress) profileBuilder;
   final Widget Function() tabBarBuilder;
 
   MobileProfileHeaderDelegate({
     required this.topPadding,
     this.hasCurrentlyPlaying = false,
+    this.rebuildKey,
     required this.profileBuilder,
     required this.tabBarBuilder,
   });
@@ -227,9 +231,14 @@ class MobileProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant MobileProfileHeaderDelegate oldDelegate) {
-    return oldDelegate.topPadding != topPadding ||
-        oldDelegate.hasCurrentlyPlaying != hasCurrentlyPlaying ||
-        oldDelegate.profileBuilder != profileBuilder ||
+    if (oldDelegate.topPadding != topPadding ||
+        oldDelegate.hasCurrentlyPlaying != hasCurrentlyPlaying) {
+      return true;
+    }
+    if (rebuildKey != null || oldDelegate.rebuildKey != null) {
+      return oldDelegate.rebuildKey != rebuildKey;
+    }
+    return oldDelegate.profileBuilder != profileBuilder ||
         oldDelegate.tabBarBuilder != tabBarBuilder;
   }
 }

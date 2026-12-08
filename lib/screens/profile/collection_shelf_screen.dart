@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/routes/app_navigation_controller.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_section_title.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import '../../repositories/collection_repository.dart';
 
 import '../my_games/collection_tab.dart';
@@ -20,8 +24,24 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
   final _tabKey = GlobalKey<CollectionTabState>();
   late final CollectionRepository _repo =
       widget.repository ?? CollectionRepository();
+  StreamSubscription<dynamic>? _authSub;
+  bool _isTabLoading = true;
 
   String? get _userId => _repo.currentUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSub = _repo.onAuthEvent.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
 
   Future<void> _reload() => _tabKey.currentState?.reload() ?? Future.value();
 
@@ -31,12 +51,15 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mi Estantería'),
+        leading: BackButton(
+          onPressed: () => AppNavigationController.instance.requestBack(context),
+        ),
+        title: const CorpusScreenTitle('Mi Estantería'),
         actions: [
           IconButton(
-            icon: const CorpusTablerIcon(CorpusIconKind.Refresh),
+            icon: const CorpusTablerIcon(CorpusIconKind.refresh),
             tooltip: 'Recargar',
-            onPressed: _tabKey.currentState?.isLoading == true ? null : _reload,
+            onPressed: _isTabLoading ? null : _reload,
           ),
         ],
       ),
@@ -64,7 +87,7 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CorpusTablerIcon(
-                      CorpusIconKind.Shelves,
+                      CorpusIconKind.shelves,
                       size: 64,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -88,6 +111,11 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
                     userId: userId,
                     showInlineActions: false,
                     horizontalPadding: 20,
+                    onLoadingChanged: (loading) {
+                      if (mounted && _isTabLoading != loading) {
+                        setState(() => _isTabLoading = loading);
+                      }
+                    },
                   ),
                 ],
               ),

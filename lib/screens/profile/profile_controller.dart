@@ -27,6 +27,7 @@ class ProfileController extends SafeChangeNotifier {
   String? get currentUserId => _repo.currentUserId;
 
   StreamSubscription<CorpusAuthChangeEvent>? _authSub;
+  int _fetchVersion = 0;
 
   bool isLoading = true;
   bool hasError = false;
@@ -52,6 +53,9 @@ class ProfileController extends SafeChangeNotifier {
   List<Map<String, dynamic>?> hallOfFame = List.filled(5, null);
   List<Game?> typedHallOfFame = List.filled(5, null);
   int friendsCount = 0;
+  int groupsCount = 0;
+
+  bool get hasGroups => groupsCount > 0;
 
   List<Map<String, dynamic>> stories = [];
 
@@ -98,6 +102,7 @@ class ProfileController extends SafeChangeNotifier {
         hallOfFame = List.filled(5, null);
         typedHallOfFame = List.filled(5, null);
         friendsCount = 0;
+        groupsCount = 0;
         stories = [];
         hasError = false;
         errorMessage = null;
@@ -134,20 +139,41 @@ class ProfileController extends SafeChangeNotifier {
     super.dispose();
   }
 
-  Future<void> fetchProfileData() async {
+  Future<void> fetchProfileData({bool showLoading = false}) async {
     final currentUserId = _repo.currentUserId;
     final targetUserId = userId ?? currentUserId;
     if (targetUserId == null) {
       isLoading = false;
+      hasError = false;
       notify();
       return;
     }
 
+    final version = ++_fetchVersion;
+    if (showLoading || hasError) {
+      isLoading = true;
+      hasError = false;
+      errorMessage = null;
+      notify();
+    }
+
     try {
-      final data = await _repo.fetchProfileData(
-        targetUserId,
-        isOwnProfile: userId == null,
-      );
+      final results = await Future.wait<dynamic>([
+        _repo.fetchProfileData(
+          targetUserId,
+          isOwnProfile: isOwnProfile,
+        ),
+        if (currentUserId != null)
+          _activityRepo
+              .fetchRecentStoriesForUsers([targetUserId])
+              .catchError((Object e) {
+                debugPrint('[ProfileController] fetchRecentStories error: $e');
+                return <String, List<Map<String, dynamic>>>{};
+              }),
+      ]);
+      if (isDisposed || version != _fetchVersion) return;
+
+      final data = results[0] as ProfileData;
       userProfile = data.userProfile;
       typedUserProfile = data.userProfile != null
           ? UserProfile.fromMap(data.userProfile!)
@@ -183,30 +209,54 @@ class ProfileController extends SafeChangeNotifier {
           .map((g) => g != null ? Game.fromMap(g) : null)
           .toList(growable: false);
       friendsCount = data.friendsCount;
+      groupsCount = data.groupsCount;
       hasError = false;
       errorMessage = null;
 
-      if (currentUserId != null) {
-        final recentStoriesMap = await _activityRepo.fetchRecentStoriesForUsers(
-          [targetUserId],
-        );
+      if (currentUserId != null && results.length > 1) {
+        final recentStoriesMap =
+            results[1] as Map<String, List<Map<String, dynamic>>>;
         stories = recentStoriesMap[targetUserId] ?? [];
         if (stories.isNotEmpty) {
           final viewedIds = await _activityRepo.fetchViewedStoryIds(
             userId: currentUserId,
-            activityIds: stories.map((e) => e['id'] as String).toList(),
+            activityIds: stories
+                .map((e) => e['id']?.toString() ?? '')
+                .where((id) => id.isNotEmpty)
+                .toList(),
           );
-          (_session ?? SessionState.instance).markStoriesViewedLocal(viewedIds);
+          if (isDisposed || version != _fetchVersion) return;
+          final session = _session ?? SessionState.instance;
+          if (!session.isDisposed) {
+            session.markStoriesViewedLocal(viewedIds);
+          }
         }
+      } else {
+        stories = [];
       }
     } catch (e, st) {
       debugPrint(
         '[ProfileController] Error cargando perfil EXACTO: ${e.runtimeType} - $e\n$st',
       );
+      if (isDisposed || version != _fetchVersion) return;
       hasError = true;
       errorMessage = e.toString();
     } finally {
-      isLoading = false;
+      if (!isDisposed && version == _fetchVersion) {
+        isLoading = false;
+        notify();
+      }
+    }
+  }
+
+  /// Actualiza únicamente el recuento de colecciones para sincronizar la visibilidad de la pestaña.
+  Future<void> refreshGroupsCount() async {
+    final targetUserId = userId ?? _repo.currentUserId;
+    if (targetUserId == null) return;
+    final count = await _repo.fetchGroupsCount(targetUserId);
+    if (isDisposed) return;
+    if (count != groupsCount) {
+      groupsCount = count;
       notify();
     }
   }

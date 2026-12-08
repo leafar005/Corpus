@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/state/session_state.dart';
-import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/design/corpus_empty_state.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 
 import '../../../repositories/collection_repository.dart';
 import '../../../utils/shelf_platforms.dart';
@@ -46,8 +47,10 @@ class BulkAddToShelfSheet extends StatefulWidget {
 class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
   String? _platformId;
   List<LibraryGameOption>? _options;
+  List<LibraryGameOption> _filtered = const [];
   bool _loading = true;
   bool _saving = false;
+  String? _error;
   String _query = '';
   bool _hideAlreadyOnShelf = true;
   bool _filterByCatalogPlatform = true;
@@ -59,27 +62,8 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
     _loadLibrary();
   }
 
-  Future<void> _loadLibrary() async {
-    setState(() => _loading = true);
-    try {
-      final options = await widget.repository.fetchLibraryForShelf(
-        widget.userId,
-      );
-      if (mounted) {
-        setState(() {
-          _options = options;
-          _loading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  List<LibraryGameOption> get _filtered {
-    final list = _options ?? [];
-    var result = list;
-
+  List<LibraryGameOption> _eligibleForPlatformFilters() {
+    var result = _options ?? const <LibraryGameOption>[];
     if (_platformId != null && _filterByCatalogPlatform) {
       result = result
           .where(
@@ -90,27 +74,63 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
           )
           .toList();
     }
-
-    if (_query.trim().isNotEmpty) {
-      final q = _query.toLowerCase();
-      result = result
-          .where((o) => o.game.title.toLowerCase().contains(q))
-          .toList();
-    }
-
     if (_platformId != null && _hideAlreadyOnShelf) {
       result = result
           .where((o) => !o.ownedPlatforms.contains(_platformId))
           .toList();
     }
-
     return result;
+  }
+
+  void _recomputeFiltered({bool pruneHiddenSelection = false}) {
+    final eligible = _eligibleForPlatformFilters();
+    if (pruneHiddenSelection) {
+      final eligibleIds = eligible.map((o) => o.game.igdbId).toSet();
+      _selectedGameIds.retainAll(eligibleIds);
+    }
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) {
+      _filtered = eligible;
+      return;
+    }
+    _filtered = eligible
+        .where((o) => o.game.title.toLowerCase().contains(q))
+        .toList();
+  }
+
+  Future<void> _loadLibrary() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final options = await widget.repository.fetchLibraryForShelf(
+        widget.userId,
+      );
+      if (mounted) {
+        setState(() {
+          _options = options;
+          _recomputeFiltered();
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[BulkAddToShelfSheet] Error loading library: $e');
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo cargar tu biblioteca.';
+          _loading = false;
+        });
+      }
+    }
   }
 
   void _applySmartSelectionForPlatform(String platformId) {
     _selectedGameIds.clear();
-    for (final option in _options ?? []) {
-      if (option.ownedPlatforms.contains(platformId)) continue;
+    for (final option in _options ?? const <LibraryGameOption>[]) {
+      if (_hideAlreadyOnShelf && option.ownedPlatforms.contains(platformId)) {
+        continue;
+      }
       if (_filterByCatalogPlatform &&
           !ShelfPlatforms.gameMatchesShelfPlatform(
             option.game.platforms,
@@ -128,6 +148,7 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
     setState(() {
       _platformId = platformId;
       _applySmartSelectionForPlatform(platformId);
+      _recomputeFiltered();
     });
   }
 
@@ -229,36 +250,21 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
                     ),
                     if (_platformId != null) ...[
                       const SizedBox(height: 12),
-                      Builder(
-                        builder: (context) {
-                          final ext = CorpusThemeExtension.of(context);
-                          final searchBorder = OutlineInputBorder(
-                            borderRadius: ext.radiusMedium,
-                            borderSide: BorderSide.none,
-                          );
-                          return TextField(
-                            decoration: InputDecoration(
-                              hintText: 'Buscar en tu biblioteca…',
-                              prefixIcon: const CorpusTablerIcon(
-                                CorpusIconKind.Search,
-                                size: 20,
-                              ),
-                              border: searchBorder,
-                              enabledBorder: searchBorder,
-                              focusedBorder: searchBorder,
-                              filled: true,
-                              fillColor: Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              suffixText: platform?.shortLabel,
-                            ),
-                            onChanged: (v) => setState(() => _query = v),
-                          );
+                      CorpusSearchField(
+                        hint: 'Buscar en tu biblioteca…',
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        suffixText: platform?.shortLabel,
+                        onChanged: (v) {
+                          final trimmed = v.trim();
+                          if (trimmed == _query) return;
+                          setState(() {
+                            _query = trimmed;
+                            _recomputeFiltered();
+                          });
                         },
                       ),
                       const SizedBox(height: 8),
@@ -274,13 +280,16 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
                               if (_platformId != null) {
                                 _applySmartSelectionForPlatform(_platformId!);
                               }
+                              _recomputeFiltered(pruneHiddenSelection: true);
                             }),
                           ),
                           FilterChip(
                             label: const Text('Ocultar en estantería'),
                             selected: _hideAlreadyOnShelf,
-                            onSelected: (v) =>
-                                setState(() => _hideAlreadyOnShelf = v),
+                            onSelected: (v) => setState(() {
+                              _hideAlreadyOnShelf = v;
+                              _recomputeFiltered(pruneHiddenSelection: true);
+                            }),
                           ),
                         ],
                       ),
@@ -335,6 +344,15 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
       return const Center(child: CircularProgressIndicator());
     }
 
+    if (_error != null) {
+      return CorpusEmptyState(
+        icon: CorpusIconKind.errorOutline,
+        title: _error!,
+        actionLabel: 'Reintentar',
+        onAction: _loadLibrary,
+      );
+    }
+
     if (_filtered.isEmpty) {
       return Center(
         child: Text(
@@ -354,6 +372,7 @@ class _BulkAddToShelfSheetState extends State<BulkAddToShelfSheet> {
 
     return ListView.builder(
       controller: scrollController,
+      itemExtent: 72,
       itemCount: _filtered.length,
       itemBuilder: (context, index) {
         final option = _filtered[index];
@@ -450,7 +469,7 @@ class _PlatformSelector extends StatelessWidget {
                     ],
                   ),
                 ),
-                const CorpusTablerIcon(CorpusIconKind.ExpandMore),
+                const CorpusTablerIcon(CorpusIconKind.expandMore),
               ],
             ),
           ),
@@ -460,7 +479,7 @@ class _PlatformSelector extends StatelessWidget {
 
     return OutlinedButton.icon(
       onPressed: () => _openPlatformList(context),
-      icon: const CorpusTablerIcon(CorpusIconKind.SportsEsports),
+      icon: const CorpusTablerIcon(CorpusIconKind.sportsEsports),
       label: const Text('Elegir plataforma'),
     );
   }
@@ -542,7 +561,7 @@ class _PlatformListSheet extends StatelessWidget {
                       ),
                       title: Text(platform.label),
                       trailing: selectedId == platform.id
-                          ? CorpusTablerIcon(CorpusIconKind.CheckCircle,
+                          ? CorpusTablerIcon(CorpusIconKind.checkCircle,
                               color: Theme.of(context).colorScheme.primary,
                             )
                           : null,
@@ -566,18 +585,21 @@ class _PlatformMiniIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fallback = CorpusTablerIcon(
+      platform.fallbackIcon ?? CorpusIconKind.sportsEsports,
+      size: 16,
+      color: platform.textColor,
+    );
     if (platform.iconAsset != null) {
       return Image.asset(
         platform.iconAsset!,
         width: 18,
         height: 18,
         color: platform.textColor,
+        errorBuilder: (_, _, _) => fallback,
       );
     }
-    return CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.SportsEsports,
-      size: 16,
-      color: platform.textColor,
-    );
+    return fallback;
   }
 }
 
@@ -595,10 +617,16 @@ class _CoverThumb extends StatelessWidget {
         width: 36,
         height: 48,
         child: url.isNotEmpty
-            ? CorpusNetworkImage(url: url, fit: BoxFit.cover)
+            ? CorpusNetworkImage(
+                url: url,
+                width: 36,
+                height: 48,
+                cacheWidth: 120,
+                fit: BoxFit.cover,
+              )
             : ColoredBox(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: const CorpusTablerIcon(CorpusIconKind.VideogameAsset, size: 18),
+                child: const CorpusTablerIcon(CorpusIconKind.videogameAsset, size: 18),
               ),
       ),
     );

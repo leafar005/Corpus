@@ -11,6 +11,7 @@ import '../../state/session_state.dart';
 import '../../widgets/paginated_scroll_mixin.dart';
 import '../library/filter_screen.dart';
 import '../../theme/corpus_theme_extension.dart';
+import '../../widgets/design/corpus_search_field.dart';
 
 /// Pestaña "Juegos" del perfil: feed de juegos del usuario
 /// con scroll infinito y carga paginada.
@@ -26,6 +27,7 @@ class ProfileGamesGridTab extends StatefulWidget {
   final VoidCallback onReturn;
   final ScrollController scrollController;
   final ProfileRepository? profileRepository;
+  final bool isActive;
 
   const ProfileGamesGridTab({
     super.key,
@@ -35,10 +37,23 @@ class ProfileGamesGridTab extends StatefulWidget {
     required this.onReturn,
     required this.scrollController,
     this.profileRepository,
+    this.isActive = true,
   });
 
   @override
   State<ProfileGamesGridTab> createState() => _ProfileGamesGridTabState();
+}
+
+class _ParsedProfileGame {
+  final Game game;
+  final double rating;
+  final int? gameId;
+
+  const _ParsedProfileGame({
+    required this.game,
+    required this.rating,
+    required this.gameId,
+  });
 }
 
 class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
@@ -48,7 +63,7 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
   late final ProfileRepository _profileRepo =
       widget.profileRepository ?? ProfileRepository();
 
-  final List<Map<String, dynamic>> _games = [];
+  final List<_ParsedProfileGame> _games = [];
   int _page = 0;
   int _loadVersion = 0;
   bool _isInitialLoading = true;
@@ -81,6 +96,8 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
     if (widget.status != oldWidget.status || widget.userId != oldWidget.userId) {
       _currentStatus = widget.status ?? 'beaten';
       _refresh();
+    } else if (widget.isActive && !oldWidget.isActive && hasMore) {
+      triggerScrollCheck();
     }
   }
 
@@ -98,21 +115,31 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
       _games.clear();
       _page = 0;
       hasMore = true;
-      isLoadingMore = false;
+      isLoadingMore = true;
       _isInitialLoading = true;
       _error = null;
       _completionTypeMap = {};
       _cachedPlatinoGameIds = null;
     });
-    await loadMore();
+    await _loadMoreInternal(fromRefresh: true);
   }
 
   @override
-  Future<void> loadMore() async {
-    if (isLoadingMore || !hasMore) return;
+  Future<void> loadMore() => _loadMoreInternal();
+
+  Future<void> _loadMoreInternal({bool fromRefresh = false}) async {
+    if (!fromRefresh && (!widget.isActive || isLoadingMore || !hasMore)) {
+      return;
+    }
     final version = _loadVersion;
-    setState(() => isLoadingMore = true);
+    if (!fromRefresh) {
+      setState(() => isLoadingMore = true);
+    }
     try {
+      final shouldLoadCompletions =
+          _page == 0 &&
+          _currentStatus != 'wishlist' &&
+          _currentStatus != 'to_play';
       final result = await _profileRepo.fetchProfileGamesPage(
         userId: widget.userId,
         status: _currentStatus,
@@ -128,10 +155,26 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
         page: _page,
         pageSize: _pageSize,
         cachedPlatinoIds: _cachedPlatinoGameIds,
-        loadCompletionTypes: _page == 0,
+        loadCompletionTypes: shouldLoadCompletions,
       );
 
       if (mounted && version == _loadVersion) {
+        final parsed = <_ParsedProfileGame>[];
+        for (final item in result.items) {
+          final rawGame = item['games'];
+          if (rawGame is! Map) continue;
+          final rating = (item['rating'] as num? ?? 0).toDouble();
+          final gameMap = Map<String, dynamic>.from(rawGame);
+          gameMap['user_rating'] = rating;
+          gameMap['is_steam_only'] = item['is_steam_only'];
+          parsed.add(
+            _ParsedProfileGame(
+              game: Game.fromMap(gameMap),
+              rating: rating,
+              gameId: (item['game_id'] as num?)?.toInt(),
+            ),
+          );
+        }
         setState(() {
           if (result.cachedPlatinoIds != null) {
             _cachedPlatinoGameIds = result.cachedPlatinoIds;
@@ -139,7 +182,7 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
           if (result.completionTypeMap != null) {
             _completionTypeMap = result.completionTypeMap!;
           }
-          _games.addAll(result.items);
+          _games.addAll(parsed);
           _page++;
           hasMore = result.hasMore;
           isLoadingMore = false;
@@ -211,38 +254,17 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: TextField(
+          child: CorpusSearchField(
             controller: _searchController,
-            decoration: InputDecoration(
-              hintText: 'Buscar juego...',
-              prefixIcon: const CorpusTablerIcon(CorpusIconKind.Search),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const CorpusTablerIcon(CorpusIconKind.Clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                        _refresh();
-                      },
-                    )
-                  : null,
-              border: OutlineInputBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                borderSide: BorderSide.none,
-              ),
-              filled: true,
-              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-            ),
+            hint: 'Buscar juego...',
+            showClear: _searchQuery.isNotEmpty,
+            onClear: () {
+              setState(() => _searchQuery = '');
+              _refresh();
+            },
             onChanged: (value) {
               _debouncer.run(() {
+                if (!mounted) return;
                 setState(() => _searchQuery = value.trim());
                 _refresh();
               });
@@ -256,7 +278,7 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
           offset: const Offset(0, 0),
           child: FilledButton.icon(
             onPressed: _openFilters,
-            icon: const CorpusTablerIcon(CorpusIconKind.Tune),
+            icon: const CorpusTablerIcon(CorpusIconKind.tune),
             label: const Text('Filtros'),
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(
@@ -325,7 +347,7 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
     if (_isInitialLoading) {
       return SliverToBoxAdapter(
         child: Container(
-          height: MediaQuery.of(context).size.height,
+          height: MediaQuery.sizeOf(context).height,
           alignment: Alignment.center,
           child: const CircularProgressIndicator(),
         ),
@@ -335,7 +357,7 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
     if (_games.isEmpty) {
       return SliverToBoxAdapter(
         child: Container(
-          height: MediaQuery.of(context).size.height,
+          height: MediaQuery.sizeOf(context).height,
           alignment: Alignment.center,
           child: Padding(
             padding: const EdgeInsets.all(32.0),
@@ -372,25 +394,19 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
                   ),
                 );
               }
-              final item = _games[index];
-              final gameData = item['games'] as Map<String, dynamic>;
-              final rating = (item['rating'] ?? 0).toDouble();
-              gameData['user_rating'] = rating;
-              gameData['is_steam_only'] = item['is_steam_only'];
-
-              // Extraer completion_type del mapa cargado en loadMore
-              final gameId = item['game_id'] as int?;
-              final completionType = gameId != null
-                  ? _completionTypeMap[gameId]
+              final entry = _games[index];
+              final completionType = entry.gameId != null
+                  ? _completionTypeMap[entry.gameId]
                   : null;
 
               return GameCard(
-                game: Game.fromMap(gameData),
+                game: entry.game,
                 isInLibrary: true,
-                userRating: rating,
+                userRating: entry.rating,
                 showMetacriticBadge: _filters.sortBy == 'metacritic_score',
                 completionType: completionType,
                 onReturn: () {
+                  if (!mounted) return;
                   widget.onReturn();
                   _refresh();
                 },
@@ -406,7 +422,7 @@ class _ProfileGamesGridTabState extends State<ProfileGamesGridTab>
         slivers: [
           grid,
           SliverToBoxAdapter(
-            child: SizedBox(height: MediaQuery.of(context).size.height),
+            child: SizedBox(height: MediaQuery.sizeOf(context).height),
           ),
         ],
       );

@@ -148,7 +148,7 @@ void main() {
             expect(
               find.descendant(
                 of: friendProfile,
-                matching: harness.findCorpusIcon(CorpusIconKind.Settings),
+                matching: harness.findCorpusIcon(CorpusIconKind.settings),
               ),
               findsNothing,
             );

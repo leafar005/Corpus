@@ -187,21 +187,28 @@ class ProfileGamesOverview extends StatelessWidget {
     BuildContext context,
     List<UserGame> games,
   ) {
+    const double carouselHeight = 190.0;
+    const double verticalPadding = 15.0;
+    const double rightMargin = 12.0;
+    const itemExtent =
+        (carouselHeight - verticalPadding * 2) * IgdbConstants.coverAspectRatio +
+        rightMargin;
     return SizedBox(
-      height: 190,
+      height: carouselHeight,
       child: ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 15.0),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16.0,
+          vertical: verticalPadding,
+        ),
         clipBehavior: Clip.none,
         scrollDirection: Axis.horizontal,
+        itemExtent: itemExtent,
         itemCount: games.length,
         itemBuilder: (context, index) {
           final entry = games[index];
           return Padding(
-            padding: const EdgeInsets.only(right: 12.0),
-            child: AspectRatio(
-              aspectRatio: IgdbConstants.coverAspectRatio,
-              child: _buildGameCard(entry),
-            ),
+            padding: const EdgeInsets.only(right: rightMargin),
+            child: _buildGameCard(entry),
           );
         },
       ),

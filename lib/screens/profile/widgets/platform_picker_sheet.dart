@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
-import 'package:corpus/services/igdb_service.dart';
 import 'package:corpus/state/session_state.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
@@ -70,29 +69,21 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
       _selected = widget.suggestedPlatforms.toSet();
     }
     if (_gamePlatforms.isEmpty && widget.gameId != null && widget.gameId! > 0) {
-      _resolveMissingPlatforms(widget.gameId!);
+      _resolvingPlatforms = true;
+      unawaited(_resolveMissingPlatforms(widget.gameId!));
     }
   }
 
   Future<void> _resolveMissingPlatforms(int gameId) async {
-    setState(() => _resolvingPlatforms = true);
     try {
-      final igdbGame = await IGDBService.getGameById(gameId);
-      if (igdbGame != null && igdbGame['platforms'] is List) {
-        final names = (igdbGame['platforms'] as List)
-            .map((p) => p is Map ? p['name']?.toString() ?? '' : p.toString())
-            .where((s) => s.isNotEmpty)
-            .toList();
-        if (names.isNotEmpty) {
-          _gamePlatforms = names;
-          // Persistir en Supabase para futuras consultas
-          unawaited(
-            CollectionRepository().cacheResolvedGamePlatforms(gameId, names),
-          );
-        }
+      final names = await CollectionRepository().resolveAndCacheGamePlatforms(
+        gameId,
+      );
+      if (mounted && names.isNotEmpty) {
+        _gamePlatforms = names;
       }
-    } catch (_) {
-      // Si falla IGDB, mantenemos la lista actual
+    } catch (e) {
+      debugPrint('[PlatformPickerSheet] Error resolving platforms: $e');
     } finally {
       if (mounted) {
         setState(() => _resolvingPlatforms = false);
@@ -167,7 +158,7 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    CorpusTablerIcon(CorpusIconKind.LightbulbOutline,
+                    CorpusTablerIcon(CorpusIconKind.lightbulbOutline,
                       size: 16,
                       color: Theme.of(context).colorScheme.primary,
                     ),
@@ -323,13 +314,13 @@ class _PlatformIcon extends StatelessWidget {
         width: 20,
         height: 20,
         color: platform.textColor,
-        errorBuilder: (_, _, _) => CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.SportsEsports,
+        errorBuilder: (_, _, _) => CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.sportsEsports,
           size: 18,
           color: platform.textColor,
         ),
       );
     }
-    return CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.SportsEsports,
+    return CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.sportsEsports,
       size: 18,
       color: platform.textColor,
     );
@@ -343,6 +334,7 @@ Future<bool> pickAndSavePlatforms({
   required String userId,
   required LibraryGameOption option,
 }) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
   final result = await showPlatformPickerSheet(
     context: context,
     gameTitle: option.game.title,
@@ -354,10 +346,20 @@ Future<bool> pickAndSavePlatforms({
 
   if (result == null) return false;
 
-  await repository.setPlatformsForGame(
-    userId: userId,
-    gameId: option.game.igdbId,
-    selectedPlatforms: result,
-  );
-  return true;
+  try {
+    await repository.setPlatformsForGame(
+      userId: userId,
+      gameId: option.game.igdbId,
+      selectedPlatforms: result,
+    );
+    return true;
+  } catch (e) {
+    debugPrint('[PlatformPickerSheet] Error saving platforms: $e');
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text('No se pudieron guardar las plataformas.'),
+      ),
+    );
+    return false;
+  }
 }

@@ -24,6 +24,7 @@ class AchievementsController extends SafeChangeNotifier {
 
   bool isLoading = true;
   int currentXp = 0;
+  int _loadEpoch = 0;
   List<Map<String, dynamic>> allAchievements = [];
   Map<String, DateTime> unlockedAchievements = {};
   Map<String, int> sagaProgress = {};
@@ -33,13 +34,16 @@ class AchievementsController extends SafeChangeNotifier {
 
   /// Carga en paralelo todas las queries y procesa los resultados.
   Future<void> load() async {
+    final epoch = ++_loadEpoch;
     isLoading = true;
-    currentXp = initialXp;
+    currentXp = currentXp > 0 ? currentXp : initialXp;
     notify();
 
     try {
       final data = await _repo.fetchAll(userId);
+      if (epoch != _loadEpoch || isDisposed) return;
 
+      initialXp = data.xp;
       currentXp = data.xp;
 
       final beatenList = AchievementUtils.deduplicateLibraryItems(
@@ -64,10 +68,10 @@ class AchievementsController extends SafeChangeNotifier {
       final sorted = grouped.values.toList();
       sorted.sort((a, b) {
         final String gIdA = AchievementUtils.extractSagaGroupId(
-          a['id'] as String,
+          a['id']?.toString() ?? '',
         );
         final String gIdB = AchievementUtils.extractSagaGroupId(
-          b['id'] as String,
+          b['id']?.toString() ?? '',
         );
         final int progA = progress[gIdA] ?? 0;
         final int progB = progress[gIdB] ?? 0;
@@ -82,17 +86,21 @@ class AchievementsController extends SafeChangeNotifier {
             [
               {'target': 1},
             ];
-        final int maxA = msA.last['target'] as int;
-        final int maxB = msB.last['target'] as int;
+        final int maxA = msA.isNotEmpty
+            ? ((msA.last['target'] as num?)?.toInt() ?? 1)
+            : 1;
+        final int maxB = msB.isNotEmpty
+            ? ((msB.last['target'] as num?)?.toInt() ?? 1)
+            : 1;
 
         final bool unlockedA =
-            data.unlocked.containsKey(a['id']) ||
+            data.unlocked.containsKey(a['id']?.toString() ?? '') ||
             data.unlocked.keys.any(
               (k) => k == gIdA || k.startsWith('${gIdA}_'),
             ) ||
             progA >= maxA;
         final bool unlockedB =
-            data.unlocked.containsKey(b['id']) ||
+            data.unlocked.containsKey(b['id']?.toString() ?? '') ||
             data.unlocked.keys.any(
               (k) => k == gIdB || k.startsWith('${gIdB}_'),
             ) ||
@@ -126,10 +134,14 @@ class AchievementsController extends SafeChangeNotifier {
       isLoading = false;
     } catch (e) {
       debugPrint('[AchievementsController] Error: $e');
-      isLoading = false;
+      if (epoch == _loadEpoch && !isDisposed) {
+        isLoading = false;
+      }
     }
 
-    notify();
+    if (epoch == _loadEpoch && !isDisposed) {
+      notify();
+    }
   }
 
   /// Delegación a [AchievementUtils.calculateSagaProgress] mantenida por

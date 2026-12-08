@@ -111,17 +111,32 @@ class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
     if (appId == null) return const SizedBox.shrink();
 
     // Pulse animation logic could go here, or we just keep it simple with colors
-    return GestureDetector(
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
       onTap: () async {
         try {
           // Find if we have the game in our db
           final res = await _reviewRepo.fetchCatalogGameBySteamAppId(appId);
 
-          if (res != null && context.mounted) {
+          if (!context.mounted) return;
+          if (res != null) {
             context.pushGameDetails(Game.fromMap(res));
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('No se encontró el juego en el catálogo.'),
+              ),
+            );
           }
         } catch (e) {
           debugPrint('[CurrentlyPlayingBadge] Error opening game details: $e');
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No se pudo abrir la ficha del juego.'),
+            ),
+          );
         }
       },
       child: Container(
@@ -131,7 +146,7 @@ class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CorpusTablerIcon(CorpusIconKind.VideogameAsset,
+            CorpusTablerIcon(CorpusIconKind.videogameAsset,
               size: widget.compact ? 14 : 18,
               color: Colors.greenAccent[400],
             ),
@@ -148,24 +163,9 @@ class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
                       ? null
                       : const [
                           Shadow(
-                            offset: Offset(-1, -1),
-                            color: Colors.black,
-                            blurRadius: 2,
-                          ),
-                          Shadow(
-                            offset: Offset(1, -1),
-                            color: Colors.black,
-                            blurRadius: 2,
-                          ),
-                          Shadow(
-                            offset: Offset(1, 1),
-                            color: Colors.black,
-                            blurRadius: 2,
-                          ),
-                          Shadow(
-                            offset: Offset(-1, 1),
-                            color: Colors.black,
-                            blurRadius: 2,
+                            offset: Offset(0, 1),
+                            color: Colors.black87,
+                            blurRadius: 4,
                           ),
                         ],
                 ),
@@ -175,6 +175,7 @@ class _CurrentlyPlayingBadgeState extends State<CurrentlyPlayingBadge> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

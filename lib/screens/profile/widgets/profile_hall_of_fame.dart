@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../utils/igdb_constants.dart';
+import '../../../widgets/corpus_icon_kind.dart';
 import '../../../widgets/corpus_network_image.dart';
+import '../../../widgets/corpus_tabler_icon.dart';
 import '../../../models/models.dart';
 import 'package:corpus/routes/corpus_router.dart';
 
@@ -101,23 +103,16 @@ class ProfileHallOfFame extends StatelessWidget {
                               ),
                             ),
                             if (isNumberOne)
-                              Positioned(
+                              const Positioned(
                                 top: -18,
                                 left: 0,
                                 right: 0,
-                                child: Icon(
-                                  Icons.star,
-                                  color: Colors.amber,
-                                  size: 26,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                      offset: const Offset(0, 2),
-                                      blurRadius: 4,
-                                    ),
-                                  ],
+                                child: Center(
+                                  child: CorpusTablerIcon(
+                                    CorpusIconKind.star,
+                                    color: Colors.amber,
+                                    size: 26,
+                                  ),
                                 ),
                               ),
                           ],

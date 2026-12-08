@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/routes/corpus_router.dart';
@@ -23,6 +24,7 @@ class ProfileAchievementsTab extends StatefulWidget {
 
 class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
   bool _isLoading = true;
+  int _loadEpoch = 0;
   List<Map<String, dynamic>> _achievedList = [];
   Map<String, List<Map<String, dynamic>>> _sagaMilestones = {};
 
@@ -37,14 +39,20 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId ||
         oldWidget.isOwnProfile != widget.isOwnProfile) {
+      if (oldWidget.userId != widget.userId) {
+        _isLoading = true;
+      }
       _fetchAchievements();
     }
   }
 
   Future<void> _fetchAchievements() async {
+    final epoch = ++_loadEpoch;
     try {
       final data = await AchievementsRepository().fetchAll(widget.userId);
+      if (!mounted || epoch != _loadEpoch) return;
       final unlockedMap = data.unlocked;
+      final latestByGroup = AchievementUtils.latestUnlockedByGroup(unlockedMap);
 
       final combinedBeatenList = AchievementUtils.deduplicateLibraryItems(
         data.reviews,
@@ -68,7 +76,7 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
       final List<Map<String, dynamic>> filteredAchieved = [];
 
       for (final ach in candidateList) {
-        final String aId = ach['id'] as String;
+        final String aId = ach['id']?.toString() ?? '';
         final String groupId = AchievementUtils.extractSagaGroupId(aId);
         final milestonesData =
             sagaMilestones[groupId] ??
@@ -76,16 +84,14 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
               {'target': 1},
             ];
         final milestones = milestonesData
-            .map((e) => e['target'] as int)
+            .map((e) => (e['target'] as num?)?.toInt() ?? 1)
             .toList();
         final currentProgress = sagaProgress[groupId] ?? 0;
 
+        final unlockedDate = latestByGroup[groupId] ?? unlockedMap[aId];
         final isUnlocked =
-            unlockedMap.containsKey(aId) ||
-            unlockedMap.keys.any(
-              (key) => key == groupId || key.startsWith('${groupId}_'),
-            ) ||
-            (currentProgress >= milestones.first);
+            unlockedDate != null ||
+            (milestones.isNotEmpty && currentProgress >= milestones.first);
 
         final sortRank = _getAchievementSortRank(
           currentProgress,
@@ -98,27 +104,17 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
           ach['_currentProgress'] = currentProgress;
           ach['_milestones'] = milestones;
           ach['_isUnlocked'] = isUnlocked;
-          DateTime? unlockedDate = unlockedMap[aId];
-          for (final entry in unlockedMap.entries) {
-            if (entry.key == groupId ||
-                entry.key.startsWith('${groupId}_') ||
-                entry.key == aId) {
-              if (unlockedDate == null || entry.value.isAfter(unlockedDate)) {
-                unlockedDate = entry.value;
-              }
-            }
-          }
           ach['_unlockedDate'] = unlockedDate;
           ach['_displayDescription'] = _getCurrentMilestoneDescription(
             groupId,
             currentProgress,
-            ach['description'] as String,
+            ach['description']?.toString() ?? '',
             sagaMilestones,
           );
           ach['xp_reward'] = _getAchievedMilestoneXp(
             groupId,
             currentProgress,
-            (ach['xp_reward'] as int?) ?? 0,
+            (ach['xp_reward'] as num?)?.toInt() ?? 0,
             sagaMilestones,
           );
           filteredAchieved.add(ach);
@@ -127,15 +123,17 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
 
       // Ordenar de más a menos experiencia conseguida en el logro (XP) -> Nombre
       filteredAchieved.sort((a, b) {
-        final int xpA = (a['xp_reward'] as int?) ?? 0;
-        final int xpB = (b['xp_reward'] as int?) ?? 0;
+        final int xpA = (a['xp_reward'] as num?)?.toInt() ?? 0;
+        final int xpB = (b['xp_reward'] as num?)?.toInt() ?? 0;
         if (xpA != xpB) {
           return xpB.compareTo(xpA);
         }
-        return (a['name'] as String).compareTo(b['name'] as String);
+        return (a['name'] ?? '').toString().compareTo(
+          (b['name'] ?? '').toString(),
+        );
       });
 
-      if (mounted) {
+      if (mounted && epoch == _loadEpoch) {
         setState(() {
           _achievedList = filteredAchieved;
           _sagaMilestones = sagaMilestones;
@@ -144,7 +142,7 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
       }
     } catch (e) {
       debugPrint('[ProfileAchievementsTab] Error fetching achievements: $e');
-      if (mounted) {
+      if (mounted && epoch == _loadEpoch) {
         setState(() => _isLoading = false);
       }
     }
@@ -184,12 +182,12 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
     final milestonesData = (milestonesMap ?? _sagaMilestones)[groupId];
     if (milestonesData == null || milestonesData.isEmpty) return fallback;
     for (int i = milestonesData.length - 1; i >= 0; i--) {
-      final target = milestonesData[i]['target'] as int;
+      final target = (milestonesData[i]['target'] as num?)?.toInt() ?? 1;
       if (currentProgress >= target) {
-        return (milestonesData[i]['description'] as String?) ?? fallback;
+        return milestonesData[i]['description']?.toString() ?? fallback;
       }
     }
-    return (milestonesData.first['description'] as String?) ?? fallback;
+    return milestonesData.first['description']?.toString() ?? fallback;
   }
 
   int _getAchievedMilestoneXp(
@@ -202,9 +200,9 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
     if (milestonesData == null || milestonesData.isEmpty) return fallback;
     int achievedXp = fallback;
     for (final m in milestonesData) {
-      final target = m['target'] as int;
+      final target = (m['target'] as num?)?.toInt() ?? 1;
       if (currentProgress >= target) {
-        achievedXp = (m['xp'] as int?) ?? fallback;
+        achievedXp = (m['xp'] as num?)?.toInt() ?? fallback;
       } else {
         break;
       }
@@ -217,7 +215,7 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
       return; // Inhabilitado si estás viendo un perfil ajeno
     }
 
-    final String groupId = achievement['_groupId'] as String;
+    final String groupId = achievement['_groupId']?.toString() ?? '';
     final igdbIds = AchievementUtils.resolveIgdbIdsForGroup(groupId);
     if (igdbIds == null) return;
 
@@ -228,12 +226,13 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
     final int? franchiseId2 = igdbIds['franchiseId2'];
 
     if (companyId != null || collectionId != null || franchiseId != null) {
-      final milestones = achievement['_milestones'] as List<int>;
+      final milestones =
+          (achievement['_milestones'] as List<int>?) ?? const <int>[1];
       final badgeStyle = AchievementUiUtils.resolveBadgeStyle(
         achievement: achievement,
-        currentProgress: achievement['_currentProgress'] as int,
+        currentProgress: (achievement['_currentProgress'] as int?) ?? 0,
         milestones: milestones,
-        isUnlocked: achievement['_isUnlocked'] as bool,
+        isUnlocked: achievement['_isUnlocked'] == true,
       );
 
       context
@@ -241,7 +240,7 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
             AchievementGamesArgs(
               userId: widget.userId,
               achievementId: groupId,
-              achievementName: achievement['name'] as String,
+              achievementName: achievement['name']?.toString() ?? '',
               companyId: companyId,
               collectionId: collectionId,
               franchiseId: franchiseId,
@@ -256,72 +255,78 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
               achievementColor: badgeStyle.color,
             ),
           )
-          .then((_) => _fetchAchievements());
+          .then((_) {
+            if (mounted) _fetchAchievements();
+          });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 48),
-        child: Center(child: CircularProgressIndicator()),
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 48),
+          child: Center(child: CircularProgressIndicator()),
+        ),
       );
     }
 
     if (_achievedList.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 48),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CorpusTablerIcon(
-                CorpusIconKind.EmojiEventsOutlined,
-                size: 48,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Aún no hay logros conseguidos en este perfil',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CorpusTablerIcon(
+                  CorpusIconKind.emojiEventsOutlined,
+                  size: 48,
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                Text(
+                  'Aún no hay logros conseguidos en este perfil',
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Text(
-            'Logros e Hitos Conseguidos (${_achievedList.length})',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              'Logros e Hitos Conseguidos (${_achievedList.length})',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
           ),
         ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
+        SliverGrid(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 180,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             mainAxisExtent: 235,
           ),
-          itemCount: _achievedList.length,
-          itemBuilder: (context, index) {
+          delegate: SliverChildBuilderDelegate((context, index) {
             final achievement = _achievedList[index];
-            final milestones = achievement['_milestones'] as List<int>;
-            final currentProgress = achievement['_currentProgress'] as int;
-            final isUnlocked = achievement['_isUnlocked'] as bool;
+            final milestones =
+                (achievement['_milestones'] as List<int>?) ?? const <int>[1];
+            final currentProgress =
+                (achievement['_currentProgress'] as int?) ?? 0;
+            final isUnlocked = achievement['_isUnlocked'] == true;
             final unlockedDate = achievement['_unlockedDate'] as DateTime?;
 
             final badgeStyle = AchievementUiUtils.resolveBadgeStyle(
@@ -366,7 +371,7 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        achievement['name'] as String,
+                        achievement['name']?.toString() ?? '',
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -388,8 +393,9 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
                       const SizedBox(height: 6),
                       Text(
                         (achievement['_displayDescription'] ??
-                                achievement['description'])
-                            as String,
+                                achievement['description'] ??
+                                '')
+                            .toString(),
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -414,7 +420,10 @@ class _ProfileAchievementsTabState extends State<ProfileAchievementsTab> {
                 ),
               ),
             );
-          },
+          }, childCount: _achievedList.length),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(height: getBottomSpacer(context)),
         ),
       ],
     );

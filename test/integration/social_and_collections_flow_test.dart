@@ -1,3 +1,5 @@
+import 'package:corpus/screens/my_games/group_detail_screen.dart';
+import 'package:corpus/screens/profile/profile_screen.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,11 +34,11 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUpAltOutlined),
+              harness.findCorpusIcon(CorpusIconKind.thumbUpAltOutlined),
             );
             await harness.pumpUntilFound(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ThumbUp),
+              harness.findCorpusIcon(CorpusIconKind.thumbUp),
             );
             expect(backend.tableRows('review_likes'), hasLength(1));
 
@@ -44,7 +46,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.ChatBubbleOutline),
+              harness.findCorpusIcon(CorpusIconKind.chatBubbleOutline),
             );
 
             final threadInput = find.byWidgetPredicate(
@@ -142,6 +144,17 @@ void main() {
         await harness.run(
           tester,
           (backend) async {
+            // 0. Sin colecciones previas, la pestaña "Colecciones" no aparece en Perfil.
+            await harness.tapTab(tester, 'Perfil');
+            await harness.settleFrames(tester, count: 8);
+            expect(
+              find.descendant(
+                of: find.byType(ProfileScreen),
+                matching: find.text('Colecciones'),
+              ),
+              findsNothing,
+            );
+
             // 1. Abrir Mis juegos -> pestaña Colecciones.
             await harness.tapTab(tester, 'Mis juegos');
             await harness.tapWhenReady(tester, find.text('Colecciones'));
@@ -193,6 +206,26 @@ void main() {
 
             expect(find.text('Elden Ring'), findsWidgets);
             expect(backend.tableRows('game_group_items'), hasLength(1));
+
+            // 4. Al volver a Perfil tras crear una colección, la pestaña "Colecciones" aparece.
+            Navigator.of(tester.element(find.byType(GroupDetailScreen))).pop();
+            await harness.pumpUntilGone(tester, find.byType(GroupDetailScreen));
+            await harness.settleFrames(tester, count: 6);
+
+            await harness.tapTab(tester, 'Perfil');
+            final profileCollectionsTab = find.descendant(
+              of: find.byType(ProfileScreen),
+              matching: find.text('Colecciones'),
+            );
+            await harness.pumpUntilFound(tester, profileCollectionsTab);
+            await harness.tapWhenReady(tester, profileCollectionsTab);
+            await harness.pumpUntilFound(
+              tester,
+              find.descendant(
+                of: find.byType(ProfileScreen),
+                matching: find.text('Favoritos RPG'),
+              ),
+            );
           },
           customBackend: seeded,
           loggedIn: true,
@@ -208,7 +241,7 @@ void main() {
           await harness.settleFrames(tester, count: 8);
 
           // 1. Abrir Ajustes -> Cuenta (EditProfileScreen).
-          final settingsBtn = harness.findCorpusIcon(CorpusIconKind.Settings);
+          final settingsBtn = harness.findCorpusIcon(CorpusIconKind.settings);
           await harness.waitForPushDebounce(tester);
           await harness.tapWhenReady(tester, settingsBtn);
           await harness.pumpUntilFound(tester, find.text('Cuenta'));

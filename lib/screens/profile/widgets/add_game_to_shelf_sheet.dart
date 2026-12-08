@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/state/session_state.dart';
-import 'package:corpus/theme/corpus_theme_extension.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/design/corpus_empty_state.dart';
+import 'package:corpus/widgets/design/corpus_search_field.dart';
 
 import '../../../repositories/collection_repository.dart';
 import '../../../widgets/corpus_network_image.dart';
@@ -45,7 +46,10 @@ class _AddGameToShelfSheet extends StatefulWidget {
 
 class _AddGameToShelfSheetState extends State<_AddGameToShelfSheet> {
   List<LibraryGameOption>? _options;
+  List<LibraryGameOption> _filtered = const [];
   bool _loading = true;
+  bool _saving = false;
+  String? _error;
   String _query = '';
 
   @override
@@ -54,8 +58,23 @@ class _AddGameToShelfSheetState extends State<_AddGameToShelfSheet> {
     _load();
   }
 
+  void _recomputeFiltered() {
+    final list = _options ?? const <LibraryGameOption>[];
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) {
+      _filtered = list;
+      return;
+    }
+    _filtered = list
+        .where((o) => o.game.title.toLowerCase().contains(q))
+        .toList();
+  }
+
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final options = await widget.repository.fetchLibraryForShelf(
         widget.userId,
@@ -63,33 +82,37 @@ class _AddGameToShelfSheetState extends State<_AddGameToShelfSheet> {
       if (mounted) {
         setState(() {
           _options = options;
+          _recomputeFiltered();
           _loading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      debugPrint('[AddGameToShelfSheet] Error loading library: $e');
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo cargar tu biblioteca.';
+          _loading = false;
+        });
+      }
     }
   }
 
-  List<LibraryGameOption> get _filtered {
-    final list = _options ?? [];
-    if (_query.trim().isEmpty) return list;
-    final q = _query.toLowerCase();
-    return list
-        .where((o) => o.game.title.toLowerCase().contains(q))
-        .toList();
-  }
-
   Future<void> _onTapOption(LibraryGameOption option) async {
-    final saved = await pickAndSavePlatforms(
-      context: context,
-      repository: widget.repository,
-      userId: widget.userId,
-      option: option,
-    );
-    if (saved && mounted) {
-      widget.onUpdated();
-      Navigator.pop(context);
+    if (_saving) return;
+    _saving = true;
+    try {
+      final saved = await pickAndSavePlatforms(
+        context: context,
+        repository: widget.repository,
+        userId: widget.userId,
+        option: option,
+      );
+      if (saved && mounted) {
+        widget.onUpdated();
+        Navigator.pop(context);
+      }
+    } finally {
+      _saving = false;
     }
   }
 
@@ -139,41 +162,33 @@ class _AddGameToShelfSheetState extends State<_AddGameToShelfSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              Builder(
-                builder: (context) {
-                  final ext = CorpusThemeExtension.of(context);
-                  final searchBorder = OutlineInputBorder(
-                    borderRadius: ext.radiusMedium,
-                    borderSide: BorderSide.none,
-                  );
-                  return TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Filtrar juegos terminados…',
-                      prefixIcon: const CorpusTablerIcon(
-                        CorpusIconKind.Search,
-                        size: 20,
-                      ),
-                      border: searchBorder,
-                      enabledBorder: searchBorder,
-                      focusedBorder: searchBorder,
-                      filled: true,
-                      fillColor: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                    ),
-                    onChanged: (v) => setState(() => _query = v),
-                  );
+              CorpusSearchField(
+                hint: 'Filtrar juegos terminados…',
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                onChanged: (v) {
+                  final trimmed = v.trim();
+                  if (trimmed == _query) return;
+                  setState(() {
+                    _query = trimmed;
+                    _recomputeFiltered();
+                  });
                 },
               ),
               const SizedBox(height: 16),
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                    ? CorpusEmptyState(
+                        icon: CorpusIconKind.errorOutline,
+                        title: _error!,
+                        actionLabel: 'Reintentar',
+                        onAction: _load,
+                      )
                     : _filtered.isEmpty
                     ? Center(
                         child: Text(
@@ -190,6 +205,7 @@ class _AddGameToShelfSheetState extends State<_AddGameToShelfSheet> {
                       )
                     : ListView.builder(
                         controller: scrollController,
+                        itemExtent: 72,
                         itemCount: _filtered.length,
                         itemBuilder: (context, index) {
                           final option = _filtered[index];
@@ -229,12 +245,18 @@ class _LibraryGameTile extends StatelessWidget {
           width: 36,
           height: 48,
           child: coverUrl.isNotEmpty
-              ? CorpusNetworkImage(url: coverUrl, fit: BoxFit.cover)
+              ? CorpusNetworkImage(
+                  url: coverUrl,
+                  width: 36,
+                  height: 48,
+                  cacheWidth: 120,
+                  fit: BoxFit.cover,
+                )
               : ColoredBox(
                   color: Theme.of(
                     context,
                   ).colorScheme.surfaceContainerHighest,
-                  child: const CorpusTablerIcon(CorpusIconKind.VideogameAsset, size: 20),
+                  child: const CorpusTablerIcon(CorpusIconKind.videogameAsset, size: 20),
                 ),
         ),
       ),
@@ -257,7 +279,7 @@ class _LibraryGameTile extends StatelessWidget {
               style: TextStyle(fontSize: 12),
             )
           : null,
-      trailing: const CorpusTablerIcon(CorpusIconKind.ChevronRight),
+      trailing: const CorpusTablerIcon(CorpusIconKind.chevronRight),
       onTap: onTap,
     );
   }

@@ -12,7 +12,7 @@ class ProfileRatingsHistogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final validRatings = ratings.where((r) => r > 0).toList();
+    final validRatings = ratings.where((r) => r.isFinite && r > 0).toList();
 
     if (validRatings.isEmpty) return const SizedBox.shrink();
 
@@ -20,7 +20,7 @@ class ProfileRatingsHistogram extends StatelessWidget {
     double sum = 0;
     for (var r in validRatings) {
       sum += r;
-      int bucketIndex = (r.floor() - 1).clamp(0, 9);
+      int bucketIndex = (r.round() - 1).clamp(0, 9);
       buckets[bucketIndex]++;
     }
 
@@ -79,13 +79,18 @@ class ProfileRatingsHistogram extends StatelessWidget {
                   child: Tooltip(
                     message: 'Nota ${index + 1}: $count juegos',
                     child: Container(
-                      height: barHeight > 0
-                          ? (barHeight < 4 ? 4 : barHeight)
-                          : 0,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(4),
+                      height: 80,
+                      color: Colors.transparent,
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        height: barHeight > 0
+                            ? (barHeight < 4 ? 4 : barHeight)
+                            : 0,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(4),
+                          ),
                         ),
                       ),
                     ),

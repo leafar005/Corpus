@@ -28,13 +28,29 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
   late final ProfileRepository _profileRepo =
       widget.profileRepository ?? ProfileRepository();
   bool _isLoading = true;
+  bool _isSelecting = false;
   List<Map<String, dynamic>> _beatenGames = [];
+  List<Map<String, dynamic>> _filteredGames = [];
   String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _fetchBeatenGames();
+  }
+
+  void _recomputeFilteredGames() {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) {
+      _filteredGames = List<Map<String, dynamic>>.from(_beatenGames);
+      return;
+    }
+    _filteredGames = _beatenGames.where((game) {
+      final title = (game['title'] ?? game['name'] ?? '')
+          .toString()
+          .toLowerCase();
+      return title.contains(query);
+    }).toList();
   }
 
   Future<void> _fetchBeatenGames() async {
@@ -49,6 +65,7 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
       if (mounted) {
         setState(() {
           _beatenGames = gamesList;
+          _recomputeFilteredGames();
           _isLoading = false;
         });
       }
@@ -59,15 +76,24 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
   }
 
   Future<void> _selectGame(int gameId) async {
+    if (_isSelecting || _isLoading) return;
     if (widget.pinOrder < 1 || widget.pinOrder > 5 || gameId <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Selección no válida.')),
       );
       return;
     }
-    setState(() => _isLoading = true);
+    setState(() {
+      _isSelecting = true;
+      _isLoading = true;
+    });
     if (_profileRepo.currentUserId == null) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isSelecting = false;
+          _isLoading = false;
+        });
+      }
       return;
     }
 
@@ -95,16 +121,28 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
             ),
           ),
         );
-        setState(() => _isLoading = false);
+        setState(() {
+          _isSelecting = false;
+          _isLoading = false;
+        });
       }
     }
   }
 
   Future<void> _removeGame() async {
+    if (_isSelecting || _isLoading) return;
     if (widget.pinOrder < 1 || widget.pinOrder > 5) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isSelecting = true;
+      _isLoading = true;
+    });
     if (_profileRepo.currentUserId == null) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isSelecting = false;
+          _isLoading = false;
+        });
+      }
       return;
     }
 
@@ -129,19 +167,17 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
             ),
           ),
         );
-        setState(() => _isLoading = false);
+        setState(() {
+          _isSelecting = false;
+          _isLoading = false;
+        });
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final filteredGames = _beatenGames.where((game) {
-      final title = (game['title'] ?? game['name'] ?? '')
-          .toString()
-          .toLowerCase();
-      return title.contains(_searchQuery.toLowerCase());
-    }).toList();
+    final filteredGames = _filteredGames;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -150,7 +186,7 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         actions: [
           IconButton(
-            icon: const CorpusTablerIcon(CorpusIconKind.DeleteOutline, color: Colors.red),
+            icon: const CorpusTablerIcon(CorpusIconKind.deleteOutline, color: Colors.red),
             tooltip: 'Vaciar hueco',
             onPressed: _removeGame,
           ),
@@ -169,7 +205,7 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
                   child: TextField(
                     decoration: InputDecoration(
                       hintText: 'Buscar juego...',
-                      prefixIcon: const CorpusTablerIcon(CorpusIconKind.Search),
+                      prefixIcon: const CorpusTablerIcon(CorpusIconKind.search),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -178,6 +214,7 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
                     onChanged: (value) {
                       setState(() {
                         _searchQuery = value;
+                        _recomputeFilteredGames();
                       });
                     },
                   ),
@@ -204,20 +241,44 @@ class _HallOfFameSelectorScreenState extends State<HallOfFameSelectorScreen> {
                         final game = filteredGames[index];
                         final coverUrl = (game['cover_url'] as String?) ?? '';
 
-                        return GestureDetector(
-                          onTap: () =>
-                              _selectGame(game['igdb_id'] ?? game['id']),
-                          child: ClipRRect(
-                            borderRadius: CorpusThemeExtension.of(context).radiusSmall,
-                            child: coverUrl.isNotEmpty
-                                ? CorpusNetworkImage(
-                                    url: coverUrl,
-                                    cacheWidth: 280,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Container(
-                                    color: Theme.of(context).primaryColorDark,
-                                  ),
+                        final gameTitle = game['title']?.toString() ?? 'Juego';
+                        return MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: () {
+                              final id =
+                                  (game['igdb_id'] as num?)?.toInt() ??
+                                  (game['id'] as num?)?.toInt() ??
+                                  0;
+                              _selectGame(id);
+                            },
+                            child: ClipRRect(
+                              borderRadius: CorpusThemeExtension.of(
+                                context,
+                              ).radiusSmall,
+                              child: coverUrl.isNotEmpty
+                                  ? CorpusNetworkImage(
+                                      url: coverUrl,
+                                      cacheWidth: 280,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Container(
+                                      color: Theme.of(context).primaryColorDark,
+                                      padding: const EdgeInsets.all(8),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        gameTitle,
+                                        textAlign: TextAlign.center,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ),
+                            ),
                           ),
                         );
                       },

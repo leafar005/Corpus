@@ -52,10 +52,18 @@ class ProfileSidebarInfo extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: platforms.map((p) => _buildPlatformIcon(context, p)).toList(),
+          Builder(
+            builder: (context) {
+              final cs = Theme.of(context).colorScheme;
+              final radiusSmall = CorpusThemeExtension.of(context).radiusSmall;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: platforms
+                    .map((p) => _buildPlatformIcon(p, cs, radiusSmall))
+                    .toList(),
+              );
+            },
           ),
           const SizedBox(height: 24),
         ],
@@ -65,7 +73,11 @@ class ProfileSidebarInfo extends StatelessWidget {
     );
   }
 
-  Widget _buildPlatformIcon(BuildContext context, String platform) {
+  Widget _buildPlatformIcon(
+    String platform,
+    ColorScheme cs,
+    BorderRadius radiusSmall,
+  ) {
     final style = ShelfPlatforms.resolveStyle(platform);
     final lower = platform.trim().toLowerCase();
     final isNeutralTint =
@@ -75,26 +87,26 @@ class ProfileSidebarInfo extends StatelessWidget {
         lower == 'ds' ||
         lower == 'vr' ||
         lower == 'firetv' ||
-        style.fallbackIcon == CorpusIconKind.DeviceUnknown;
-    final tint = isNeutralTint
-        ? Theme.of(context).colorScheme.onSurfaceVariant
-        : style.color;
+        style.fallbackIcon == CorpusIconKind.deviceUnknown;
+    final tint = isNeutralTint ? cs.onSurfaceVariant : style.color;
     final fallbackIcon = lower == 'pc'
-        ? CorpusIconKind.Computer
-        : (style.fallbackIcon ?? CorpusIconKind.Devices);
+        ? CorpusIconKind.computer
+        : (style.fallbackIcon ?? CorpusIconKind.devices);
     final imagePath = lower == 'pc' ? null : style.iconAsset;
 
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: tint.withValues(alpha: 0.2),
-        borderRadius: CorpusThemeExtension.of(context).radiusSmall,
+        borderRadius: radiusSmall,
       ),
       child: imagePath != null
           ? Image.asset(
               imagePath,
               width: 24,
               height: 24,
+              cacheWidth: 48,
+              cacheHeight: 48,
               color: tint,
               errorBuilder: (_, _, _) =>
                   CorpusTablerIcon(fallbackIcon, color: tint, size: 24),

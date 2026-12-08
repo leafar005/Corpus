@@ -46,14 +46,13 @@ class ProfileGiantStats extends StatelessWidget {
         ProfileStatIconType.playing,
         () => onStatTapped('playing'),
       ),
-      if (!isMobile)
-        _buildGiantStat(
-          context,
-          toPlayCount.toString().padLeft(3, '0'),
-          'Por jugar',
-          ProfileStatIconType.toPlay,
-          toPlayCount > 0 ? () => onStatTapped('to_play') : null,
-        ),
+      _buildGiantStat(
+        context,
+        toPlayCount.toString().padLeft(3, '0'),
+        'Por jugar',
+        ProfileStatIconType.toPlay,
+        toPlayCount > 0 ? () => onStatTapped('to_play') : null,
+      ),
       _buildGiantStat(
         context,
         wishlistCount.toString().padLeft(3, '0'),
@@ -65,32 +64,14 @@ class ProfileGiantStats extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 0),
-      child: isMobile
-          ? Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Center(child: stats[0])),
-                    Expanded(child: Center(child: stats[1])),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(child: Center(child: stats[2])),
-                    Expanded(child: Center(child: stats[3])),
-                  ],
-                ),
-              ],
-            )
-          : Center(
-              child: Wrap(
-                spacing: 48,
-                runSpacing: 24,
-                alignment: WrapAlignment.center,
-                children: stats,
-              ),
-            ),
+      child: Center(
+        child: Wrap(
+          spacing: isMobile ? 28 : 48,
+          runSpacing: 24,
+          alignment: WrapAlignment.center,
+          children: stats,
+        ),
+      ),
     );
   }
 
@@ -102,7 +83,7 @@ class ProfileGiantStats extends StatelessWidget {
     VoidCallback? onTap,
   ) {
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
+      cursor: onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
       child: GestureDetector(
         onTap: onTap,
         child: FittedBox(

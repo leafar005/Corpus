@@ -42,9 +42,10 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  late final ProfileController _controller;
+  late ProfileController _controller;
 
   int _selectedTab = 0;
+  final Set<int> _visitedTabs = {0};
   String? _juegosStatusFilter;
 
   bool get _isLoading => _controller.isLoading;
@@ -61,6 +62,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool get _isOwnProfile => _controller.isOwnProfile;
   bool get _isGuestProfile => _controller.isGuestProfile;
+  bool get _showCollectionsTab => _controller.hasGroups;
 
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _tabsKey = GlobalKey();
@@ -68,7 +70,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _scrollToTabs() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final isDesktop = MediaQuery.of(context).size.width >= 800;
+      final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
       if (isDesktop) {
         if (_tabsKey.currentContext != null) {
@@ -82,9 +84,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       } else {
         if (_scrollController.hasClients) {
           // Banner es 150, más el colapso del header (~60-82).
-          // 210 alinea exactamente la lista justo debajo de las tabs contraídas.
+          final hasPlaying = _userProfile?['currently_playing_appid'] != null;
+          final rawTarget = hasPlaying ? 232.0 : 210.0;
+          final target = rawTarget.clamp(
+            0.0,
+            _scrollController.position.maxScrollExtent,
+          );
           _scrollController.animateTo(
-            210.0,
+            target,
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeOut,
           );
@@ -103,9 +110,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       userId: widget.userId,
       sessionState: _session,
     );
-    if (!_controller.isGuestProfile) {
-      _session.libraryUpdate.addListener(_onLibraryUpdated);
-    }
+    _controller.addListener(_syncSelectedTabWithCollections);
+    _session.libraryUpdate.addListener(_onLibraryUpdated);
+    _session.groupsUpdate.addListener(_onGroupsUpdated);
     // Solo la instancia raíz del tab Perfil (perfil propio) reacciona
     // a la señal de scroll-al-inicio emitida desde MainScreen.
     if (widget.userId == null) {
@@ -114,11 +121,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) {
+      if (oldWidget.userId == null) {
+        _session
+            .scrollToTopFor(CorpusTab.profile)
+            .removeListener(_onScrollToTop);
+      }
+      _controller.removeListener(_syncSelectedTabWithCollections);
+      _controller.dispose();
+      _controller = ProfileController(
+        userId: widget.userId,
+        sessionState: _session,
+      );
+      _controller.addListener(_syncSelectedTabWithCollections);
+      if (widget.userId == null) {
+        _session.scrollToTopFor(CorpusTab.profile).addListener(_onScrollToTop);
+      }
+      _selectedTab = 0;
+      _visitedTabs
+        ..clear()
+        ..add(0);
+      _juegosStatusFilter = null;
+    }
+  }
+
+  @override
   void dispose() {
     _session.libraryUpdate.removeListener(_onLibraryUpdated);
+    _session.groupsUpdate.removeListener(_onGroupsUpdated);
     if (widget.userId == null) {
       _session.scrollToTopFor(CorpusTab.profile).removeListener(_onScrollToTop);
     }
+    _controller.removeListener(_syncSelectedTabWithCollections);
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -143,8 +179,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _onLibraryUpdated() {
-    if (mounted) {
-      _controller.fetchProfileData();
+    if (!mounted || !_isOwnProfile || _isGuestProfile) return;
+    _controller.fetchProfileData();
+  }
+
+  void _onGroupsUpdated() {
+    if (!mounted || !_isOwnProfile || _isGuestProfile) return;
+    _controller.refreshGroupsCount();
+  }
+
+  void _syncSelectedTabWithCollections() {
+    if (!mounted) return;
+    if (!_showCollectionsTab &&
+        (_selectedTab == 2 || _visitedTabs.contains(2))) {
+      setState(() {
+        if (_selectedTab == 2) _selectedTab = 0;
+        _visitedTabs.remove(2);
+      });
     }
   }
 
@@ -205,7 +256,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const CorpusTablerIcon(CorpusIconKind.ErrorOutline, size: 48, color: Colors.red),
+                  const CorpusTablerIcon(CorpusIconKind.errorOutline, size: 48, color: Colors.red),
                   const SizedBox(height: 16),
                   const Text('No se pudo cargar el perfil.'),
                   const SizedBox(height: 8),
@@ -213,7 +264,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     onPressed: () {
                       _controller.fetchProfileData();
                     },
-                    icon: const CorpusTablerIcon(CorpusIconKind.Refresh),
+                    icon: const CorpusTablerIcon(CorpusIconKind.refresh),
                     label: const Text('Reintentar'),
                   ),
                 ],
@@ -222,9 +273,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           );
         }
 
-        final isDesktop = MediaQuery.of(context).size.width > 800;
+        final isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
-        final topPadding = MediaQuery.of(context).padding.top;
+        final topPadding = MediaQuery.paddingOf(context).top;
 
         return Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -311,6 +362,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           topPadding: topPadding,
                           hasCurrentlyPlaying:
                               _userProfile?['currently_playing_appid'] != null,
+                          rebuildKey: (
+                            _typedUserProfile?.id,
+                            _typedUserProfile?.xp,
+                            _typedUserProfile?.avatarUrl,
+                            _typedUserProfile?.currentlyPlayingAppId,
+                            _controller.stories.length,
+                            _controller.friendsCount,
+                            _selectedTab,
+                          ),
                           profileBuilder: (collapseProgress) =>
                               ProfileMobileHeader(
                                 userProfile: _typedUserProfile,
@@ -330,9 +390,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 ?.toInt() ??
                                             0,
                                       )
-                                      .then(
-                                        (_) => _controller.fetchProfileData(),
-                                      );
+                                      .then((_) {
+                                        if (mounted) {
+                                          _controller.fetchProfileData();
+                                        }
+                                      });
                                 },
                                 buildFriendsCountLink: _buildFriendsCountLink,
                               ),
@@ -359,7 +421,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Misma altura de layout y de imagen: no pintar fuera de la caja
     // (eso tapaba el avatar/nombre del header sticky).
     const bannerHeight = 150.0;
-    final topInset = MediaQuery.of(context).padding.top;
+    final topInset = MediaQuery.paddingOf(context).top;
 
     return SizedBox(
       height: bannerHeight,
@@ -427,7 +489,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               top: topInset + 4.0,
               left: 4,
               child: IconButton(
-                icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack, color: Colors.white),
+                icon: const CorpusTablerIcon(CorpusIconKind.arrowBack, color: Colors.white),
                 onPressed: () =>
                     AppNavigationController.instance.requestBack(context),
                 style: IconButton.styleFrom(
@@ -442,18 +504,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Row(
                 children: [
                   _FriendsBadgeButton(
-                    onPressed: () {
-                      context.pushFriends();
-                    },
+                    onPressed: () => context.pushFriends(),
                   ),
                   IconButton(
-                    icon: const CorpusTablerIcon(CorpusIconKind.Settings,
+                    icon: const CorpusTablerIcon(CorpusIconKind.settings,
                       color: Colors.white,
                     ),
                     onPressed: () {
-                      context
-                          .pushSettings(_userProfile!, _hallOfFame)
-                          .then((_) => _controller.fetchProfileData());
+                      context.pushSettings(_userProfile!, _hallOfFame).then((
+                        _,
+                      ) {
+                        if (mounted) _controller.fetchProfileData();
+                      });
                     },
                   ),
                 ],
@@ -475,7 +537,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // Altura de LAYOUT calculada para mantener siempre un aspecto 3:1
     // Limitamos la altura máxima en PC para que no ocupe media pantalla.
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final bannerHeight = (screenWidth / 3).clamp(120.0, 340.0);
 
     // Altura VISUAL de la imagen igual al layout para que
@@ -578,10 +640,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (Navigator.canPop(context))
             Positioned(
               top:
-                  MediaQuery.of(context).padding.top + (isDesktop ? 10.0 : 4.0),
+                  MediaQuery.paddingOf(context).top + (isDesktop ? 10.0 : 4.0),
               left: 4,
               child: IconButton(
-                icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack, color: Colors.white),
+                icon: const CorpusTablerIcon(CorpusIconKind.arrowBack, color: Colors.white),
                 onPressed: () =>
                     AppNavigationController.instance.requestBack(context),
                 style: IconButton.styleFrom(
@@ -594,23 +656,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (isMe)
             Positioned(
               top:
-                  MediaQuery.of(context).padding.top + (isDesktop ? 10.0 : 4.0),
+                  MediaQuery.paddingOf(context).top + (isDesktop ? 10.0 : 4.0),
               right: 4,
               child: Row(
                 children: [
                   _FriendsBadgeButton(
-                    onPressed: () {
-                      context.pushFriends();
-                    },
+                    onPressed: () => context.pushFriends(),
                   ),
                   IconButton(
-                    icon: const CorpusTablerIcon(CorpusIconKind.Settings,
+                    icon: const CorpusTablerIcon(CorpusIconKind.settings,
                       color: Colors.white,
                     ),
                     onPressed: () {
-                      context
-                          .pushSettings(_userProfile!, _hallOfFame)
-                          .then((_) => _controller.fetchProfileData());
+                      context.pushSettings(_userProfile!, _hallOfFame).then((
+                        _,
+                      ) {
+                        if (mounted) _controller.fetchProfileData();
+                      });
                     },
                   ),
                 ],
@@ -619,7 +681,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (!isMe && _userProfile?['id'] != null)
             Positioned(
               top:
-                  MediaQuery.of(context).padding.top + (isDesktop ? 10.0 : 4.0),
+                  MediaQuery.paddingOf(context).top + (isDesktop ? 10.0 : 4.0),
               right: 16,
               child: Container(
                 decoration: BoxDecoration(
@@ -740,9 +802,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                   ?.toInt() ??
                                               0,
                                         )
-                                        .then(
-                                          (_) => _controller.fetchProfileData(),
-                                        );
+                                        .then((_) {
+                                          if (mounted) {
+                                            _controller.fetchProfileData();
+                                          }
+                                        });
                                   }
                                 : null,
                           ),
@@ -838,7 +902,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             _buildNavTab('Perfil', 0, compact: !isDesktop),
             _buildNavTab('Juegos', 1, compact: !isDesktop),
-            _buildNavTab('Colecciones', 2, compact: !isDesktop),
+            if (_showCollectionsTab)
+              _buildNavTab('Colecciones', 2, compact: !isDesktop),
             _buildNavTab('Diario', 3, compact: !isDesktop),
             _buildNavTab('Reseñas', 4, compact: !isDesktop),
             _buildNavTab('Logros', 5, compact: !isDesktop),
@@ -854,7 +919,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: () {
-          setState(() => _selectedTab = index);
+          setState(() {
+            _selectedTab = index;
+            _visitedTabs.add(index);
+          });
           _scrollToTabs();
         },
         child: Container(
@@ -899,123 +967,149 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
 
-    if (_selectedTab == 0) {
-      return SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 24),
-            if (isMobile) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ProfileSidebarInfo(
-                userProfile: _typedUserProfile,
-                ratings: _ratings,
-                resolvedUserId: _userProfile?['id'] as String? ?? widget.userId ?? _controller.currentUserId,
-                isMobile: true,
-              ),
-              ),
+    final effectiveSelectedTab =
+        (!_showCollectionsTab && _selectedTab == 2) ? 0 : _selectedTab;
+    final visitedList = _visitedTabs
+        .where((idx) => _showCollectionsTab || idx != 2)
+        .toList()
+      ..sort();
+    return SliverMainAxisGroup(
+      slivers: [
+        for (final tabIdx in visitedList)
+          SliverOffstage(
+            key: ValueKey('profile_tab_${tabIdx}_$userId'),
+            offstage: effectiveSelectedTab != tabIdx,
+            sliver: _buildTabSliver(tabIdx, userId, isMobile: isMobile),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildTabSliver(
+    int tabIndex,
+    String userId, {
+    required bool isMobile,
+  }) {
+    switch (tabIndex) {
+      case 0:
+        return SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               const SizedBox(height: 24),
-            ],
-            ProfileHallOfFame(
-              hallOfFame: _typedHallOfFame,
-              onReturn: _controller.fetchProfileData,
-            ),
-            const SizedBox(height: 32),
-            ProfileGiantStats(
-              beatenCount: _controller.beatenCount,
-              platinumCount: _controller.platinumCount,
-              playingCount: _controller.playingCount,
-              toPlayCount: _controller.toPlayCount,
-              wishlistCount: _controller.wishlistCount,
-              isMobile: isMobile,
-              onStatTapped: (status) {
-                setState(() {
-                  _juegosStatusFilter = status;
-                  _selectedTab = 1;
-                });
-                _scrollToTabs();
-              },
-            ),
-            const SizedBox(height: 32),
-            ProfileGamesOverview(
-              wishlistGames: _wishlistGames,
-              toPlayGames: _toPlayGames,
-              playingGames: _playingGames,
-              beatenGames: _beatenGames,
-              platinumGames: _platinumGames,
-              wishlistCount: _controller.wishlistCount,
-              toPlayCount: _controller.toPlayCount,
-              playingCount: _controller.playingCount,
-              beatenCount: _controller.beatenCount,
-              platinumCount: _controller.platinumCount,
-              onSeeAll: (status) {
-                setState(() {
-                  _juegosStatusFilter = status;
-                  _selectedTab = 1;
-                });
-                _scrollToTabs();
-              },
-              onReturn: _controller.fetchProfileData,
-            ),
-            if (isMobile) ...[
-              const SizedBox(height: 32),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ProfileRatingsHistogram(ratings: _ratings),
+              if (isMobile) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ProfileSidebarInfo(
+                    userProfile: _typedUserProfile,
+                    ratings: _ratings,
+                    resolvedUserId:
+                        _userProfile?['id'] as String? ??
+                        widget.userId ??
+                        _controller.currentUserId,
+                    isMobile: true,
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
+              ProfileHallOfFame(
+                hallOfFame: _typedHallOfFame,
+                onReturn: _controller.fetchProfileData,
               ),
               const SizedBox(height: 32),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GenreRadarSection(userId: userId),
+              ProfileGiantStats(
+                beatenCount: _controller.beatenCount,
+                platinumCount: _controller.platinumCount,
+                playingCount: _controller.playingCount,
+                toPlayCount: _controller.toPlayCount,
+                wishlistCount: _controller.wishlistCount,
+                isMobile: isMobile,
+                onStatTapped: (status) {
+                  setState(() {
+                    _juegosStatusFilter = status;
+                    _selectedTab = 1;
+                    _visitedTabs.add(1);
+                  });
+                  _scrollToTabs();
+                },
               ),
+              const SizedBox(height: 32),
+              ProfileGamesOverview(
+                wishlistGames: _wishlistGames,
+                toPlayGames: _toPlayGames,
+                playingGames: _playingGames,
+                beatenGames: _beatenGames,
+                platinumGames: _platinumGames,
+                wishlistCount: _controller.wishlistCount,
+                toPlayCount: _controller.toPlayCount,
+                playingCount: _controller.playingCount,
+                beatenCount: _controller.beatenCount,
+                platinumCount: _controller.platinumCount,
+                onSeeAll: (status) {
+                  setState(() {
+                    _juegosStatusFilter = status;
+                    _selectedTab = 1;
+                    _visitedTabs.add(1);
+                  });
+                  _scrollToTabs();
+                },
+                onReturn: _controller.fetchProfileData,
+              ),
+              if (isMobile) ...[
+                const SizedBox(height: 32),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ProfileRatingsHistogram(ratings: _ratings),
+                ),
+                const SizedBox(height: 32),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: GenreRadarSection(userId: userId),
+                ),
+              ],
+              SizedBox(height: getBottomSpacer(context)),
             ],
-            SizedBox(height: getBottomSpacer(context)),
-          ],
-        ),
-      );
-    } else if (_selectedTab == 1) {
-      // Juegos
-      return ProfileGamesGridTab(
-        userId: userId,
-        status: _juegosStatusFilter,
-        onReturn: _controller.fetchProfileData,
-        scrollController: _scrollController,
-      );
-    } else if (_selectedTab == 2) {
-      // Colecciones
-      return GroupsTab(userId: userId);
-    } else if (_selectedTab == 3) {
-      // Diario
-      return ProfileJournalTab(
-        userId: userId,
-        userData: _userProfile,
-        scrollController: _scrollController,
-      );
-    } else if (_selectedTab == 4) {
-      // Reseñas
-      return ProfileReviewsTab(
-        userId: userId,
-        userData: _userProfile,
-        scrollController: _scrollController,
-      );
-    } else if (_selectedTab == 5) {
-      // Logros
-      return SliverToBoxAdapter(
-        child: Padding(
+          ),
+        );
+      case 1:
+        return ProfileGamesGridTab(
+          userId: userId,
+          status: _juegosStatusFilter,
+          onReturn: _controller.fetchProfileData,
+          scrollController: _scrollController,
+          isActive: _selectedTab == 1,
+        );
+      case 2:
+        return GroupsTab(userId: userId);
+      case 3:
+        return ProfileJournalTab(
+          userId: userId,
+          userData: _userProfile,
+          scrollController: _scrollController,
+          isActive: _selectedTab == 3,
+        );
+      case 4:
+        return ProfileReviewsTab(
+          userId: userId,
+          userData: _userProfile,
+          scrollController: _scrollController,
+          isActive: _selectedTab == 4,
+        );
+      case 5:
+        return SliverPadding(
           padding: EdgeInsets.only(
             left: isMobile ? 16 : 0,
             right: isMobile ? 16 : 0,
             top: 24,
           ),
-          child: ProfileAchievementsTab(
+          sliver: ProfileAchievementsTab(
             userId: userId,
             isOwnProfile: _isOwnProfile,
           ),
-        ),
-      );
+        );
+      default:
+        return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
-    return const SizedBox.shrink();
   }
 
   Widget _buildFriendsCountLink({
@@ -1032,10 +1126,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final shadows = onImage
         ? const [
-            Shadow(offset: Offset(-1, -1), color: Colors.black),
-            Shadow(offset: Offset(1, -1), color: Colors.black),
-            Shadow(offset: Offset(1, 1), color: Colors.black),
-            Shadow(offset: Offset(-1, 1), color: Colors.black),
+            Shadow(
+              offset: Offset(0, 1),
+              color: Colors.black87,
+              blurRadius: 4,
+            ),
           ]
         : <Shadow>[];
 
@@ -1045,7 +1140,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (_isOwnProfile) {
-            context.pushFriends().then((_) => _controller.fetchProfileData());
+            context.pushFriends().then((_) {
+              if (mounted) _controller.fetchProfileData();
+            });
           } else {
             final profileId = _controller.userProfile?['id'] as String?;
             final username =
@@ -1067,7 +1164,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CorpusTablerIcon(CorpusIconKind.GroupRounded,
+              CorpusTablerIcon(CorpusIconKind.groupRounded,
                 size: fontSize + 2,
                 color: color,
               ),
@@ -1094,7 +1191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 // Boton eliminado para un conteo centralizado
 
 class _FriendsBadgeButton extends StatefulWidget {
-  final VoidCallback onPressed;
+  final Future<void> Function() onPressed;
   const _FriendsBadgeButton({required this.onPressed});
 
   @override
@@ -1129,13 +1226,15 @@ class _FriendsBadgeButtonState extends State<_FriendsBadgeButton> {
       isLabelVisible: _pendingCount > 0,
       label: Text(_pendingCount.toString()),
       child: IconButton(
-        icon: const CorpusTablerIcon(CorpusIconKind.PeopleRounded,
+        icon: const CorpusTablerIcon(CorpusIconKind.people,
           color: Colors.white,
         ),
         tooltip: 'Amigos',
-        onPressed: () {
-          widget.onPressed();
-          _loadPendingCount();
+        onPressed: () async {
+          await widget.onPressed();
+          if (mounted) {
+            _loadPendingCount();
+          }
         },
       ),
     );

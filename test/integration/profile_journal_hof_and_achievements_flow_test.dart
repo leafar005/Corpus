@@ -168,7 +168,7 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await tester.pump(const Duration(milliseconds: 100));
             await harness.pumpUntilFound(
@@ -301,7 +301,7 @@ void main() {
             await harness.waitForPushDebounce(tester);
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Settings),
+              harness.findCorpusIcon(CorpusIconKind.settings),
             );
             await harness.pumpUntilFound(tester, find.byType(SettingsScreen));
 
@@ -563,7 +563,7 @@ void main() {
 
             await harness.tapWhenReady(
               tester,
-              harness.findCorpusIcon(CorpusIconKind.Clear),
+              harness.findCorpusIcon(CorpusIconKind.clear),
             );
             await harness.pumpUntilFound(tester, find.text('FromSoftware'));
 

@@ -55,11 +55,13 @@ class ShelfGameBox extends StatefulWidget {
     required this.game,
     required this.platformName,
     this.onLongPress,
+    this.onReturn,
   });
 
   final Game game;
   final String platformName;
   final VoidCallback? onLongPress;
+  final VoidCallback? onReturn;
 
   @override
   State<ShelfGameBox> createState() => _ShelfGameBoxState();
@@ -89,12 +91,17 @@ class _ShelfGameBoxState extends State<ShelfGameBox> {
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           child: GestureDetector(
-            onTap: () => context.pushGameDetails(widget.game),
+            onTap: () {
+              context.pushGameDetails(widget.game).then((_) {
+                if (mounted) widget.onReturn?.call();
+              });
+            },
             onLongPress: widget.onLongPress,
-            child: SizedBox(
-              width: spineWidth,
-              height: spineHeight,
-              child: DecoratedBox(
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: spineWidth,
+                height: spineHeight,
+                child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(3),
                   gradient: LinearGradient(
@@ -158,17 +165,22 @@ class _ShelfGameBoxState extends State<ShelfGameBox> {
                                         child: FittedBox(
                                           fit: BoxFit.scaleDown,
                                           alignment: Alignment.center,
-                                          child: Text(
-                                            title,
-                                            maxLines: 6,
-                                            overflow: TextOverflow.fade,
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: platform.textColor,
-                                              fontSize: fontSize,
-                                              fontWeight: FontWeight.w800,
-                                              letterSpacing: 0.5,
-                                              height: 1.05,
+                                          child: ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: constraints.maxHeight,
+                                            ),
+                                            child: Text(
+                                              title,
+                                              maxLines: 6,
+                                              overflow: TextOverflow.fade,
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                color: platform.textColor,
+                                                fontSize: fontSize,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: 0.5,
+                                                height: 1.05,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -192,6 +204,7 @@ class _ShelfGameBoxState extends State<ShelfGameBox> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -285,18 +298,21 @@ class _PlatformGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (platform.iconAsset != null) {
+      final decodeSize = (size * 2).round().clamp(16, 128);
       return Image.asset(
         platform.iconAsset!,
         width: size,
         height: size,
+        cacheWidth: decodeSize,
+        cacheHeight: decodeSize,
         color: platform.textColor,
-        errorBuilder: (_, _, _) => CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.SportsEsports,
+        errorBuilder: (_, _, _) => CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.sportsEsports,
           size: size,
           color: platform.textColor,
         ),
       );
     }
-    return CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.SportsEsports,
+    return CorpusTablerIcon(platform.fallbackIcon ?? CorpusIconKind.sportsEsports,
       size: size,
       color: platform.textColor,
     );

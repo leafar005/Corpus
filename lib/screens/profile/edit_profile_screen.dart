@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import '../../widgets/corpus_network_image.dart';
+import '../../widgets/corpus_user_avatar.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../repositories/auth_repository.dart';
@@ -53,7 +57,7 @@ class EditProfileScreen extends StatefulWidget {
         platform == TargetPlatform.macOS ||
         platform == TargetPlatform.windows ||
         platform == TargetPlatform.linux;
-    return isDesktopPlatform && (!isWeb || screenWidth > 800);
+    return isDesktopPlatform && (!isWeb || screenWidth > kDesktopBreakpoint);
   }
 
   @override
@@ -88,6 +92,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final ScrollController _platformsScrollController = ScrollController();
 
   bool _isLoading = false;
+  bool _isPickingImage = false;
 
   // Local state for UI preview before saving
   String? _avatarUrl;
@@ -162,87 +167,106 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _pickImage(bool isAvatar) async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
-    );
-
-    if (image != null) {
-      if (!mounted) return;
-      final cropperLoaded = await ensureCropperJsLoaded();
-      if (!mounted) return;
-      if (!cropperLoaded) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No se pudo cargar el editor de recorte. Revisa tu conexión e inténtalo de nuevo.',
-            ),
-          ),
-        );
-        return;
-      }
-      final croppedFile = await ImageCropper().cropImage(
-        sourcePath: image.path,
-        aspectRatio: isAvatar
-            ? const CropAspectRatio(ratioX: 1, ratioY: 1)
-            : const CropAspectRatio(ratioX: 3, ratioY: 1),
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: isAvatar ? 'Recortar Perfil' : 'Recortar Banner',
-            toolbarColor: Theme.of(context).colorScheme.surface,
-            toolbarWidgetColor: Theme.of(context).colorScheme.onSurface,
-            initAspectRatio: isAvatar
-                ? CropAspectRatioPreset.square
-                : CropAspectRatioPreset.original,
-            lockAspectRatio: true,
-            hideBottomControls:
-                true, // Oculta controles de zoom/rotar en Android
-          ),
-          IOSUiSettings(
-            title: isAvatar ? 'Recortar Perfil' : 'Recortar Banner',
-            aspectRatioLockEnabled: true,
-          ),
-          WebUiSettings(
-            context: context,
-            presentStyle: WebPresentStyle.page,
-            customRouteBuilder: (cropper, initCropper, crop, rotate, scale) {
-              return MaterialPageRoute<String>(
-                builder: (_) => _WebCropperPage(
-                  cropper: cropper,
-                  initCropper: initCropper,
-                  crop: crop,
-                ),
-              );
-            },
-          ),
-        ],
+    if (_isPickingImage || _isLoading) return;
+    _isPickingImage = true;
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
       );
-      if (!mounted) return;
 
-      if (croppedFile != null) {
-        final compressed = await ImageCompressor.compressImageWithMeta(
-          XFile(croppedFile.path),
+      if (image != null) {
+        if (!mounted) return;
+        final cropperLoaded = await ensureCropperJsLoaded();
+        if (!mounted) return;
+        if (!cropperLoaded) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No se pudo cargar el editor de recorte. Revisa tu conexión e inténtalo de nuevo.',
+              ),
+            ),
+          );
+          return;
+        }
+        final croppedFile = await ImageCropper().cropImage(
+          sourcePath: image.path,
+          aspectRatio: isAvatar
+              ? const CropAspectRatio(ratioX: 1, ratioY: 1)
+              : const CropAspectRatio(ratioX: 3, ratioY: 1),
+          uiSettings: [
+            AndroidUiSettings(
+              toolbarTitle: isAvatar ? 'Recortar Perfil' : 'Recortar Banner',
+              toolbarColor: Theme.of(context).colorScheme.surface,
+              toolbarWidgetColor: Theme.of(context).colorScheme.onSurface,
+              initAspectRatio: isAvatar
+                  ? CropAspectRatioPreset.square
+                  : CropAspectRatioPreset.original,
+              lockAspectRatio: true,
+              hideBottomControls:
+                  true, // Oculta controles de zoom/rotar en Android
+            ),
+            IOSUiSettings(
+              title: isAvatar ? 'Recortar Perfil' : 'Recortar Banner',
+              aspectRatioLockEnabled: true,
+            ),
+            WebUiSettings(
+              context: context,
+              presentStyle: WebPresentStyle.page,
+              customRouteBuilder: (cropper, initCropper, crop, rotate, scale) {
+                return MaterialPageRoute<String>(
+                  builder: (_) => _WebCropperPage(
+                    cropper: cropper,
+                    initCropper: initCropper,
+                    crop: crop,
+                  ),
+                );
+              },
+            ),
+          ],
         );
         if (!mounted) return;
 
-        setState(() {
-          if (isAvatar) {
-            _newAvatarBytes = compressed.bytes;
-            _newAvatarExt = compressed.extension;
-            _newAvatarContentType = compressed.contentType;
-          } else {
-            _newBannerBytes = compressed.bytes;
-            _newBannerExt = compressed.extension;
-            _newBannerContentType = compressed.contentType;
-          }
-        });
+        if (croppedFile != null) {
+          final compressed = await ImageCompressor.compressImageWithMeta(
+            XFile(croppedFile.path),
+          );
+          if (!mounted) return;
+
+          setState(() {
+            if (isAvatar) {
+              _newAvatarBytes = compressed.bytes;
+              _newAvatarExt = compressed.extension;
+              _newAvatarContentType = compressed.contentType;
+            } else {
+              _newBannerBytes = compressed.bytes;
+              _newBannerExt = compressed.extension;
+              _newBannerContentType = compressed.contentType;
+            }
+          });
+        }
       }
+    } catch (e) {
+      debugPrint('[EditProfile] Error seleccionando/recortando imagen: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback: 'No se pudo procesar la imagen seleccionada.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) _isPickingImage = false;
     }
   }
 
-  Future<String?> _uploadImageToStorage(
+  Future<String> _uploadImageToStorage(
     String bucket,
     Uint8List bytes,
     String ext,
@@ -257,7 +281,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
@@ -272,27 +296,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final newBio = _bioController.text.trim();
       final newEmail = _emailController.text.trim();
 
-      // Upload images if changed
+      final previousAvatarUrl = _avatarUrl;
+      final previousBannerUrl = _bannerUrl;
+
+      // Upload images if changed (throws on error so save aborts rather than lying)
       String? finalAvatarUrl = _avatarUrl;
       if (_newAvatarBytes != null && _newAvatarExt != null) {
-        final uploadedUrl = await _uploadImageToStorage(
+        finalAvatarUrl = await _uploadImageToStorage(
           'avatars',
           _newAvatarBytes!,
           _newAvatarExt!,
           _newAvatarContentType,
         );
-        if (uploadedUrl != null) finalAvatarUrl = uploadedUrl;
       }
 
       String? finalBannerUrl = _bannerUrl;
       if (_newBannerBytes != null && _newBannerExt != null) {
-        final uploadedUrl = await _uploadImageToStorage(
+        finalBannerUrl = await _uploadImageToStorage(
           'banners',
           _newBannerBytes!,
           _newBannerExt!,
           _newBannerContentType,
         );
-        if (uploadedUrl != null) finalBannerUrl = uploadedUrl;
       }
 
       // Check if username is already taken by someone else
@@ -343,6 +368,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         bannerUrl: finalBannerUrl,
       );
 
+      if (previousAvatarUrl != null && previousAvatarUrl != finalAvatarUrl) {
+        unawaited(
+          _profileRepo.deleteProfileImageByUrl(
+            bucket: 'avatars',
+            publicUrl: previousAvatarUrl,
+          ),
+        );
+      }
+      if (previousBannerUrl != null && previousBannerUrl != finalBannerUrl) {
+        unawaited(
+          _profileRepo.deleteProfileImageByUrl(
+            bucket: 'banners',
+            publicUrl: previousBannerUrl,
+          ),
+        );
+      }
+
       final updatedProfile = Map<String, dynamic>.from(widget.userProfile)
         ..['username'] = newUsername
         ..['display_name'] = normalizedDisplayName
@@ -387,7 +429,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final ext = CorpusThemeExtension.of(context);
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final bannerHeight = (screenWidth / 3).clamp(120.0, 340.0);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -427,18 +469,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   : null,
                               image: _newBannerBytes != null
                                   ? DecorationImage(
-                                      image: MemoryImage(_newBannerBytes!),
-                                      fit: BoxFit.cover,
-                                    )
-                                  : _bannerUrl != null
-                                  ? DecorationImage(
-                                      image: NetworkImage(_bannerUrl!),
+                                      image: ResizeImage.resizeIfNeeded(
+                                        1200,
+                                        null,
+                                        MemoryImage(_newBannerBytes!),
+                                      ),
                                       fit: BoxFit.cover,
                                     )
                                   : null,
                             ),
+                            clipBehavior: Clip.antiAlias,
                             child: Stack(
+                              fit: StackFit.expand,
                               children: [
+                                if (_newBannerBytes == null &&
+                                    _bannerUrl != null &&
+                                    _bannerUrl!.isNotEmpty)
+                                  CorpusNetworkImage(
+                                    url: _bannerUrl,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 1200,
+                                  ),
                                 // Degradado oscuro para que resalte la cámara y se funda bien
                                 Container(
                                   decoration: BoxDecoration(
@@ -465,7 +516,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                         .scaffoldBackgroundColor
                                         .withValues(alpha: 0.54),
                                     radius: 24,
-                                    child: const CorpusTablerIcon(CorpusIconKind.CameraAlt,
+                                    child: const CorpusTablerIcon(CorpusIconKind.cameraAlt,
                                       size: 24,
                                     ),
                                   ),
@@ -493,38 +544,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               child: Stack(
                                 alignment: Alignment.center,
                                 children: [
-                                  CircleAvatar(
-                                    radius: 50,
-                                    backgroundColor: Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
-                                    backgroundImage: _newAvatarBytes != null
-                                        ? MemoryImage(_newAvatarBytes!)
-                                              as ImageProvider
-                                        : (_avatarUrl != null &&
-                                              _avatarUrl!.isNotEmpty)
-                                        ? NetworkImage(_avatarUrl!)
-                                        : null,
-                                    onBackgroundImageError:
-                                        (_newAvatarBytes != null ||
-                                            (_avatarUrl != null &&
-                                                _avatarUrl!.isNotEmpty))
-                                        ? (e, s) {
-                                            debugPrint(
-                                              '[CORPUS] Error cargando preview de avatar: $e',
-                                            );
-                                          }
-                                        : null,
-                                    child:
-                                        _newAvatarBytes == null &&
-                                            (_avatarUrl == null ||
-                                                _avatarUrl!.isEmpty)
-                                        ? const CorpusTablerIcon(
-                                            CorpusIconKind.Person,
-                                            size: 50,
-                                          )
-                                        : null,
-                                  ),
+                                  if (_newAvatarBytes != null)
+                                    CircleAvatar(
+                                      radius: 50,
+                                      backgroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
+                                      backgroundImage:
+                                          ResizeImage.resizeIfNeeded(
+                                            300,
+                                            null,
+                                            MemoryImage(_newAvatarBytes!),
+                                          ),
+                                    )
+                                  else
+                                    CorpusUserAvatar(
+                                      url: _avatarUrl,
+                                      radius: 50,
+                                      fallbackIconSize: 50,
+                                    ),
                                   Container(
                                     padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
@@ -533,7 +571,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                           .withValues(alpha: 0.54),
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const CorpusTablerIcon(CorpusIconKind.CameraAlt,
+                                    child: const CorpusTablerIcon(CorpusIconKind.cameraAlt,
                                       size: 24,
                                     ),
                                   ),
@@ -579,7 +617,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       fillColor: Theme.of(
                                         context,
                                       ).colorScheme.surface,
-                                      prefixIcon: CorpusTablerIcon(CorpusIconKind.Person,
+                                      prefixIcon: CorpusTablerIcon(CorpusIconKind.person,
                                         color: Theme.of(
                                           context,
                                         ).colorScheme.onSurfaceVariant,
@@ -610,7 +648,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       fillColor: Theme.of(
                                         context,
                                       ).colorScheme.surface,
-                                      prefixIcon: CorpusTablerIcon(CorpusIconKind.AlternateEmail,
+                                      prefixIcon: CorpusTablerIcon(CorpusIconKind.alternateEmail,
                                         color: Theme.of(
                                           context,
                                         ).colorScheme.onSurfaceVariant,
@@ -643,7 +681,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       fillColor: Theme.of(
                                         context,
                                       ).colorScheme.surface,
-                                      prefixIcon: CorpusTablerIcon(CorpusIconKind.Email,
+                                      prefixIcon: CorpusTablerIcon(CorpusIconKind.email,
                                         color: Theme.of(
                                           context,
                                         ).colorScheme.onSurfaceVariant,
@@ -744,7 +782,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                                   Theme.of(context)
                                                       .colorScheme
                                                       .onSurfaceVariant,
-                                                  icon: CorpusIconKind.Computer,
+                                                  icon: CorpusIconKind.computer,
                                                 );
                                                 break;
                                               case 'playstation':
@@ -896,7 +934,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   ),
                                   SizedBox(
                                     height:
-                                        MediaQuery.of(context).padding.bottom +
+                                        MediaQuery.paddingOf(context).bottom +
                                         20,
                                   ),
                                 ],
@@ -1028,7 +1066,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     context
                                         .pushHallOfFameSelector(index + 1)
                                         .then((updated) {
-                                          if (updated == true) {
+                                          if (mounted && updated == true) {
                                             _refreshHallOfFame();
                                           }
                                         });
@@ -1056,7 +1094,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                             ),
                                           )
                                         : Center(
-                                            child: CorpusTablerIcon(CorpusIconKind.Add,
+                                            child: CorpusTablerIcon(CorpusIconKind.add,
                                               color: isNumberOne
                                                   ? Colors.amber.withValues(
                                                       alpha: 0.8,
@@ -1081,10 +1119,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       if (_authRepo.currentUserId == null) {
                                         return;
                                       }
-                                      await _profileRepo.removeHallOfFameSlot(
-                                        index + 1,
-                                      );
-                                      _refreshHallOfFame();
+                                      try {
+                                        await _profileRepo.removeHallOfFameSlot(
+                                          index + 1,
+                                        );
+                                        if (mounted) {
+                                          _refreshHallOfFame();
+                                        }
+                                      } catch (e) {
+                                        debugPrint(
+                                          '[EditProfile] Error quitando HOF: $e',
+                                        );
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                friendlyErrorMessage(
+                                                  e,
+                                                  fallback:
+                                                      'No se pudo vaciar el hueco del Hall of Fame.',
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      }
                                     },
                                     child: Container(
                                       decoration: BoxDecoration(
@@ -1094,7 +1155,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                         shape: BoxShape.circle,
                                       ),
                                       padding: const EdgeInsets.all(4),
-                                      child: CorpusTablerIcon(CorpusIconKind.Close,
+                                      child: CorpusTablerIcon(CorpusIconKind.close,
                                         size: 14,
                                         color: Theme.of(
                                           context,
@@ -1148,7 +1209,7 @@ class _WebCropperPageState extends State<_WebCropperPage> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const CorpusTablerIcon(CorpusIconKind.ArrowBack),
+          icon: const CorpusTablerIcon(CorpusIconKind.arrowBack),
           onPressed: _processing
               ? null
               : () {
@@ -1172,7 +1233,7 @@ class _WebCropperPageState extends State<_WebCropperPage> {
             )
           else
             IconButton(
-              icon: const CorpusTablerIcon(CorpusIconKind.Done),
+              icon: const CorpusTablerIcon(CorpusIconKind.done),
               onPressed: () async {
                 if (_processing) return;
                 setState(() => _processing = true);
@@ -1183,8 +1244,14 @@ class _WebCropperPageState extends State<_WebCropperPage> {
                   AppNavigationController.instance
                       .syncBrowserHistoryAfterProgrammaticPop();
                 } catch (e) {
+                  debugPrint('[WebCropperPage] Error recortando: $e');
                   if (mounted) {
                     setState(() => _processing = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('No se pudo recortar la imagen.'),
+                      ),
+                    );
                   }
                 }
               },

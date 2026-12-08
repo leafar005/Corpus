@@ -7,6 +7,8 @@ import '../../utils/game_status_ui.dart';
 import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import '../../repositories/review_repository.dart';
+import '../../widgets/corpus_network_image.dart';
+import '../../widgets/design/corpus_search_field.dart';
 import '../../widgets/paginated_scroll_mixin.dart';
 import '../../utils/igdb_constants.dart';
 import '../../theme/corpus_theme_extension.dart';
@@ -33,12 +35,14 @@ class ProfileJournalTab extends StatefulWidget {
   final String userId;
   final Map<String, dynamic>? userData;
   final ScrollController scrollController;
+  final bool isActive;
 
   const ProfileJournalTab({
     super.key,
     required this.userId,
     required this.userData,
     required this.scrollController,
+    this.isActive = true,
   });
 
   @override
@@ -48,13 +52,13 @@ class ProfileJournalTab extends StatefulWidget {
 class _ProfileJournalTabState extends State<ProfileJournalTab>
     with PaginatedScrollMixin {
   static const int _pageSize = 25;
-  static const String _orderColumn =
-      'created_at'; // Changed from effective_date as it requires SQL updates
+  static const String _orderColumn = 'effective_date';
   final _repo = ReviewRepository();
 
   final List<Map<String, dynamic>> _reviews = [];
   List<_JournalRow> _cachedRows = const [];
   int _page = 0;
+  int _loadVersion = 0;
   bool _isInitialLoading = true;
   String? _error;
 
@@ -87,6 +91,21 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
     loadMore();
   }
 
+  @override
+  void didUpdateWidget(covariant ProfileJournalTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.userId != oldWidget.userId) {
+      _selectedYear = null;
+      _searchQuery = '';
+      _searchController.clear();
+      _availableYears = [];
+      _fetchAvailableYears();
+      _refresh();
+    } else if (widget.isActive && !oldWidget.isActive && hasMore) {
+      triggerScrollCheck();
+    }
+  }
+
   Future<void> _fetchAvailableYears() async {
     try {
       final sortedYears = await _repo.fetchJournalYears(
@@ -111,25 +130,20 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
     super.dispose();
   }
 
-  DateTime? _effectiveDate(Map<String, dynamic> r) {
-    final raw =
-        r['effective_date'] ??
-        r['played_until'] ??
-        r['played_from'] ??
-        r['created_at'];
-    if (raw == null) return null;
-    try {
-      return DateTime.parse(raw.toString());
-    } catch (_) {
-      return null;
-    }
-  }
-
+  DateTime? _effectiveDate(Map<String, dynamic> r) =>
+      ReviewRepository.resolveEffectiveJournalDate(r);
 
   @override
-  Future<void> loadMore() async {
-    if (isLoadingMore || !hasMore) return;
-    setState(() => isLoadingMore = true);
+  Future<void> loadMore() => _loadMoreInternal();
+
+  Future<void> _loadMoreInternal({bool fromRefresh = false}) async {
+    if (!fromRefresh && (!widget.isActive || isLoadingMore || !hasMore)) {
+      return;
+    }
+    final version = _loadVersion;
+    if (!fromRefresh) {
+      setState(() => isLoadingMore = true);
+    }
 
     try {
       final from = _page * _pageSize;
@@ -144,7 +158,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
         year: _selectedYear,
       );
 
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _reviews.addAll(newItems);
           _cachedRows = _flatten();
@@ -159,7 +173,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
       }
     } catch (e) {
       debugPrint('[CORPUS] Error cargando diario: $e');
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _error = 'No se pudo cargar el diario.';
           isLoadingMore = false;
@@ -172,14 +186,16 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
 
   Future<void> _refresh() async {
     setState(() {
+      _loadVersion++;
       _reviews.clear();
       _cachedRows = const [];
       _page = 0;
       hasMore = true;
+      isLoadingMore = true;
       _isInitialLoading = true;
       _error = null;
     });
-    await loadMore();
+    await _loadMoreInternal(fromRefresh: true);
   }
 
   Future<void> _refreshInPlace() async {
@@ -187,21 +203,27 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
       await _refresh();
       return;
     }
+    final version = _loadVersion;
+    final loadedTarget = _page > 0 ? _page * _pageSize : _pageSize;
     try {
       final newItems = await _repo.fetchJournalPage(
         userId: widget.userId,
         orderColumn: _orderColumn,
         from: 0,
-        to: _reviews.length - 1,
+        to: loadedTarget - 1,
         searchQuery: _searchQuery,
         year: _selectedYear,
       );
-      if (mounted) {
+      if (mounted && version == _loadVersion) {
         setState(() {
           _reviews
             ..clear()
             ..addAll(newItems);
           _cachedRows = _flatten();
+          hasMore = newItems.length >= loadedTarget;
+          _page = newItems.isEmpty
+              ? 0
+              : (newItems.length / _pageSize).ceil();
         });
       }
     } catch (e) {
@@ -215,7 +237,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        CorpusTablerIcon(CorpusIconKind.Star,
+        CorpusTablerIcon(CorpusIconKind.star,
           color: Theme.of(context).colorScheme.secondary,
           size: 16,
         ),
@@ -293,38 +315,17 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
       children: [
         Expanded(
           flex: 2,
-          child: TextField(
+          child: CorpusSearchField(
             controller: _searchController,
-            decoration: InputDecoration(
-              hintText: 'Buscar juego...',
-              prefixIcon: const CorpusTablerIcon(CorpusIconKind.Search),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const CorpusTablerIcon(CorpusIconKind.Clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                        _refresh();
-                      },
-                    )
-                  : null,
-              border: OutlineInputBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: CorpusThemeExtension.of(context).radiusMedium,
-                borderSide: BorderSide.none,
-              ),
-              filled: true,
-              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-            ),
+            hint: 'Buscar juego...',
+            showClear: _searchQuery.isNotEmpty,
+            onClear: () {
+              setState(() => _searchQuery = '');
+              _refresh();
+            },
             onChanged: (value) {
               _debouncer.run(() {
+                if (!mounted) return;
                 setState(() => _searchQuery = value.trim());
                 _refresh();
               });
@@ -338,7 +339,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
             initialValue: _selectedYear,
             hint: const Text('Año'),
             isExpanded: true,
-            icon: const CorpusTablerIcon(CorpusIconKind.ArrowDropDown),
+            icon: const CorpusTablerIcon(CorpusIconKind.arrowDropDown),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
@@ -504,28 +505,25 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
               child: Container(
                 width: 56,
                 height: 78,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(6),
                   color: Theme.of(context).primaryColorDark,
-                  image: coverUrl.isNotEmpty
-                      ? DecorationImage(
-                          image: ResizeImage.resizeIfNeeded(
-                            168,
-                            null,
-                            NetworkImage(coverUrl),
-                          ),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
                 ),
-                child: coverUrl.isEmpty
-                    ? CorpusTablerIcon(CorpusIconKind.VideogameAsset,
+                child: coverUrl.isNotEmpty
+                    ? CorpusNetworkImage(
+                        url: coverUrl,
+                        width: 56,
+                        height: 78,
+                        fit: BoxFit.cover,
+                      )
+                    : CorpusTablerIcon(
+                        CorpusIconKind.videogameAsset,
                         size: 20,
                         color: Theme.of(
                           context,
                         ).colorScheme.onSurface.withValues(alpha: 0.4),
-                      )
-                    : null,
+                      ),
               ),
             ),
             const SizedBox(width: 16),
@@ -547,7 +545,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
                       ),
                       if (isReplay) ...[
                         const SizedBox(width: 6),
-                        CorpusTablerIcon(CorpusIconKind.Replay,
+                        CorpusTablerIcon(CorpusIconKind.replay,
                           size: 16,
                           color: Colors.orangeAccent.shade200,
                         ),
@@ -561,7 +559,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
                         if (rating > 0) _buildStarRow(rating),
                         if (rating > 0 && isPlatinado) const SizedBox(width: 8),
                         if (isPlatinado)
-                          const CorpusTablerIcon(CorpusIconKind.EmojiEvents,
+                          const CorpusTablerIcon(CorpusIconKind.emojiEvents,
                             size: 16,
                             color: Colors.amber,
                           ),
@@ -571,7 +569,7 @@ class _ProfileJournalTabState extends State<ProfileJournalTab>
                 ],
               ),
             ),
-            if (MediaQuery.of(context).size.width > 600) ...[
+            if (MediaQuery.sizeOf(context).width > 600) ...[
               SizedBox(
                 width: 60,
                 child: Row(
