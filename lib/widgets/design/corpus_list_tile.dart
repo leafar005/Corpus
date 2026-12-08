@@ -56,7 +56,7 @@ class CorpusListTile extends StatelessWidget {
             trailing ??
             (showChevron && onTap != null
                 ? CorpusTablerIcon(
-                    CorpusIconKind.ChevronRight,
+                    CorpusIconKind.chevronRight,
                     color: cs.onSurfaceVariant,
                   )
                 : null),

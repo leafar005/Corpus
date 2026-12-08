@@ -102,7 +102,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ProfileHallOfFame(
-              hallOfFame: [
+              hallOfFame: const [
                 Game(igdbId: 1, title: 'Hades'),
               ],
               onReturn: () {},

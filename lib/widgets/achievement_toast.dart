@@ -14,7 +14,7 @@ class AchievementToast {
     required String title,
     String subtitle = 'Logro desbloqueado',
     int? xpReward,
-    CorpusIconKind icon = CorpusIconKind.EmojiEvents,
+    CorpusIconKind icon = CorpusIconKind.emojiEvents,
     Color color = const Color(0xFFFFD700), // Dorado por defecto
     VoidCallback? onTap,
   }) {
@@ -101,7 +101,7 @@ class AchievementToast {
             title: title,
             subtitle: subtitle,
             xpReward: xpReward,
-            icon: CorpusIconKind.WorkspacePremium,
+            icon: CorpusIconKind.workspacePremium,
             color: color,
             onTap: aId.isEmpty
                 ? null

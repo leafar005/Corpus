@@ -17,7 +17,7 @@ class CorpusEmptyState extends StatelessWidget {
 
   const CorpusEmptyState({
     super.key,
-    this.icon = CorpusIconKind.InboxOutlined,
+    this.icon = CorpusIconKind.inboxOutlined,
     required this.title,
     this.subtitle,
     this.actionLabel,

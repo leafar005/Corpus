@@ -3,7 +3,6 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 
 import '../../theme/corpus_theme_extension.dart';
-import 'corpus_pointer.dart';
 
 /// Connected tab bar — selected tab with rounded top corners merges into the
 /// content panel below. Inactive tabs stay transparent.
@@ -69,10 +68,7 @@ class CorpusTabs extends StatelessWidget {
             color: activeBg,
             child: Padding(
               padding: contentPadding,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: KeyedSubtree(key: ValueKey(selectedIndex), child: child!),
-              ),
+              child: KeyedSubtree(key: ValueKey(selectedIndex), child: child!),
             ),
           ),
         ),
@@ -131,23 +127,25 @@ class _CorpusTabRow extends StatelessWidget {
         ),
       );
     } else {
-      row = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: _CorpusTabHeader(
-                label: labels[i],
-                icon: icons != null && i < icons!.length ? icons![i] : null,
-                selected: i == selectedIndex,
-                onTap: () => onChanged(i),
-                borderColor: borderColor,
-                activeBg: activeBg,
-                topCornerRadius: topCornerRadius,
-                connectToContent: connectToContent,
+      row = IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Expanded(
+                child: _CorpusTabHeader(
+                  label: labels[i],
+                  icon: icons != null && i < icons!.length ? icons![i] : null,
+                  selected: i == selectedIndex,
+                  onTap: () => onChanged(i),
+                  borderColor: borderColor,
+                  activeBg: activeBg,
+                  topCornerRadius: topCornerRadius,
+                  connectToContent: connectToContent,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     }
 
@@ -185,7 +183,8 @@ class _CorpusTabHeaderState extends State<_CorpusTabHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     // Mismo color en todos los estados — solo cambia el peso al seleccionar.
     final fg = cs.onSurface;
 
@@ -193,7 +192,7 @@ class _CorpusTabHeaderState extends State<_CorpusTabHeader> {
       fontSize: 14,
       fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
       color: fg,
-      fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+      fontFamily: theme.textTheme.bodyMedium?.fontFamily,
     );
 
     final content = Row(
@@ -204,16 +203,16 @@ class _CorpusTabHeaderState extends State<_CorpusTabHeader> {
           CorpusTablerIcon(widget.icon!, size: 16, color: fg),
           const SizedBox(width: 6),
         ],
-        DefaultTextStyle.merge(
-          style: labelStyle,
-          child: Text(widget.label, style: labelStyle),
-        ),
+        Text(widget.label, style: labelStyle),
       ],
     );
 
-    final paddedContent = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      child: content,
+    final paddedContent = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: content,
+      ),
     );
 
     final Widget tabBody = widget.selected
@@ -236,8 +235,12 @@ class _CorpusTabHeaderState extends State<_CorpusTabHeader> {
         ? Transform.translate(offset: const Offset(0, 1), child: tabBody)
         : tabBody;
 
-    return CorpusPointer(
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
       child: MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(

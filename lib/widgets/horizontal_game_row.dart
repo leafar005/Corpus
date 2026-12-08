@@ -29,6 +29,9 @@ class HorizontalGameRow extends StatelessWidget {
       return SizedBox(height: height);
     }
 
+    final cardHeight = (height - 30.0).clamp(1.0, double.infinity);
+    final itemExtent = cardHeight * IgdbConstants.coverAspectRatio + 12.0;
+
     return DesktopHorizontalScrollWrapper(
       height: height,
       itemCount: games.length,
@@ -42,14 +45,19 @@ class HorizontalGameRow extends StatelessWidget {
           ),
           clipBehavior: Clip.none,
           scrollDirection: Axis.horizontal,
+          itemExtent: itemExtent,
           itemCount: games.length,
           itemBuilder: (context, index) {
-            final game = Game.fromMap(games[index]);
+            final item = games[index];
+            final game = item is Game
+                ? item
+                : Game.fromMap(Map<String, dynamic>.from(item as Map));
             final isInLibrary = userGamesCache.containsKey(game.igdbId);
             final userRating =
                 isInLibrary ? userGamesCache[game.igdbId]! : 0.0;
 
             return Padding(
+              key: ValueKey(game.igdbId),
               padding: const EdgeInsets.only(right: 12.0),
               child: AspectRatio(
                 aspectRatio: IgdbConstants.coverAspectRatio,

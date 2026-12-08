@@ -4,11 +4,6 @@ import 'package:flutter/material.dart';
 ///
 /// Las menciones se muestran en negrita con el color primario del tema actual.
 /// Si el texto no contiene ninguna mención, se renderiza como un [Text] simple.
-///
-/// Uso:
-/// ```dart
-/// MentionText(text: comment['content'])
-/// ```
 class MentionText extends StatelessWidget {
   const MentionText({super.key, required this.text, this.style});
 
@@ -23,15 +18,23 @@ class MentionText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final matches = _mentionRegex.allMatches(text);
-
-    final baseStyle = (style ?? DefaultTextStyle.of(context).style).copyWith(
+    final theme = Theme.of(context);
+    final inheritedStyle = DefaultTextStyle.of(context).style;
+    final baseStyle = (style ?? inheritedStyle).copyWith(
       fontSize: style?.fontSize ?? 14,
       height: style?.height ?? 1.4,
+      color:
+          style?.color ?? inheritedStyle.color ?? theme.colorScheme.onSurface,
     );
 
     if (matches.isEmpty) {
       return Text(text, style: baseStyle);
     }
+
+    final mentionStyle = TextStyle(
+      fontWeight: FontWeight.bold,
+      color: theme.colorScheme.primary,
+    );
 
     int currentIndex = 0;
     final spans = <TextSpan>[];
@@ -40,15 +43,7 @@ class MentionText extends StatelessWidget {
       if (match.start > currentIndex) {
         spans.add(TextSpan(text: text.substring(currentIndex, match.start)));
       }
-      spans.add(
-        TextSpan(
-          text: match.group(0),
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-      );
+      spans.add(TextSpan(text: match.group(0), style: mentionStyle));
       currentIndex = match.end;
     }
 
@@ -56,8 +51,6 @@ class MentionText extends StatelessWidget {
       spans.add(TextSpan(text: text.substring(currentIndex)));
     }
 
-    return RichText(
-      text: TextSpan(style: baseStyle, children: spans),
-    );
+    return Text.rich(TextSpan(style: baseStyle, children: spans));
   }
 }

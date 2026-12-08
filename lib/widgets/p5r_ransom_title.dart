@@ -24,25 +24,24 @@ class P5rRansomTitle extends StatelessWidget {
     caseSensitive: false,
   );
 
-  static const int _maxWordsPerLine = maxWordsPerLine;
-
   @override
   Widget build(BuildContext context) {
-    final words = text.trim().split(RegExp(r'\s+'));
-    if (words.isEmpty) return const SizedBox.shrink();
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return const SizedBox.shrink();
+    final words = trimmed.split(RegExp(r'\s+'));
 
     final startIndices = <int>[];
     var offset = 0;
     for (final word in words) {
       startIndices.add(offset);
-      offset += word.length;
+      offset += word.characters.length;
     }
 
     final lineGroups = <List<int>>[];
-    for (int i = 0; i < words.length; i += _maxWordsPerLine) {
-      final end = i + _maxWordsPerLine > words.length
+    for (int i = 0; i < words.length; i += maxWordsPerLine) {
+      final end = i + maxWordsPerLine > words.length
           ? words.length
-          : i + _maxWordsPerLine;
+          : i + maxWordsPerLine;
       lineGroups.add([for (int j = i; j < end; j++) j]);
     }
 
@@ -282,12 +281,13 @@ class _LetterRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final boxW = P5rRansomTitle._letterBoxWidth(baseFontSize, compact: compact);
     final boxH = P5rRansomTitle._letterBoxHeight(baseFontSize);
+    final chars = word.characters.toList(growable: false);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        for (int i = 0; i < word.length; i++)
+        for (int i = 0; i < chars.length; i++)
           SizedBox(
             width: boxW,
             height: boxH,
@@ -300,11 +300,11 @@ class _LetterRow extends StatelessWidget {
                     P5rRansomTitle._letterYOffset(startIndex + i),
                   ),
                   child: Text(
-                    word[i],
+                    chars[i],
                     textAlign: TextAlign.center,
                     style: P5rRansomTitle._letterStyle(
                       startIndex + i,
-                      word[i],
+                      chars[i],
                       baseFontSize,
                       color,
                     ),

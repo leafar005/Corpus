@@ -28,8 +28,14 @@ class CorpusSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
+    final safeMin = min.isFinite ? min : 0.0;
+    final safeMax = max.isFinite && max >= safeMin ? max : safeMin;
+    final safeValue = (value.isFinite ? value : safeMin)
+        .clamp(safeMin, safeMax)
+        .toDouble();
+    final canSlide = safeMax > safeMin && onChanged != null;
     final displayLabel =
-        labelBuilder?.call(value) ?? label ?? value.toStringAsFixed(1);
+        labelBuilder?.call(safeValue) ?? label ?? safeValue.toStringAsFixed(1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,11 +63,11 @@ class CorpusSlider extends StatelessWidget {
             trackHeight: 4,
           ),
           child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
+            value: safeValue,
+            min: safeMin,
+            max: safeMax > safeMin ? safeMax : safeMin + 1.0,
+            divisions: safeMax > safeMin ? divisions : null,
+            onChanged: canSlide ? onChanged : null,
           ),
         ),
       ],

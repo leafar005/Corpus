@@ -9,6 +9,7 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 class DesktopHorizontalScrollWrapper extends StatefulWidget {
   final double height;
   final int itemCount;
+  final Object? listIdentity;
   final Widget Function(BuildContext context, ScrollController controller)
       listBuilder;
   final VoidCallback? onEndReached;
@@ -17,6 +18,7 @@ class DesktopHorizontalScrollWrapper extends StatefulWidget {
     super.key,
     required this.height,
     required this.itemCount,
+    this.listIdentity,
     required this.listBuilder,
     this.onEndReached,
   });
@@ -31,6 +33,7 @@ class _DesktopHorizontalScrollWrapperState
   final ScrollController _scrollController = ScrollController();
   final ValueNotifier<bool> _canScrollLeft = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _canScrollRight = ValueNotifier<bool>(false);
+  double _lastNotifiedMaxExtent = -1.0;
 
   @override
   void initState() {
@@ -42,6 +45,12 @@ class _DesktopHorizontalScrollWrapperState
   @override
   void didUpdateWidget(covariant DesktopHorizontalScrollWrapper oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.listIdentity != widget.listIdentity ||
+        widget.itemCount < oldWidget.itemCount) {
+      _lastNotifiedMaxExtent = -1.0;
+    } else if (widget.itemCount > oldWidget.itemCount) {
+      _lastNotifiedMaxExtent = -1.0;
+    }
     if (oldWidget.itemCount != widget.itemCount) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _updateScrollArrows(),
@@ -68,8 +77,13 @@ class _DesktopHorizontalScrollWrapperState
   void _onScroll() {
     _updateScrollArrows();
     if (widget.onEndReached == null || !_scrollController.hasClients) return;
-    final max = _scrollController.position.maxScrollExtent;
-    if (_scrollController.offset >= max - 80) {
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions) return;
+    final max = position.maxScrollExtent;
+    if (max > 0 &&
+        _scrollController.offset >= max - 80 &&
+        _lastNotifiedMaxExtent != max) {
+      _lastNotifiedMaxExtent = max;
       widget.onEndReached!();
     }
   }
@@ -154,8 +168,11 @@ class _ScrollArrowButton extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           child: IconButton(
+            tooltip: isLeft
+                ? 'Desplazar a la izquierda'
+                : 'Desplazar a la derecha',
             icon: CorpusTablerIcon(
-              isLeft ? CorpusIconKind.ChevronLeft : CorpusIconKind.ChevronRight,
+              isLeft ? CorpusIconKind.chevronLeft : CorpusIconKind.chevronRight,
               color: Colors.white,
             ),
             onPressed: onPressed,

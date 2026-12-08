@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:corpus/globals.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'corpus_network_image.dart';
 
@@ -25,8 +26,10 @@ class _FullScreenGalleryState extends State<FullScreenGallery> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
-    _pageController = PageController(initialPage: widget.initialIndex);
+    _currentIndex = widget.imageUrls.isEmpty
+        ? 0
+        : widget.initialIndex.clamp(0, widget.imageUrls.length - 1);
+    _pageController = PageController(initialPage: _currentIndex);
   }
 
   @override
@@ -55,6 +58,11 @@ class _FullScreenGalleryState extends State<FullScreenGallery> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (screenWidth * dpr).round().clamp(256, 1920);
+    final isDesktop = screenWidth > kDesktopBreakpoint;
+
     return Focus(
       autofocus: true,
       onKeyEvent: (node, event) {
@@ -81,34 +89,63 @@ class _FullScreenGalleryState extends State<FullScreenGallery> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).pop(),
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: widget.imageUrls.length,
-                onPageChanged: (index) {
-                  setState(() {
-                    _currentIndex = index;
-                  });
-                },
-                itemBuilder: (context, index) {
-                  return InteractiveViewer(
-                    child: CorpusNetworkImage(
-                      url: widget.imageUrls[index],
-                      fit: BoxFit.contain,
+              child: widget.imageUrls.isEmpty
+                  ? const Center(
+                      child: CorpusTablerIcon(
+                        CorpusIconKind.errorOutline,
+                        size: 56,
+                        color: Colors.white54,
+                      ),
+                    )
+                  : PageView.builder(
+                      controller: _pageController,
+                      itemCount: widget.imageUrls.length,
+                      onPageChanged: (index) {
+                        setState(() {
+                          _currentIndex = index;
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        final imageUrl = widget.imageUrls[index].trim();
+                        if (imageUrl.isEmpty) {
+                          return const Center(
+                            child: CorpusTablerIcon(
+                              CorpusIconKind.errorOutline,
+                              size: 48,
+                              color: Colors.white54,
+                            ),
+                          );
+                        }
+                        return InteractiveViewer(
+                          minScale: 1.0,
+                          maxScale: 4.0,
+                          child: Center(
+                            child: CorpusNetworkImage(
+                              url: imageUrl,
+                              fit: BoxFit.contain,
+                              cacheWidth: cacheWidth,
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
             Positioned(
               top: 16,
               right: 16,
-              child: IconButton(
-                icon: const CorpusTablerIcon(CorpusIconKind.Close, color: Colors.white, size: 32),
-                onPressed: () => Navigator.of(context).pop(),
+              child: SafeArea(
+                child: IconButton(
+                  tooltip: 'Cerrar galería',
+                  icon: const CorpusTablerIcon(
+                    CorpusIconKind.close,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
             ),
-            if (MediaQuery.of(context).size.width > 800 &&
-                widget.imageUrls.length > 1) ...[
+            if (isDesktop && widget.imageUrls.length > 1) ...[
               if (_currentIndex > 0)
                 Positioned(
                   left: 16,
@@ -121,7 +158,9 @@ class _FullScreenGalleryState extends State<FullScreenGallery> {
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
-                        icon: const CorpusTablerIcon(CorpusIconKind.ChevronLeft,
+                        tooltip: 'Imagen anterior',
+                        icon: const CorpusTablerIcon(
+                          CorpusIconKind.chevronLeft,
                           color: Colors.white,
                           size: 36,
                         ),
@@ -142,7 +181,9 @@ class _FullScreenGalleryState extends State<FullScreenGallery> {
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
-                        icon: const CorpusTablerIcon(CorpusIconKind.ChevronRight,
+                        tooltip: 'Imagen siguiente',
+                        icon: const CorpusTablerIcon(
+                          CorpusIconKind.chevronRight,
                           color: Colors.white,
                           size: 36,
                         ),

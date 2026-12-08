@@ -29,36 +29,127 @@ class P5rDynamicBackground extends StatefulWidget {
   State<P5rDynamicBackground> createState() => _P5rDynamicBackgroundState();
 }
 
+class _SharedP5rTicker {
+  _SharedP5rTicker._();
+
+  static final Map<Duration, _SharedIntervalChannel> _channels = {};
+
+  static ValueNotifier<int> subscribe(Duration interval) {
+    final channel = _channels.putIfAbsent(
+      interval,
+      () => _SharedIntervalChannel(interval),
+    );
+    channel.refCount++;
+    channel.ensureRunning();
+    return channel.frame;
+  }
+
+  static void unsubscribe(Duration interval) {
+    final channel = _channels[interval];
+    if (channel == null) return;
+    channel.refCount--;
+    if (channel.refCount <= 0) {
+      channel.dispose();
+      _channels.remove(interval);
+    }
+  }
+}
+
+class _SharedIntervalChannel {
+  final Duration interval;
+  final ValueNotifier<int> frame = ValueNotifier<int>(0);
+  Timer? _timer;
+  int refCount = 0;
+
+  _SharedIntervalChannel(this.interval);
+
+  void ensureRunning() {
+    if (_timer != null) return;
+    _timer = Timer.periodic(interval, (_) {
+      frame.value = (frame.value + 1) % _P5rDynamicBackgroundState._frameCount;
+    });
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    frame.dispose();
+  }
+}
+
 class _P5rDynamicBackgroundState extends State<P5rDynamicBackground> {
   static const int _frameCount = 6;
 
-  int _frame = 0;
-  Timer? _timer;
+  ValueNotifier<int>? _frameNotifier;
+  Duration? _subscribedInterval;
+
+  void _syncSubscription() {
+    final sessionAllows =
+        SessionScope.maybeOf(context)?.enablePeriodicAnimations ?? true;
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    final shouldAnimate =
+        (widget.enableAnimation ?? sessionAllows) && tickerEnabled;
+
+    if (!shouldAnimate) {
+      if (_subscribedInterval != null) {
+        _SharedP5rTicker.unsubscribe(_subscribedInterval!);
+        _subscribedInterval = null;
+        _frameNotifier = null;
+      }
+      return;
+    }
+
+    if (_subscribedInterval == widget.interval && _frameNotifier != null) {
+      return;
+    }
+    if (_subscribedInterval != null) {
+      _SharedP5rTicker.unsubscribe(_subscribedInterval!);
+    }
+    _subscribedInterval = widget.interval;
+    _frameNotifier = _SharedP5rTicker.subscribe(widget.interval);
+  }
 
   @override
-  void initState() {
-    super.initState();
-    final shouldAnimate =
-        widget.enableAnimation ?? SessionScope.of(context).enablePeriodicAnimations;
-    if (shouldAnimate) {
-      _timer = Timer.periodic(widget.interval, (_) {
-        if (mounted && TickerMode.valuesOf(context).enabled) {
-          setState(() => _frame = (_frame + 1) % _frameCount);
-        }
-      });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncSubscription();
+  }
+
+  @override
+  void didUpdateWidget(covariant P5rDynamicBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.interval != widget.interval ||
+        oldWidget.enableAnimation != widget.enableAnimation) {
+      _syncSubscription();
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    if (_subscribedInterval != null) {
+      _SharedP5rTicker.unsubscribe(_subscribedInterval!);
+      _subscribedInterval = null;
+    }
+    _frameNotifier = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final angle = _rotationForFrame(_frame);
-    final skew = _skewForFrame(_frame);
+    final notifier = _frameNotifier;
+    if (notifier == null) {
+      return _buildFrame(0);
+    }
+
+    return ValueListenableBuilder<int>(
+      valueListenable: notifier,
+      builder: (context, frame, _) => _buildFrame(frame),
+    );
+  }
+
+  Widget _buildFrame(int frame) {
+    final angle = _rotationForFrame(frame);
+    final skew = _skewForFrame(frame);
 
     return RepaintBoundary(
       child: Transform(
@@ -67,7 +158,7 @@ class _P5rDynamicBackgroundState extends State<P5rDynamicBackground> {
           ..rotateZ(angle)
           ..setEntry(0, 1, skew),
         child: ClipPath(
-          clipper: _P5rShapeClipper(_frame),
+          clipper: _P5rShapeClipper(frame),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: widget.backgroundColor,

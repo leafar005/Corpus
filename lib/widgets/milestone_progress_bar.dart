@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
 class MilestoneProgressBar extends StatelessWidget {
@@ -42,14 +45,17 @@ class MilestoneProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (milestones.isEmpty) return const SizedBox.shrink();
 
-    List<Widget> textSegments = [];
+    final mutedLabelColor = Theme.of(
+      context,
+    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.8);
+    final List<Widget> textSegments = [];
     int prevTarget = 0;
 
     for (var i = 0; i < milestones.length; i++) {
       final m = milestones[i];
       final target = m['target'] as int;
       final xp = m['xp'] as int;
-      final gap = target - prevTarget;
+      final gap = math.max(1, target - prevTarget);
 
       final Color segmentColor = getSegmentColor(i, milestones.length, color);
 
@@ -63,11 +69,7 @@ class MilestoneProgressBar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
-                color: current >= target
-                    ? segmentColor
-                    : Theme.of(
-                        context,
-                      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                color: current >= target ? segmentColor : mutedLabelColor,
               ),
             ),
           ),
@@ -119,12 +121,13 @@ class _MilestoneBarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (milestones.isEmpty) return;
+    if (milestones.isEmpty || size.width <= 0 || size.height <= 0) return;
 
     final maxTarget = milestones.last['target'] as int;
     if (maxTarget <= 0) return;
 
     final bgPaint = Paint()..color = backgroundColor;
+    final fillPaint = Paint();
 
     final double h = size.height;
     final double h2 = h / 2.0;
@@ -134,6 +137,10 @@ class _MilestoneBarPainter extends CustomPainter {
     for (int i = 0; i < milestones.length; i++) {
       final target = milestones[i]['target'] as int;
       final gap = target - prevTarget;
+      if (gap <= 0) {
+        prevTarget = target;
+        continue;
+      }
 
       final startX = (prevTarget / maxTarget) * size.width;
       final endX = (target / maxTarget) * size.width;
@@ -146,7 +153,7 @@ class _MilestoneBarPainter extends CustomPainter {
         milestones.length,
         color,
       );
-      final fillPaint = Paint()..color = segmentColor;
+      fillPaint.color = segmentColor;
 
       // Calculate progress in this segment
       double segmentProgress = 0.0;
@@ -234,8 +241,17 @@ class _MilestoneBarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MilestoneBarPainter oldDelegate) {
-    return oldDelegate.current != current ||
+    if (oldDelegate.current != current ||
         oldDelegate.color != color ||
-        oldDelegate.backgroundColor != backgroundColor;
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.milestones.length != milestones.length) {
+      return true;
+    }
+    for (int i = 0; i < milestones.length; i++) {
+      if (!mapEquals(oldDelegate.milestones[i], milestones[i])) {
+        return true;
+      }
+    }
+    return false;
   }
 }

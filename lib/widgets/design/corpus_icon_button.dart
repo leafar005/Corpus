@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
 
 import '../../theme/corpus_theme_extension.dart';
-import 'corpus_pointer.dart';
 
 /// Themed icon button with desktop pointer cursor and pack-aware shape.
 class CorpusIconButton extends StatefulWidget {
@@ -32,6 +31,14 @@ class _CorpusIconButtonState extends State<CorpusIconButton> {
   bool _hovered = false;
 
   @override
+  void didUpdateWidget(covariant CorpusIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onPressed == null && _hovered) {
+      _hovered = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
@@ -49,21 +56,30 @@ class _CorpusIconButtonState extends State<CorpusIconButton> {
       width: widget.size,
       height: widget.size,
       decoration: BoxDecoration(color: bg, borderRadius: ext.radiusMedium),
-      child: CorpusTablerIcon(widget.icon,
+      child: CorpusTablerIcon(
+        widget.icon,
         size: widget.size * 0.5,
         color: enabled ? fg : fg.withValues(alpha: 0.4),
       ),
     );
 
-    button = CorpusPointer(
+    button = Semantics(
+      button: true,
       enabled: enabled,
+      label: widget.tooltip,
       child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         onEnter: enabled ? (_) => setState(() => _hovered = true) : null,
-        onExit: enabled ? (_) => setState(() => _hovered = false) : null,
+        onExit: (_) {
+          if (_hovered) setState(() => _hovered = false);
+        },
         child: GestureDetector(
           onTap: widget.onPressed,
           behavior: HitTestBehavior.opaque,
-          child: button,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(child: button),
+          ),
         ),
       ),
     );

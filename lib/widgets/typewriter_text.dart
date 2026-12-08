@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 /// Texto con efecto de máquina de escribir con timing irregular, para que
@@ -66,11 +67,28 @@ class _TypewriterTextState extends State<TypewriterText>
   int? _pendingDelayMs;
 
   List<TextSpan> _currentSpans = [];
+  List<String> _currentGraphemes = const [];
 
   late final AnimationController _cursorController;
 
   String get _plainText => widget.spans.map((s) => s.text ?? '').join();
   String get _currentPlainText => _currentSpans.map((s) => s.text ?? '').join();
+
+  void _syncCurrentSpans(List<TextSpan> spans) {
+    _currentSpans = spans;
+    _currentGraphemes = _currentPlainText.characters.toList(growable: false);
+    _totalChars = _currentGraphemes.length;
+  }
+
+  void _syncCursorTicker() {
+    if (widget.showCursor && !widget.instant && !_finished) {
+      if (!_cursorController.isAnimating) {
+        _cursorController.repeat(reverse: true);
+      }
+    } else if (_cursorController.isAnimating) {
+      _cursorController.stop();
+    }
+  }
 
   Stopwatch _createStopwatch() => widget.stopwatchFactory?.call() ?? Stopwatch();
 
@@ -80,21 +98,18 @@ class _TypewriterTextState extends State<TypewriterText>
     _cursorController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
-    )..repeat(reverse: true);
+    );
 
-    _currentSpans = widget.spans;
-    _totalChars = _currentPlainText.length;
+    _syncCurrentSpans(widget.spans);
 
     if (widget.instant) {
       _visibleChars = _totalChars;
       _finished = true;
-      _cursorController.stop();
-      // Deferimos el callback para no llamar setState en el ancestro
-      // mientras este widget todavía se está construyendo.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         widget.onComplete?.call();
       });
     } else {
+      _syncCursorTicker();
       _scheduleNext();
     }
   }
@@ -103,12 +118,12 @@ class _TypewriterTextState extends State<TypewriterText>
     final baseMs = widget.baseCharDuration.inMilliseconds;
     double factor = 0.4 + _random.nextDouble() * 1.2; // 40%–160% de la base
 
-    final nextChar = _currentPlainText[charIndex];
+    final nextChar = _currentGraphemes[charIndex];
 
     // Pequeña pausa extra tras un espacio o salto de línea.
     if (charIndex > 0 &&
-        (_currentPlainText[charIndex - 1] == ' ' ||
-            _currentPlainText[charIndex - 1] == '\n')) {
+        (_currentGraphemes[charIndex - 1] == ' ' ||
+            _currentGraphemes[charIndex - 1] == '\n')) {
       factor += _random.nextDouble() * 1.5;
     }
 
@@ -135,7 +150,7 @@ class _TypewriterTextState extends State<TypewriterText>
       _pendingDelayMs = null;
       if (!_finished) {
         _finished = true;
-        _cursorController.stop();
+        _syncCursorTicker();
         widget.onComplete?.call();
       }
       return;
@@ -177,22 +192,22 @@ class _TypewriterTextState extends State<TypewriterText>
     if (_visibleChars <= targetChars) {
       _carryOverMs = 0;
       _pendingDelayMs = null;
-      _currentSpans = widget.spans;
-      _totalChars = _plainText.length;
+      _syncCurrentSpans(widget.spans);
       _finished = false;
       if (!widget.instant) {
+        _syncCursorTicker();
         _scheduleNext();
       } else {
         setState(() {
           _visibleChars = _totalChars;
           _finished = true;
         });
+        _syncCursorTicker();
         widget.onComplete?.call();
       }
       return;
     }
 
-    // El borrado es más rápido y constante que el tipeo
     final stepDelay = _deleteCharDelayMs();
     final waitMs = max(1, stepDelay - _carryOverMs);
     final sw = _createStopwatch()..start();
@@ -217,61 +232,54 @@ class _TypewriterTextState extends State<TypewriterText>
   void didUpdateWidget(covariant TypewriterText oldWidget) {
     super.didUpdateWidget(oldWidget);
     final oldText = oldWidget.spans.map((s) => s.text ?? '').join();
-    if (oldText != _plainText) {
+    final nextText = _plainText;
+    if (oldText != nextText) {
       _timer?.cancel();
       _carryOverMs = 0;
       _pendingDelayMs = null;
+      final nextGraphemes = nextText.characters.toList(growable: false);
       if (!widget.instant && _visibleChars > 0) {
-        // Buscar prefijo común para no borrar lo que es igual
         int commonPrefixLen = 0;
-        final minLen = min(_currentPlainText.length, _plainText.length);
+        final minLen = min(_currentGraphemes.length, nextGraphemes.length);
         while (commonPrefixLen < minLen &&
-            _currentPlainText[commonPrefixLen] == _plainText[commonPrefixLen]) {
+            _currentGraphemes[commonPrefixLen] ==
+                nextGraphemes[commonPrefixLen]) {
           commonPrefixLen++;
         }
 
         if (_visibleChars <= commonPrefixLen) {
-          // No hace falta borrar, el texto visible coincide con el nuevo
-          // IMPORTANTE: Actualizar _currentSpans de todas formas para que tome nuevos estilos (ej: color)
-          _currentSpans = widget.spans;
-          _totalChars = _plainText.length;
+          _syncCurrentSpans(widget.spans);
           _finished = false;
+          _syncCursorTicker();
           _scheduleNext();
         } else {
-          // En lugar de resetear a 0 de golpe, borramos hacia atrás hasta el prefijo común
           _finished = false;
-          _cursorController.repeat(reverse: true);
+          _syncCursorTicker();
           _scheduleDelete(commonPrefixLen);
         }
       } else {
-        // Cambio instantáneo o estaba en 0
-        _currentSpans = widget.spans;
-        _totalChars = _plainText.length;
+        _syncCurrentSpans(widget.spans);
         if (widget.instant) {
           _visibleChars = _totalChars;
           _finished = true;
-          _cursorController.stop();
+          _syncCursorTicker();
         } else {
           _visibleChars = 0;
           _finished = false;
+          _syncCursorTicker();
           _scheduleNext();
         }
       }
     } else {
-      // El texto es idéntico, pero los estilos pueden haber cambiado.
-      // IMPORTANTE: si _currentPlainText != _plainText, significa que estamos
-      // en medio de un borrado (desvaneciendo el texto anterior). En ese caso
-      // NO debemos sobreescribir _currentSpans con el nuevo widget.spans,
-      // porque _currentSpans aún contiene el texto viejo que se está borrando.
-      if (_currentPlainText == _plainText || widget.instant) {
-        _currentSpans = widget.spans;
+      if (_currentPlainText == nextText || widget.instant) {
+        _syncCurrentSpans(widget.spans);
       }
-      
+
       if (widget.instant && _visibleChars != _totalChars) {
         _visibleChars = _totalChars;
         _finished = true;
-        _cursorController.stop();
       }
+      _syncCursorTicker();
     }
   }
 
@@ -288,12 +296,17 @@ class _TypewriterTextState extends State<TypewriterText>
     for (final span in _currentSpans) {
       final text = span.text ?? '';
       if (remaining <= 0) break;
-      if (remaining >= text.length) {
+      final graphemes = text.characters;
+      final graphemeLen = graphemes.length;
+      if (remaining >= graphemeLen) {
         result.add(TextSpan(text: text, style: span.style));
-        remaining -= text.length;
+        remaining -= graphemeLen;
       } else {
         result.add(
-          TextSpan(text: text.substring(0, remaining), style: span.style),
+          TextSpan(
+            text: graphemes.take(remaining).toString(),
+            style: span.style,
+          ),
         );
         remaining = 0;
       }
@@ -320,8 +333,8 @@ class _TypewriterTextState extends State<TypewriterText>
   }
 
   String get _visiblePlainText {
-    final end = _visibleChars.clamp(0, _currentPlainText.length);
-    return _currentPlainText.substring(0, end);
+    final end = _visibleChars.clamp(0, _currentGraphemes.length);
+    return _currentGraphemes.take(end).join();
   }
 
   Widget _buildCursor() {

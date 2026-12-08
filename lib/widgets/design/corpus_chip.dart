@@ -30,26 +30,32 @@ class CorpusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final ext = CorpusThemeExtension.of(context);
-    final cs = Theme.of(context).colorScheme;
+    final cs = theme.colorScheme;
     final enabled = onTap != null;
+    final disabledAlpha = enabled ? 1.0 : 0.45;
 
-    final bg = switch (variant) {
+    final baseBg = switch (variant) {
       CorpusChipVariant.action => cs.surfaceContainerHighest,
       CorpusChipVariant.filter => selected ? cs.primary : cs.surface,
       CorpusChipVariant.choice =>
         selected ? cs.primary : cs.surfaceContainerHighest,
     };
 
-    final fg = switch (variant) {
+    final baseFg = switch (variant) {
       CorpusChipVariant.action => cs.onSurface,
       CorpusChipVariant.filter => selected ? cs.onPrimary : cs.onSurface,
       CorpusChipVariant.choice => selected ? cs.onPrimary : cs.onSurface,
     };
 
-    final border = selected && variant != CorpusChipVariant.action
-        ? cs.primary
-        : cs.outlineVariant.withValues(alpha: 0.5);
+    final bg = baseBg.withValues(alpha: baseBg.a * disabledAlpha);
+    final fg = baseFg.withValues(alpha: baseFg.a * disabledAlpha);
+
+    final border = (selected && variant != CorpusChipVariant.action
+            ? cs.primary
+            : cs.outlineVariant.withValues(alpha: 0.5))
+        .withValues(alpha: enabled ? 1.0 : 0.45);
 
     final content = Row(
       mainAxisSize: MainAxisSize.min,
@@ -61,7 +67,7 @@ class CorpusChip extends StatelessWidget {
         if (selected &&
             showCheckmark &&
             variant == CorpusChipVariant.filter) ...[
-          CorpusTablerIcon(CorpusIconKind.Check, size: 14, color: fg),
+          CorpusTablerIcon(CorpusIconKind.check, size: 14, color: fg),
           const SizedBox(width: 4),
         ],
         Text(
@@ -102,12 +108,18 @@ class CorpusChip extends StatelessWidget {
       );
     }
 
-    return CorpusPointer(
+    return Semantics(
+      button: enabled,
       enabled: enabled,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: chip,
+      selected: selected,
+      label: label,
+      child: CorpusPointer(
+        enabled: enabled,
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: chip,
+        ),
       ),
     );
   }

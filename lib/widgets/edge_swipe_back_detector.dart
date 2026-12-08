@@ -1,37 +1,71 @@
-import 'package:flutter/material.dart';
 import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+
 import '../routes/app_navigation_controller.dart';
 
-/// Un widget que simula el gesto de retroceso en iOS (Edge Swipe).
-/// Dado que `PopScope` con `canPop: false` desactiva el gesto nativo de retroceso
-/// interactivo en iOS, necesitamos capturarlo manualmente.
-class EdgeSwipeBackDetector extends StatelessWidget {
+/// Captures an iOS/macOS left-edge swipe to trigger back navigation when
+/// [PopScope] disables the native interactive pop gesture.
+class EdgeSwipeBackDetector extends StatefulWidget {
   final Widget child;
 
   const EdgeSwipeBackDetector({super.key, required this.child});
 
   @override
+  State<EdgeSwipeBackDetector> createState() => _EdgeSwipeBackDetectorState();
+}
+
+class _EdgeSwipeBackDetectorState extends State<EdgeSwipeBackDetector> {
+  static const double _edgeThresholdPx = 24.0;
+  static const double _triggerDistancePx = 48.0;
+  static const double _triggerVelocityPxPerSec = 350.0;
+
+  bool _trackingEdgeSwipe = false;
+  double _accumulatedDx = 0.0;
+  bool _triggered = false;
+
+  void _resetTracking() {
+    _trackingEdgeSwipe = false;
+    _accumulatedDx = 0.0;
+    _triggered = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // Si estamos en Web o no estamos en iOS/macOS, no necesitamos esto,
-    // devolvemos el child tal cual.
     if (kIsWeb || !(Platform.isIOS || Platform.isMacOS)) {
-      return child;
+      return widget.child;
     }
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (details) {
+        _trackingEdgeSwipe = details.globalPosition.dx < _edgeThresholdPx;
+        _accumulatedDx = 0.0;
+        _triggered = false;
+      },
       onHorizontalDragUpdate: (details) {
-        // Si el usuario arrastra desde el borde izquierdo (menos de 20px)
-        // hacia la derecha de manera suficientemente rápida o larga
-        if (details.globalPosition.dx < 20 &&
-            details.primaryDelta != null &&
-            details.primaryDelta! > 10) {
-          // Triggeamos el back
+        if (!_trackingEdgeSwipe || _triggered) return;
+        _accumulatedDx += details.primaryDelta ?? 0.0;
+        if (_accumulatedDx > _triggerDistancePx) {
+          _triggered = true;
+          _trackingEdgeSwipe = false;
           AppNavigationController.instance.requestBack(context);
         }
       },
-      child: child,
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0.0;
+        if (_trackingEdgeSwipe &&
+            !_triggered &&
+            velocity > _triggerVelocityPxPerSec &&
+            _accumulatedDx > 16.0) {
+          _triggered = true;
+          AppNavigationController.instance.requestBack(context);
+        }
+        _resetTracking();
+      },
+      onHorizontalDragCancel: _resetTracking,
+      child: widget.child,
     );
   }
 }

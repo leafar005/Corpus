@@ -14,8 +14,10 @@ class CorpusTextField extends StatelessWidget {
   final CorpusIconKind? prefixIcon;
   final CorpusIconKind? suffixIcon;
   final VoidCallback? onSuffixTap;
+  final String? suffixTooltip;
   final bool obscureText;
   final bool enabled;
+  final int? minLines;
   final int maxLines;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
@@ -32,8 +34,10 @@ class CorpusTextField extends StatelessWidget {
     this.prefixIcon,
     this.suffixIcon,
     this.onSuffixTap,
+    this.suffixTooltip,
     this.obscureText = false,
     this.enabled = true,
+    this.minLines,
     this.maxLines = 1,
     this.keyboardType,
     this.textInputAction,
@@ -46,11 +50,15 @@ class CorpusTextField extends StatelessWidget {
     final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
     final hasError = errorText != null && errorText!.isNotEmpty;
+    final resolvedMinLines = minLines != null && minLines! > maxLines
+        ? maxLines
+        : minLines;
 
     return TextField(
       controller: controller,
       obscureText: obscureText,
       enabled: enabled,
+      minLines: resolvedMinLines,
       maxLines: maxLines,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
@@ -65,7 +73,11 @@ class CorpusTextField extends StatelessWidget {
         errorText: hasError ? errorText : null,
         prefixIcon: prefixIcon != null ? CorpusTablerIcon(prefixIcon!) : null,
         suffixIcon: suffixIcon != null
-            ? IconButton(icon: CorpusTablerIcon(suffixIcon!), onPressed: onSuffixTap)
+            ? IconButton(
+                icon: CorpusTablerIcon(suffixIcon!),
+                tooltip: suffixTooltip,
+                onPressed: enabled ? onSuffixTap : null,
+              )
             : null,
         filled: true,
         fillColor: enabled
@@ -85,6 +97,10 @@ class CorpusTextField extends StatelessWidget {
         errorBorder: OutlineInputBorder(
           borderRadius: ext.radiusMedium,
           borderSide: BorderSide(color: cs.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: ext.radiusMedium,
+          borderSide: BorderSide(color: cs.error, width: 2),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: ext.radiusMedium,
@@ -122,6 +138,7 @@ class CorpusTextArea extends StatelessWidget {
       controller: controller,
       label: label,
       hint: hint,
+      minLines: minLines,
       maxLines: maxLines,
       keyboardType: TextInputType.multiline,
       textInputAction: TextInputAction.newline,

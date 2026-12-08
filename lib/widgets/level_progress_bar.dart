@@ -16,13 +16,15 @@ class LevelProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final radiusSmall = CorpusThemeExtension.of(context).radiusSmall;
     final levelLabelSize = compact ? 13.0 : 15.0;
     final progressLabelSize = compact ? 12.0 : 13.0;
     final barHeight = compact ? 6.0 : 8.0;
     final spacing = compact ? 4.0 : 6.0;
 
     return InkWell(
-      borderRadius: CorpusThemeExtension.of(context).radiusSmall,
+      borderRadius: radiusSmall,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -34,7 +36,7 @@ class LevelProgressBar extends StatelessWidget {
                 style: TextStyle(
                   fontSize: levelLabelSize,
                   fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: cs.primary,
                 ),
               ),
               const Spacer(),
@@ -42,21 +44,19 @@ class LevelProgressBar extends StatelessWidget {
                 LevelCalculator.getProgressString(xp),
                 style: TextStyle(
                   fontSize: progressLabelSize,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: cs.onSurfaceVariant,
                 ),
               ),
             ],
           ),
           SizedBox(height: spacing),
           ClipRRect(
-            borderRadius: CorpusThemeExtension.of(context).radiusSmall,
+            borderRadius: radiusSmall,
             child: LinearProgressIndicator(
               value: LevelCalculator.getProgressFraction(xp),
               minHeight: barHeight,
-              backgroundColor: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHighest,
-              color: Theme.of(context).colorScheme.primary,
+              backgroundColor: cs.surfaceContainerHighest,
+              color: cs.primary,
             ),
           ),
         ],

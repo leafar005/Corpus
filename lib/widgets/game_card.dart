@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/routes/corpus_router.dart';
-import 'package:corpus/utils/igdb_constants.dart';
-import 'package:corpus/utils/format_utils.dart';
 import 'package:corpus/models/models.dart';
+import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
+import 'package:corpus/utils/format_utils.dart';
+import 'package:corpus/utils/igdb_constants.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
@@ -38,74 +38,58 @@ class GameCard extends StatefulWidget {
 class _GameCardState extends State<GameCard> {
   bool _isHovered = false;
 
+  static const double _defaultCardDecodeWidth = 180.0;
+
   static const List<double> _grayscaleMatrix = <double>[
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
   ];
 
-  Widget _buildPlaceholder(BuildContext context, String title) => Container(
-    color: Theme.of(context).primaryColorDark,
-    padding: const EdgeInsets.all(8.0),
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CorpusTablerIcon(
-            CorpusIconKind.VideogameAsset,
-            size: 40,
-            color: Theme.of(
-              context,
-            ).colorScheme.onPrimary.withValues(alpha: 0.54),
+  Widget _buildPlaceholder(ThemeData theme, ColorScheme cs, String title) =>
+      Container(
+        color: theme.primaryColorDark,
+        padding: const EdgeInsets.all(8.0),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CorpusTablerIcon(
+                CorpusIconKind.videogameAsset,
+                size: 40,
+                color: cs.onPrimary.withValues(alpha: 0.54),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: cs.onPrimary.withValues(alpha: 0.54),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(
-                context,
-              ).colorScheme.onPrimary.withValues(alpha: 0.54),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 
   Widget _buildCoverImage(
-    BuildContext context,
+    ThemeData theme,
+    ColorScheme cs,
     String coverUrl,
-    int? cacheWidth,
+    int cacheWidth,
     String title,
   ) {
     final image = CorpusNetworkImage(
       url: coverUrl,
       fit: BoxFit.cover,
       cacheWidth: cacheWidth,
-      placeholder: _buildPlaceholder(context, title),
+      placeholder: _buildPlaceholder(theme, cs, title),
     );
     return widget.isGrayscale
         ? ColorFiltered(
@@ -115,355 +99,236 @@ class _GameCardState extends State<GameCard> {
         : image;
   }
 
+  Widget _buildRatingCircle(ColorScheme cs) {
+    return Container(
+      width: 28,
+      height: 28,
+      padding: const EdgeInsets.all(2),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: cs.onSurface,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: cs.surface.withValues(alpha: 0.35),
+          width: 1,
+        ),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          formatRating(widget.userRating),
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            color: cs.surface,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            letterSpacing: -0.5,
+            height: 1.0,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildCategoryBadge(ColorScheme cs, String title) {
+    final int? resolved = IgdbConstants.resolveCategory(
+      widget.game.resolvedCategory,
+      title,
+      hasParentGame: widget.game.parentGameId != null,
+      hasVersionParent: widget.game.versionParentId != null,
+      summary: widget.game.summary,
+    );
+
+    if (IgdbConstants.isMainGame(resolved)) {
+      return null;
+    }
+
+    final String text = IgdbConstants.getCategoryName(resolved!);
+    final Color color = IgdbConstants.getCategoryColor(
+      resolved,
+      themeSecondary: cs.secondary,
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: cs.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(100),
+        border: Border.all(color: color.withValues(alpha: 0.55)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10,
+          color: color,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget? _buildTopRightBadge(ColorScheme cs) {
+    if (!widget.isInLibrary) return null;
+
+    final hasRating = widget.userRating > 0;
+    final hasStatus =
+        widget.completionType != null && widget.completionType != 'none';
+
+    if (!hasRating && !hasStatus) return null;
+
+    if (hasRating && hasStatus) {
+      final (CorpusIconKind icon, Color color) = _getSubstatusConfig(
+        cs,
+        widget.completionType!,
+      );
+      return SizedBox(
+        width: 28,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.topCenter,
+          children: [
+            Positioned(
+              top: 4,
+              bottom: 0,
+              child: Container(
+                width: 22,
+                decoration: BoxDecoration(
+                  color: cs.surface.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: cs.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                ),
+              ),
+            ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildRatingCircle(cs),
+                const SizedBox(height: 3),
+                CorpusTablerIcon(icon, size: 13, color: color),
+                const SizedBox(height: 5),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (hasRating) {
+      return _buildRatingCircle(cs);
+    }
+
+    return _buildSubstatusBadge(cs, widget.completionType!);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final String coverUrl = widget.game.coverUrl ?? '';
-    final String title = widget.game.title;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final radiusSmall =
+        theme.extension<CorpusThemeExtension>()?.radiusSmall ??
+        BorderRadius.circular(8);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (_defaultCardDecodeWidth * dpr).round();
+    final coverUrl = widget.game.coverUrl?.trim() ?? '';
+    final title = widget.game.title;
+    final categoryBadge = _buildCategoryBadge(cs, title);
+    final topRightBadge = _buildTopRightBadge(cs);
 
-    return RepaintBoundary(
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: AnimatedScale(
-          scale: _isHovered ? 1.05 : 1.0,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          child: InkWell(
-            onTap: () {
-              if (widget.onTap != null) {
-                widget.onTap!(widget.game);
-                return;
-              }
+    return Semantics(
+      button: true,
+      label: title,
+      child: RepaintBoundary(
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
+          child: AnimatedScale(
+            scale: _isHovered ? 1.05 : 1.0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: InkWell(
+              onTap: () {
+                if (widget.onTap != null) {
+                  widget.onTap!(widget.game);
+                  return;
+                }
 
-              context
-                  .pushGameDetails(widget.game)
-                  .then((_) => widget.onReturn());
-            },
-            borderRadius:
-                Theme.of(
-                  context,
-                ).extension<CorpusThemeExtension>()?.radiusSmall ??
-                BorderRadius.circular(8),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius:
-                          Theme.of(
-                            context,
-                          ).extension<CorpusThemeExtension>()?.radiusSmall ??
-                          BorderRadius.circular(8),
-                    ),
-                    elevation: 4,
-                    margin: EdgeInsets.zero,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final dpr = MediaQuery.of(context).devicePixelRatio;
-                        final int? cacheWidth = constraints.maxWidth.isFinite
-                            ? (constraints.maxWidth * dpr).round()
-                            : null;
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            coverUrl.isNotEmpty
-                                ? _buildCoverImage(
-                                    context,
-                                    coverUrl,
-                                    cacheWidth,
-                                    title,
-                                  )
-                                : _buildPlaceholder(context, title),
-
+                context.pushGameDetails(widget.game).then((_) {
+                  if (mounted) widget.onReturn();
+                });
+              },
+              borderRadius: radiusSmall,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: Card(
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(borderRadius: radiusSmall),
+                      elevation: 4,
+                      margin: EdgeInsets.zero,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          coverUrl.isNotEmpty
+                              ? _buildCoverImage(
+                                  theme,
+                                  cs,
+                                  coverUrl,
+                                  cacheWidth,
+                                  title,
+                                )
+                              : _buildPlaceholder(theme, cs, title),
+                          if (categoryBadge != null)
                             Positioned(
                               bottom: 6,
                               left: 6,
-                              child: Builder(
-                                builder: (context) {
-                                  final int? resolved =
-                                      IgdbConstants.resolveCategory(
-                                        widget.game.resolvedCategory,
-                                        title,
-                                        hasParentGame:
-                                            widget.game.parentGameId != null,
-                                        hasVersionParent:
-                                            widget.game.versionParentId != null,
-                                        summary: widget.game.summary,
-                                      );
-
-                                  if (IgdbConstants.isMainGame(resolved)) {
-                                    return const SizedBox.shrink();
-                                  }
-
-                                  final String text =
-                                      IgdbConstants.getCategoryName(resolved!);
-                                  final Color color =
-                                      IgdbConstants.getCategoryColor(
-                                        resolved,
-                                        themeSecondary: Theme.of(
-                                          context,
-                                        ).colorScheme.secondary,
-                                      );
-
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.surface,
-                                      borderRadius: BorderRadius.circular(100),
-                                      border: Border.all(
-                                        color: color.withValues(alpha: 0.5),
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Theme.of(
-                                            context,
-                                          ).shadowColor.withValues(alpha: 0.54),
-                                          blurRadius: 4,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Text(
-                                      text,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: color,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
+                              child: categoryBadge,
                             ),
-
-                            // Top right badges (Rating and/or Substatus)
-                            if (widget.isInLibrary)
-                              Builder(
-                                builder: (context) {
-                                  final hasRating = widget.userRating > 0;
-                                  final hasStatus =
-                                      widget.completionType != null &&
-                                      widget.completionType != 'none';
-
-                                  if (!hasRating && !hasStatus) {
-                                    return const SizedBox.shrink();
-                                  }
-
-                                  if (hasRating && hasStatus) {
-                                    final (
-                                      CorpusIconKind icon,
-                                      Color color,
-                                    ) = _getSubstatusConfig(
-                                      context,
-                                      widget.completionType!,
-                                    );
-                                    return Positioned(
-                                      top: 6,
-                                      right: 6,
-                                      child: SizedBox(
-                                        width:
-                                            28, // Ancho máximo determinado por la nota
-                                        child: Stack(
-                                          clipBehavior: Clip.none,
-                                          alignment: Alignment.topCenter,
-                                          children: [
-                                            // Fondo de la píldora oscura
-                                            Positioned(
-                                              top: 4,
-                                              bottom: 0,
-                                              child: Container(
-                                                width:
-                                                    22, // Mismo ancho y radio que el badge original
-                                                decoration: BoxDecoration(
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .surface
-                                                      .withValues(alpha: 0.92),
-                                                  borderRadius:
-                                                      BorderRadius.circular(11),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: Colors.black
-                                                          .withValues(
-                                                            alpha: 0.4,
-                                                          ),
-                                                      blurRadius: 4,
-                                                      offset: const Offset(
-                                                        0,
-                                                        2,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                            // Contenido (Nota + Icono)
-                                            Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 28,
-                                                  height: 28,
-                                                  padding: const EdgeInsets.all(
-                                                    2,
-                                                  ),
-                                                  alignment: Alignment.center,
-                                                  decoration: BoxDecoration(
-                                                    color: Theme.of(
-                                                      context,
-                                                    ).colorScheme.onSurface,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text(
-                                                      formatRating(
-                                                        widget.userRating,
-                                                      ),
-                                                      maxLines: 1,
-                                                      softWrap: false,
-                                                      style: TextStyle(
-                                                        color: Theme.of(
-                                                          context,
-                                                        ).colorScheme.surface,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontSize: 13,
-                                                        letterSpacing: -0.5,
-                                                        height: 1.0,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 3),
-                                                CorpusTablerIcon(
-                                                  icon,
-                                                  size: 13,
-                                                  color: color,
-                                                ),
-                                                const SizedBox(
-                                                  height: 5,
-                                                ), // padding inferior
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                  if (hasRating) {
-                                    return Positioned(
-                                      top: 6,
-                                      right: 6,
-                                      child: Container(
-                                        width: 28,
-                                        height: 28,
-                                        padding: const EdgeInsets.all(2),
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                          shape: BoxShape.circle,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Theme.of(context)
-                                                  .scaffoldBackgroundColor
-                                                  .withValues(alpha: 0.54),
-                                              blurRadius: 4,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ],
-                                        ),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            formatRating(widget.userRating),
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            style: TextStyle(
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.surface,
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13,
-                                              letterSpacing: -0.5,
-                                              height: 1.0,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                  if (hasStatus) {
-                                    return Positioned(
-                                      top: 6,
-                                      right: 6,
-                                      child: _buildSubstatusBadge(
-                                        context,
-                                        widget.completionType!,
-                                      ),
-                                    );
-                                  }
-
-                                  return const SizedBox.shrink();
-                                },
-                              ),
-                            if (widget.game.isSteamOnly)
-                              Positioned(
-                                top: 6,
-                                left: 6,
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF171a21).withValues(
-                                      alpha: 0.9,
-                                    ), // Steam dark color
-                                    borderRadius: BorderRadius.circular(4),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                        blurRadius: 2,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Image.asset(
-                                    'assets/images/steam.png',
-                                    width: 14,
-                                    height: 14,
-                                    color: Colors.white,
-                                  ),
+                          if (topRightBadge != null)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: topRightBadge,
+                            ),
+                          if (widget.game.isSteamOnly)
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF171a21)
+                                      .withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Image.asset(
+                                  'assets/images/steam.png',
+                                  width: 14,
+                                  height: 14,
+                                  cacheWidth: 28,
+                                  cacheHeight: 28,
+                                  color: Colors.white,
                                 ),
                               ),
-                          ],
-                        );
-                      },
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-
-                if (widget.showMetacriticBadge &&
-                    widget.game.metacriticScore != null)
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: CorpusBadge.metacritic(
-                      widget.game.metacriticScore!,
+                  if (widget.showMetacriticBadge &&
+                      widget.game.metacriticScore != null)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: CorpusBadge.metacritic(
+                        widget.game.metacriticScore!,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -471,46 +336,31 @@ class _GameCardState extends State<GameCard> {
     );
   }
 
-  (CorpusIconKind, Color) _getSubstatusConfig(
-    BuildContext context,
-    String type,
-  ) {
+  (CorpusIconKind, Color) _getSubstatusConfig(ColorScheme cs, String type) {
     return switch (type) {
-      'on_hold' => (CorpusIconKind.PauseRounded, Colors.orange),
-      'endless' => (CorpusIconKind.AllInclusiveRounded, Colors.teal),
-      'story' => (
-        CorpusIconKind.AutoStoriesRounded,
-        Theme.of(context).colorScheme.primary,
-      ),
-      'story_extras' => (CorpusIconKind.ExtensionRounded, Colors.purple),
+      'on_hold' => (CorpusIconKind.pause, Colors.orange),
+      'endless' => (CorpusIconKind.allInclusive, Colors.teal),
+      'story' => (CorpusIconKind.autoStories, cs.primary),
+      'story_extras' => (CorpusIconKind.extensionFilled, Colors.purple),
       '100_percent' => (
-        CorpusIconKind.EmojiEventsRounded,
+        CorpusIconKind.emojiEvents,
         const Color(0xFFFFD700),
       ),
-      _ => (CorpusIconKind.FlagRounded, Theme.of(context).colorScheme.primary),
+      _ => (CorpusIconKind.flag, cs.primary),
     };
   }
 
-  Widget _buildSubstatusBadge(BuildContext context, String type) {
-    final (CorpusIconKind icon, Color color) = _getSubstatusConfig(
-      context,
-      type,
-    );
+  Widget _buildSubstatusBadge(ColorScheme cs, String type) {
+    final (CorpusIconKind icon, Color color) = _getSubstatusConfig(cs, type);
 
     return Container(
       width: 22,
       height: 22,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.92),
+        color: cs.surface.withValues(alpha: 0.92),
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
       ),
       child: CorpusTablerIcon(icon, size: 13, color: color),
     );

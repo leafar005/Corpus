@@ -1,6 +1,7 @@
 // lib/widgets/genre_radar_chart.dart
 
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import '../models/genre_time_stat.dart';
 import '../utils/igdb_constants.dart';
@@ -15,44 +16,51 @@ class GenreRadarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTapUp: (details) {
-        if (onGenreTapped == null) return;
-        final RenderBox box = context.findRenderObject() as RenderBox;
-        final center = Offset(box.size.width / 2, box.size.height / 2);
-        final radius =
-            math.min(box.size.width, box.size.height) /
-            2 *
-            _RadarPainter._radiusFraction;
-        final n = stats.length;
-        for (int i = 0; i < n; i++) {
-          final a = -math.pi / 2 + i * (2 * math.pi / n);
-          final labelRadius = radius + 22;
-          final anchor = Offset(
-            center.dx + labelRadius * math.cos(a),
-            center.dy + labelRadius * math.sin(a),
-          );
-          // If tap is near the label anchor point (within ~40 pixels)
-          if ((details.localPosition - anchor).distance < 45) {
-            onGenreTapped!(stats[i]);
-            break;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final labelStyle =
+        theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurface,
+          fontSize: 12,
+        ) ??
+        TextStyle(color: scheme.onSurface, fontSize: 12);
+
+    return Semantics(
+      label: 'Gráfico de radar de géneros jugados',
+      child: GestureDetector(
+        onTapUp: (details) {
+          if (onGenreTapped == null) return;
+          final renderObject = context.findRenderObject();
+          if (renderObject is! RenderBox || !renderObject.hasSize) return;
+          final size = renderObject.size;
+          if (size.isEmpty) return;
+          final center = Offset(size.width / 2, size.height / 2);
+          final radius =
+              size.shortestSide / 2 * _RadarPainter._radiusFraction;
+          final n = stats.length;
+          for (int i = 0; i < n; i++) {
+            final a = -math.pi / 2 + i * (2 * math.pi / n);
+            final labelRadius = radius + 22;
+            final anchor = Offset(
+              center.dx + labelRadius * math.cos(a),
+              center.dy + labelRadius * math.sin(a),
+            );
+            // If tap is near the label anchor point (within ~45 pixels)
+            if ((details.localPosition - anchor).distance < 45) {
+              onGenreTapped!(stats[i]);
+              break;
+            }
           }
-        }
-      },
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _RadarPainter(
-          stats: stats,
-          fillColor: scheme.primary.withValues(alpha: 0.28),
-          strokeColor: scheme.primary,
-          gridColor: scheme.onSurface.withValues(alpha: 0.15),
-          labelStyle:
-              Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface,
-                fontSize: 12,
-              ) ??
-              TextStyle(color: scheme.onSurface, fontSize: 12),
+        },
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _RadarPainter(
+            stats: stats,
+            fillColor: scheme.primary.withValues(alpha: 0.28),
+            strokeColor: scheme.primary,
+            gridColor: scheme.onSurface.withValues(alpha: 0.15),
+            labelStyle: labelStyle,
+          ),
         ),
       ),
     );
@@ -141,16 +149,17 @@ class _RadarPainter extends CustomPainter {
     }
     dataPath.close();
 
-    canvas.drawPath(dataPath, Paint()..color = fillColor);
-    canvas.drawPath(
-      dataPath,
-      Paint()
-        ..color = strokeColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
+    final fillPaint = Paint()..color = fillColor;
+    final strokePaint = Paint()
+      ..color = strokeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final vertexPaint = Paint()..color = strokeColor;
+
+    canvas.drawPath(dataPath, fillPaint);
+    canvas.drawPath(dataPath, strokePaint);
     for (final p in points) {
-      canvas.drawCircle(p, 3, Paint()..color = strokeColor);
+      canvas.drawCircle(p, 3, vertexPaint);
     }
 
     // 4. Etiquetas de cada eje (nombre del género en español + horas).
@@ -187,5 +196,9 @@ class _RadarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RadarPainter oldDelegate) =>
-      oldDelegate.stats != stats;
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.strokeColor != strokeColor ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.labelStyle != labelStyle ||
+      !listEquals(oldDelegate.stats, stats);
 }

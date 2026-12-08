@@ -27,8 +27,10 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
   bool _isLoading = true;
   String? _error;
   List<GenreRadarEntry> _entries = [];
+  List<GenreTimeStat> _cachedStats = const [];
   List<int> _availableYears = [];
   int? _selectedYear; // null = "Todo el tiempo"
+  int _fetchSeq = 0;
 
   @override
   void initState() {
@@ -46,22 +48,26 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
   }
 
   Future<void> _fetch() async {
+    final seq = ++_fetchSeq;
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
       final entries = await _repo.fetchGenreRadarEntries(widget.userId);
-      if (!mounted) return;
+      if (!mounted || seq != _fetchSeq) return;
+      final years = GenreRadarCalculator.availableYears(entries);
+      final stats = GenreRadarCalculator.aggregate(entries, year: _selectedYear);
       setState(() {
         _entries = entries;
-        _availableYears = GenreRadarCalculator.availableYears(entries);
+        _availableYears = years;
+        _cachedStats = stats;
         _isLoading = false;
       });
     } catch (e, stackTrace) {
       debugPrint('[GenreRadarSection] Error loading data: $e');
       debugPrint(stackTrace.toString());
-      if (!mounted) return;
+      if (!mounted || seq != _fetchSeq) return;
       setState(() {
         _error = 'No se pudieron cargar los datos de género.';
         _isLoading = false;
@@ -93,7 +99,7 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
               const SizedBox(height: 8),
               TextButton.icon(
                 onPressed: _fetch,
-                icon: const CorpusTablerIcon(CorpusIconKind.Refresh),
+                icon: const CorpusTablerIcon(CorpusIconKind.refresh),
                 label: const Text('Reintentar'),
               ),
             ],
@@ -102,7 +108,7 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
       );
     }
 
-    final stats = GenreRadarCalculator.aggregate(_entries, year: _selectedYear);
+    final stats = _cachedStats;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,16 +148,17 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
     );
   }
 
-  void _showGamesDialog(BuildContext outerContext, dynamic stat) {
+  void _showGamesDialog(BuildContext outerContext, GenreTimeStat stat) {
     showDialog(
       context: outerContext,
       builder: (dialogContext) {
+        final dpr = MediaQuery.devicePixelRatioOf(dialogContext);
+        final cacheWidth = (120 * dpr).round();
         return AlertDialog(
           title: Text(IgdbConstants.formatGenreWithEmoji(stat.genre)),
-          content: SizedBox(
-            width: double.maxFinite,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 380, maxWidth: 420),
             child: GridView.builder(
-              shrinkWrap: true,
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 120,
                 crossAxisSpacing: 8,
@@ -162,14 +169,16 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
               itemCount: stat.games.length,
               itemBuilder: (itemContext, index) {
                 final game = stat.games[index];
+                final hasCover =
+                    game.coverUrl != null && game.coverUrl!.trim().isNotEmpty;
 
-                final tileContent =
-                    (game.coverUrl != null && game.coverUrl!.isNotEmpty)
+                final tileContent = hasCover
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: CorpusNetworkImage(
                           url: game.coverUrl!,
                           fit: BoxFit.cover,
+                          cacheWidth: cacheWidth,
                         ),
                       )
                     : Container(
@@ -194,6 +203,7 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
                 return GestureDetector(
                   onTap: () {
                     Navigator.pop(dialogContext);
+                    if (!outerContext.mounted) return;
                     outerContext.openGameDetailsAdaptive(
                       Game.fromMap({
                         'igdb_id': game.gameId,
@@ -222,7 +232,10 @@ class _GenreRadarSectionState extends State<GenreRadarSection> {
     return DropdownButton<int?>(
       value: _selectedYear,
       underline: const SizedBox.shrink(),
-      onChanged: (value) => setState(() => _selectedYear = value),
+      onChanged: (value) => setState(() {
+        _selectedYear = value;
+        _cachedStats = GenreRadarCalculator.aggregate(_entries, year: value);
+      }),
       items: [
         const DropdownMenuItem<int?>(
           value: null,

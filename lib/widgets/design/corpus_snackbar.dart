@@ -20,13 +20,18 @@ void showCorpusSnackBar(
     CorpusSnackBarVariant.info => (cs.inverseSurface, cs.onInverseSurface),
   };
 
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(message, style: TextStyle(color: fg)),
-      backgroundColor: bg,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: ext.radiusMedium),
-      duration: duration,
-    ),
-  );
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message, style: TextStyle(color: fg)),
+        backgroundColor: bg,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: ext.radiusMedium),
+        duration: duration,
+      ),
+    );
 }

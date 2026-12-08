@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
-import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/routes/corpus_router.dart';
+import 'package:corpus/widgets/corpus_user_avatar.dart';
 import '../theme/corpus_theme_extension.dart';
 
 class CoopBadge extends StatelessWidget {
@@ -22,41 +21,31 @@ class CoopBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ext = CorpusThemeExtension.of(context);
     final text = status == 'playing'
         ? 'Jugando con @$username'
         : 'Jugado con @$username';
 
     return InkWell(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: ext.radiusLarge,
       onTap: userId != null ? () => context.pushProfile(userId: userId!) : null,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: Theme.of(
-            context,
-          ).colorScheme.primaryContainer.withValues(alpha: 0.6),
-          borderRadius: CorpusThemeExtension.of(context).radiusLarge,
-          border: Border.all(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-          ),
+          color: cs.primaryContainer.withValues(alpha: 0.6),
+          borderRadius: ext.radiusLarge,
+          border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircleAvatar(
+            CorpusUserAvatar(
+              url: avatarUrl,
               radius: size / 2,
-              backgroundImage: avatarUrl != null
-                  ? NetworkImage(avatarUrl!)
-                  : null,
-              backgroundColor: Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHighest,
-              child: avatarUrl == null
-                  ? CorpusTablerIcon(CorpusIconKind.Person,
-                      size: size * 0.6,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    )
-                  : null,
+              backgroundColor: cs.surfaceContainerHighest,
+              fallbackIconSize: size * 0.6,
+              fallbackIconColor: cs.onSurfaceVariant,
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -67,7 +56,7 @@ class CoopBadge extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  color: cs.onPrimaryContainer,
                 ),
               ),
             ),

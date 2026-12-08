@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
 
 import '../../theme/corpus_theme_extension.dart';
 import 'corpus_pointer.dart';
@@ -47,23 +47,8 @@ class CorpusDropdown<T> extends StatelessWidget {
       ext.borderRadiusLarge > 0 ? ext.borderRadiusLarge : 12,
     );
 
-    final field = DropdownButtonFormField<T>(
-      key: ValueKey<Object?>(value),
-      initialValue: _safeValue(),
-      hint: hint != null
-          ? Text(hint!, style: TextStyle(color: cs.onSurfaceVariant))
-          : null,
-      isExpanded: expand,
-      icon: CorpusTablerIcon(CorpusIconKind.KeyboardArrowDownRounded,
-        color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.4),
-      ),
-      style: TextStyle(
-        color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.4),
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-      ),
-      dropdownColor: cs.surface,
-      borderRadius: ext.radiusMedium,
+    final resolvedValue = _safeValue();
+    final dropdown = InputDecorator(
       decoration: InputDecoration(
         contentPadding: contentPadding,
         filled: true,
@@ -85,16 +70,40 @@ class CorpusDropdown<T> extends StatelessWidget {
           borderSide: BorderSide(color: cs.primary, width: 1.5),
         ),
       ),
-      items: items
-          .map(
-            (item) =>
-                DropdownMenuItem<T>(value: item.value, child: Text(item.label)),
-          )
-          .toList(),
-      onChanged: onChanged,
+      isEmpty: resolvedValue == null,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: resolvedValue,
+          hint: hint != null
+              ? Text(hint!, style: TextStyle(color: cs.onSurfaceVariant))
+              : null,
+          isExpanded: expand,
+          isDense: true,
+          icon: CorpusTablerIcon(
+            CorpusIconKind.keyboardArrowDownRounded,
+            color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.4),
+          ),
+          style: TextStyle(
+            color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.4),
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          dropdownColor: cs.surface,
+          borderRadius: ext.radiusMedium,
+          items: items
+              .map(
+                (item) => DropdownMenuItem<T>(
+                  value: item.value,
+                  child: Text(item.label),
+                ),
+              )
+              .toList(growable: false),
+          onChanged: onChanged,
+        ),
+      ),
     );
 
-    return CorpusPointer(enabled: enabled, child: field);
+    return CorpusPointer(enabled: enabled, child: dropdown);
   }
 
   /// Evita error si [value] no está en [items].

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
-import 'package:corpus/widgets/corpus_icon_kind.dart';
+
 import 'package:corpus/models/models.dart';
 import 'package:corpus/routes/corpus_router.dart';
 import 'package:corpus/utils/igdb_constants.dart';
 import 'package:corpus/utils/url_utils.dart';
+import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'desktop_horizontal_scroll_wrapper.dart';
 import 'game_card.dart';
 
@@ -20,85 +21,62 @@ class ExploreBundleRow extends StatelessWidget {
     return isFanatical || isHumbleChoice;
   }
 
-  List<Widget> _buildRowItems(BuildContext context) {
-    final title = bundle['title'] ?? 'Bundle';
-    final storeName = bundle['store_name'] ?? '';
-    final tiers = bundle['tiers'] as List<dynamic>? ?? [];
+  List<_BundleRowSlot> _buildRowSlots(
+    String title,
+    String storeName,
+    List<dynamic> tiers,
+  ) {
     final flatten = _shouldFlattenTiers(storeName, title);
-    final items = <Widget>[];
+    final slots = <_BundleRowSlot>[];
 
     if (flatten) {
-      final allGames = <dynamic>[];
       for (final tierMap in tiers) {
-        final games =
-            (tierMap as Map<String, dynamic>)['games'] as List<dynamic>? ?? [];
-        allGames.addAll(games);
+        if (tierMap is! Map) continue;
+        final games = tierMap['games'] as List<dynamic>? ?? const [];
+        for (final gameData in games) {
+          if (gameData is Map) {
+            slots.add(_GameSlot(Map<String, dynamic>.from(gameData)));
+          }
+        }
       }
-      for (final gameData in allGames) {
-        items.add(_buildGameTile(context, gameData as Map<String, dynamic>));
-      }
-      return items;
+      return slots;
     }
 
     for (final tierMap in tiers) {
-      final tier = tierMap as Map<String, dynamic>;
-      final games = tier['games'] as List<dynamic>? ?? [];
-      if (games.isEmpty) continue;
+      if (tierMap is! Map) continue;
+      final games = tierMap['games'] as List<dynamic>? ?? const [];
+      final gameMaps = games
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(growable: false);
+      if (gameMaps.isEmpty) continue;
 
-      final tierName = tier['name'] as String? ?? '';
-      final gameTiles = <Widget>[];
-
-      for (final gameData in games) {
-        gameTiles.add(_buildGameTile(context, gameData as Map<String, dynamic>));
-      }
-
+      final tierName = tierMap['name'] as String? ?? '';
       if (tierName.isNotEmpty) {
-        items.add(
-          Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8.0),
-                  child: Text(
-                    tierName.toUpperCase(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.primary,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Row(
-                    children: gameTiles,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
+        slots.add(_TierSlot(tierName: tierName, games: gameMaps));
       } else {
-        // If no tier name, just add the games individually
-        items.addAll(gameTiles);
+        for (final gameMap in gameMaps) {
+          slots.add(_GameSlot(gameMap));
+        }
       }
     }
 
-    return items;
+    return slots;
   }
 
-  Widget _buildGameTile(BuildContext context, Map<String, dynamic> gameData) {
+  Widget _buildGameTile(Map<String, dynamic> gameData, int fallbackIndex) {
     return Padding(
+      key: ValueKey(
+        gameData['igdbId'] ??
+            gameData['igdb_id'] ??
+            gameData['steamAppId'] ??
+            gameData['title'] ??
+            fallbackIndex,
+      ),
       padding: const EdgeInsets.only(right: 12),
       child: AspectRatio(
         aspectRatio: IgdbConstants.coverAspectRatio,
         child: GameCard(
-          key: ValueKey(
-            gameData['steamAppId'] ?? gameData['title'] ?? gameData.hashCode,
-          ),
           game: Game.fromMap(gameData),
           onReturn: () {},
         ),
@@ -106,40 +84,32 @@ class ExploreBundleRow extends StatelessWidget {
     );
   }
 
-  String _timeRemaining(String? endDateStr) {
-    if (endDateStr == null) return '';
-    final endDate = DateTime.parse(endDateStr);
-    final diff = endDate.difference(DateTime.now().toUtc());
-    if (diff.isNegative) return 'Caducado';
-    if (diff.inDays == 0) return '¡Termina hoy!';
-    return 'Quedan ${diff.inDays} días';
-  }
-
-  Color _timeColor(String? endDateStr) {
-    if (endDateStr == null) {
-      return Colors.grey;
-    }
-    final endDate = DateTime.parse(endDateStr);
-    final diff = endDate.difference(DateTime.now().toUtc());
-    if (diff.isNegative) return Colors.red;
-    if (diff.inDays <= 10) return Colors.amber;
-    return Colors.green;
+  (String, Color) _computeRemaining(String? endDateStr) {
+    if (endDateStr == null || endDateStr.isEmpty) return ('', Colors.grey);
+    final endDate = DateTime.tryParse(endDateStr);
+    if (endDate == null) return ('', Colors.grey);
+    final diff = endDate.toUtc().difference(DateTime.now().toUtc());
+    if (diff.isNegative) return ('Caducado', Colors.red);
+    if (diff.inDays == 0) return ('¡Termina hoy!', Colors.amber);
+    final color = diff.inDays <= 10 ? Colors.amber : Colors.green;
+    return ('Quedan ${diff.inDays} días', color);
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = bundle['title'] ?? 'Bundle';
-    final url = bundle['url'] ?? '';
-    final storeName = bundle['store_name'] ?? '';
+    final theme = Theme.of(context);
+    final title = bundle['title']?.toString() ?? 'Bundle';
+    final url = bundle['url']?.toString() ?? '';
+    final storeName = bundle['store_name']?.toString() ?? '';
     final endDateStr = bundle['end_date'] as String?;
+    final tiers = bundle['tiers'] as List<dynamic>? ?? const [];
     final isHumble = storeName.toLowerCase().contains('humble');
     final isFanatical = storeName.toLowerCase().contains('fanatical');
-    final rowItems = _buildRowItems(context);
+    final slots = _buildRowSlots(title, storeName, tiers);
 
-    if (rowItems.isEmpty) return const SizedBox.shrink();
+    if (slots.isEmpty) return const SizedBox.shrink();
 
-    final timeRemaining = _timeRemaining(endDateStr);
-    final timeColor = _timeColor(endDateStr);
+    final (timeRemaining, timeColor) = _computeRemaining(endDateStr);
 
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 20),
@@ -158,6 +128,8 @@ class ExploreBundleRow extends StatelessWidget {
                       'assets/images/humble_logo.png',
                       height: 28,
                       width: 28,
+                      cacheWidth: 56,
+                      cacheHeight: 56,
                       fit: BoxFit.contain,
                     ),
                   )
@@ -168,6 +140,8 @@ class ExploreBundleRow extends StatelessWidget {
                       'assets/images/fanatical_logo.png',
                       height: 28,
                       width: 28,
+                      cacheWidth: 56,
+                      cacheHeight: 56,
                       fit: BoxFit.contain,
                     ),
                   ),
@@ -210,7 +184,10 @@ class ExploreBundleRow extends StatelessWidget {
                   ),
                 if (url.isNotEmpty)
                   IconButton(
-                    icon: const CorpusTablerIcon(CorpusIconKind.OpenInNew, size: 18),
+                    icon: const CorpusTablerIcon(
+                      CorpusIconKind.openInNew,
+                      size: 18,
+                    ),
                     tooltip: 'Tienda',
                     visualDensity: VisualDensity.compact,
                     onPressed: () => openUrl(url),
@@ -219,8 +196,8 @@ class ExploreBundleRow extends StatelessWidget {
             ),
           ),
           DesktopHorizontalScrollWrapper(
-            height: 220, // Increased height to accommodate the Tier header
-            itemCount: rowItems.length,
+            height: 220,
+            itemCount: slots.length,
             listBuilder: (context, controller) {
               return ListView.builder(
                 controller: controller,
@@ -230,8 +207,43 @@ class ExploreBundleRow extends StatelessWidget {
                 ),
                 clipBehavior: Clip.none,
                 scrollDirection: Axis.horizontal,
-                itemCount: rowItems.length,
-                itemBuilder: (context, index) => rowItems[index],
+                itemCount: slots.length,
+                itemBuilder: (context, index) {
+                  return switch (slots[index]) {
+                    _GameSlot(:final game) => _buildGameTile(game, index),
+                    _TierSlot(:final tierName, :final games) => Padding(
+                        key: ValueKey('tier-$index-$tierName'),
+                        padding: const EdgeInsets.only(right: 8.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8.0),
+                              child: Text(
+                                tierName.toUpperCase(),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: theme.colorScheme.primary,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (var i = 0; i < games.length; i++)
+                                    _buildGameTile(games[i], i),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  };
+                },
               );
             },
           ),
@@ -239,10 +251,25 @@ class ExploreBundleRow extends StatelessWidget {
             height: 1,
             indent: 16,
             endIndent: 16,
-            color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
+            color: theme.dividerColor.withValues(alpha: 0.3),
           ),
         ],
       ),
     );
   }
+}
+
+sealed class _BundleRowSlot {
+  const _BundleRowSlot();
+}
+
+final class _GameSlot extends _BundleRowSlot {
+  final Map<String, dynamic> game;
+  const _GameSlot(this.game);
+}
+
+final class _TierSlot extends _BundleRowSlot {
+  final String tierName;
+  final List<Map<String, dynamic>> games;
+  const _TierSlot({required this.tierName, required this.games});
 }

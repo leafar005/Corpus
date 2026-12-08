@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:corpus/widgets/corpus_tabler_icon.dart';
-import 'package:corpus/widgets/corpus_icon_kind.dart';
+import 'package:corpus/widgets/corpus_user_avatar.dart';
 
 /// Avatar circular con anillo de gradiente (estilo stories) cuando [hasStory].
 ///
@@ -29,13 +28,11 @@ class ActivityStoryRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final avatar = CircleAvatar(
+    final avatar = CorpusUserAvatar(
+      url: avatarUrl,
       radius: radius,
       backgroundColor: backgroundColor ?? cs.surfaceContainerHighest,
-      backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl!) : null,
-      child:
-          child ??
-          (avatarUrl == null ? CorpusTablerIcon(CorpusIconKind.Person, size: radius) : null),
+      child: child,
     );
 
     if (!hasStory) {

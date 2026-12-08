@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/corpus_typography.dart';
 import '../../theme/corpus_theme_extension.dart';
+import '../../theme/corpus_typography.dart';
 
 /// Themed switch with optional label and subtitle.
 class CorpusSwitch extends StatelessWidget {
@@ -20,8 +20,9 @@ class CorpusSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final ext = CorpusThemeExtension.of(context);
-    final cs = Theme.of(context).colorScheme;
+    final cs = theme.colorScheme;
 
     final switchWidget = Switch(
       value: value,
@@ -32,34 +33,45 @@ class CorpusSwitch extends StatelessWidget {
 
     if (label == null) return switchWidget;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final toggle = onChanged == null ? null : () => onChanged!(!value);
+
+    return MergeSemantics(
+      child: InkWell(
+        onTap: toggle,
+        borderRadius: ext.radiusSmall,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
             children: [
-              Text(
-                label!,
-                style: CorpusTypography.display(
-                  context,
-                  ext,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: cs.onSurface,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label!,
+                      style: CorpusTypography.display(
+                        context,
+                        ext,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                ),
+              switchWidget,
             ],
           ),
         ),
-        switchWidget,
-      ],
+      ),
     );
   }
 }

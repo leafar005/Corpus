@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../globals.dart';
 import '../theme/corpus_theme_extension.dart';
 import '../theme/corpus_typography.dart';
 import '../utils/game_title_utils.dart';
@@ -101,9 +102,11 @@ class CorpusPackAwareTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = CorpusThemeExtension.of(context);
-    final titleStyle = Theme.of(context).appBarTheme.titleTextStyle;
-    final resolvedColor = color ?? titleStyle?.color ?? Colors.white;
-    final bool isDesktop = MediaQuery.sizeOf(context).width > 800;
+    final theme = Theme.of(context);
+    final titleStyle = theme.appBarTheme.titleTextStyle;
+    final resolvedColor =
+        color ?? titleStyle?.color ?? theme.colorScheme.onSurface;
+    final bool isDesktop = MediaQuery.sizeOf(context).width > kDesktopBreakpoint;
 
     final displayText = (abbreviateIfLong && !isDesktop)
         ? abbreviateGameTitleIfNeeded(text)
@@ -169,6 +172,7 @@ class CorpusHeroTitle extends StatelessWidget {
   final String highlight;
   final bool animated;
   final bool instant;
+  final Color? prefixColor;
   final VoidCallback? onAnimationComplete;
 
   const CorpusHeroTitle({
@@ -177,16 +181,19 @@ class CorpusHeroTitle extends StatelessWidget {
     required this.highlight,
     this.animated = false,
     this.instant = false,
+    this.prefixColor,
     this.onAnimationComplete,
   });
 
   @override
   Widget build(BuildContext context) {
     final ext = CorpusThemeExtension.of(context);
+    final theme = Theme.of(context);
     final size = MediaQuery.sizeOf(context);
     final isPortrait = size.height > size.width;
     final baseSize = isPortrait ? ext.heroFontSize * 0.85 : ext.heroFontSize;
-    final primary = Theme.of(context).primaryColor;
+    final primary = theme.primaryColor;
+    final resolvedPrefixColor = prefixColor ?? theme.colorScheme.onSurface;
 
     if (ext.useDynamicFrames) {
       if (animated) {
@@ -202,7 +209,11 @@ class CorpusHeroTitle extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (parts.$1.isNotEmpty)
-                  P5rRansomTitle(text: parts.$1, baseFontSize: baseSize * 0.82),
+                  P5rRansomTitle(
+                    text: parts.$1,
+                    baseFontSize: baseSize * 0.82,
+                    color: resolvedPrefixColor,
+                  ),
                 if (parts.$2.isNotEmpty)
                   P5rRansomTitle(
                     text: parts.$2,
@@ -219,7 +230,11 @@ class CorpusHeroTitle extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          P5rRansomTitle(text: prefix, baseFontSize: baseSize * 0.82),
+          P5rRansomTitle(
+            text: prefix,
+            baseFontSize: baseSize * 0.82,
+            color: resolvedPrefixColor,
+          ),
           P5rRansomTitle(
             text: highlight,
             baseFontSize: baseSize,
@@ -245,7 +260,7 @@ class CorpusHeroTitle extends StatelessWidget {
         spans: [
           TextSpan(
             text: '$prefix\n',
-            style: baseStyle.copyWith(color: Colors.white),
+            style: baseStyle.copyWith(color: resolvedPrefixColor),
           ),
           TextSpan(
             text: highlight,
@@ -264,7 +279,7 @@ class CorpusHeroTitle extends StatelessWidget {
         children: [
           TextSpan(
             text: '$prefix\n',
-            style: baseStyle.copyWith(color: Colors.white),
+            style: baseStyle.copyWith(color: resolvedPrefixColor),
           ),
           TextSpan(
             text: highlight,

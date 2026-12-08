@@ -63,6 +63,15 @@ class _CorpusButtonState extends State<CorpusButton> {
   bool get _enabled => widget.onPressed != null;
 
   @override
+  void didUpdateWidget(covariant CorpusButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_enabled && (_hovered || _pressed)) {
+      _hovered = false;
+      _pressed = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
@@ -100,7 +109,12 @@ class _CorpusButtonState extends State<CorpusButton> {
       );
     }
 
-    return button;
+    return Semantics(
+      button: true,
+      enabled: _enabled,
+      label: widget.label,
+      child: button,
+    );
   }
 
   Widget _buildInteractiveShell({
@@ -126,7 +140,14 @@ class _CorpusButtonState extends State<CorpusButton> {
     return MouseRegion(
       cursor: _enabled ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: _enabled ? (_) => setState(() => _hovered = true) : null,
-      onExit: _enabled ? (_) => setState(() => _hovered = false) : null,
+      onExit: (_) {
+        if (_hovered || _pressed) {
+          setState(() {
+            _hovered = false;
+            _pressed = false;
+          });
+        }
+      },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: _enabled ? (_) => setState(() => _pressed = true) : null,
@@ -214,9 +235,7 @@ class _CorpusButtonState extends State<CorpusButton> {
 
     return Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
-      mainAxisAlignment: widget.expand
-          ? MainAxisAlignment.center
-          : MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: children,
     );
   }

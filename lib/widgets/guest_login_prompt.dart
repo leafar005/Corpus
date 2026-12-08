@@ -55,7 +55,7 @@ class GuestLoginPrompt extends StatelessWidget {
           const SizedBox(height: 20),
           CorpusButton(
             onPressed: () => openLoginScreen(context),
-            icon: CorpusIconKind.Login,
+            icon: CorpusIconKind.login,
             label: buttonLabel,
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
           ),
@@ -87,7 +87,7 @@ class GuestLoginButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return CorpusButton(
       onPressed: () => openLoginScreen(context),
-      icon: CorpusIconKind.Login,
+      icon: CorpusIconKind.login,
       label: label,
       expand: true,
       height: 50,

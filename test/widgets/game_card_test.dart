@@ -110,7 +110,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Juego Sin Carátula'), findsWidgets);
-        expect(findCorpusIcon(CorpusIconKind.VideogameAsset), findsOneWidget);
+        expect(findCorpusIcon(CorpusIconKind.videogameAsset), findsOneWidget);
       },
     );
   });

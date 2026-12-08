@@ -17,88 +17,88 @@ class CorpusTablerIcon extends StatelessWidget {
 
   // ── Nav / settings shortcuts ──────────────────────────────────────────
   const CorpusTablerIcon.home({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Home;
+      : kind = CorpusIconKind.home;
 
   const CorpusTablerIcon.compass({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Compass;
+      : kind = CorpusIconKind.compass;
 
   const CorpusTablerIcon.search({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Search;
+      : kind = CorpusIconKind.search;
 
   const CorpusTablerIcon.users({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Users;
+      : kind = CorpusIconKind.users;
 
   const CorpusTablerIcon.tag({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Tag;
+      : kind = CorpusIconKind.tag;
 
   const CorpusTablerIcon.gamepad({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Gamepad;
+      : kind = CorpusIconKind.gamepad;
 
   const CorpusTablerIcon.user({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Person;
+      : kind = CorpusIconKind.person;
 
   const CorpusTablerIcon.userFilled({super.key, this.size, this.color})
-      : kind = CorpusIconKind.UserFilled;
+      : kind = CorpusIconKind.userFilled;
 
   const CorpusTablerIcon.userPlus({super.key, this.size, this.color})
-      : kind = CorpusIconKind.PersonAdd;
+      : kind = CorpusIconKind.personAdd;
 
   const CorpusTablerIcon.palette({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Palette;
+      : kind = CorpusIconKind.palette;
 
   const CorpusTablerIcon.bell({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Bell;
+      : kind = CorpusIconKind.bell;
 
   const CorpusTablerIcon.plug({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Plug;
+      : kind = CorpusIconKind.plug;
 
   const CorpusTablerIcon.info({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Info;
+      : kind = CorpusIconKind.info;
 
   const CorpusTablerIcon.chevronRight({super.key, this.size, this.color})
-      : kind = CorpusIconKind.ChevronRight;
+      : kind = CorpusIconKind.chevronRight;
 
   const CorpusTablerIcon.language({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Language;
+      : kind = CorpusIconKind.language;
 
   const CorpusTablerIcon.timer({super.key, this.size, this.color})
-      : kind = CorpusIconKind.AccessTime;
+      : kind = CorpusIconKind.accessTime;
 
   const CorpusTablerIcon.trashX({super.key, this.size, this.color})
-      : kind = CorpusIconKind.TrashX;
+      : kind = CorpusIconKind.trashX;
 
   const CorpusTablerIcon.logout({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Logout;
+      : kind = CorpusIconKind.logout;
 
   const CorpusTablerIcon.broom({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Broom;
+      : kind = CorpusIconKind.broom;
 
   const CorpusTablerIcon.clear({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Clear;
+      : kind = CorpusIconKind.clear;
 
   const CorpusTablerIcon.tune({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Tune;
+      : kind = CorpusIconKind.tune;
 
   const CorpusTablerIcon.star({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Star;
+      : kind = CorpusIconKind.star;
 
   const CorpusTablerIcon.thumbUp({super.key, this.size, this.color})
-      : kind = CorpusIconKind.ThumbUp;
+      : kind = CorpusIconKind.thumbUp;
 
   const CorpusTablerIcon.thumbUpOff({super.key, this.size, this.color})
-      : kind = CorpusIconKind.ThumbUpAltOutlined;
+      : kind = CorpusIconKind.thumbUpAltOutlined;
 
   const CorpusTablerIcon.message({super.key, this.size, this.color})
-      : kind = CorpusIconKind.ChatBubbleOutline;
+      : kind = CorpusIconKind.chatBubbleOutline;
 
   const CorpusTablerIcon.repeat({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Replay;
+      : kind = CorpusIconKind.replay;
 
   const CorpusTablerIcon.lock({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Lock;
+      : kind = CorpusIconKind.lock;
 
   const CorpusTablerIcon.login({super.key, this.size, this.color})
-      : kind = CorpusIconKind.Login;
+      : kind = CorpusIconKind.login;
 
   @override
   Widget build(BuildContext context) {
@@ -107,16 +107,11 @@ class CorpusTablerIcon extends StatelessWidget {
     final resolvedColor =
         color ?? theme.color ?? Theme.of(context).colorScheme.onSurfaceVariant;
 
-    return ClipRect(
-      child: SizedBox(
-        width: resolvedSize,
-        height: resolvedSize,
-        child: Center(
-          child: ColorFiltered(
-            colorFilter: ColorFilter.mode(resolvedColor, BlendMode.srcIn),
-            child: buildTablerSvg(kind, resolvedSize),
-          ),
-        ),
+    return SizedBox(
+      width: resolvedSize,
+      height: resolvedSize,
+      child: Center(
+        child: buildTablerSvg(kind, resolvedSize, resolvedColor),
       ),
     );
   }
