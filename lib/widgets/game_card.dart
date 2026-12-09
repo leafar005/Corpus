@@ -19,6 +19,10 @@ class GameCard extends StatefulWidget {
   final void Function(Game)? onTap;
   final String? completionType;
 
+  /// Estado del juego en la biblioteca. Permite mostrar insignias para
+  /// `playing` (mando) y `abandoned` (X) además de la nota.
+  final GameStatus? status;
+
   const GameCard({
     super.key,
     required this.game,
@@ -29,6 +33,7 @@ class GameCard extends StatefulWidget {
     this.showMetacriticBadge = false,
     this.onTap,
     this.completionType,
+    this.status,
   });
 
   @override
@@ -172,55 +177,121 @@ class _GameCardState extends State<GameCard> {
     if (!widget.isInLibrary) return null;
 
     final hasRating = widget.userRating > 0;
-    final hasStatus =
-        widget.completionType != null && widget.completionType != 'none';
+    final isPlaying = widget.status == GameStatus.playing;
+    final isAbandoned = widget.status == GameStatus.abandoned;
+    final isWishlist = widget.status == GameStatus.wishlist;
+    final isToPlay = widget.status == GameStatus.toPlay;
+    final hasStatusCircle = isPlaying || isAbandoned || isWishlist || isToPlay;
 
-    if (!hasRating && !hasStatus) return null;
+    final ct = widget.completionType;
+    // En 'jugando' solo tiene sentido en pausa / infinito; en 'abandonado'
+    // no hay subestado. Para el resto se mantiene el comportamiento previo.
+    final hasSub = ct != null &&
+        ct != 'none' &&
+        (isPlaying
+            ? (ct == 'on_hold' || ct == 'endless')
+            : !(isAbandoned || isWishlist || isToPlay));
 
-    if (hasRating && hasStatus) {
-      final (CorpusIconKind icon, Color color) = _getSubstatusConfig(
-        cs,
-        widget.completionType!,
-      );
-      return SizedBox(
-        width: 28,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.topCenter,
-          children: [
-            Positioned(
-              top: 4,
-              bottom: 0,
-              child: Container(
-                width: 22,
-                decoration: BoxDecoration(
-                  color: cs.surface.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: cs.outlineVariant.withValues(alpha: 0.4),
-                  ),
+    if (!hasRating && !hasStatusCircle && !hasSub) return null;
+
+    // Sin estado dinámico: comportamiento original.
+    if (!hasStatusCircle) {
+      if (hasRating && hasSub) {
+        return _buildPill(
+          cs,
+          top: _buildRatingCircle(cs),
+          items: [_substatusIcon(cs, ct)],
+        );
+      }
+      if (hasRating) return _buildRatingCircle(cs);
+      return _buildSubstatusBadge(cs, ct!);
+    }
+
+    final statusKind = isPlaying
+        ? CorpusIconKind.gamepad
+        : isAbandoned
+            ? CorpusIconKind.close
+            : isWishlist
+                ? CorpusIconKind.bookmark
+                : CorpusIconKind.schedule;
+    final top = hasRating
+        ? _buildRatingCircle(cs)
+        : _buildDarkStatusCircle(statusKind, 28, 15);
+    final items = <Widget>[
+      if (hasRating) _buildDarkStatusCircle(statusKind, 20, 12),
+      if (hasSub) _substatusIcon(cs, ct),
+    ];
+    if (items.isEmpty) return top;
+    return _buildPill(cs, top: top, items: items);
+  }
+
+  Widget _substatusIcon(ColorScheme cs, String type) {
+    final (CorpusIconKind icon, Color color) = _getSubstatusConfig(cs, type);
+    return CorpusTablerIcon(icon, size: 13, color: color);
+  }
+
+  /// Círculo oscuro (a diferencia del blanco de la nota) con un icono.
+  Widget _buildDarkStatusCircle(
+    CorpusIconKind icon,
+    double size,
+    double iconSize,
+  ) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1B1F),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.25),
+          width: 1,
+        ),
+      ),
+      child: CorpusTablerIcon(icon, size: iconSize, color: Colors.white),
+    );
+  }
+
+  /// Círculo superior + píldora vertical debajo con [items].
+  Widget _buildPill(
+    ColorScheme cs, {
+    required Widget top,
+    required List<Widget> items,
+  }) {
+    return SizedBox(
+      width: 28,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
+        children: [
+          Positioned(
+            top: 4,
+            bottom: 0,
+            child: Container(
+              width: 22,
+              decoration: BoxDecoration(
+                color: cs.surface.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.4),
                 ),
               ),
             ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildRatingCircle(cs),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              top,
+              for (final item in items) ...[
                 const SizedBox(height: 3),
-                CorpusTablerIcon(icon, size: 13, color: color),
-                const SizedBox(height: 5),
+                item,
               ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (hasRating) {
-      return _buildRatingCircle(cs);
-    }
-
-    return _buildSubstatusBadge(cs, widget.completionType!);
+              const SizedBox(height: 5),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override

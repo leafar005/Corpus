@@ -62,6 +62,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
 
   // Caché de los juegos del usuario (game_id -> nota)
   Map<int, double> _userGamesCache = {};
+  Map<int, GameStatus> _userStatusCache = {};
 
   final List<Map<String, dynamic>> _bundles = [];
   bool _isBundlesLoading = false;
@@ -270,9 +271,11 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
   Future<void> _fetchUserGamesCache() async {
     try {
       final map = await _homeRepo.fetchUserGameRatingsMap();
+      final statusMap = await _homeRepo.fetchUserGameStatusMap();
       if (!mounted) return;
       setState(() {
         _userGamesCache = map;
+        _userStatusCache = statusMap;
       });
     } catch (e) {
       debugPrint('[SearchScreen] Error loading user games cache: $e');
@@ -765,6 +768,7 @@ class _SearchScreenState extends State<SearchScreen> with PaginatedScrollMixin {
                     game: game,
                     isInLibrary: isInLibrary,
                     userRating: userRating,
+                    status: _userStatusCache[game.igdbId],
                     onReturn: _fetchUserGamesCache,
                     onTap: widget.isSelectionMode
                         ? (cleanData) {

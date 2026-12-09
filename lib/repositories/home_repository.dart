@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/game_status.dart';
 import '../utils/postgrest_utils.dart';
 import 'auth_repository.dart';
 
@@ -170,6 +171,33 @@ class HomeRepository {
   }
 
   /// Devuelve un mapa `{igdb_id: rating}` con los juegos en la biblioteca del usuario actual.
+  /// game_id -> estado actual del usuario (para insignias en el buscador).
+  Future<Map<int, GameStatus>> fetchUserGameStatusMap() async {
+    final userId = currentUserId;
+    if (userId == null) return {};
+    try {
+      final data = await _client
+          .from('user_games')
+          .select('game_id, status')
+          .eq('user_id', userId);
+      final map = <int, GameStatus>{};
+      for (final row in (data as List<dynamic>).whereType<Map>()) {
+        final rawId = row['game_id'];
+        final int? gameId = rawId is num
+            ? rawId.toInt()
+            : int.tryParse(rawId?.toString() ?? '');
+        final st = row['status']?.toString();
+        if (gameId != null && st != null) {
+          map[gameId] = GameStatus.fromStringOrDefault(st);
+        }
+      }
+      return map;
+    } catch (e) {
+      debugPrint('[HomeRepository] Error fetchUserGameStatusMap: $e');
+      return {};
+    }
+  }
+
   Future<Map<int, double>> fetchUserGameRatingsMap() async {
     final userId = currentUserId;
     if (userId == null) return {};
