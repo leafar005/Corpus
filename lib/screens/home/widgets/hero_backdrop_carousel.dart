@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../state/session_state.dart';
@@ -60,6 +61,7 @@ class HeroBackdropCarousel extends StatefulWidget {
   final bool enableTapNavigation;
   final bool showProgressBars;
   final bool randomInitialIndex;
+  final ValueListenable<bool>? pauseAnimationsListenable;
   final Widget Function(BuildContext context, int activeIndex) overlayBuilder;
 
   const HeroBackdropCarousel({
@@ -74,6 +76,7 @@ class HeroBackdropCarousel extends StatefulWidget {
     this.enableTapNavigation = false,
     this.showProgressBars = false,
     this.randomInitialIndex = false,
+    this.pauseAnimationsListenable,
     required this.overlayBuilder,
   });
 
@@ -100,9 +103,30 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
 
   bool? _effectiveAutoPlay;
 
+  bool get _isPaused => widget.pauseAnimationsListenable?.value ?? false;
+
+  void _onPauseChanged() {
+    if (!mounted) return;
+    if (_isPaused) {
+      _timer?.cancel();
+      _timer = null;
+      if (_panController.isAnimating) {
+        _panController.stop(canceled: false);
+      }
+    } else {
+      if (widget.itemCount > 0 &&
+          _panController.value < 1.0 &&
+          !_panController.isAnimating) {
+        _panController.forward();
+      }
+      _syncAutoPlayTimer(forceRestart: true);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    widget.pauseAnimationsListenable?.addListener(_onPauseChanged);
     _panController = AnimationController(
       vsync: this,
       duration: widget.switchDuration,
@@ -151,6 +175,13 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
   @override
   void didUpdateWidget(covariant HeroBackdropCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.pauseAnimationsListenable !=
+        widget.pauseAnimationsListenable) {
+      oldWidget.pauseAnimationsListenable?.removeListener(_onPauseChanged);
+      widget.pauseAnimationsListenable?.addListener(_onPauseChanged);
+      _onPauseChanged();
+    }
 
     if (widget.itemCount <= 0) {
       _timer?.cancel();
@@ -204,6 +235,12 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
     final shouldAutoPlay =
         widget.enableAutoPlay ??
         SessionScope.of(context).enablePeriodicAnimations;
+    if (_isPaused) {
+      _effectiveAutoPlay = shouldAutoPlay;
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
     if (!forceRestart && _effectiveAutoPlay == shouldAutoPlay && (_timer != null) == shouldAutoPlay) {
       return;
     }
@@ -218,6 +255,7 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
   void _restartTimerIfEnabled() {
     _timer?.cancel();
     _timer = null;
+    if (_isPaused) return;
     final shouldAutoPlay =
         widget.enableAutoPlay ??
         SessionScope.of(context).enablePeriodicAnimations;
@@ -258,7 +296,11 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
       });
     }
 
-    _panController.forward(from: 0.0);
+    if (_isPaused) {
+      _panController.value = 0.0;
+    } else {
+      _panController.forward(from: 0.0);
+    }
     _crossFadeController.duration = manual
         ? kHeroManualCrossFadeDuration
         : kHeroAutoCrossFadeDuration;
@@ -284,6 +326,7 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
 
   @override
   void dispose() {
+    widget.pauseAnimationsListenable?.removeListener(_onPauseChanged);
     _timer?.cancel();
     _panController.dispose();
     _crossFadeController.dispose();
@@ -449,9 +492,11 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
             ? const ColoredBox(color: Colors.black)
             : AnimatedBuilder(
                 animation: _panController,
-                child: _buildScaledImage(
-                  _currentProvider!,
-                  targetCacheWidth,
+                child: RepaintBoundary(
+                  child: _buildScaledImage(
+                    _currentProvider!,
+                    targetCacheWidth,
+                  ),
                 ),
                 builder: (context, child) {
                   final offsetX =
@@ -469,19 +514,30 @@ class _HeroBackdropCarouselState extends State<HeroBackdropCarousel>
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Colors.black),
-            ?prevLayer,
-            FadeTransition(
-              opacity: _previousProvider == null && widget.enableInitialFade
-                  ? const AlwaysStoppedAnimation<double>(1.0)
-                  : _fadeAnimation,
-              child: currentLayer,
-            ),
-            if (widget.scrimAlpha > 0)
-              ColoredBox(
-                key: const ValueKey('hero_backdrop_scrim'),
-                color: Colors.black.withValues(alpha: widget.scrimAlpha),
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  fit: StackFit.expand,
+                  children: [
+                    const ColoredBox(color: Colors.black),
+                    ?prevLayer,
+                    FadeTransition(
+                      opacity:
+                          _previousProvider == null && widget.enableInitialFade
+                              ? const AlwaysStoppedAnimation<double>(1.0)
+                              : _fadeAnimation,
+                      child: currentLayer,
+                    ),
+                    if (widget.scrimAlpha > 0)
+                      ColoredBox(
+                        key: const ValueKey('hero_backdrop_scrim'),
+                        color: Colors.black.withValues(alpha: widget.scrimAlpha),
+                      ),
+                  ],
+                ),
               ),
+            ),
             staticOverlay,
           ],
         );

@@ -44,6 +44,7 @@ class _MainScreenState extends State<MainScreen>
   late final AnimationController _navCollapseController;
   late final Animation<double> _navCollapseAnim;
   final ValueNotifier<bool> _showFloatingSolidLabels = ValueNotifier<bool>(true);
+  bool _isNavCollapsed = false;
 
   final List<GlobalKey<NavigatorState>> _navigatorKeys = [
     GlobalKey<NavigatorState>(),
@@ -730,6 +731,21 @@ class _MainScreenState extends State<MainScreen>
                     height: barHeight,
                     alignment: Alignment.topLeft,
                     margin: EdgeInsets.zero,
+                    style: isMobileWeb
+                        ? LiquidGlassStyle(
+                            appearance: LiquidGlassAppearance(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest
+                                  .withValues(alpha: 0.92),
+                              blur: const LiquidGlassBlur(),
+                            ),
+                            refraction: const LiquidGlassRefraction(
+                              distortion: 0.0,
+                              chromaticAberration: 0.0,
+                            ),
+                          )
+                        : null,
                     itemStyle: LiquidGlassNavItemStyle(
                       selectedColor: Theme.of(context).colorScheme.primary,
                       unselectedColor:
@@ -746,12 +762,14 @@ class _MainScreenState extends State<MainScreen>
                     onChanged: (index) => _onTabTapped(index),
                     pillStyle: LiquidGlassNavPillStyle(
                       animated: true,
-                      mode: LiquidGlassPillMode.both,
+                      mode: isMobileWeb
+                          ? LiquidGlassPillMode.none
+                          : LiquidGlassPillMode.both,
                       enableInnerRadiusTransparent: true,
                       magnification: 1.25,
                       glassStyle: LiquidGlassStyle(
                         refraction: LiquidGlassRefraction(
-                          distortion: isMobileWeb ? 0.08 : 0.15,
+                          distortion: isMobileWeb ? 0.0 : 0.15,
                           distortionWidth: 24.0,
                           chromaticAberration: isMobileWeb ? 0.0 : 0.025,
                         ),
@@ -923,24 +941,35 @@ class _MainScreenState extends State<MainScreen>
 
   Widget _buildSolidNavBar(BuildContext context, {required bool isFloating}) {
     if (!isFloating) {
-      return BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: _onTabTapped,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        selectedItemColor: Theme.of(context).colorScheme.primary,
-        unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
-        items: [
-          _solidNavItem(0, 'Inicio'),
-          _solidNavItem(1, 'Explorar'),
-          _solidNavItem(2, 'Actividad', badge: true),
-          _solidNavItem(3, 'Mis juegos'),
-          _solidNavItem(4, 'Perfil', badge: true),
-        ],
+      return RepaintBoundary(
+        child: BottomNavigationBar(
+          currentIndex: _currentIndex,
+          onTap: _onTabTapped,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          selectedItemColor: Theme.of(context).colorScheme.primary,
+          unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          items: [
+            _solidNavItem(0, 'Inicio'),
+            _solidNavItem(1, 'Explorar'),
+            _solidNavItem(2, 'Actividad', badge: true),
+            _solidNavItem(3, 'Mis juegos'),
+            _solidNavItem(4, 'Perfil', badge: true),
+          ],
+        ),
       );
     }
 
-    final surfaceHighest = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final theme = Theme.of(context);
+    final surfaceHighest = theme.colorScheme.surfaceContainerHighest;
+    final outlineBorderColor = theme.colorScheme.outlineVariant.withValues(
+      alpha: 0.35,
+    );
+    final maxWidth = MediaQuery.sizeOf(context).width;
+    const expandedHeight = 66.0;
+    const verticalMargin = 12.0;
+    const outerSlotHeight = expandedHeight + (verticalMargin * 2);
+
     final navItems = [
       _solidNavItem(0, 'Inicio'),
       _solidNavItem(1, 'Explorar'),
@@ -949,70 +978,82 @@ class _MainScreenState extends State<MainScreen>
       _solidNavItem(4, 'Perfil', badge: true),
     ];
 
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _navCollapseAnim,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: _showFloatingSolidLabels,
-          builder: (context, showLabels, _) {
-            return BottomNavigationBar(
-              elevation: 0,
-              currentIndex: _currentIndex,
-              onTap: _onNavBarItemTapped,
-              type: BottomNavigationBarType.fixed,
-              backgroundColor: Colors.transparent,
-              selectedItemColor: Theme.of(context).colorScheme.primary,
-              unselectedItemColor: Theme.of(
-                context,
-              ).colorScheme.onSurfaceVariant,
-              selectedFontSize: 12,
-              unselectedFontSize: 12,
-              showSelectedLabels: showLabels,
-              showUnselectedLabels: showLabels,
-              items: navItems,
-            );
-          },
-        ),
-        builder: (context, navBarChild) {
-          final t = _navCollapseAnim.value;
-          const expandedMargin = 20.0;
-          final maxWidth = MediaQuery.sizeOf(context).width;
-          var collapsedMargin = (maxWidth - 240.0) / 2;
-          if (collapsedMargin < 20.0) collapsedMargin = 20.0;
-          final currentMargin =
-              expandedMargin + (collapsedMargin - expandedMargin) * t;
-          final currentHeight = 66.0 - (18.0 * t); // De 66 a 48
-
-          return SafeArea(
-            top: false,
-            child: Container(
-              height: currentHeight,
-              margin: EdgeInsets.symmetric(
-                horizontal: currentMargin,
-                vertical: 12,
-              ),
-              decoration: BoxDecoration(
-                color: surfaceHighest,
-                borderRadius: BorderRadius.circular(30),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(30),
-                child: OverflowBox(
-                  maxHeight: 66,
-                  alignment: Alignment.topCenter,
-                  child: navBarChild!,
-                ),
-              ),
+    return SafeArea(
+      top: false,
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: outerSlotHeight,
+          width: double.infinity,
+          child: AnimatedBuilder(
+            animation: _navCollapseAnim,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _showFloatingSolidLabels,
+              builder: (context, showLabels, _) {
+                return BottomNavigationBar(
+                  elevation: 0,
+                  currentIndex: _currentIndex,
+                  onTap: _onNavBarItemTapped,
+                  type: BottomNavigationBarType.fixed,
+                  backgroundColor: Colors.transparent,
+                  selectedItemColor: theme.colorScheme.primary,
+                  unselectedItemColor: theme.colorScheme.onSurfaceVariant,
+                  selectedFontSize: 12,
+                  unselectedFontSize: 12,
+                  showSelectedLabels: showLabels,
+                  showUnselectedLabels: showLabels,
+                  items: navItems,
+                );
+              },
             ),
-          );
-        },
+            builder: (context, navBarChild) {
+              final t = _navCollapseAnim.value;
+              const expandedMargin = 20.0;
+              var collapsedMargin = (maxWidth - 240.0) / 2;
+              if (collapsedMargin < 20.0) collapsedMargin = 20.0;
+              final currentMargin =
+                  expandedMargin + (collapsedMargin - expandedMargin) * t;
+              final currentHeight = expandedHeight - (18.0 * t); // De 66 a 48
+
+              return Align(
+                alignment: Alignment.bottomCenter,
+                child: Container(
+                  key: const ValueKey('floating_solid_nav_pill'),
+                  height: currentHeight,
+                  margin: EdgeInsets.fromLTRB(
+                    currentMargin,
+                    0,
+                    currentMargin,
+                    verticalMargin,
+                  ),
+                  decoration: BoxDecoration(
+                    color: surfaceHighest,
+                    borderRadius: BorderRadius.circular(30),
+                    boxShadow: kIsWeb
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.15),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                    border: kIsWeb
+                        ? Border.all(color: outlineBorderColor)
+                        : null,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(30),
+                    child: OverflowBox(
+                      maxHeight: expandedHeight,
+                      alignment: Alignment.topCenter,
+                      child: navBarChild!,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -1057,12 +1098,17 @@ class _MainScreenState extends State<MainScreen>
   Widget _buildMobileNavBar(BuildContext context, {required bool isFloatingNav}) {
     final ext = Theme.of(context).extension<CorpusThemeExtension>();
     final style = ext?.navBarStyle ?? NavBarStyle.solid;
-    return switch (style) {
-      NavBarStyle.liquidGlass => _buildLiquidGlassNavBar(context),
-      NavBarStyle.solid => _buildSolidNavBar(context, isFloating: isFloatingNav),
-      NavBarStyle.minimal => _buildMinimalNavBar(context),
-      NavBarStyle.persona5Royal => _buildPersona5RoyalNavBar(context),
-    };
+    return RepaintBoundary(
+      child: switch (style) {
+        NavBarStyle.liquidGlass => _buildLiquidGlassNavBar(context),
+        NavBarStyle.solid => _buildSolidNavBar(
+          context,
+          isFloating: isFloatingNav,
+        ),
+        NavBarStyle.minimal => _buildMinimalNavBar(context),
+        NavBarStyle.persona5Royal => _buildPersona5RoyalNavBar(context),
+      },
+    );
   }
 
   // ─── Helpers de badge ────────────────────────────────────────────────────
@@ -1138,6 +1184,13 @@ class _MainScreenState extends State<MainScreen>
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
+    final session = SessionScope.of(context);
+    final navStyle =
+        Theme.of(context).extension<CorpusThemeExtension>()?.navBarStyle ??
+        NavBarStyle.solid;
+    if (!session.floatingMobileNav.value || navStyle != NavBarStyle.solid) {
+      return false;
+    }
     if (_navigatorKeys[_currentIndex].currentState?.canPop() ?? false) {
       return false;
     }
@@ -1154,6 +1207,8 @@ class _MainScreenState extends State<MainScreen>
   }
 
   void _setNavCollapsed(bool collapsed) {
+    if (_isNavCollapsed == collapsed) return;
+    _isNavCollapsed = collapsed;
     if (collapsed) {
       _navCollapseController.forward();
     } else {

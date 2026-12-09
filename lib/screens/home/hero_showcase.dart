@@ -24,6 +24,7 @@ class HeroShowcase extends StatefulWidget {
   final String userName;
   final Duration switchDuration;
   final bool? enableAutoPlay;
+  final ValueListenable<bool>? pauseAnimationsListenable;
   @visibleForTesting
   final bool? debugForceWebImage;
 
@@ -33,6 +34,7 @@ class HeroShowcase extends StatefulWidget {
     required this.userName,
     this.switchDuration = const Duration(seconds: 10),
     this.enableAutoPlay,
+    this.pauseAnimationsListenable,
     this.debugForceWebImage,
   });
 
@@ -132,6 +134,7 @@ class _HeroShowcaseState extends State<HeroShowcase> {
       itemCount: widget.playingGames.length,
       switchDuration: widget.switchDuration,
       enableAutoPlay: widget.enableAutoPlay,
+      pauseAnimationsListenable: widget.pauseAnimationsListenable,
       enableTapNavigation: true,
       showProgressBars: true,
       itemIdentityBuilder: (index) =>
@@ -372,11 +375,13 @@ class _HoverableHeroCoverState extends State<_HoverableHeroCover> {
 class GuestHeroShowcase extends StatelessWidget {
   final Duration switchDuration;
   final bool? enableAutoPlay;
+  final ValueListenable<bool>? pauseAnimationsListenable;
 
   const GuestHeroShowcase({
     super.key,
     this.switchDuration = const Duration(seconds: 10),
     this.enableAutoPlay,
+    this.pauseAnimationsListenable,
   });
 
   static Duration get defaultSwitchDuration =>
@@ -388,6 +393,7 @@ class GuestHeroShowcase extends StatelessWidget {
       itemCount: kHeroFallbackAssetImages.length,
       switchDuration: switchDuration,
       enableAutoPlay: enableAutoPlay,
+      pauseAnimationsListenable: pauseAnimationsListenable,
       randomInitialIndex: true,
       imageProviderBuilder: (index) =>
           AssetImage(kHeroFallbackAssetImages[index]),
@@ -479,6 +485,7 @@ class EmptyPlayingHero extends StatelessWidget {
   final VoidCallback onSearchPressed;
   final Duration switchDuration;
   final bool? enableAutoPlay;
+  final ValueListenable<bool>? pauseAnimationsListenable;
 
   const EmptyPlayingHero({
     super.key,
@@ -486,6 +493,7 @@ class EmptyPlayingHero extends StatelessWidget {
     required this.onSearchPressed,
     this.switchDuration = const Duration(seconds: 10),
     this.enableAutoPlay,
+    this.pauseAnimationsListenable,
   });
 
   static Duration get defaultSwitchDuration =>
@@ -498,6 +506,7 @@ class EmptyPlayingHero extends StatelessWidget {
       itemCount: images.length,
       switchDuration: switchDuration,
       enableAutoPlay: enableAutoPlay,
+      pauseAnimationsListenable: pauseAnimationsListenable,
       enableInitialFade: false,
       scrimAlpha: 0.75,
       randomInitialIndex: true,

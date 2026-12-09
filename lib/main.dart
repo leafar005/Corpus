@@ -554,11 +554,14 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 }
 
-/// Fuerzas a que la app pinte barras de scroll en cualquier plataforma,
-/// incluyendo iOS y Android (ya sea nativo o web en móvil), en los listados
-/// que lo permitan.
+/// Fuerza barras de scroll en listados verticales de escritorio y app nativa,
+/// omitiendo el [Scrollbar] de Material en Web móvil (`iOS`/`Android`) para
+/// evitar cálculos de layout y repintados en cada frame de scroll sobre WebGL.
 class AlwaysScrollbarBehavior extends MaterialScrollBehavior {
-  const AlwaysScrollbarBehavior();
+  const AlwaysScrollbarBehavior({@visibleForTesting this.debugIsWebOverride});
+
+  @visibleForTesting
+  final bool? debugIsWebOverride;
 
   @override
   Widget buildScrollbar(
@@ -575,6 +578,20 @@ class AlwaysScrollbarBehavior extends MaterialScrollBehavior {
       return child;
     }
 
+    final isWeb = debugIsWebOverride ?? kIsWeb;
+    if (isWeb) {
+      final platform = getPlatform(context);
+      if (platform == TargetPlatform.iOS ||
+          platform == TargetPlatform.android) {
+        return child;
+      }
+    }
+
     return Scrollbar(controller: controller, child: child);
+  }
+
+  @override
+  bool shouldNotify(covariant AlwaysScrollbarBehavior oldDelegate) {
+    return oldDelegate.debugIsWebOverride != debugIsWebOverride;
   }
 }

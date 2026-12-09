@@ -33,7 +33,29 @@
         overflow: hidden;
         overscroll-behavior-x: none;
         overscroll-behavior-y: none;
+        touch-action: none;
         -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      flutter-view, flt-glass-pane {
+        touch-action: none;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        transform: translateZ(0);
+        -webkit-transform: translateZ(0);
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+      }
+      flt-text-editing-host,
+      flt-text-editing-host input,
+      flt-text-editing-host textarea,
+      flt-text-editing-host [contenteditable="true"] {
+        touch-action: auto;
+        -webkit-user-select: text;
+        user-select: text;
       }
       @media (prefers-color-scheme: light) {
         html, body { background-color: #F5F5F5; }
@@ -169,6 +191,19 @@
     <link rel="apple-touch-startup-image" href="splash/apple-splash-1136-640.png?v=2" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
     <script>
       (function() {
+        try {
+          var ua = window.navigator.userAgent || '';
+          var isIOS = /iP(hone|od|ad)/.test(ua) ||
+            (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+          var rawDpr = window.devicePixelRatio || 1;
+          if (isIOS && rawDpr > 2 && !/[?&]dpr=native(?:&|$)/i.test(window.location.search)) {
+            Object.defineProperty(window, 'devicePixelRatio', {
+              get: function() { return 2; },
+              configurable: true
+            });
+          }
+        } catch (_) {}
+
         var lastTheme = null;
         function applyBodyBg() {
           if (lastTheme && document.body) {

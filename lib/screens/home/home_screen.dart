@@ -56,6 +56,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Controlador principal de scroll de la pantalla (CustomScrollView).
   final ScrollController _mainScrollController = ScrollController();
+  final ValueNotifier<bool> _pauseHeroAnimations = ValueNotifier<bool>(false);
+  bool _isMainVerticalScrolling = false;
+  double _lastMainScrollPixels = 0.0;
 
   bool get _isDesktop {
     if (!mounted) return false;
@@ -131,6 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _controller.dispose();
     _session.scrollToTopFor(CorpusTab.home).removeListener(_onScrollToTop);
     _mainScrollController.dispose();
+    _pauseHeroAnimations.dispose();
     _latestReviewsScrollController.removeListener(_updateScrollArrows);
     _latestReviewsScrollController.dispose();
     _bundlesScrollController.removeListener(_updateBundlesScrollArrows);
@@ -217,10 +221,11 @@ class _HomeScreenState extends State<HomeScreen> {
             if (p1.sectionsHidden.contains(sectionKey)) continue;
 
             if (sectionKey == 'hero') {
+              final heroHeight = MediaQuery.sizeOf(context).height * 0.75;
               slivers.add(
                 SliverToBoxAdapter(
                   child: SizedBox(
-                    height: MediaQuery.sizeOf(context).height * 0.75,
+                    height: heroHeight,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -228,6 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? GuestHeroShowcase(
                                 switchDuration:
                                     GuestHeroShowcase.defaultSwitchDuration,
+                                pauseAnimationsListenable: _pauseHeroAnimations,
                               )
                             : p1.games.isEmpty
                             ? EmptyPlayingHero(
@@ -236,12 +242,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                     widget.onNavigateToSearch ?? () {},
                                 switchDuration:
                                     EmptyPlayingHero.defaultSwitchDuration,
+                                pauseAnimationsListenable: _pauseHeroAnimations,
                               )
                             : HeroShowcase(
                                 playingGames: p1.games,
                                 userName: p1.displayName,
                                 switchDuration:
                                     HeroShowcase.defaultSwitchDuration,
+                                pauseAnimationsListenable: _pauseHeroAnimations,
                               ),
                       ],
                     ),
@@ -341,10 +349,30 @@ class _HomeScreenState extends State<HomeScreen> {
           );
           return RefreshIndicator(
             onRefresh: _handleRefresh,
-            child: CustomScrollView(
-              controller: _mainScrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: slivers,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.depth == 0 &&
+                    notification.metrics.axis == Axis.vertical) {
+                  _lastMainScrollPixels = notification.metrics.pixels;
+                  if (notification is ScrollStartNotification) {
+                    _isMainVerticalScrolling = true;
+                  } else if (notification is ScrollEndNotification) {
+                    _isMainVerticalScrolling = false;
+                  }
+                  final currentHeroHeight =
+                      MediaQuery.sizeOf(context).height * 0.75;
+                  final heroOffscreen =
+                      _lastMainScrollPixels >= (currentHeroHeight - 16.0);
+                  _pauseHeroAnimations.value =
+                      _isMainVerticalScrolling || heroOffscreen;
+                }
+                return false;
+              },
+              child: CustomScrollView(
+                controller: _mainScrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: slivers,
+              ),
             ),
           );
         },
