@@ -200,7 +200,7 @@ class ProfileGamesOverview extends StatelessWidget {
           horizontal: 16.0,
           vertical: verticalPadding,
         ),
-        clipBehavior: Clip.none,
+        clipBehavior: Clip.hardEdge,
         scrollDirection: Axis.horizontal,
         itemExtent: itemExtent,
         itemCount: games.length,
