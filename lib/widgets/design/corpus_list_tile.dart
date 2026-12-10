@@ -6,7 +6,7 @@ import '../../theme/corpus_theme_extension.dart';
 import '../../theme/corpus_typography.dart';
 import 'corpus_pointer.dart';
 
-/// Settings-style list row with pack-aware typography.
+/// Settings-style list row with theme typography.
 class CorpusListTile extends StatelessWidget {
   final CorpusIconKind icon;
   final String title;
@@ -40,7 +40,6 @@ class CorpusListTile extends StatelessWidget {
           title,
           style: CorpusTypography.display(
             context,
-            ext,
             fontSize: 15,
             fontWeight: FontWeight.w600,
             color: cs.onSurface,

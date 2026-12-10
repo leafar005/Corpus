@@ -19,7 +19,7 @@ class DesignFoundationsSection extends StatelessWidget {
       children: [
         CorpusSection(
           title: 'Paleta',
-          subtitle: 'ColorScheme del pack activo.',
+          subtitle: 'ColorScheme del tema activo.',
           child: Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -35,7 +35,7 @@ class DesignFoundationsSection extends StatelessWidget {
         const SizedBox(height: 32),
         CorpusSection(
           title: 'Tipografía',
-          subtitle: 'Escala y variantes pack-aware.',
+          subtitle: 'Escala tipográfica.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -51,10 +51,9 @@ class DesignFoundationsSection extends StatelessWidget {
               Text('Label small', style: textTheme.labelSmall),
               const SizedBox(height: 12),
               Text(
-                'Display (pack)',
+                'Display',
                 style: CorpusTypography.display(
                   context,
-                  ext,
                   fontSize: 28,
                   fontWeight: FontWeight.w700,
                 ),

@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('web_js helpers (ARQ-03, BUG-104)', () {
-    test('buildPreservedWebSearch preserva style y parámetros OAuth/PKCE', () {
+    test('buildPreservedWebSearch preserva parámetros OAuth/PKCE', () {
       expect(
-        buildPreservedWebSearch('?style=persona5&foo=bar&code=abc123&token_hash=xyz&type=recovery'),
-        '?style=persona5&code=abc123&token_hash=xyz&type=recovery',
+        buildPreservedWebSearch(
+          '?style=legacy&foo=bar&code=abc123&token_hash=xyz&type=recovery',
+        ),
+        '?code=abc123&token_hash=xyz&type=recovery',
       );
       expect(buildPreservedWebSearch('?utm_source=x'), '');
       expect(buildPreservedWebSearch('?=legacy'), '?=legacy');

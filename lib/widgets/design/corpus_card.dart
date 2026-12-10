@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/corpus_theme_extension.dart';
-import '../p5r_styled_panel.dart';
 
-/// Surface container that adapts to the active style pack.
+/// Surface container for grouped content.
 class CorpusCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -30,23 +29,6 @@ class CorpusCard extends StatelessWidget {
     final edgePadding = padding ?? const EdgeInsets.all(16);
 
     Widget content;
-    if (ext.useDynamicFrames) {
-      final padded = P5rStyledPanel(
-        margin: margin is EdgeInsets ? margin as EdgeInsets : EdgeInsets.zero,
-        backgroundColor:
-            color ?? (bordered ? P5rStyledPanel.defaultBackground : cs.surface),
-        padding: edgePadding is EdgeInsets
-            ? edgePadding
-            : const EdgeInsets.all(16),
-        child: child,
-      );
-      if (onTap == null) return padded;
-      return Material(
-        type: MaterialType.transparency,
-        child: InkWell(onTap: onTap, child: padded),
-      );
-    }
-
     if (bordered) {
       final inner = InkWell(
         onTap: onTap,

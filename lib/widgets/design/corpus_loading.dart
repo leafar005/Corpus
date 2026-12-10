@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/corpus_typography.dart';
-import '../../theme/corpus_theme_extension.dart';
 
 /// Loading indicator — inline or centered full-area.
 class CorpusLoadingIndicator extends StatelessWidget {
@@ -18,7 +17,6 @@ class CorpusLoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
 
     final spinner = SizedBox(
@@ -40,7 +38,6 @@ class CorpusLoadingIndicator extends StatelessWidget {
             label!,
             style: CorpusTypography.display(
               context,
-              ext,
               fontSize: 14,
               color: cs.onSurfaceVariant,
             ),

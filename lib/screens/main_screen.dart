@@ -7,12 +7,9 @@ import 'library/search_screen.dart';
 import 'activity/activity_screen.dart';
 import 'profile/profile_screen.dart';
 import 'my_games/my_games_screen.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import '../services/user_settings_service.dart';
 import '../state/session_state.dart';
 import '../theme/corpus_theme_extension.dart';
-import '../theme/style_pack.dart';
-import '../widgets/p5r_dynamic_frame.dart';
 import '../utils/web_js.dart';
 import 'package:corpus/routes/app_routes.dart';
 import '../routes/tab_deep_route.dart';
@@ -23,7 +20,6 @@ import 'package:corpus/globals.dart';
 import '../widgets/edge_swipe_back_detector.dart';
 import '../routes/app_navigation_controller.dart';
 import '../widgets/corpus_nav_icon.dart';
-import '../widgets/corpus_liquid_glass_nav.dart';
 import 'package:flutter/rendering.dart';
 import 'main/main_screen_controller.dart';
 
@@ -524,11 +520,6 @@ class _MainScreenState extends State<MainScreen>
   }
 
   Widget _buildTopNavigationBar(BuildContext context) {
-    final ext = CorpusThemeExtension.of(context);
-    if (ext.navBarStyle == NavBarStyle.persona5Royal) {
-      return _buildPersona5RoyalTopNav(context);
-    }
-
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -571,106 +562,6 @@ class _MainScreenState extends State<MainScreen>
     );
   }
 
-  static const Color _p5rRed = Color(0xFFD3112D);
-
-  Widget _buildPersona5RoyalTopNav(BuildContext context) {
-    return ClipRect(
-      child: SizedBox(
-        height: 60,
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            const Positioned.fill(
-              child: P5rDynamicBackground(
-                backgroundColor: _p5rRed,
-                borderColor: Colors.black,
-                borderWidth: 2,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 40),
-              child: Row(
-                children: [
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () => _onTabTapped(0),
-                      child: Image.asset(
-                        _getDynamicLogoFullPath(context),
-                        height: 24,
-                        cacheHeight: 72,
-                        filterQuality: FilterQuality.high,
-                        isAntiAlias: true,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  _buildPersona5RoyalTopNavItem(0, 'Inicio'),
-                  const SizedBox(width: 16),
-                  _buildPersona5RoyalTopNavItem(1, 'Explorar'),
-                  const SizedBox(width: 16),
-                  _buildPersona5RoyalTopNavItem(2, 'Actividad'),
-                  const SizedBox(width: 16),
-                  _buildPersona5RoyalTopNavItem(3, 'Mis juegos'),
-                  const SizedBox(width: 16),
-                  _buildPersona5RoyalTopNavItem(4, 'Perfil'),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPersona5RoyalTopNavItem(int index, String label) {
-    final isSelected = _currentIndex == index;
-    final color = isSelected ? Colors.white : Colors.white70;
-
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        children: [
-          _withNavBadge(
-            index,
-            CorpusNavIcon(tabIndex: index, color: color, size: 20),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return InkWell(
-      onTap: () => _onTabTapped(index),
-      child: isSelected
-          ? SizedBox(
-              height: 44,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  const Positioned.fill(
-                    child: P5rDynamicBackground(
-                      backgroundColor: Colors.black,
-                      borderColor: Colors.white,
-                      borderWidth: 1,
-                    ),
-                  ),
-                  content,
-                ],
-              ),
-            )
-          : content,
-    );
-  }
-
   Widget _buildTopNavItem(int index, String label) {
     final ext = CorpusThemeExtension.of(context);
     final isSelected = _currentIndex == index;
@@ -698,221 +589,6 @@ class _MainScreenState extends State<MainScreen>
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLiquidGlassNavBar(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final barWidth =
-              constraints.maxWidth - 40; // 20px padding a cada lado
-          final isMobileWeb = kIsWeb && constraints.maxWidth <= kDesktopBreakpoint;
-          const barHeight = 64.0;
-          const bottomMargin = 12.0;
-          const totalHeight = barHeight + bottomMargin;
-
-          return SizedBox(
-            width: constraints.maxWidth,
-            height: totalHeight,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                // Centramos y posicionamos la barra nosotros mismos.
-                // alignment/margin del widget se ponen a neutral para que no interfieran.
-                Positioned(
-                  bottom: bottomMargin,
-                  left: (constraints.maxWidth - barWidth) / 2,
-                  child: LiquidGlassBottomNavBar(
-                    width: barWidth,
-                    height: barHeight,
-                    alignment: Alignment.topLeft,
-                    margin: EdgeInsets.zero,
-                    style: isMobileWeb
-                        ? LiquidGlassStyle(
-                            appearance: LiquidGlassAppearance(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest
-                                  .withValues(alpha: 0.92),
-                              blur: const LiquidGlassBlur(),
-                            ),
-                            refraction: const LiquidGlassRefraction(
-                              distortion: 0.0,
-                              chromaticAberration: 0.0,
-                            ),
-                          )
-                        : null,
-                    itemStyle: LiquidGlassNavItemStyle(
-                      selectedColor: Theme.of(context).colorScheme.primary,
-                      unselectedColor:
-                          Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    items: [
-                      corpusNavTabItem(0, 'Inicio'),
-                      corpusNavTabItem(1, 'Explorar'),
-                      corpusNavTabItem(2, 'Actividad'),
-                      corpusNavTabItem(3, 'Mis juegos'),
-                      corpusNavTabItem(4, 'Perfil'),
-                    ],
-                    selectedIndex: _currentIndex,
-                    onChanged: (index) => _onTabTapped(index),
-                    pillStyle: LiquidGlassNavPillStyle(
-                      animated: true,
-                      mode: isMobileWeb
-                          ? LiquidGlassPillMode.none
-                          : LiquidGlassPillMode.both,
-                      enableInnerRadiusTransparent: true,
-                      magnification: 1.25,
-                      glassStyle: LiquidGlassStyle(
-                        refraction: LiquidGlassRefraction(
-                          distortion: isMobileWeb ? 0.0 : 0.15,
-                          distortionWidth: 24.0,
-                          chromaticAberration: isMobileWeb ? 0.0 : 0.025,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // Badge flotante sobre el ítem Actividad (índice 2 de 5).
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: totalHeight,
-                  child: IgnorePointer(
-                    child: _buildLiquidGlassBadge(barWidth: barWidth),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Badges flotantes para el LiquidGlass nav bar.
-  /// Muestra badge de Actividad (ítem 2) y badge de solicitudes (ítem 4).
-  Widget _buildLiquidGlassBadge({required double barWidth}) {
-    const sideOffset = 20.0;
-    final itemWidth = barWidth / 5;
-
-    Widget badge(int tabIndex, ValueNotifier<int> notifier) {
-      return ValueListenableBuilder<int>(
-        valueListenable: notifier,
-        builder: (context, count, _) {
-          if (count == 0) return const SizedBox.shrink();
-          final centerX = sideOffset + itemWidth * (tabIndex + 0.5);
-          return Positioned(
-            left: centerX + 8,
-            top: 6,
-            child: _buildBadgeDot(count),
-          );
-        },
-      );
-    }
-
-    final session = SessionScope.of(context);
-    return Stack(
-      children: [
-        badge(2, session.unreadActivityCount),
-        badge(4, session.unreadFriendRequestsCount),
-      ],
-    );
-  }
-
-  Widget _buildPersona5RoyalNavBar(BuildContext context) {
-    const labels = ['Inicio', 'Explorar', 'Actividad', 'Mis juegos', 'Perfil'];
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-        child: ClipRect(
-          child: SizedBox(
-            height: 80,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                const Positioned.fill(
-                  child: P5rDynamicBackground(
-                    backgroundColor: _p5rRed,
-                    borderColor: Colors.black,
-                    borderWidth: 2,
-                  ),
-                ),
-                Row(
-                  children: List.generate(labels.length, (index) {
-                    final label = labels[index];
-                    final isSelected = _currentIndex == index;
-                    final color = isSelected ? Colors.white : Colors.white70;
-
-                    final itemContent = Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _withNavBadge(
-                          index,
-                          CorpusNavIcon(
-                            tabIndex: index,
-                            color: color,
-                            size: isSelected ? 28 : 24,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: color,
-                            fontSize: 11,
-                            height: 1.1,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    );
-
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => _onTabTapped(index),
-                        behavior: HitTestBehavior.opaque,
-                        child: Center(
-                          child: isSelected
-                              ? SizedBox(
-                                  width: 56,
-                                  height: 64,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    clipBehavior: Clip.hardEdge,
-                                    children: [
-                                      const Positioned.fill(
-                                        child: P5rDynamicBackground(
-                                          backgroundColor: Colors.black,
-                                          borderColor: Colors.white,
-                                          borderWidth: 1,
-                                        ),
-                                      ),
-                                      itemContent,
-                                    ],
-                                  ),
-                                )
-                              : itemContent,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -1058,59 +734,6 @@ class _MainScreenState extends State<MainScreen>
     );
   }
 
-  Widget _buildMinimalNavBar(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildMinimalNavItem(0),
-            _buildMinimalNavItem(1, exploreAsSearch: true),
-            _buildMinimalNavItem(2),
-            _buildMinimalNavItem(3),
-            _buildMinimalNavItem(4),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMinimalNavItem(int index, {bool exploreAsSearch = false}) {
-    final isSelected = _currentIndex == index;
-    return IconButton(
-      onPressed: () => _onTabTapped(index),
-      icon: _withNavBadge(
-        index,
-        CorpusNavIcon(
-          tabIndex: index,
-          exploreAsSearch: exploreAsSearch,
-          color: isSelected
-              ? Theme.of(context).colorScheme.primary
-              : Theme.of(context).colorScheme.onSurfaceVariant,
-          size: isSelected ? 28 : 24,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMobileNavBar(BuildContext context, {required bool isFloatingNav}) {
-    final ext = Theme.of(context).extension<CorpusThemeExtension>();
-    final style = ext?.navBarStyle ?? NavBarStyle.solid;
-    return RepaintBoundary(
-      child: switch (style) {
-        NavBarStyle.liquidGlass => _buildLiquidGlassNavBar(context),
-        NavBarStyle.solid => _buildSolidNavBar(
-          context,
-          isFloating: isFloatingNav,
-        ),
-        NavBarStyle.minimal => _buildMinimalNavBar(context),
-        NavBarStyle.persona5Royal => _buildPersona5RoyalNavBar(context),
-      },
-    );
-  }
-
   // ─── Helpers de badge ────────────────────────────────────────────────────
 
   /// Envuelve [child] con un badge según [tabIndex]:
@@ -1185,12 +808,7 @@ class _MainScreenState extends State<MainScreen>
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
     final session = SessionScope.of(context);
-    final navStyle =
-        Theme.of(context).extension<CorpusThemeExtension>()?.navBarStyle ??
-        NavBarStyle.solid;
-    if (!session.floatingMobileNav.value || navStyle != NavBarStyle.solid) {
-      return false;
-    }
+    if (!session.floatingMobileNav.value) return false;
     if (_navigatorKeys[_currentIndex].currentState?.canPop() ?? false) {
       return false;
     }
@@ -1269,18 +887,12 @@ class _MainScreenState extends State<MainScreen>
             ],
           ),
           builder: (context, isFloatingNav, bodyChild) {
-            final ext = Theme.of(context).extension<CorpusThemeExtension>();
-            final navStyle = ext?.navBarStyle ?? NavBarStyle.solid;
-            final shouldExtendBody = !isDesktop &&
-                (navStyle == NavBarStyle.liquidGlass ||
-                    navStyle == NavBarStyle.persona5Royal ||
-                    (navStyle == NavBarStyle.solid && isFloatingNav));
             return Scaffold(
-              extendBody: shouldExtendBody,
+              extendBody: !isDesktop && isFloatingNav,
               body: bodyChild,
               bottomNavigationBar: isDesktop
                   ? null
-                  : _buildMobileNavBar(context, isFloatingNav: isFloatingNav),
+                  : _buildSolidNavBar(context, isFloating: isFloatingNav),
             );
           },
         ),

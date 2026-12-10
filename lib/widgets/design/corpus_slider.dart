@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/corpus_typography.dart';
-import '../../theme/corpus_theme_extension.dart';
 
 /// Themed slider — used for ratings and numeric inputs.
 class CorpusSlider extends StatelessWidget {
@@ -26,7 +25,6 @@ class CorpusSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
     final safeMin = min.isFinite ? min : 0.0;
     final safeMax = max.isFinite && max >= safeMin ? max : safeMin;
@@ -47,7 +45,6 @@ class CorpusSlider extends StatelessWidget {
               displayLabel,
               style: CorpusTypography.display(
                 context,
-                ext,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: cs.primary,

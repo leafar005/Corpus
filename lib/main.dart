@@ -8,11 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'screens/main_screen.dart';
 import 'env.dart';
-import 'package:corpus/theme/style_pack.dart';
 import 'theme/app_theme.dart';
-import 'theme/style_pack_registry.dart';
 import 'services/notification_service.dart';
-import 'services/style_pack_music_service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'services/deep_link_service.dart';
 import 'screens/auth/reset_password_screen.dart';
@@ -86,7 +83,7 @@ void main() async {
   //    Ejecutar con: flutter run --dart-define-from-file=.env.json
   Env.assertConfigured();
 
-  // 3. Inicializa Firebase, Supabase y packs locales en paralelo para acelerar FCP
+  // 3. Inicializa Firebase, Supabase y las preferencias de tema en paralelo para acelerar FCP
   await Future.wait([
     () async {
       try {
@@ -114,16 +111,10 @@ void main() async {
       url: Env.supabaseUrl,
       publishableKey: Env.supabaseAnonKey,
     ),
-    () async {
-      await StylePackRegistry.loadImported();
-      if (kDebugMode) {
-        StylePackRegistry.registerDebugBuiltIn(StylePack.persona5RoyalPack());
-      }
-      await themeNotifier.initialize();
-    }(),
+    themeNotifier.initialize(),
   ]);
 
-  // 4. Arranca la interfaz gráfica inmediatamente (música, notificaciones y
+  // 4. Arranca la interfaz gráfica inmediatamente (notificaciones y
   // sincronización remota se ejecutan tras el primer frame).
   runApp(const CorpusApp());
 }
@@ -137,28 +128,24 @@ class CorpusApp extends StatefulWidget {
 
 class _CorpusAppState extends State<CorpusApp> {
   Color? _cachedSeedColor;
-  StylePack? _cachedPack;
   ThemeData? _cachedLightTheme;
   ThemeData? _cachedDarkTheme;
 
-  void _ensureThemesCached(Color seedColor, StylePack pack) {
+  void _ensureThemesCached(Color seedColor) {
     if (_cachedLightTheme != null &&
         _cachedDarkTheme != null &&
-        _cachedSeedColor == seedColor &&
-        identical(_cachedPack, pack)) {
+        _cachedSeedColor == seedColor) {
       return;
     }
     _cachedSeedColor = seedColor;
-    _cachedPack = pack;
-    _cachedLightTheme = AppTheme.getLightTheme(seedColor, pack);
-    _cachedDarkTheme = AppTheme.getDarkTheme(seedColor, pack);
+    _cachedLightTheme = AppTheme.getLightTheme(seedColor);
+    _cachedDarkTheme = AppTheme.getDarkTheme(seedColor);
   }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await StylePackMusicService.instance.init(themeNotifier);
       await NotificationService().init();
 
       // Deep link en frío: la app estaba completamente cerrada y se abrió
@@ -180,10 +167,7 @@ class _CorpusAppState extends State<CorpusApp> {
     return ListenableBuilder(
       listenable: themeNotifier,
       builder: (context, child) {
-        _ensureThemesCached(
-          themeNotifier.seedColor,
-          themeNotifier.currentPack,
-        );
+        _ensureThemesCached(themeNotifier.seedColor);
         return MaterialApp(
           navigatorKey: DeepLinkService.navigatorKey,
           navigatorObservers: [

@@ -181,14 +181,8 @@ class CorpusTestHarness {
             TabUrlSyncObserver(AppNavigationController.rootStackIndex),
           ],
           title: 'Corpus',
-          theme: AppTheme.getLightTheme(
-            themeNotifier.seedColor,
-            themeNotifier.currentPack,
-          ),
-          darkTheme: AppTheme.getDarkTheme(
-            themeNotifier.seedColor,
-            themeNotifier.currentPack,
-          ),
+          theme: AppTheme.getLightTheme(themeNotifier.seedColor),
+          darkTheme: AppTheme.getDarkTheme(themeNotifier.seedColor),
           themeMode: themeNotifier.currentMode,
           scrollBehavior: const AlwaysScrollbarBehavior(),
           home: const AppRoot(child: AuthGate()),
@@ -302,8 +296,6 @@ class CorpusTestHarness {
       }
     });
 
-    register('xyz.luan/audioplayers', (call) async => 1);
-    register('xyz.luan/audioplayers.global', (call) async => 1);
     register('plugins.flutter.io/url_launcher', (call) async => true);
     register(
       'dev.fluttercommunity.plus/package_info',

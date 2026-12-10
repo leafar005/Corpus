@@ -4,7 +4,7 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 
 import '../../theme/corpus_theme_extension.dart';
 
-/// Themed text field that respects the active [StylePack].
+/// Text field with the shared input theme.
 class CorpusTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String? label;

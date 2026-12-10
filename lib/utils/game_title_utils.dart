@@ -1,7 +1,7 @@
 /// Helpers for shortening long game titles in compact headers (app bars, collapsed headers).
 library;
 
-/// Matches [P5rRansomTitle.maxWordsPerLine] — more words triggers multi-line layout.
+/// Maximum word count for a compact title.
 const int kGameTitleMaxWordsPerLine = 2;
 
 /// Character count above which a title is abbreviated in compact headers.

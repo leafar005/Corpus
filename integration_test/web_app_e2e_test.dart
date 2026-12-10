@@ -1317,13 +1317,13 @@ void main() {
     });
 
     const coldDeepLinkTestName =
-        'Web E2E — Deep link en frío /buscar/119133?style=persona5 y retorno al pulsar pestaña activa';
+        'Web E2E — Deep link en frío a una ficha y retorno al pulsar la pestaña activa';
     testWidgets(coldDeepLinkTestName, (tester) async {
       await webRunner.runTracked(coldDeepLinkTestName, () async {
         web.window.history.replaceState(
           null,
           '',
-          '/buscar/${FakeSupabaseBackend.eldenRingId}?style=persona5&utm_source=dropme',
+          '/buscar/${FakeSupabaseBackend.eldenRingId}?style=legacy&utm_source=dropme',
         );
 
         await harness.run(
@@ -1341,21 +1341,17 @@ void main() {
               getWebPathname(),
               '/buscar/${FakeSupabaseBackend.eldenRingId}',
             );
-            expect(web.window.location.search, contains('style=persona5'));
-            expect(
-              web.window.location.search,
-              isNot(contains('utm_source')),
-            );
+            expect(web.window.location.search, isEmpty);
             expect(find.text('Elden Ring'), findsWidgets);
 
-            // Re-pulsar Explorar vuelve a la raíz de búsqueda conservando ?style=
+            // Volver a pulsar Explorar abre la raíz de búsqueda.
             await harness.tapTab(tester, 'Explorar');
             await pumpBrowserHistoryEvents(tester);
 
             expect(find.byType(GameDetailsScreen), findsNothing);
             expect(find.byType(SearchScreen).hitTestable(), findsOneWidget);
             expect(getWebPathname(), '/buscar');
-            expect(web.window.location.search, contains('style=persona5'));
+            expect(web.window.location.search, isEmpty);
           },
         );
       });
@@ -1399,7 +1395,7 @@ void main() {
     });
 
     const appearanceAndStashWebTestName =
-        'Web E2E — Apariencia (ocultar .corpuspack en Web) e Importación Stash CSV en memoria (withData)';
+        'Web E2E — Cambio de tema e Importación Stash CSV en memoria (withData)';
     testWidgets(appearanceAndStashWebTestName, (tester) async {
       await webRunner.runTracked(appearanceAndStashWebTestName, () async {
         await harness.run(
@@ -1409,20 +1405,11 @@ void main() {
             await pumpBrowserHistoryEvents(tester);
             await openSettingsFromProfile(tester);
 
-            // 1. AppearanceScreen en Web oculta botón de importar .corpuspack y cambia ThemeMode
+            // 1. Cambiar el modo de tema en Apariencia.
             await harness.tapWhenReady(tester, find.text('Apariencia'));
             await harness.pumpUntilFound(tester, find.byType(AppearanceScreen));
             await pumpBrowserHistoryEvents(tester);
 
-            expect(
-              find.text('Importar addon (.corpuspack)'),
-              findsNothing,
-            );
-            await tester.dragUntilVisible(
-              find.text('Oscuro'),
-              find.byType(ListView).last,
-              const Offset(0, -250),
-            );
             await harness.tapWhenReady(tester, find.text('Claro'));
             await harness.settleFrames(tester, count: 4);
             expect(themeNotifier.currentMode, ThemeMode.light);

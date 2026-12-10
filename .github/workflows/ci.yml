@@ -75,29 +75,10 @@ jobs:
       - name: Static analysis (errors & warnings fatal)
         run: flutter analyze --no-fatal-infos
 
-      - name: Validate Edge Functions, Web Service Worker & Style Packs
+      - name: Validate Edge Functions, Web Service Worker
         run: |
           npx --yes esbuild supabase/functions/*/index.ts supabase/functions/_shared/*.ts --log-level=warning --outdir=/tmp/corpus_ts_check
           node --check web/firebase-messaging-sw.js
-          node -e '
-            const fs = require("fs"), path = require("path");
-            if (fs.existsSync("addons")) {
-              for (const entry of fs.readdirSync("addons", { withFileTypes: true })) {
-                if (!entry.isDirectory()) continue;
-                const dir = path.join("addons", entry.name);
-                const manifestPath = path.join(dir, "manifest.json");
-                if (!fs.existsSync(manifestPath)) throw new Error("Missing " + manifestPath);
-                const m = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-                for (const key of ["id", "name", "seedColor"]) {
-                  if (!m[key]) throw new Error("Missing key " + key + " in " + manifestPath);
-                }
-                if (m.musicFile && !fs.existsSync(path.join(dir, m.musicFile))) {
-                  throw new Error("Missing musicFile " + m.musicFile + " in " + dir);
-                }
-              }
-            }
-            console.log("Style packs, SW & Edge Functions validated.");
-          '
 
       - name: Run unit, widget & mock-integration tests (VM)
         run: |

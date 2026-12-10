@@ -1,6 +1,3 @@
-import 'package:corpus/state/session_state.dart';
-import 'package:corpus/theme/corpus_theme_extension.dart';
-import 'package:corpus/theme/style_pack.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/widgets/corpus_network_image.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
@@ -13,20 +10,13 @@ import 'package:corpus/widgets/design/corpus_switch.dart';
 import 'package:corpus/widgets/design/corpus_tabs.dart';
 import 'package:corpus/widgets/design/corpus_text_field.dart';
 import 'package:corpus/widgets/milestone_progress_bar.dart';
-import 'package:corpus/widgets/p5r_dynamic_frame.dart';
-import 'package:corpus/widgets/p5r_ransom_title.dart';
 import 'package:corpus/widgets/typewriter_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Widget wrap(Widget child, {StylePack? pack}) {
-    final p = pack ?? StylePack.defaultPack();
+  Widget wrap(Widget child) {
     return MaterialApp(
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: p.seedColor),
-        extensions: [CorpusThemeExtension.fromPack(p)],
-      ),
       home: Scaffold(body: Center(child: child)),
     );
   }
@@ -112,65 +102,18 @@ void main() {
     expect(resized.width, isNull);
   });
 
-  testWidgets(
-    'TypewriterText and P5rRansomTitle handle emoji graphemes and empty text safely',
-    (tester) async {
-      await tester.pumpWidget(
-        wrap(
-          const Column(
-            children: [
-              TypewriterText(
-                spans: [TextSpan(text: 'Hola 🎮🔥')],
-                instant: true,
-              ),
-              P5rRansomTitle(text: '   '),
-              P5rRansomTitle(text: 'Juego 🎮🔥', compact: true),
-            ],
-          ),
+  testWidgets('TypewriterText renders emoji graphemes', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const TypewriterText(
+          spans: [TextSpan(text: 'Hola 🎮🔥')],
+          instant: true,
         ),
-      );
-
-      expect(tester.takeException(), isNull);
-      expect(find.text('🎮'), findsWidgets);
-      expect(find.text('🔥'), findsWidgets);
-      expect(find.text('Hola 🎮🔥', findRichText: true), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'P5rDynamicBackground cleans up shared periodic timer on dispose',
-    (tester) async {
-      final session = SessionState(enablePeriodicAnimations: true);
-      await tester.pumpWidget(
-        SessionScope(
-          state: session,
-          child: const MaterialApp(
-            home: Scaffold(
-              body: Column(
-                children: [
-                  SizedBox(
-                    width: 60,
-                    height: 30,
-                    child: P5rDynamicBackground(backgroundColor: Colors.red),
-                  ),
-                  SizedBox(
-                    width: 60,
-                    height: 30,
-                    child: P5rDynamicBackground(backgroundColor: Colors.blue),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.pump(kP5rFrameInterval);
-      await tester.pumpWidget(const SizedBox.shrink());
-      expect(tester.takeException(), isNull);
-      session.dispose();
-    },
-  );
+      ),
+    );
+    expect(find.text('Hola 🎮🔥', findRichText: true), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Design widgets handle edge cases (non-scrollable tabs, minLines, slider bounds, card ink, switch label tap, snackbar without messenger)',
@@ -180,12 +123,6 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: StylePack.defaultPack().seedColor,
-            ),
-            extensions: [CorpusThemeExtension.fromPack(StylePack.defaultPack())],
-          ),
           home: SingleChildScrollView(
             child: Column(
               children: [

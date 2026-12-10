@@ -4,7 +4,6 @@ import 'package:corpus/widgets/corpus_icon_kind.dart';
 
 import '../../theme/corpus_theme_extension.dart';
 import '../../theme/corpus_typography.dart';
-import '../p5r_dynamic_frame.dart';
 
 /// Visual variants for [CorpusButton].
 enum CorpusButtonVariant {
@@ -19,11 +18,7 @@ enum CorpusButtonVariant {
 /// Size presets for [CorpusButton].
 enum CorpusButtonSize { small, medium, large }
 
-/// Design-system button that respects the active [StylePack].
-///
-/// Uses theme tokens ([ColorScheme], [CorpusThemeExtension]) instead of
-/// hardcoded colours. When `useDynamicFrames` is enabled (e.g. Persona 5
-/// Royal), the button adopts the animated P5R jagged frame.
+/// Button that uses the shared color and shape tokens.
 class CorpusButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final String label;
@@ -79,16 +74,9 @@ class _CorpusButtonState extends State<CorpusButton> {
     final colors = _colorsFor(widget.variant, cs, _enabled);
     final effectiveBg = widget.backgroundColor ?? colors.background;
     final effectiveFg = widget.foregroundColor ?? colors.foreground;
-    final borderRadius = ext.useDynamicFrames
-        ? ext.radiusSmall
-        : ext.radiusMedium;
+    final borderRadius = ext.radiusMedium;
 
-    final content = _buildContent(
-      context,
-      ext,
-      effectiveFg,
-      metrics,
-    );
+    final content = _buildContent(context, effectiveFg, metrics);
     final padding = widget.padding ?? metrics.padding;
 
     Widget button = _buildInteractiveShell(
@@ -97,7 +85,6 @@ class _CorpusButtonState extends State<CorpusButton> {
       borderColor: colors.border,
       foregroundColor: effectiveFg,
       padding: padding,
-      useDynamicFrames: ext.useDynamicFrames,
       child: content,
     );
 
@@ -123,7 +110,6 @@ class _CorpusButtonState extends State<CorpusButton> {
     required Color? borderColor,
     required Color foregroundColor,
     required EdgeInsets padding,
-    required bool useDynamicFrames,
     required Widget child,
   }) {
     final scale = !_enabled
@@ -173,24 +159,16 @@ class _CorpusButtonState extends State<CorpusButton> {
                     ]
                   : null,
             ),
-            child: useDynamicFrames
-                ? P5rDynamicFrame(
-                    backgroundColor: backgroundColor,
-                    padding: padding,
-                    borderColor: borderColor ?? Colors.black,
-                    borderWidth: borderColor != null ? 2 : 0,
-                    child: child,
-                  )
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: backgroundColor,
-                      borderRadius: borderRadius,
-                      border: borderColor != null
-                          ? Border.all(color: borderColor, width: 1.5)
-                          : null,
-                    ),
-                    child: Padding(padding: padding, child: child),
-                  ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: backgroundColor,
+                borderRadius: borderRadius,
+                border: borderColor != null
+                    ? Border.all(color: borderColor, width: 1.5)
+                    : null,
+              ),
+              child: Padding(padding: padding, child: child),
+            ),
           ),
         ),
       ),
@@ -199,13 +177,12 @@ class _CorpusButtonState extends State<CorpusButton> {
 
   Widget _buildContent(
     BuildContext context,
-    CorpusThemeExtension ext,
     Color foregroundColor,
     _ButtonMetrics metrics,
   ) {
     final label = Text(
       widget.label,
-      style: _labelStyle(context, ext, foregroundColor, metrics.fontSize),
+      style: _labelStyle(context, foregroundColor, metrics.fontSize),
     );
 
     final children = <Widget>[];
@@ -242,13 +219,11 @@ class _CorpusButtonState extends State<CorpusButton> {
 
   static TextStyle _labelStyle(
     BuildContext context,
-    CorpusThemeExtension ext,
     Color color,
     double fontSize,
   ) {
     return CorpusTypography.display(
       context,
-      ext,
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       color: color,

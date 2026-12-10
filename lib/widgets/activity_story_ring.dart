@@ -3,8 +3,7 @@ import 'package:corpus/widgets/corpus_user_avatar.dart';
 
 /// Avatar circular con anillo de gradiente (estilo stories) cuando [hasStory].
 ///
-/// Usa [ColorScheme.primary] y [ColorScheme.secondary] del tema activo para
-/// compatibilidad con Style Packs.
+/// Usa [ColorScheme.primary] y [ColorScheme.secondary] del tema.
 class ActivityStoryRing extends StatelessWidget {
   const ActivityStoryRing({
     super.key,

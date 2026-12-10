@@ -350,7 +350,7 @@ void main() {
     );
 
     testWidgets(
-      'DesignScreen (/design) recorre las 8 categorías del sistema de diseño sin errores ni overflows',
+      'DesignScreen (/design) recorre todas las categorías sin errores ni overflows',
       (tester) async {
         final errors = <FlutterErrorDetails>[];
         final originalOnError = FlutterError.onError;
@@ -376,7 +376,6 @@ void main() {
                 'Navegación',
                 'Feedback',
                 'Superficies',
-                'Style packs',
               ]) {
                 await harness.tapWhenReady(tester, find.text(category));
                 await harness.settleFrames(tester, count: 4);

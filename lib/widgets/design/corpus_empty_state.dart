@@ -3,7 +3,6 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 
 import '../../theme/corpus_typography.dart';
-import '../../theme/corpus_theme_extension.dart';
 import 'corpus_button.dart';
 
 /// Placeholder for empty lists, guest zones, search with no results, etc.
@@ -27,7 +26,6 @@ class CorpusEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
 
     return Padding(
@@ -42,7 +40,6 @@ class CorpusEmptyState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: CorpusTypography.display(
               context,
-              ext,
               fontSize: 17,
               fontWeight: FontWeight.w600,
               color: cs.onSurface,

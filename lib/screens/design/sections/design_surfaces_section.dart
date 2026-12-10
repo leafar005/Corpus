@@ -19,7 +19,7 @@ class DesignSurfacesSection extends StatelessWidget {
       children: [
         CorpusSection(
           title: 'Card',
-          subtitle: 'Superficie con elevación o panel P5R según el pack.',
+          subtitle: 'Superficie con elevación.',
           child: CorpusCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,7 +48,7 @@ class DesignSurfacesSection extends StatelessWidget {
               CorpusListTile(
                 icon: CorpusIconKind.paletteOutlined,
                 title: 'Apariencia',
-                subtitle: 'Modo, color y style pack',
+                subtitle: 'Modo y color',
                 onTap: () => showCorpusSnackBar(
                   context,
                   message: 'Elemento de apariencia pulsado',

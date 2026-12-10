@@ -238,6 +238,32 @@ void main() {
       expect(prefs.getString('theme_mode'), 'dark');
     });
 
+    test(
+      'ignora ajustes retirados pendientes sin sobrescribir los remotos',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'user_settings_dirty': true,
+          'user_settings_pending_json': jsonEncode({'style_pack_id': 'retro'}),
+          'theme_mode': 'light',
+        });
+        final upserts = <Map<String, dynamic>>[];
+        final client = _FakeSettingsSupabaseClient(
+          authClient: _FakeAuthClient(_makeUser('u-1')),
+          remoteRow: {'theme_mode': 'dark'},
+          onUpsert: (payload) async => upserts.add(payload),
+        );
+        service.setClientForTesting(client);
+
+        await service.pullAndApplyToLocalCache();
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(upserts, isEmpty);
+        expect(prefs.getString('theme_mode'), 'dark');
+        expect(prefs.getBool('user_settings_dirty'), isFalse);
+        expect(prefs.getString('user_settings_pending_json'), isNull);
+      },
+    );
+
     test('resetLocalCacheToDefaults limpia _pending, dirty y caché local en logout', () async {
       final auth = _FakeAuthClient(_makeUser('u-1'));
       final client = _FakeSettingsSupabaseClient(

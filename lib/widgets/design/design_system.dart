@@ -1,4 +1,4 @@
-/// Corpus design system — reusable, pack-aware UI components.
+/// Corpus design system — reusable UI components.
 library;
 
 export 'corpus_badge.dart';

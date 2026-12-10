@@ -370,7 +370,6 @@ class FakeSupabaseBackend {
       'platforms': <String>['PC', 'PS5'],
       'xp': xp,
       'role': 'user',
-      'style_pack': 'default',
       'active_frame': null,
       'active_badge_id': null,
       'is_online': false,

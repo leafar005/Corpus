@@ -7,7 +7,6 @@ import 'package:corpus/screens/home/hero_showcase.dart';
 import 'package:corpus/screens/profile/widgets/profile_hall_of_fame.dart';
 import 'package:corpus/screens/settings/integrations_screen.dart';
 import 'package:corpus/theme/corpus_theme_extension.dart';
-import 'package:corpus/theme/style_pack.dart';
 import 'package:corpus/widgets/achievement_toast.dart';
 import 'package:corpus/widgets/paginated_scroll_mixin.dart';
 
@@ -61,7 +60,7 @@ void main() {
   });
 
   testWidgets(
-    'CorpusThemeExtension.of devuelve fallback de StylePack.defaultPack sin extensión registrada (BUG-97)',
+    'CorpusThemeExtension.of devuelve los tokens por defecto sin extensión registrada (BUG-97)',
     (tester) async {
       late CorpusThemeExtension captured;
       await tester.pumpWidget(
@@ -76,10 +75,8 @@ void main() {
         ),
       );
 
-      final expected = CorpusThemeExtension.fromPack(StylePack.defaultPack());
-      expect(captured.heroFontWeight, expected.heroFontWeight);
-      expect(captured.borderRadiusMedium, expected.borderRadiusMedium);
-      expect(captured.navBarStyle, expected.navBarStyle);
+      expect(captured.heroFontSize, 48);
+      expect(captured.borderRadiusMedium, 12);
     },
   );
 

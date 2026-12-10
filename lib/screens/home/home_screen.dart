@@ -16,7 +16,6 @@ import 'anticipated_games_section.dart';
 import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 import '../../widgets/design/corpus_card.dart';
-import '../../widgets/p5r_styled_panel.dart';
 import '../../widgets/system_chrome_wrapper.dart';
 
 import 'controller/home_controller.dart';
@@ -487,8 +486,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       );
                     }
 
-                    final isP5r = CorpusThemeExtension.of(context).useDynamicFrames;
-
                     final bundleInfo = MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: GestureDetector(
@@ -503,12 +500,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             Text(
                               bundle['store_name']?.toString() ?? 'Tienda',
                               style: TextStyle(
-                                color: isP5r
-                                    ? Colors.white54
-                                    : Theme.of(context).colorScheme.onSurface
-                                          .withValues(alpha: 0.7),
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurface.withValues(alpha: 0.7),
                                 fontSize: 13,
-                                letterSpacing: isP5r ? 1.0 : 0,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -516,29 +511,24 @@ class _HomeScreenState extends State<HomeScreen> {
                               bundle['title']?.toString() ?? 'Bundle',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                fontSize: isP5r ? 20 : 22,
-                                color: isP5r
-                                    ? Colors.white
-                                    : Theme.of(context).colorScheme.onSurface,
+                                fontSize: 22,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 12),
-                            if (isP5r)
-                              P5rTextBadge(text: '$days días')
-                            else
-                              Text(
-                                'Termina en $days días y $hours horas',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  height: 1.2,
-                                ),
+                            Text(
+                              'Termina en $days días y $hours horas',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.orangeAccent,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                height: 1.2,
                               ),
+                            ),
                           ],
                         ),
                       ),

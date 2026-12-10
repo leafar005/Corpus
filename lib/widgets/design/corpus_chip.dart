@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 
-import '../../theme/corpus_theme_extension.dart';
 import '../../theme/corpus_typography.dart';
-import '../p5r_dynamic_frame.dart';
 import 'corpus_pointer.dart';
 
 enum CorpusChipVariant { choice, filter, action }
 
-/// Pack-aware chip for filters, status tags and quick actions.
+/// Chip for filters, status tags and quick actions.
 class CorpusChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -31,7 +29,6 @@ class CorpusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ext = CorpusThemeExtension.of(context);
     final cs = theme.colorScheme;
     final enabled = onTap != null;
     final disabledAlpha = enabled ? 1.0 : 0.45;
@@ -74,7 +71,6 @@ class CorpusChip extends StatelessWidget {
           label,
           style: CorpusTypography.display(
             context,
-            ext,
             fontSize: 13,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: fg,
@@ -84,29 +80,15 @@ class CorpusChip extends StatelessWidget {
     );
 
     const padding = EdgeInsets.symmetric(horizontal: 14, vertical: 8);
-    final borderRadius = ext.useDynamicFrames
-        ? ext.radiusSmall
-        : BorderRadius.circular(999);
-
-    Widget chip;
-    if (ext.useDynamicFrames) {
-      chip = P5rDynamicFrame(
-        backgroundColor: bg,
-        padding: padding,
-        borderColor: border,
-        borderWidth: 1.5,
-        child: content,
-      );
-    } else {
-      chip = DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: borderRadius,
-          border: Border.all(color: border, width: 1),
-        ),
-        child: Padding(padding: padding, child: content),
-      );
-    }
+    final borderRadius = BorderRadius.circular(999);
+    final chip = DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: borderRadius,
+        border: Border.all(color: border, width: 1),
+      ),
+      child: Padding(padding: padding, child: content),
+    );
 
     return Semantics(
       button: enabled,

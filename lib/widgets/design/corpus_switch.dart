@@ -51,7 +51,6 @@ class CorpusSwitch extends StatelessWidget {
                       label!,
                       style: CorpusTypography.display(
                         context,
-                        ext,
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
                         color: cs.onSurface,

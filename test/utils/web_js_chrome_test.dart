@@ -11,11 +11,11 @@ import 'package:web/web.dart' as web;
 
 void main() {
   group('web_js browser history & query preservation (Chrome)', () {
-    test('setWebPath preserva query params de auth y style junto con history.state', () {
+    test('setWebPath preserva parámetros de autenticación y history.state', () {
       web.window.history.replaceState(
         '{"tab":0,"depth":0,"token":1}'.toJS,
         '',
-        '/buscar?code=pkce_123&style=persona5&utm_source=dropme',
+        '/buscar?code=pkce_123&style=legacy&utm_source=dropme',
       );
 
       setWebPath(
@@ -25,9 +25,7 @@ void main() {
       );
 
       expect(web.window.location.pathname, '/buscar/1942');
-      expect(web.window.location.search, contains('code=pkce_123'));
-      expect(web.window.location.search, contains('style=persona5'));
-      expect(web.window.location.search, isNot(contains('utm_source')));
+      expect(web.window.location.search, '?code=pkce_123');
 
       final decoded = readWebHistoryState(web.window.history.state?.dartify());
       expect(decoded, {'tab': 0, 'depth': 1, 'token': 2});

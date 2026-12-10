@@ -51,7 +51,6 @@ class CorpusBadge extends StatelessWidget {
         label,
         style: CorpusTypography.display(
           context,
-          ext,
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
           color: fg,

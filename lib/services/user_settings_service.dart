@@ -78,7 +78,6 @@ class UserSettingsService {
 
   static const String defaultThemeMode = 'system';
   static const String? defaultThemeColor = null;
-  static const String defaultStylePackId = 'default';
   static const int defaultMobileGridColumns = 3;
   static const bool defaultFloatingMobileNav = true;
   static const bool defaultLocalizeLinks = true;
@@ -107,7 +106,6 @@ class UserSettingsService {
   static const List<String> syncKeys = [
     'theme_mode',
     'theme_color',
-    'style_pack_id',
     'mobile_grid_columns',
     'floating_mobile_nav',
     'localize_links',
@@ -124,7 +122,6 @@ class UserSettingsService {
   static const Set<String> syncKeySet = {
     'theme_mode',
     'theme_color',
-    'style_pack_id',
     'mobile_grid_columns',
     'floating_mobile_nav',
     'localize_links',
@@ -141,7 +138,6 @@ class UserSettingsService {
   static const Map<String, dynamic> defaults = {
     'theme_mode': defaultThemeMode,
     'theme_color': defaultThemeColor,
-    'style_pack_id': defaultStylePackId,
     'mobile_grid_columns': defaultMobileGridColumns,
     'floating_mobile_nav': defaultFloatingMobileNav,
     'localize_links': defaultLocalizeLinks,
@@ -170,21 +166,23 @@ class UserSettingsService {
 
     if (prefs.getBool(_dirtyKey) == true) {
       if (_pending.isEmpty) {
+        var restoredPending = false;
         final rawPending = prefs.getString(_pendingJsonKey);
         if (rawPending != null && rawPending.isNotEmpty) {
           try {
             final decoded = jsonDecode(rawPending);
             if (decoded is Map) {
+              restoredPending = true;
               for (final entry in decoded.entries) {
                 final k = entry.key.toString();
-                if (syncKeys.contains(k)) {
+                if (syncKeySet.contains(k)) {
                   _pending[k] = entry.value;
                 }
               }
             }
           } catch (_) {}
         }
-        if (_pending.isEmpty) {
+        if (!restoredPending) {
           _pending.addAll(_snapshotLocals(prefs));
         }
       }

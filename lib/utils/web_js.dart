@@ -17,7 +17,6 @@ import 'package:flutter/foundation.dart';
 import 'web_js_stub.dart' if (dart.library.js_interop) 'web_js_web.dart' as impl;
 
 const Set<String> _kPreservedQueryKeys = <String>{
-  'style',
   'code',
   'token',
   'token_hash',
@@ -53,7 +52,7 @@ String? getWebPathname() {
   return impl.getWebPathnameImpl();
 }
 
-/// Preserva parámetros de estilo y de autenticación/deep-link (`code`, `token_hash`, etc.)
+/// Preserva parámetros de autenticación y deep links (`code`, `token_hash`, etc.)
 /// al actualizar la URL con `history.pushState` / `history.replaceState`.
 @visibleForTesting
 String buildPreservedWebSearch(String? rawSearch) {

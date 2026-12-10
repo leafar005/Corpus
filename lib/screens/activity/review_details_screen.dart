@@ -432,12 +432,7 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
           onPressed: () =>
               AppNavigationController.instance.requestBack(context),
         ),
-        title: CorpusScreenTitle(
-          title,
-          abbreviateIfLong: true,
-          trailingBalanceWidth:
-              CorpusVisuallyBalancedTitle.defaultLeadingWidth,
-        ),
+        title: CorpusScreenTitle(title, abbreviateIfLong: true),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),

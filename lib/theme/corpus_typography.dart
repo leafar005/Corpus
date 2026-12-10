@@ -1,32 +1,18 @@
 import 'package:flutter/material.dart';
 
-import 'corpus_theme_extension.dart';
-
-/// Central typography helpers for Corpus style packs.
+/// Shared typography for Corpus.
 class CorpusTypography {
   CorpusTypography._();
 
-  static List<String> _fallbackFor(String? fontFamily) {
-    return switch (fontFamily) {
-      'Archivo Black' => const ['Impact', 'Arial Black', 'Syne', 'sans-serif'],
-      _ => const ['Syne', 'sans-serif'],
-    };
-  }
+  static const _fontFamilyFallback = ['Syne', 'sans-serif'];
 
-  static TextTheme? textThemeFor(String? fontFamily, Brightness brightness) {
-    if (fontFamily == null) return null;
+  static TextTheme textThemeFor(String fontFamily, Brightness brightness) {
     final base = ThemeData(brightness: brightness).textTheme;
     final theme = base.apply(fontFamily: fontFamily);
-    return _applyFeatures(
-      theme,
-      fallback: _fallbackFor(fontFamily),
-    );
+    return _applyFeatures(theme);
   }
 
-  static TextTheme _applyFeatures(
-    TextTheme theme, {
-    List<String>? fallback,
-  }) {
+  static TextTheme _applyFeatures(TextTheme theme) {
     const features = [
       FontFeature.liningFigures(),
       FontFeature.tabularFigures(),
@@ -34,68 +20,68 @@ class CorpusTypography {
     return theme.copyWith(
       displayLarge: theme.displayLarge?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       displayMedium: theme.displayMedium?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       displaySmall: theme.displaySmall?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       headlineLarge: theme.headlineLarge?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       headlineMedium: theme.headlineMedium?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       headlineSmall: theme.headlineSmall?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       titleLarge: theme.titleLarge?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       titleMedium: theme.titleMedium?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       titleSmall: theme.titleSmall?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       bodyLarge: theme.bodyLarge?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       bodyMedium: theme.bodyMedium?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       bodySmall: theme.bodySmall?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       labelLarge: theme.labelLarge?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       labelMedium: theme.labelMedium?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
       labelSmall: theme.labelSmall?.copyWith(
         fontFeatures: features,
-        fontFamilyFallback: fallback,
+        fontFamilyFallback: _fontFamilyFallback,
       ),
     );
   }
 
-  static TextStyle style({
+  static TextStyle _style({
     required String? fontFamily,
     double? fontSize,
     FontWeight? fontWeight,
@@ -105,11 +91,9 @@ class CorpusTypography {
   }) {
     return TextStyle(
       fontFamily: fontFamily,
-      fontFamilyFallback: _fallbackFor(fontFamily),
+      fontFamilyFallback: _fontFamilyFallback,
       fontSize: fontSize,
-      fontWeight: fontFamily == 'Archivo Black'
-          ? (fontWeight ?? FontWeight.w400)
-          : fontWeight,
+      fontWeight: fontWeight,
       color: color,
       height: height,
       letterSpacing: letterSpacing,
@@ -136,7 +120,7 @@ class CorpusTypography {
     final resolvedBase =
         base ?? theme.textTheme.bodyMedium ?? const TextStyle();
 
-    return style(
+    return _style(
       fontFamily: family,
       fontSize: fontSize ?? resolvedBase.fontSize,
       fontWeight: fontWeight ?? resolvedBase.fontWeight,
@@ -146,28 +130,14 @@ class CorpusTypography {
     );
   }
 
-  /// Pack-aware UI text. Corpus Classic uses the same body font as subtitles;
-  /// display packs (e.g. P5R) keep their own hero/display family.
   static TextStyle display(
-    BuildContext context,
-    CorpusThemeExtension ext, {
+    BuildContext context, {
     double? fontSize,
     FontWeight? fontWeight,
     Color? color,
     double? height,
     double? letterSpacing,
   }) {
-    if (ext.useDynamicFrames) {
-      return style(
-        fontFamily: ext.heroFontFamily,
-        fontSize: fontSize,
-        fontWeight: fontWeight ?? ext.heroFontWeight,
-        color: color,
-        height: height,
-        letterSpacing: letterSpacing,
-      );
-    }
-
     return fromTheme(
       context,
       fontSize: fontSize,
@@ -177,6 +147,4 @@ class CorpusTypography {
       letterSpacing: letterSpacing,
     );
   }
-
-  static Future<void> preloadFonts(Iterable<String?> families) async {}
 }

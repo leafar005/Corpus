@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/corpus_typography.dart';
-import '../../theme/corpus_theme_extension.dart';
 
 /// Standard block for the design system page and documentation layouts.
 class CorpusSection extends StatelessWidget {
@@ -18,7 +17,6 @@ class CorpusSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = CorpusThemeExtension.of(context);
     final cs = Theme.of(context).colorScheme;
 
     return Column(
@@ -28,7 +26,6 @@ class CorpusSection extends StatelessWidget {
           title,
           style: CorpusTypography.display(
             context,
-            ext,
             fontSize: 20,
             fontWeight: FontWeight.w600,
             color: cs.onSurface,

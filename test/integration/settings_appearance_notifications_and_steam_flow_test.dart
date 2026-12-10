@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:corpus/globals.dart';
 import 'package:corpus/screens/appearance_screen.dart';
@@ -13,9 +12,7 @@ import 'package:corpus/screens/settings/steam_import_progress_screen.dart';
 import 'package:corpus/screens/settings/steam_import_setup_screen.dart';
 import 'package:corpus/screens/settings/import_preview_screen.dart';
 import 'package:corpus/screens/settings_screen.dart';
-import 'package:corpus/services/style_pack_music_service.dart';
 import 'package:corpus/state/session_state.dart';
-import 'package:corpus/theme/style_pack_registry.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +41,7 @@ void main() {
 
   group('Ajustes, Apariencia, Notificaciones, Info e Importación Steam', () {
     testWidgets(
-      'AppearanceScreen cambia tema, color principal, style pack, música y opciones móviles',
+      'AppearanceScreen cambia tema, color principal y opciones móviles',
       (tester) async {
         await harness.run(
           tester,
@@ -56,79 +53,7 @@ void main() {
             await harness.pumpUntilFound(tester, find.byType(AppearanceScreen));
             await harness.settleFrames(tester, count: 6);
 
-            // 1. Validar StylePackRegistry + selección de debug pack y retorno a Corpus Classic.
-            expect(find.text('Corpus Classic'), findsOneWidget);
-            if (StylePackRegistry.debugBuiltIn.isNotEmpty) {
-              final debugPack = StylePackRegistry.debugBuiltIn.first;
-              expect(find.text(debugPack.name), findsOneWidget);
-              await harness.tapWhenReady(tester, find.text(debugPack.name));
-              await harness.settleFrames(tester, count: 6);
-              expect(themeNotifier.stylePackId, debugPack.id);
-              await tester.runAsync(
-                () => StylePackMusicService.instance.syncWithCurrentPack(
-                  force: true,
-                ),
-              );
-
-              await harness.tapWhenReady(tester, find.text('Corpus Classic'));
-              await harness.settleFrames(tester, count: 6);
-              expect(themeNotifier.stylePackId, 'default');
-            }
-
-            // Importar un style pack .json desde UI real con FilePicker y eliminarlo después.
-            expect(SessionState.instance.floatingMobileNav.value, isFalse);
-            harness.enqueuePickedFile(
-              name: 'cyber_neon.json',
-              bytes: Uint8List.fromList(
-                utf8.encode(
-                  jsonEncode(<String, dynamic>{
-                    'id': 'cyber_neon',
-                    'name': 'Cyber Neon',
-                    'seedColor': '#00E5FF',
-                    'accentColor': '#FF4081',
-                    'fontFamily': 'Syne',
-                  }),
-                ),
-              ),
-            );
-            await harness.tapWhenReady(
-              tester,
-              find.text('Importar addon (.corpuspack)'),
-            );
-            await harness.pumpUntilFound(
-              tester,
-              find.text('Pack "Cyber Neon" importado'),
-            );
-            expect(harness.filePickerCallCount, 1);
-            expect(themeNotifier.stylePackId, 'cyber_neon');
-            expect(find.text('Cyber Neon'), findsOneWidget);
-
-            await harness.tapWhenReady(
-              tester,
-              find.byTooltip('Eliminar addon'),
-            );
-            await harness.pumpUntilFound(
-              tester,
-              find.text('Eliminar "Cyber Neon"?'),
-            );
-            await harness.tapWhenReady(
-              tester,
-              find.descendant(
-                of: find.byType(AlertDialog),
-                matching: find.text('Eliminar'),
-              ),
-            );
-            await harness.pumpUntilGone(tester, find.byType(AlertDialog));
-            await harness.settleFrames(tester, count: 4);
-            expect(themeNotifier.stylePackId, 'default');
-            expect(find.text('Cyber Neon'), findsNothing);
-
-            // 2. Cambiar ThemeMode (Claro -> Oscuro -> Sistema).
-            await tester.dragUntilVisible(
-              find.text('Oscuro'),
-              find.byType(ListView).last,
-              const Offset(0, -250),
-            );
+            // Cambiar ThemeMode (Claro -> Oscuro -> Sistema).
             await harness.tapWhenReady(tester, find.text('Claro'));
             await harness.settleFrames(tester, count: 4);
             expect(themeNotifier.currentMode, ThemeMode.light);
@@ -141,7 +66,7 @@ void main() {
             await harness.settleFrames(tester, count: 4);
             expect(themeNotifier.currentMode, ThemeMode.system);
 
-            // 3. Seleccionar otro color principal (Teal).
+            // Seleccionar otro color principal (Teal).
             await tester.dragUntilVisible(
               find.text('Color principal'),
               find.byType(ListView).last,
@@ -159,7 +84,7 @@ void main() {
             await harness.settleFrames(tester, count: 4);
             expect(themeNotifier.seedColor, Colors.teal);
 
-            // 4. Opciones exclusivas móviles: columnas de cuadrícula y nav flotante.
+            // Opciones exclusivas móviles: columnas de cuadrícula y nav flotante.
             await tester.dragUntilVisible(
               find.byType(SwitchListTile),
               find.byType(ListView).last,

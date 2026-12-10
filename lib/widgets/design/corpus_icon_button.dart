@@ -4,7 +4,7 @@ import 'package:corpus/widgets/corpus_tabler_icon.dart';
 
 import '../../theme/corpus_theme_extension.dart';
 
-/// Themed icon button with desktop pointer cursor and pack-aware shape.
+/// Themed icon button with desktop pointer cursor and theme shape.
 class CorpusIconButton extends StatefulWidget {
   final CorpusIconKind icon;
   final VoidCallback? onPressed;

@@ -4,10 +4,8 @@ import 'package:corpus/globals.dart';
 import '../../models/models.dart';
 import '../../services/igdb_service.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import '../../theme/corpus_theme_extension.dart';
 import '../../widgets/corpus_section_title.dart';
 import '../../widgets/design/corpus_card.dart';
-import '../../widgets/p5r_dynamic_frame.dart';
 import '../../widgets/corpus_network_image.dart';
 import '../../state/session_state.dart';
 
@@ -357,7 +355,7 @@ class _AnticipatedGameCardState extends State<_AnticipatedGameCard> {
         Row(
           children: value
               .split('')
-              .map((char) => _buildDigitBox(context, char))
+              .map((char) => _buildDigitBox(char))
               .toList(),
         ),
         const SizedBox(height: 8),
@@ -373,30 +371,7 @@ class _AnticipatedGameCardState extends State<_AnticipatedGameCard> {
     );
   }
 
-  Widget _buildDigitBox(BuildContext context, String digit) {
-    final isP5r = CorpusThemeExtension.of(context).useDynamicFrames;
-
-    if (isP5r) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: P5rDynamicFrame(
-          backgroundColor: Colors.black,
-          borderColor: Colors.white,
-          borderWidth: 1,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Text(
-            digit,
-            style: const TextStyle(
-              fontSize: 22,
-              height: 1.0,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      );
-    }
-
+  Widget _buildDigitBox(String digit) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

@@ -1,13 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:corpus/widgets/corpus_tabler_icon.dart';
 import 'package:corpus/widgets/corpus_icon_kind.dart';
 import 'package:corpus/globals.dart';
 import 'package:corpus/routes/corpus_router.dart';
-import '../services/style_pack_import_service.dart';
-import '../theme/style_pack_registry.dart';
 import '../theme/corpus_theme_extension.dart';
-import '../theme/style_pack.dart';
 import '../widgets/corpus_section_title.dart';
 import 'package:corpus/utils/igdb_constants.dart';
 import '../services/user_settings_service.dart';
@@ -21,7 +17,6 @@ class AppearanceScreen extends StatefulWidget {
 }
 
 class _AppearanceScreenState extends State<AppearanceScreen> {
-  bool _isImportingPack = false;
   Future<void> _prefsQueue = Future<void>.value();
 
   Future<void> _enqueuePref(Future<void> Function() task) {
@@ -61,303 +56,66 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             right: 16,
           ),
           children: [
-          // ── Style Pack selector ─────────────────────────────────────
-          const SizedBox(height: 16),
-          const Text(
-            'Paquete de estilo',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Cambia toda la apariencia de Corpus de una vez.',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            const SizedBox(height: 16),
+            const Text(
+              'Tema de la aplicación',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-          ),
-          const SizedBox(height: 16),
-          _buildStylePackSection(),
-          if (!kIsWeb) ...[
-            const SizedBox(height: 12),
-            _buildImportPackButton(),
-          ],
+            const SizedBox(height: 16),
+            _buildThemeOptions(),
 
-          // ── Theme mode ──────────────────────────────────────────────
-          const SizedBox(height: 32),
-          const Text(
-            'Tema de la aplicación',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 16),
-          _buildThemeOptions(),
-
-          // ── Accent colour ───────────────────────────────────────────
-          const SizedBox(height: 32),
-          const Text(
-            'Color principal',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Elige el tono que dominará los elementos visuales de Corpus.',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 24),
-          _buildColorPicker(),
-
-          // ── Screen customisation ────────────────────────────────────
-          const SizedBox(height: 32),
-          const Text(
-            'Personalización de pantallas',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 16),
-          _buildHomeTabTile(),
-          const SizedBox(height: 12),
-          _buildInfoTabTile(),
-
-          if (MediaQuery.sizeOf(context).width <= kDesktopBreakpoint) ...[
+            // ── Accent colour ───────────────────────────────────────────
             const SizedBox(height: 32),
             const Text(
-              'Cuadrícula en móviles',
+              'Color principal',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
-              'Selecciona cuántas columnas quieres ver en las listas de juegos (perfil, búsqueda, etc).',
+              'Elige el tono que dominará los elementos visuales de Corpus.',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: 24),
+            _buildColorPicker(),
+
+            // ── Screen customisation ────────────────────────────────────
+            const SizedBox(height: 32),
+            const Text(
+              'Personalización de pantallas',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
-            _buildGridColumnSelector(),
-            const SizedBox(height: 16),
-            _buildFloatingNavSelector(),
-          ],
-
-          const SizedBox(height: 24),
-        ],
-      ),
-      ),
-    );
-  }
-
-  // ── Style Pack section ─────────────────────────────────────────────────
-
-  Widget _buildStylePackSection() {
-    final imported = StylePackRegistry.imported;
-    final activeId = themeNotifier.stylePackId;
-    final isClassicActive = activeId == 'default';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildPackTile(
-          pack: StylePack.defaultPack(),
-          isActive: isClassicActive,
-          isImported: false,
-        ),
-        if (kDebugMode) ...[
-          for (final pack in StylePackRegistry.debugBuiltIn) ...[
+            _buildHomeTabTile(),
             const SizedBox(height: 12),
-            _buildPackTile(
-              pack: pack,
-              isActive: pack.id == activeId,
-              isImported: false,
-            ),
-          ],
-        ],
-        if (imported.isEmpty && !kDebugMode) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: CorpusThemeExtension.of(context).radiusLarge,
-            ),
-            child: Column(
-              children: [
-                CorpusTablerIcon(CorpusIconKind.extensionOutlined,
-                  size: 40,
+            _buildInfoTabTile(),
+
+            if (MediaQuery.sizeOf(context).width <= kDesktopBreakpoint) ...[
+              const SizedBox(height: 32),
+              const Text(
+                'Cuadrícula en móviles',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Selecciona cuántas columnas quieres ver en las listas de juegos (perfil, búsqueda, etc).',
+                style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'No hay addons instalados',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  kIsWeb
-                      ? 'Los paquetes de estilo se importan desde la app móvil o de escritorio.'
-                      : 'Importa un archivo .corpuspack para añadir temas como Persona 5 Royal.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ] else ...[
-          const SizedBox(height: 12),
-          ...imported.map((entry) {
-            final pack = entry.pack;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _buildPackTile(
-                pack: pack,
-                isActive: pack.id == activeId,
-                isImported: true,
               ),
-            );
-          }),
-        ],
-      ],
-    );
-  }
+              const SizedBox(height: 16),
+              _buildGridColumnSelector(),
+              const SizedBox(height: 16),
+              _buildFloatingNavSelector(),
+            ],
 
-  Widget _buildPackTile({
-    required StylePack pack,
-    required bool isActive,
-    required bool isImported,
-  }) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: CorpusThemeExtension.of(context).radiusLarge,
-        side: BorderSide(
-          color: isActive
-              ? Theme.of(context).colorScheme.primary
-              : Colors.transparent,
-          width: 2,
+            const SizedBox(height: 24),
+          ],
         ),
       ),
-      child: ListTile(
-        shape: RoundedRectangleBorder(
-          borderRadius: CorpusThemeExtension.of(context).radiusLarge,
-        ),
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: pack.seedColor,
-            shape: BoxShape.circle,
-          ),
-          child: isActive
-              ? const CorpusTablerIcon(CorpusIconKind.check, color: Colors.white, size: 20)
-              : null,
-        ),
-        title: Text(
-          pack.name,
-          style: TextStyle(
-            fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-        subtitle: Text(
-          isImported
-              ? (pack.description ?? 'Addon importado')
-              : StylePackRegistry.isDebugOnly(pack.id)
-              ? 'Preview de desarrollo (solo debug)'
-              : 'Tema predeterminado de Corpus',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: isImported
-            ? IconButton(
-                tooltip: 'Eliminar addon',
-                icon: CorpusTablerIcon(CorpusIconKind.deleteOutline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                onPressed: () => _confirmRemovePack(pack),
-              )
-            : (isActive
-                  ? CorpusTablerIcon(CorpusIconKind.checkCircle,
-                      color: Theme.of(context).colorScheme.primary,
-                    )
-                  : null),
-        onTap: () => _enqueuePref(() => themeNotifier.setStylePack(pack.id)),
-      ),
     );
   }
-
-  Future<void> _confirmRemovePack(StylePack pack) async {
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Eliminar "${pack.name}"?'),
-        content: const Text(
-          'Se quitará el addon de este dispositivo. Podrás volver a importarlo cuando quieras.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (remove != true || !mounted) return;
-
-    final wasActive = themeNotifier.stylePackId == pack.id;
-    await StylePackRegistry.removeImported(pack.id);
-    if (wasActive) {
-      await _enqueuePref(() => themeNotifier.setStylePack('default'));
-    } else if (mounted) {
-      setState(() {});
-    }
-  }
-
-  Widget _buildImportPackButton() {
-    return FilledButton.icon(
-      onPressed: _importPack,
-      icon: const CorpusTablerIcon(CorpusIconKind.fileDownloadOutlined),
-      label: const Text('Importar addon (.corpuspack)'),
-    );
-  }
-
-  Future<void> _importPack() async {
-    if (_isImportingPack) return;
-    _isImportingPack = true;
-    try {
-      final result = await StylePackImportService.pickAndImport();
-      if (result == null) return;
-
-      await _enqueuePref(() => themeNotifier.setStylePack(result.pack.id));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.isBundle
-                  ? 'Addon "${result.pack.name}" instalado'
-                  : 'Pack "${result.pack.name}" importado',
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al importar: $e'),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
-    } finally {
-      _isImportingPack = false;
-    }
-  }
-
-  // ── Existing builders (unchanged logic) ────────────────────────────────
 
   Widget _buildHomeTabTile() {
     return Material(

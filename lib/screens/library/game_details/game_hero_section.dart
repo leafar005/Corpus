@@ -14,7 +14,6 @@ import '../../../widgets/corpus_user_avatar.dart';
 import '../../../widgets/design/corpus_button.dart';
 import 'package:corpus/utils/game_status_ui.dart';
 import 'package:corpus/utils/igdb_constants.dart';
-import '../../../widgets/p5r_dynamic_frame.dart';
 import '../../../state/session_state.dart';
 import 'package:corpus/routes/app_navigation_controller.dart';
 
@@ -353,49 +352,20 @@ class GameHeroSection extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: CorpusThemeExtension.of(context).radiusMedium,
             ),
-            child: Builder(
-              builder: (context) {
-                final ext = CorpusThemeExtension.of(context);
-                final menuBgColor = Colors.grey.shade900;
-                const menuIconColor = Colors.white;
-
-                if (ext.useDynamicFrames) {
-                  return P5rDynamicFrame(
-                    backgroundColor: menuBgColor,
-                    padding: EdgeInsets.zero,
-                    borderColor: Colors.black,
-                    borderWidth: 2,
-                    child: const SizedBox(
-                      width: 50,
-                      height: 50,
-                      child: Center(
-                        child: CorpusTablerIcon(
-                          CorpusIconKind.moreVert,
-                          color: menuIconColor,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  );
-                } else {
-                  return Material(
-                    color: menuBgColor,
-                    borderRadius: ext.radiusMedium,
-                    elevation: inLibrary ? 0 : 2,
-                    child: const SizedBox(
-                      width: 50,
-                      height: 50,
-                      child: Center(
-                        child: CorpusTablerIcon(
-                          CorpusIconKind.moreVert,
-                          color: menuIconColor,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  );
-                }
-              },
+            child: Material(
+              color: Colors.grey.shade900,
+              borderRadius: CorpusThemeExtension.of(context).radiusMedium,
+              child: const SizedBox(
+                width: 50,
+                height: 50,
+                child: Center(
+                  child: CorpusTablerIcon(
+                    CorpusIconKind.moreVert,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
             ),
             onSelected: (value) async {
               if (value == 'add') {
@@ -1013,7 +983,7 @@ class _GameDetailsHeaderDelegate extends SliverPersistentHeaderDelegate {
                       AppNavigationController.instance.requestBack(context),
                 ),
                 title: titleOpacity > 0.01
-                    ? CorpusPackAwareTitle(
+                    ? CorpusScreenTitle(
                         title,
                         abbreviateIfLong: true,
                         baseFontSize: 20,

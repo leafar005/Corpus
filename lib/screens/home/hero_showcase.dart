@@ -401,7 +401,6 @@ class GuestHeroShowcase extends StatelessWidget {
         return LayoutBuilder(
           builder: (context, constraints) {
             final isPortrait = constraints.maxHeight > constraints.maxWidth;
-            final ext = CorpusThemeExtension.of(context);
 
             final textSection = SingleChildScrollView(
               child: Column(
@@ -412,7 +411,6 @@ class GuestHeroShowcase extends StatelessWidget {
                   TypewriterText(
                     style: CorpusTypography.display(
                       context,
-                      ext,
                       fontSize: isPortrait ? 42 : 48,
                       fontWeight: FontWeight.w500,
                       height: 1.2,
@@ -423,7 +421,6 @@ class GuestHeroShowcase extends StatelessWidget {
                         text: 'Comienza a registrar\ntus juegos ',
                         style: CorpusTypography.display(
                           context,
-                          ext,
                           fontSize: isPortrait ? 42 : 48,
                           fontWeight: FontWeight.w500,
                           height: 1.2,
@@ -434,7 +431,6 @@ class GuestHeroShowcase extends StatelessWidget {
                         text: 'ahora',
                         style: CorpusTypography.display(
                           context,
-                          ext,
                           fontSize: isPortrait ? 42 : 48,
                           fontWeight: FontWeight.w600,
                           height: 1.2,
@@ -445,7 +441,6 @@ class GuestHeroShowcase extends StatelessWidget {
                         text: '.',
                         style: CorpusTypography.display(
                           context,
-                          ext,
                           fontSize: isPortrait ? 42 : 48,
                           fontWeight: FontWeight.w500,
                           height: 1.2,

@@ -250,12 +250,7 @@ class _GroupedPostDetailsScreenState extends State<GroupedPostDetailsScreen> {
           onPressed: () =>
               AppNavigationController.instance.requestBack(context),
         ),
-        title: const CorpusScreenTitle(
-          'Publicación',
-          abbreviateIfLong: true,
-          trailingBalanceWidth:
-              CorpusVisuallyBalancedTitle.defaultLeadingWidth,
-        ),
+        title: const CorpusScreenTitle('Publicación', abbreviateIfLong: true),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),

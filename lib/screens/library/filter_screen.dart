@@ -11,8 +11,7 @@ import 'filter_option_screen.dart';
 
 /// Pantalla completa de filtros de biblioteca/búsqueda, inspirada en el
 /// flujo "categoría → lista dedicada" de Stash, adaptada a la estética de
-/// Corpus (colores y tipografía siempre vía tema, nunca hardcodeados, para
-/// que funcione igual con cualquier `StylePack`).
+/// Corpus, con colores y tipografía del tema.
 ///
 /// Sustituye a `FilterBottomSheet`. Se navega con `Navigator.push` y se
 /// espera un `GameFilters?` de vuelta:

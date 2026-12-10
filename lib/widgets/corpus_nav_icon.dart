@@ -6,19 +6,16 @@ class CorpusNavIcon extends StatelessWidget {
   const CorpusNavIcon({
     super.key,
     required this.tabIndex,
-    this.exploreAsSearch = false,
     this.size,
     this.color,
   });
 
   final int tabIndex;
-  final bool exploreAsSearch;
   final double? size;
   final Color? color;
 
   CorpusTablerIcon get _icon => switch (tabIndex) {
     0 => CorpusTablerIcon.home(size: size, color: color),
-    1 when exploreAsSearch => CorpusTablerIcon.search(size: size, color: color),
     1 => CorpusTablerIcon.compass(size: size, color: color),
     2 => CorpusTablerIcon.users(size: size, color: color),
     3 => CorpusTablerIcon.gamepad(size: size, color: color),

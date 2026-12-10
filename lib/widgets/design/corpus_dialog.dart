@@ -6,7 +6,7 @@ import 'corpus_button.dart';
 
 enum CorpusDialogVariant { info, confirm, destructive }
 
-/// Shows a pack-aware confirmation or info dialog.
+/// Shows a themed confirmation or info dialog.
 Future<bool?> showCorpusDialog({
   required BuildContext context,
   required String title,
@@ -59,7 +59,6 @@ class CorpusDialog extends StatelessWidget {
         title,
         style: CorpusTypography.display(
           context,
-          ext,
           fontSize: 18,
           fontWeight: FontWeight.w700,
           color: cs.onSurface,
