@@ -1,6 +1,6 @@
 # Migración del cliente de Corpus
 
-**Fase 0 terminada · 10 de diciembre de 2026 · pendiente de aprobación de la fase 1.**
+**Fase 1 terminada · 10 de diciembre de 2026 · pendiente de aprobación de la fase 2.**
 
 La referencia funcional es Corpus `1.3.2+12` en `dc37f8b71031b3a86ec5c34aa15b8f6c21d1cec5`. La rama local `migration/web-ts-capacitor` nació en ese commit, verificado también como punta remota de `main`. El commit posterior `76196cd` recoge tres borrados de documentación que ya estaban en el checkout al comenzar. Los informes originales se pueden consultar con `git show dc37f8b:AUDIT_REPORT.md`, `AUDIT_IMPLEMENTATION_PLAN.md` y `USE_CASES_ROADMAP.md` usando la misma revisión. El alcance corresponde al cliente activo en esa revisión y a la aclaración del propietario del 10 de diciembre.
 
@@ -90,8 +90,8 @@ Cada fila tiene una fase responsable. **Pendiente** significa que todavía se ej
 
 | Fase | Estado | Área y fuentes principales | Comportamiento que debe poder verificar el usuario |
 |---|---|---|---|
-| 1 | Pendiente | Diseño y shell · `theme/`, `widgets/design/`, `screens/design/`, `screens/main_screen.dart` | Guía de diseño, botones, campos, selección, navegación, feedback, superficies, portadas, avatares, galerías, gráficos y badges. Navegación móvil y escritorio, tema y reducción de movimiento. Una carga tardía de otra pestaña conserva el foco, scroll y selección de la actual. |
-| 1–5, 7 | Pendiente | Rutas · `routes/`, `services/deep_link_service.dart` | Raíces `/`, `/inicio`, `/buscar`, `/actividad`, `/mis-juegos`, `/perfil`. Bajo la raíz activa, ID entero de juego, UUID de perfil, `resena/:id`, `post/:id`, `bundle/:id`, `amigos`, `notificaciones`, `logros[/id]` y `:userId/logros[/id]`. Aceptar `/bundles` y `/bundles/:id` históricos. Diferenciar rutas internas de URLs públicas. Probar enlace frío, recarga, destino ausente, cambio y reselección de pestaña, modal, atrás y adelante. Cada destino entra en servicio con su módulo. |
+| 1 | Verificada · `bb06fb7` | Diseño y shell · `theme/`, `widgets/design/`, `screens/design/`, `screens/main_screen.dart` | Siete secciones de diseño operativas en `/design`. Navegación móvil y escritorio, foco, selección, reducción de movimiento, historial y restauración de scroll comprobados en navegador. La conexión de cada pestaña de producto sigue el calendario de su módulo. |
+| 1–5, 7 | Shell verificado · destinos pendientes | Rutas · `routes/`, `services/deep_link_service.dart` | Raíces `/`, `/inicio`, `/buscar`, `/actividad`, `/mis-juegos`, `/perfil`. Bajo la raíz activa, ID entero de juego, UUID de perfil, `resena/:id`, `post/:id`, `bundle/:id`, `amigos`, `notificaciones`, `logros[/id]` y `:userId/logros[/id]`. Aceptar `/bundles` y `/bundles/:id` históricos. Diferenciar rutas internas de URLs públicas. Probar enlace frío, recarga, destino ausente, cambio y reselección de pestaña, modal, atrás y adelante. Cada destino entra en servicio con su módulo. |
 | 2 | Pendiente | Sesión y cuenta · `main.dart`, `state/session_state.dart`, `screens/auth/`, `repositories/auth_repository.dart` | Visitante con acceso a descubrimiento y llamadas a iniciar sesión en áreas privadas. Registro con username, confirmación por correo o sesión inmediata, login, reset, nueva contraseña, cambio de email y logout. Cambiar de usuario cancela suscripciones, reinicia badges, pestañas y datos privados, incluso si hay respuestas anteriores en vuelo. |
 | 2 | Pendiente | Preferencias · `services/user_settings_service.dart`, `utils/appearance_sections_config.dart`, `screens/settings_screen.dart`, `screens/appearance_screen.dart` y `screens/settings/*appearance*` | Las 13 claves sincronizadas incluyen modo/acento, columnas, barra flotante, enlaces de tiendas, fuente de tiempos, orden y ocultación de Inicio/Información, dos estilos de cuenta atrás y días para ofertas. Conservar defaults, claves obsoletas, ajustes previos y cambios pendientes offline en reconexión. Pantalla de información, versión y créditos. La acción de vaciado de datos está condicionada a debug en el original. |
 | 3 | Pendiente | Inicio y bundles · `screens/home/`, `screens/bundles/`, `repositories/home_repository.dart` | Hero y escaparate oficial de invitado, bundles próximos a vencer, actividad global Stash, próximos de wishlist y anticipados. Orden, ocultación y countdown configurables. Bundle con tienda, niveles, juegos, expiración y enlace de salida. Fallo de una sección permite seguir usando las demás. |
@@ -161,4 +161,44 @@ Cada fase de implementación concluye con un commit revisable, actualización de
 
 **Medición propuesta.** Registrar build y red en frío y caliente por plataforma. Medir en la misma biblioteca el tiempo hasta tarjetas utilizables, p95 de duración de frame en scroll, tareas de más de 50 ms, nodos DOM montados y memoria tras cambiar de pestaña. Repetir con 1.000 elementos y con un archivo cercano a 25 MiB. Como objetivos de aceptación iniciales, biblioteca caliente en menos de 200 ms, búsqueda bajo 1,5 s y actualización del feed bajo 2 s en las condiciones del SRS. Separar tiempo de red y tiempo de render. Para WebView a 60 Hz se propone p95 de frame de hasta 20 ms y que el DOM montado dependa del viewport. Los umbrales se contrastarán con las trazas de F1 y son objetivos, no mediciones ya obtenidas.
 
-**Próxima decisión.** Aprobar la propuesta técnica y F1. En cada entrega se actualizarán aquí el alcance cerrado, archivos, commit, comandos y resultados reales, dispositivos probados, limitaciones y fase pendiente de aprobación.
+## Entrega de la fase 1
+
+Implementación en `bb06fb7`. La entrada de revisión de la rama abre la guía pública local `/design`. Las fichas de prueba viven en `tests/router/`. Los destinos de producto se registrarán cuando se entregue su módulo. La ruta Diseño de Flutter estaba restringida a debug. Revisar su disponibilidad antes del corte de producción de F8.
+
+| Archivos | Entrega |
+|---|---|
+| `package*.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.mjs`, `index.html`, `public/` | SPA React en raíz, TS estricto, lockfile, CSS y secciones diferidas, manifest básico e iconos. El service worker de instalación, actualización y mensajería corresponde a F7. |
+| `src/app/`, `src/ui/`, `src/features/design/`, `src/main.tsx` | Guía HTML de Fundamentos, Botones, Campos, Selección, Navegación, Feedback y Superficies. Syne local, temas sistema/claro/oscuro, ocho acentos y cuadrícula configurable. Shell de pestañas adaptable, enlace directo, atrás/adelante, diálogo con foco y recuperación ante fallo de carga de un módulo. Las preferencias de la guía tienen un namespace local propio. |
+| `.github/workflows/web-ts.yml`, `playwright.config.ts`, `tests/`, `.gitignore` | CI de rama, pruebas unitarias, recorridos Chromium/WebKit, auditorías de accesibilidad y benchmark reproducible de la guía Flutter/TS. Los resultados siguientes son ejecuciones locales. |
+
+| Verificación | Resultado |
+|---|---|
+| `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build` | Correctos con Node 24.18.0 y npm 11.16.0. JS de entrada de 105,11 kB gzip. ESLint 9 es la versión admitida por el peer de `eslint-plugin-jsx-a11y` en este lockfile. npm avisa de fin de soporte de esa rama del linter. |
+| `npm test` | 11 pruebas aprobadas de rutas y preferencias, incluidos valores antiguos o corruptos. |
+| `npm run test:e2e` | 14 pruebas aprobadas, siete en Chromium y siete en WebKit con perfil iPhone 13. Historial, recarga y scroll entre pestañas, alias de bundles, retorno de foco desde diálogo, teclas de pestaña, validación, tema, manifest, selección y reintento tras error de red. Anchos de 320, 390, 800 y 1280 px y ampliación de texto al 200 %. |
+| Accesibilidad | Axe comprobó siete secciones × dos temas × dos motores, sin infracciones para las reglas WCAG 2 A/AA y 2.1 AA ejecutadas. Lighthouse móvil dio 100/100 en accesibilidad para Fundamentos. Se revisó la presentación en móvil y escritorio. VoiceOver y safe areas físicas quedan para la comprobación en iPhone. |
+
+### Comparación de Fundamentos en el mismo equipo
+
+Builds release con los mismos tokens de la guía, datos locales y sin sesión. Windows x64, Ryzen 7 7435HS, 24 GiB, Chromium headless 159.0.8154.6, viewport 390 × 520 CSS px y DPR 1. Servidor local con gzip para ambos clientes. Cinco contextos nuevos por cliente, orden alterno y recarga caliente dentro de cada contexto. El tiempo incluye primer contenido de la guía, fuentes listas y dos frames. Flutter usa su evento de primer frame. El p95 se toma durante el mismo gesto de rueda y se muestra la mediana de las cinco pasadas.
+
+| Mediana | Flutter | TypeScript |
+|---|---:|---:|
+| Apertura en frío | 1.028 ms | 148 ms |
+| Apertura con caché | 513 ms | 80 ms |
+| Transferencia hasta contenido en frío, según Resource Timing | 3.241.607 B | 197.309 B |
+| Intervalo p95 entre frames durante scroll | 16,8 ms | 16,8 ms |
+
+La guía TS transfirió un 93,9 % menos en frío. Para detectar regresiones en este mismo ensayo se proponen 225 kB de transferencia, 115 kB gzip de JS de entrada y 20 ms de intervalo p95. La biblioteca real, el coste de red del backend y el rendimiento en Android WebView requieren mediciones por separado en sus fases.
+
+La medición se puede repetir desde la raíz del proyecto con los SDK instalados.
+
+```sh
+npm ci
+npm run build
+npx playwright install chromium
+flutter build web --no-pub --release --pwa-strategy=none --no-web-resources-cdn --target tests/performance/flutter_guide.dart --output scratch/phase1/flutter-build
+node tests/performance/guide.ts
+```
+
+**Próxima decisión.** Aprobar F2 para conectar datos, autenticación, preferencias por cuenta y verificar el transporte temprano en Android. El despliegue y la entrega a dispositivos físicos siguen pendientes.
