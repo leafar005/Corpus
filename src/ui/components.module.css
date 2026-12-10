@@ -1,0 +1,57 @@
+.section { padding: clamp(1.2rem, 3vw, 2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large); margin-bottom: 1.2rem }
+.section h3, .dialog h3 { font-size: 1.32rem; letter-spacing: -.035em; margin-bottom: 1.1rem }
+.row, .shapes, .typeScale { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center }
+.button, .choice, .tabs button { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; min-height: 48px; padding: .55rem 1rem; font-weight: 600; border-radius: var(--medium); border: 1px solid transparent }
+.button { background: var(--accent-ink); color: var(--surface) }
+.button[data-variant="secondary"], .choice, .badge { background: var(--tint); color: var(--accent-ink) }
+.button[data-variant="outline"], .tabs button { background: var(--surface); color: var(--ink); border-color: var(--muted) }
+.button[data-variant="ghost"] { background: transparent; color: var(--accent-ink) }
+.button[data-variant="accent"] { background: var(--secondary); color: #281c00 }
+.button[data-variant="danger"] { background: var(--error); color: var(--surface) }
+.button[data-size="small"] { padding-inline: .75rem; font-size: .875rem }
+.button[data-size="large"] { padding: .85rem 1.5rem }
+.button:disabled { background: var(--edge); color: var(--ink); opacity: .6 }
+.full { width: 100% }
+.palette { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(88px,100%),1fr)); gap: .75rem; margin-bottom: 1.5rem }
+.palette span, .typeScale small, .gallery small { display: block; font-size: .85rem; color: var(--muted); margin-top: .35rem }
+.swatch { height: 4.5rem; border-radius: var(--small); border: 1px solid var(--edge) }
+.colorChoice { position: relative; display: grid; place-items: center; width: 48px; height: 48px; cursor: pointer }
+.colorChoice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
+.colorChoice span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; pointer-events: none; color: #100a18 }
+.colorChoice input:checked + span, .colorChoice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px }
+.specimen { background: var(--tint); border-radius: var(--medium); padding: clamp(1rem, 4vw, 2rem) }
+.specimen > span { font-weight: 700 }
+.hero { font-size: clamp(2rem, 5vw, 3rem); font-weight: 600; letter-spacing: -.055em; line-height: 1.02; margin: 1.25rem 0 }
+.hero strong { color: var(--accent-ink) }
+.typeScale { border-top: 1px solid var(--edge); padding-top: .75rem; justify-content: space-between }
+.shapes > div, .gridSample span { background: var(--tint); border: 1px solid var(--edge) }
+.shapes > div { padding: 1.2rem; font-weight: 600 }
+.gridSample { margin-top: 1rem; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: .65rem }
+.gridSample span { height: 38px; border-radius: var(--small) }
+.fields, .field, .fields label { display: grid; gap: .4rem }
+.fields { max-width: 34rem }
+.fields label:not(:first-child) { margin-top: .75rem }
+.password { display: flex; gap: .4rem }
+.password input { flex: 1; min-width: 0 }
+.choice { cursor: pointer; border: 1px solid var(--edge) }
+.choice input { margin: 0 }
+.error { color: var(--error) }
+.tabs { display: flex; overflow-x: auto; gap: .3rem; padding: .3rem }
+.tabs button[aria-selected="true"] { background: var(--tint); border-color: var(--accent-ink); color: var(--accent-ink) }
+.panel { padding: 1.4rem .3rem }
+.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--large); padding: 1.75rem; max-width: min(30rem, calc(100% - 2rem)) }
+.dialog::backdrop { background: rgb(0 0 0 / 60%) }
+.dialog p { margin: .5rem 0 1.5rem }
+.notice, .empty { margin-top: 1rem; padding: 1rem; border-radius: var(--medium); background: var(--tint) }
+.empty { display: grid; gap: .55rem }
+.spinner { width: 1.1rem; height: 1.1rem; border: 2px solid var(--edge); border-top-color: var(--accent-ink); border-radius: 50%; animation: spin .8s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+.gallery { overflow: hidden; border-radius: var(--medium); border: 1px solid var(--edge) }
+.gallery img { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover }
+.gallery figcaption, .listRow { padding: 1rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap }
+.listRow + .listRow { border-top: 1px solid var(--edge) }
+.badge { border-radius: 100px; padding: .35rem .8rem; font-weight: 700 }
+.badge[data-score="high"] { background: #d3f4db; color: #15552b }
+.badge[data-score="medium"] { background: #ffe3a3; color: #5e4000 }
+.badge[data-score="low"] { background: #ffd9df; color: #751f34 }
+.avatar { width: 48px; height: 48px; display: grid; place-items: center; background: var(--tint); color: var(--accent-ink); border-radius: 50%; font-weight: 800 }

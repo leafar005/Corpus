@@ -1,0 +1,25 @@
+import { expect, test } from '@playwright/test'
+
+test('historial nativo, contexto por pestaña, scroll, recarga y alias de bundles', async ({ page }) => {
+  const origin = 'http://127.0.0.1:4174'
+  await page.goto(origin + '/buscar')
+  await page.getByRole('link', { name: 'Abrir ficha de prueba' }).click()
+  await expect(page.getByRole('heading')).toHaveText('/buscar/1942')
+  await page.evaluate(() => scrollTo(0, 400))
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(400)
+  await page.getByRole('link', { name: 'Perfil' }).click()
+  await expect(page.getByRole('heading')).toHaveText('/perfil')
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page.getByRole('heading')).toHaveText('/buscar/1942')
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(400)
+  await page.goBack()
+  await expect(page.getByRole('heading')).toHaveText('/perfil')
+  await page.goForward()
+  await expect(page.getByRole('heading')).toHaveText('/buscar/1942')
+  await page.reload()
+  await expect(page.getByRole('heading')).toHaveText('/buscar/1942')
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page.getByRole('heading')).toHaveText('/buscar')
+  await page.goto(origin + '/bundles/abc?ref=archivo')
+  await expect(page).toHaveURL(/\/buscar\/bundle\/abc\?ref=archivo$/)
+})
