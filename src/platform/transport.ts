@@ -1,0 +1,24 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
+
+export function backendFetch(base: string, android = Capacitor.getPlatform() === 'android',
+  nativeRequest = CapacitorHttp.request.bind(CapacitorHttp), web = globalThis.fetch.bind(globalThis)): typeof fetch {
+  const functions = new URL(base.replace(/\/$/, '') + '/functions/v1/')
+  return async (input, init) => {
+    if (!android) return web(input, init)
+    const request = new Request(input, init)
+    const url = new URL(request.url)
+    if (url.origin !== functions.origin || !url.pathname.startsWith(functions.pathname) ||
+      request.method !== 'POST' || !request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+      return web(request)
+    }
+    request.signal.throwIfAborted()
+    const response = await nativeRequest({
+      url: url.href, method: 'POST', headers: Object.fromEntries(request.headers), data: await request.json(),
+      responseType: 'text', disableRedirects: true, connectTimeout: 15000, readTimeout: 30000,
+    })
+    request.signal.throwIfAborted()
+    const body = response.status === 204 || response.status === 205 || response.status === 304 ? null :
+      typeof response.data === 'string' ? response.data : JSON.stringify(response.data)
+    return new Response(body, { status: response.status, headers: response.headers })
+  }
+}

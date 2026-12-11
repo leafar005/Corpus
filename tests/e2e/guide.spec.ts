@@ -1,12 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './browser'
 import { guideSections } from '../../src/features/design/sections'
 
 test('guía, preferencias, recursos selectivos y retorno de historial', async ({ page }) => {
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
-  await page.goto('/?code=prueba')
-  await expect(page).toHaveURL(/\/design\?code=prueba$/)
+  await page.goto('/design')
   await expect(page.getByRole('heading', { name: 'Fundamentos' })).toBeVisible()
   expect(requests.some(url => /eldenring|\.m4a|splash|canvaskit/i.test(url))).toBe(false)
   await page.getByLabel('Tema', { exact: true }).selectOption('dark')

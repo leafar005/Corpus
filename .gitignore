@@ -13,6 +13,7 @@ doc/api/
 .env*
 # El .example SÍ se versiona: contiene solo placeholders, no secretos
 !.env.json.example
+!.env.local.example
 
 # Avoid committing generated Javascript files:
 *.dart.js

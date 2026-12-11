@@ -1,0 +1,5 @@
+{
+  "VITE_SUPABASE_URL": "https://supabase.corpus.test",
+  "VITE_SUPABASE_ANON_KEY": "sb_publishable_corpus_fixture",
+  "VITE_APP_REDIRECT_URL": "http://127.0.0.1:4173"
+}

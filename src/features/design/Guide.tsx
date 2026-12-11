@@ -44,6 +44,7 @@ export function Guide() {
         <Link className={styles.brand} to="/design" aria-label="Corpus, sistema de diseño">
           <img src="/icons/Icon-192.png" alt="" width="34" height="34" />Corpus
         </Link>
+        <Link to="/cuenta">Mi cuenta</Link>
         <label className={styles.themeControl}>
           <IconAdjustmentsHorizontal size={18} aria-hidden="true" />
           <span>Tema</span>

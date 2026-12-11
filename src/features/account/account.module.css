@@ -1,0 +1,17 @@
+.header { padding: env(safe-area-inset-top) max(1rem,env(safe-area-inset-right)) 0 max(1rem,env(safe-area-inset-left)); background: var(--surface); border-bottom: 1px solid var(--edge) }
+.header > div, .header nav, .brand, .links, .row { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
+.header > div { max-width: 68rem; min-height: 4.5rem; justify-content: space-between; margin: auto }
+.header a { padding-block: .65rem }
+.brand { gap: .55rem; font-size: 1.55rem; font-weight: 800; text-decoration: none; color: var(--ink) }
+.brand img { border-radius: .5rem }
+.header a[aria-current] { font-weight: 700 }
+.main { max-width: 48rem; margin: auto; padding: 2rem max(1.15rem,env(safe-area-inset-right)) max(3rem,env(safe-area-inset-bottom)) max(1.15rem,env(safe-area-inset-left)) }
+.main h1 { font-size: clamp(2.1rem, 6vw, 3.4rem); letter-spacing: -.05em; margin-bottom: 1.25rem }
+.card { display: grid; gap: 1rem; margin-block: 1rem; padding: clamp(1rem,4vw,2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large) }
+.card > button, .card > a { justify-self: start }
+.card label { display: grid; gap: .35rem; font-weight: 600 }
+.card label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: .5rem }
+.row { padding-block: .5rem; gap: .5rem }
+.row > label { flex: 1 1 12rem }
+.row button { min-width: 44px; min-height: 44px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--small) }
+.main [role="alert"] { color: var(--error) }

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './browser'
 
 test('historial nativo, contexto por pestaña, scroll, recarga y alias de bundles', async ({ page }) => {
   const origin = 'http://127.0.0.1:4174'

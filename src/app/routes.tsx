@@ -1,4 +1,4 @@
-import { Link, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { Link, Navigate, Outlet, replace, ScrollRestoration, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
 import { bundleDestination, tabForPath } from './navigation'
 import type { TabPath } from './navigation'
@@ -41,7 +41,29 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
       <button type="button" onClick={() => window.location.reload()}>Reintentar</button>
     </main>,
     children: [
-      { index: true, element: <PreserveLocationRedirect path={features['/inicio'] ? '/inicio' : '/design'} /> },
+      { index: true, element: <PreserveLocationRedirect path={features['/inicio'] ? '/inicio' : '/cuenta'} /> },
+      { path: 'auth/confirmar', loader: async () => {
+        try {
+          const { completeEmailLink } = await import('../features/account/auth')
+          const recovery = await completeEmailLink(new URL(window.location.href))
+          return replace(recovery ? '/cuenta/contrasena' : '/cuenta')
+        } catch { return replace('/cuenta/enlace-invalido') }
+      } },
+      {
+        lazy: async () => ({ Component: (await import('../features/account/AccountLayout')).AccountLayout }),
+        children: [
+          ...(['/perfil', '/actividad', '/mis-juegos'] as const).filter(path => !features[path]).map(path => ({
+            path, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).PrivateEntry }),
+          })),
+          { path: 'cuenta', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountHome }) },
+          ...['entrar', 'registro', 'recuperar', 'contrasena', 'correo'].map(form => ({
+            path: 'cuenta/' + form, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountForm }),
+          })),
+          { path: 'cuenta/enlace-invalido', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).InvalidLink }) },
+          { path: 'ajustes', lazy: async () => ({ Component: (await import('../features/account/Settings')).Settings }) },
+          { path: 'informacion', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).Info }) },
+        ],
+      },
       {
         path: 'design',
         lazy: async () => ({ Component: (await import('../features/design/Guide')).Guide }),

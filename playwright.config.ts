@@ -9,7 +9,7 @@ export default defineConfig({
     { name: 'webkit-mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit' } },
   ],
   webServer: [
-    { command: 'node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },
-    { command: 'node node_modules/vite/bin/vite.js tests/router --config vite.config.ts --host 127.0.0.1 --port 4174 --strictPort', url: 'http://127.0.0.1:4174', reuseExistingServer: !process.env.CI },
+    { command: 'node node_modules/vite/bin/vite.js preview --mode fixture --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: false },
+    { command: 'node node_modules/vite/bin/vite.js tests/router --mode fixture --config vite.config.ts --host 127.0.0.1 --port 4174 --strictPort', url: 'http://127.0.0.1:4174', reuseExistingServer: false },
   ],
 })
