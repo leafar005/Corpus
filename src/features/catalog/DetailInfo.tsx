@@ -1,0 +1,53 @@
+import { Link } from 'react-router'
+import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
+import { useAccount } from '../account/AccountLayout'
+import { meta, stashStats, timeToBeat } from './detailRepository'
+import { Read, useCatalogSettings, useRead } from './CatalogUI'
+import { httpUrl, number } from './model'
+import type { Game } from './model'
+import type { GroupKind } from './queries'
+import s from './catalog.module.css'
+
+export function GroupLink({ item, kind }: { item: { name:string; id?:number }; kind:GroupKind }) {
+  return item.id && item.id > 0 ? <Link to={'/buscar/grupo/'+kind+'/'+item.id+'?nombre='+encodeURIComponent(item.name)}>{item.name}</Link> : <span>{item.name}</span>
+}
+function Score({ game, auth }: { game:Game; auth:boolean }) {
+  const query = useRead('metacritic',[game.id,auth],signal=>meta(game,auth,signal))
+  return <Read query={query}>{raw=><div className={s.row}>
+    {raw.metascore == null && raw.user_score == null ? <span>Sin puntuación disponible.</span> : <>
+      {raw.metascore != null && <strong>Crítica · {String(raw.metascore)}/100</strong>}
+      {raw.user_score != null && <span>Usuarios · {String(raw.user_score)}/10</span>}</>}
+    {httpUrl(raw.url) && <a href={httpUrl(raw.url)} target="_blank" rel="noreferrer">Metacritic</a>}</div>}</Read>
+}
+function Time({ game, auth, source }: { game:Game; auth:boolean; source:string }) {
+  const query = useRead('time',[game.id,source,auth],signal=>timeToBeat(game,source,auth,signal))
+  return <Read query={query}>{time=>time ? <div><p>{time.source}</p><ul>{time.values.map((v,i)=>number(v) !== undefined &&
+    <li key={i}>{['Historia principal','Historia y extras','Completar todo'][i]} · {Number(v).toLocaleString('es-ES',{maximumFractionDigits:1})} h</li>)}</ul></div> : <p>Sin estimación disponible.</p>}</Read>
+}
+function Stats({ id }: { id:number }) {
+  const query = useRead('stash-stats',[id],signal=>stashStats(id,signal))
+  return <Read query={query}>{data=>data ? <ul>{([['stash_rating','Nota de Stash'],['want_count','Lo quieren'],['playing_count','Jugando'],['played_count','Han jugado'],['reviews_count','Reseñas']] as const)
+    .map(([key,label])=>data[key] != null && <li key={key}>{label} · {String(data[key])}</li>)}</ul> : <p>Sin estadísticas disponibles.</p>}</Read>
+}
+export function DetailInfo({ game }: { game:Game }) {
+  const auth = Boolean(useAccount().user)
+  const settings = useCatalogSettings()
+  const order = normalizedOrder(settings.info_tab_order,defaults.info_tab_order).filter(key=>!settings.info_tab_hidden.includes(key))
+  const tags = [...game.genres,...game.themes,...game.modes,...game.perspectives]
+  return <div className={s.stack}>{order.map(key=>{
+    let content
+    switch (key) {
+      case 'franchise': content = (game.collections.length || game.franchises.length) ? <div className={s.row}>
+        {game.collections.map(item=><GroupLink key={'c'+item.name} item={item} kind="coleccion" />)}
+        {game.franchises.map(item=><GroupLink key={'f'+item.name} item={item} kind="franquicia" />)}</div> : null; break
+      case 'genres_themes': content = tags.join(' · '); break
+      case 'platforms': content = game.platforms.join(' · '); break
+      case 'engine': content = game.engines.join(' · '); break
+      case 'summary': content = <p className={s.copy}>{game.summary || 'Sin sinopsis disponible.'}</p>; break
+      case 'metacritic': content = <Score game={game} auth={auth && game.id>0} />; break
+      case 'hltb': content = game.id>0 && <Time game={game} auth={auth} source={settings.time_source_pref} />; break
+      case 'stash_stats': content = auth && game.id>0 && <Stats id={game.id} />; break
+    }
+    return content ? <section key={key} className={s.section}><h2>{sectionLabels[key]}</h2>{content}</section> : null
+  })}</div>
+}

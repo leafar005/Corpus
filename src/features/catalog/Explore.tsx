@@ -1,0 +1,115 @@
+import { useEffect, useRef } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Button } from '../../ui/Primitives'
+import { tabForPath } from '../../app/navigation'
+import { useAccount } from '../account/AccountLayout'
+import { Bundles, Read, useRead } from './CatalogUI'
+import { GameGrid } from './GameGrid'
+import { catalogKey, igdb } from './api'
+import { userBadges } from './homeRepository'
+import { filterLabels, filterOptions } from './filterOptions'
+import { catalogFilters, filterKeys, listQuery, pageSize, sorts } from './queries'
+import type { Group, GroupKind } from './queries'
+import { gameId, games } from './model'
+import type { Game } from './model'
+import s from './catalog.module.css'
+
+function SearchForm({ params, group, update }: { params: URLSearchParams; group?: Group; update: (params: URLSearchParams) => void }) {
+  const values = catalogFilters(params, group)
+  const initial = catalogFilters(new URLSearchParams(), group)
+  const input = useRef<HTMLInputElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const q = params.get('q') ?? ''
+  useEffect(() => {
+    if (input.current) input.current.value = q
+    return () => clearTimeout(timer.current)
+  }, [q, params])
+  function apply(form: HTMLFormElement) {
+    clearTimeout(timer.current)
+    const next = new URLSearchParams(params)
+    const data = new FormData(form)
+    for (const key of ['q', 'orden', 'dir', ...filterKeys]) {
+      next.delete(key)
+      for (const item of data.getAll(key)) {
+        const value = String(item).trim()
+        if (key === 'orden' && value === initial.sort) continue
+        if (key === 'dir' && value === (initial.ascending ? 'asc' : 'desc')) continue
+        if (value) next.append(key, value)
+      }
+    }
+    if (next.toString() !== params.toString()) update(next)
+  }
+  return <form className={s.form} role="search" onSubmit={event => { event.preventDefault(); apply(event.currentTarget) }}>
+    <div className={s.row}><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
+      onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form), 450) }} />
+      <Button type="submit">Buscar</Button></div>
+    <details className={s.box}><summary>Filtros y orden{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
+      <div key={params.toString()}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
+        {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
+        <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
+      {values.filters.map(({key,ids}) => <fieldset key={key}><legend>{filterLabels[key]}</legend><div className={s.checks}>
+        {filterOptions[key].map(([id,label]) => <label key={id}><input type="checkbox" name={key} value={id} defaultChecked={ids.includes(id)} />{label}</label>)}
+      </div></fieldset>)}</div>
+      <div className={s.row}><Button type="submit">Aplicar filtros</Button><Button variant="outline" onClick={event => {
+        const form = event.currentTarget.form
+        if (!form) return
+        form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box=>{ box.checked = false })
+        apply(form)
+      }}>Limpiar filtros</Button></div>
+    </details>
+  </form>
+}
+
+const groupNames: Record<GroupKind,string> = { coleccion:'Colección', franquicia:'Franquicia', estudio:'Estudio', editor:'Distribuidora' }
+export function Explore() {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  if (pathname !== '/buscar/seleccionar') return <CatalogSearch />
+  const destination = tabForPath(params.get('pestana') ?? '/buscar') ?? '/buscar'
+  return <CatalogSearch onSelect={game => { void navigate(destination + '/' + game.id, { replace: true }) }} />
+}
+
+export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void }) {
+  const { kind,groupId } = useParams()
+  const id = gameId(groupId)
+  const [params,update] = useSearchParams()
+  const selector = Boolean(onSelect)
+  const group: Group | undefined = kind && Object.hasOwn(groupNames,kind) && id && id > 0 ? {kind:kind as GroupKind,id} : undefined
+  const destination = selector ? tabForPath(params.get('pestana') ?? '/buscar') ?? '/buscar' : undefined
+  const filters = catalogFilters(params, group)
+  const { user } = useAccount()
+  const badges = useRead('badges',[user?.id],signal=>userBadges(user!.id,signal), Boolean(user))
+  const query = useInfiniteQuery({ queryKey: catalogKey('search',filters,group), initialPageParam:0,
+    enabled: !kind || Boolean(group),
+    queryFn: async ({ pageParam, signal }) => {
+      const raw = await igdb(listQuery(filters,pageParam,group),signal)
+      return { list:games(raw), next:raw.length === pageSize ? pageParam + pageSize : undefined }
+    }, getNextPageParam:page=>page.next })
+  const more = useRef<HTMLDivElement>(null)
+  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = query
+  useEffect(() => {
+    if (!more.current || !hasNextPage || isFetchingNextPage || isFetchNextPageError) return
+    const observer = new IntersectionObserver(([entry])=>{
+      if (entry?.isIntersecting) void fetchNextPage({ cancelRefetch: false })
+    })
+    observer.observe(more.current)
+    return ()=>observer.disconnect()
+  },[fetchNextPage,hasNextPage,isFetchingNextPage,isFetchNextPageError])
+  const title = group ? groupNames[group.kind] + ' · ' + (params.get('nombre') || group.id) : selector ? 'Seleccionar juego' : 'Explorar'
+  if (kind && !group) return <h1>Agrupación no disponible</h1>
+  const popular = !selector && !group && !filters.text && !filters.filters.some(f=>f.ids.length)
+  return <div className={s.stack}><h1>{title}</h1>
+    {selector && <Link to={destination + (gameId(params.get('origen')) ? '/' + gameId(params.get('origen')) : '')}>Cancelar selección</Link>}
+    <SearchForm params={params} group={group} update={update} />
+    {popular && <section className={s.section}><h2>Bundles activos</h2><Bundles /></section>}
+    <section className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query}>{data => {
+      const list = [...new Map(data.pages.flatMap(p=>p.list).map(g=>[g.id,g])).values()]
+      return <>{list.length ? <GameGrid list={list} badges={badges.data} onSelect={onSelect} /> : <p>No se encontraron juegos.</p>}
+        {query.isFetchNextPageError && <p role="alert">No se pudo cargar la siguiente página.</p>}
+        {query.hasNextPage && <div ref={more}><Button variant="outline" disabled={query.isFetchingNextPage} onClick={()=>void query.fetchNextPage({ cancelRefetch:false })}>
+          {query.isFetchingNextPage ? 'Cargando…' : query.isFetchNextPageError ? 'Reintentar página' : 'Cargar más'}</Button></div>}</>
+    }}</Read></section>
+  </div>
+}

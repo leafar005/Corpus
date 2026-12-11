@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { useAccount } from '../account/AccountLayout'
+import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
+import { Art, printedDate, Read, useCatalogSettings, useCatalogTab, useRead } from './CatalogUI'
+import { GameGrid } from './GameGrid'
+import { catalogRow, igdb } from './api'
+import { backfill, friendsWithGame, ownReviews, related, stashReviews } from './detailRepository'
+import { DetailInfo, GroupLink } from './DetailInfo'
+import { filterOptions } from './filterOptions'
+import { bundleGame, gameId, httpUrl, localizedUrl, object, parseGame, statusLabels, str } from './model'
+import { loadBundle } from './homeRepository'
+import type { Game, Row } from './model'
+import { detailFields } from './queries'
+import s from './catalog.module.css'
+
+function Media({ game }: { game:Game }) {
+  const [active, setActive] = useState<number>()
+  const gallery = [...game.screens,...game.art]
+  return <section className={s.section}><h2>Medios</h2>
+    {!gallery.length && !game.videos.length && <p>No hay medios disponibles.</p>}
+    <div className={s.gallery}>{gallery.map((url,i)=><button key={url+i} type="button" aria-label={'Ampliar imagen '+(i+1)} onClick={()=>setActive(i)}>
+      <Art src={url} alt={'Imagen '+(i+1)+' de '+game.title} /></button>)}</div>
+    {game.videos.map((id,i)=><a key={id} href={'https://www.youtube.com/watch?v='+id} target="_blank" rel="noreferrer">Ver vídeo {i+1} en YouTube</a>)}
+    {active !== undefined && <Dialog title={game.title+' · '+(active+1)+' / '+gallery.length} onCancel={()=>setActive(undefined)}>
+      <Art src={gallery[active] ?? ''} alt={'Imagen '+(active+1)} className={s.expanded} />
+      <div className={s.row}><Button variant="outline" disabled={!active} onClick={()=>setActive(active-1)}>Anterior</Button>
+        <Button variant="outline" disabled={active+1===gallery.length} onClick={()=>setActive(active+1)}>Siguiente</Button>
+        <Button onClick={()=>setActive(undefined)}>Cerrar</Button></div></Dialog>}
+  </section>
+}
+function Links({ game }: { game:Game }) {
+  const localize = useCatalogSettings().localize_links
+  const steam = game.steam ?? (game.id < 0 ? -game.id : undefined)
+  const websites: Row[] = [...game.websites, {url:game.raw.url}]
+  if (steam) websites.push({url:'https://store.steampowered.com/app/'+steam+'/', category:13})
+  const groups = new Map<string,string[]>()
+  const seen = new Set<string>()
+  for (const website of websites) {
+    const url = localizedUrl(website.url,localize)
+    if (!url || seen.has(url)) continue
+    seen.add(url)
+    const category = Number(website.category ?? website.type)
+    const hostname = new URL(url).hostname
+    let label = 'Otros'
+    if ([13,15,16,17].includes(category) || /(^|\.)(steampowered|playstation|xbox|nintendo)\.com$/.test(hostname)) label = 'Tiendas'
+    else if ([4,5,6,8,9,14,18].includes(category)) label = 'Sociales y comunidad'
+    else if ([1,2,3].includes(category)) label = 'Información oficial'
+    else if ([10,11,12].includes(category)) label = 'Móvil'
+    const list = groups.get(label) ?? []
+    list.push(url)
+    groups.set(label,list)
+  }
+  return <section className={s.section}><h2>Enlaces</h2>{groups.size === 0 && <p>No hay enlaces disponibles.</p>}
+    {['Tiendas','Sociales y comunidad','Información oficial','Móvil','Otros'].map(label=>{
+      const list = groups.get(label)
+      return list && <div key={label}><h3>{label}</h3><ul>{list.map(url=><li key={url}>
+        <a href={url} target="_blank" rel="noreferrer">{new URL(url).hostname}</a></li>)}</ul></div>
+    })}</section>
+}
+function Related({ game }: { game:Game }) {
+  const query = useRead('related',[game.id],signal=>related(game,signal),game.id>0)
+  return <section className={s.section}><h2>Juegos relacionados</h2>{game.id>0 ? <Read query={query}>{list=>list.length ?
+    [8,9,4,2,1,10,11,14,3,13,6,7,12,5,0,...new Set(list.map(g=>g.category).filter(c=>c>14))].map(category => {
+      const group = list.filter(g=>g.category===category)
+      return group.length ? <section key={category} className={s.section}><h3>{filterOptions.game_type.find(([code])=>code===category)?.[1] || 'Otros'}</h3><GameGrid list={group} /></section> : null
+    }) : <p>No hay juegos relacionados.</p>}</Read> : <p>No hay juegos relacionados.</p>}</section>
+}
+function Reviews({ list }: { list:Row[] }) {
+  return list.length ? <ul className={s.notes}>{list.map(row=><li key={String(row.id)}><strong>{str(row.stash_user_display_name) || str(row.platform)}</strong>
+    <p>{printedDate(str(row.stash_created_at) || str(row.created_at))}{row.rating != null && ' · '+String(row.rating)+'/10'}</p><p className={s.copy}>{str(row.comment)}</p>
+    {Array.isArray(row.image_urls) && <div className={s.gallery}>{row.image_urls.map(httpUrl).filter(Boolean).map(url=><Art key={url} src={url} alt="Imagen de la reseña" />)}</div>}
+  </li>)}</ul> : <p>No hay reseñas.</p>
+}
+function Community({ game }: { game:Game }) {
+  const owner = useAccount().user?.id
+  const stash = useRead('stash-reviews',[game.id],signal=>stashReviews(game.id,signal),Boolean(owner) && game.id>0)
+  const own = useRead('own-reviews',[game.id,owner],signal=>ownReviews(game.id,owner!,signal),Boolean(owner))
+  const friends = useRead('friends-game',[game.id,owner],signal=>friendsWithGame(game.id,owner!,signal),Boolean(owner))
+  if (!owner) return <p><Link to="/cuenta/entrar">Inicia sesión</Link> para ver las reseñas y quién tiene este juego.</p>
+  return <div className={s.stack}>{game.id>0 && <section className={s.section}><h2>Comunidad Stash</h2><Read query={stash}>{list=><Reviews list={list}/>}</Read></section>}
+    <section className={s.section}><h2>Mis reseñas</h2><Read query={own}>{list=><Reviews list={list}/>}</Read></section>
+    <section className={s.section}><h2>Quién lo tiene</h2><Read query={friends}>{list=>list.length ? <ul>{list.map(row=>{
+      const profile = object(row.users)
+      return <li key={str(profile.id)}>{str(profile.display_name) || str(profile.username)} · {statusLabels[str(row.status)] || str(row.status)}</li>
+    })}</ul> : <p>Ningún amigo lo tiene.</p>}</Read></section>
+  </div>
+}
+const sections = { informacion:'Información', medios:'Medios', enlaces:'Enlaces', relacionados:'Relacionados', comunidad:'Comunidad' }
+function Sheet({ game }: { game:Game }) {
+  const [params] = useSearchParams()
+  const tab = useCatalogTab()
+  const selected = params.get('vista') ?? ''
+  const view = Object.hasOwn(sections,selected) ? selected : 'informacion'
+  useEffect(()=>{ document.title = game.title+' · Corpus' },[game.title])
+  const backdrop = game.art[0] || game.screens[0]
+  function panel(id: string) {
+    const next = new URLSearchParams(params)
+    if (id === 'informacion') next.delete('vista'); else next.set('vista',id)
+    return { search: next.toString() }
+  }
+  return <article className={s.stack}><div className={s.detailHead} data-art={Boolean(backdrop)}>
+    {backdrop && <img className={s.backdrop} src={backdrop} alt="" />}<Art src={game.cover} lazy={false} className={s.cover} /><div className={s.section}>
+    <p>{filterOptions.game_type.find(([id])=>id===game.category)?.[1]}{game.release && ' · '+printedDate(game.release)}</p><h1>{game.title}</h1>
+    <div className={s.row}>{game.developer.name && <span>Estudio · <GroupLink item={game.developer} kind="estudio" /></span>}
+    {game.publisher.name && <span>Distribuidora · <GroupLink item={game.publisher} kind="editor" /></span>}</div>
+    <Link to={'/buscar/seleccionar?pestana='+encodeURIComponent(tab)+'&origen='+game.id}>Seleccionar otro juego</Link>
+  </div></div><nav className={s.switcher} aria-label="Secciones de la ficha">{Object.entries(sections).map(([id,label])=><Link key={id}
+    aria-current={id===view ? 'page':undefined} preventScrollReset to={panel(id)}>{label}</Link>)}</nav>
+    {view==='informacion' ? <DetailInfo game={game} /> : view==='medios' ? <Media game={game} /> : view==='enlaces' ? <Links game={game} />
+      : view==='relacionados' ? <Related game={game} /> : <Community game={game} />}</article>
+}
+function LoadGame({ id }: { id:number }) {
+  const owner = useAccount().user?.id
+  const [params] = useSearchParams()
+  const bundleId = params.get('bundle')
+  const stored = useRead('game-record',[id],signal=>catalogRow(id,signal))
+  const bundle = useRead('bundle',[bundleId],signal=>loadBundle(bundleId!,signal), Boolean(bundleId && id < 0 && !stored.isPending && !stored.data))
+  const bundled = bundle.data?.tiers.flatMap(tier=>tier.items).map(bundleGame).find(g=>g?.id===id)
+  const remote = useRead('game-igdb',[id],async signal=>{
+    const list = await igdb('fields '+detailFields+'; where id = '+id+'; limit 1;',signal)
+    return list.find(row=>gameId(row.id)===id) ?? null
+  },id>0)
+  const enriched = parseGame(remote.data)
+  useRead('backfill',[id,owner],signal=>backfill(enriched!, stored.data!,signal), Boolean(owner && enriched && stored.data))
+  if (stored.isPending || (id>0 && remote.isPending) || (id<0 && bundleId && !stored.data && bundle.isPending)) return <p role="status">Cargando ficha…</p>
+  const game = stored.data || remote.data ? parseGame({ ...stored.data,...Object.fromEntries(Object.entries(remote.data ?? {}).filter(([,v])=>v!=null && (!Array.isArray(v) || v.length))) }) : bundled
+  const failed = stored.isError || (id>0 && remote.isError) || bundle.isError
+  return <div className={s.stack}>{failed && <div className={s.feedback}><p role="alert">No se pudo consultar una fuente de la ficha.</p>
+    <Button variant="outline" onClick={()=>{ if (stored.isError) void stored.refetch(); if (remote.isError) void remote.refetch(); if (bundle.isError) void bundle.refetch() }}>Reintentar</Button></div>}
+    {game ? <Sheet game={game} /> : <div><h1>{failed ? 'Ficha pendiente de cargar' : 'Juego no disponible'}</h1><Link to="/buscar">Volver a Explorar</Link></div>}</div>
+}
+export function Detail() {
+  const {id} = useParams()
+  const valid = id && /^-?\d+$/.test(id) && gameId(id)
+  return valid ? <LoadGame key={valid} id={valid} /> : <h1>Página no disponible</h1>
+}

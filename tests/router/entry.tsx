@@ -6,9 +6,9 @@ import '../../src/ui/tokens.css'
 
 function Fixture() {
   const { pathname } = useLocation()
-  return <main id="contenido" tabIndex={-1} style={{ minHeight: 1800 }}>
+  return <section style={{ minHeight: 1800 }}>
     <h1>{pathname}</h1><Link to="/buscar/1942">Abrir ficha de prueba</Link>
-  </main>
+  </section>
 }
 const pages = Object.fromEntries(corpusTabs.map(tab => [tab.path, [
   { index: true, element: <Fixture /> }, { path: '*', element: <Fixture /> },

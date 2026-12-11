@@ -3,6 +3,7 @@ import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Link, NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import { configured, getBackend } from '../../data/backend'
+import { tabForPath } from '../../app/navigation'
 import { useSettings } from './useSettings'
 import styles from './account.module.css'
 
@@ -10,7 +11,18 @@ type Account = { user: User | null; preferences: ReturnType<typeof useSettings>;
 export function useAccount() { return useOutletContext<Account>() }
 function AccountScope({ user }: { user: User | null }) {
   const id = user?.id
-  const [queries] = useState(() => new QueryClient())
+  const [queries] = useState(() => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 600000, gcTime: 600000, retry: false } } })
+    const cache = client.getQueryCache()
+    cache.subscribe(event => {
+      if ((event.type === 'added' || event.type === 'observerRemoved') && cache.getAll().length > 150) {
+        const oldest = cache.findAll({ type: 'inactive', fetchStatus: 'idle' }).filter(q => q !== event.query)
+          .sort((a,b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)[0]
+        if (oldest) cache.remove(oldest)
+      }
+    })
+    return client
+  })
   const [online, setOnline] = useState<Set<string>>(new Set())
   const preferences = useSettings(id ?? 'guest')
   const values = preferences.record?.values
@@ -54,10 +66,10 @@ function AccountScope({ user }: { user: User | null }) {
   }, [id])
   return <QueryClientProvider client={queries}>
     <header className={styles.header}><div>
-      <Link to="/cuenta" className={styles.brand}><img src="/icons/Icon-192.png" width="32" height="32" alt="" />Corpus</Link>
+      <Link to="/inicio" className={styles.brand}><img src="/icons/Icon-192.png" width="32" height="32" alt="" />Corpus</Link>
       <nav aria-label="Cuenta y ajustes"><NavLink to="/cuenta" end>Cuenta</NavLink><NavLink to="/ajustes">Ajustes</NavLink><Link to="/design">Diseño</Link></nav>
     </div></header>
-    <main id="contenido" tabIndex={-1} className={styles.main}>
+    <main id="contenido" tabIndex={-1} className={styles.main} data-product={Boolean(tabForPath(pathname))}>
       <Outlet context={{ user, preferences, online } satisfies Account} />
     </main>
   </QueryClientProvider>

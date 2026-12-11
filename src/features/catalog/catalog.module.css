@@ -1,0 +1,48 @@
+.stack { display: grid; gap: clamp(1.4rem,3vw,2.4rem); min-width: 0 }
+.stack h1 { margin-bottom: 0 }
+.section { display: grid; gap: 1rem; min-width: 0; align-content: start }
+.section h2 { font-size: clamp(1.45rem,3vw,2.1rem); letter-spacing: -.04em }
+.grid { display: grid; grid-template-columns: repeat(var(--grid-count, var(--columns)), minmax(0, 1fr)); gap: .8rem }
+.virtualRow { position: absolute; top: 0; width: 100%; padding-bottom: 1rem }
+.game { display: flex; flex-direction: column; min-width: 0; gap: .35rem; text-decoration: none; color: var(--ink); overflow-wrap: anywhere }
+button.game { border: 0; padding: 0; background: transparent; text-align: left }
+.game:hover strong { text-decoration: underline }
+.game strong { line-height: 1.2 }
+.game small,.muted,.bundles small { color: var(--muted) }
+.cover { display: grid; width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: var(--small); background: var(--surface); border: 1px solid var(--edge) }
+.noArt { place-content: center; text-align: center; padding: .3rem; font-size: .75rem; color: var(--muted); background: var(--surface) }
+.bundles,.notes { display: grid; padding: 0; margin: 0; gap: .75rem; list-style: none }
+.bundles { grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)) }
+.bundles a,.notes li,.box { display: grid; gap: .55rem; background: var(--surface); padding: 1rem; border: 1px solid var(--edge); border-radius: var(--medium) }
+.bundles a { color: var(--ink); text-decoration: none }
+.bundles a:hover strong { text-decoration: underline }
+.bundles strong { font-size: 1.18rem }
+.hero { position: relative; overflow: hidden; border-radius: var(--large); background: #17151c; color: white; isolation: isolate; display: grid; align-content: end; min-height: clamp(18rem,36vw,26rem); padding: clamp(1.2rem,4vw,3rem) }
+.hero > img { z-index: -2; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg,#100e16f5, #100e167a 60%,transparent) }
+.hero h2 { font-size: clamp(1.8rem,5vw,3.8rem); max-width: 20ch; letter-spacing: -.045em }
+.hero a { color: white; font-weight: 700 }
+.hero .row { margin-top: .8rem }
+.hero button { background: #211d2b; color: white; border: 1px solid #9c97a6; border-radius: var(--small); min-height: 44px; padding: .45rem .7rem }
+.row,.feedback,.switcher,.checks { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center }
+.feedback { color: var(--muted) }
+.form { display: grid; gap: .9rem; align-items: start }
+.form input[type="search"] { flex: 1; min-width: 9rem }
+.form details { padding: .5rem 0 }
+.form summary,.checks label { padding: .55rem .35rem }
+.checks label { display: inline-flex; gap: .4rem; align-items: center }
+.form fieldset { margin: .75rem 0 }
+.switcher { border-bottom: 1px solid var(--edge) }
+.switcher a { padding: .7rem .35rem; color: var(--muted); text-decoration: none }
+.switcher a[aria-current] { color: var(--accent-ink); border-bottom: 3px solid var(--seed); font-weight: 700 }
+.detailHead { display: grid; grid-template-columns: minmax(5rem,10rem) 1fr; gap: clamp(.9rem,3vw,2rem); align-items: center }
+.detailHead h1 { font-size: clamp(1.55rem,5vw,3.4rem) }
+.detailHead[data-art="true"] { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--large); padding: clamp(1rem,4vw,3rem); color: white; background: #17151c }
+.detailHead[data-art="true"] a { color: white }
+.backdrop { position: absolute; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: .25 }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .8rem }
+.gallery img { width: 100%; display: block; border-radius: var(--medium) }
+.gallery button { background: var(--surface); padding: 0; border: 0; border-radius: var(--medium) }
+.expanded { display: block; width: 100%; max-height: 65vh; object-fit: contain; margin-block: 1rem }
+.copy { white-space: pre-line; overflow-wrap: anywhere }
+@media (max-width: 480px) { .detailHead { grid-template-columns: 30% 1fr } .grid { gap: .5rem } }

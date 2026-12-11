@@ -1,13 +1,16 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Link, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation, useOutletContext } from 'react-router'
 import { IconActivity, IconDeviceGamepad2, IconHome, IconSearch, IconUser } from '@tabler/icons-react'
 import { corpusTabs, tabForPath } from './navigation'
+import type { useAccount } from '../features/account/AccountLayout'
 import type { TabPath } from './navigation'
 import styles from './layout.module.css'
 
 const icons = { '/inicio': IconHome, '/buscar': IconSearch, '/actividad': IconActivity, '/mis-juegos': IconDeviceGamepad2, '/perfil': IconUser }
 
-export function TabLayout({ enabled, floating = true }: { enabled: readonly TabPath[]; floating?: boolean }) {
+export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
+  const account = useOutletContext<ReturnType<typeof useAccount>>()
+  const floating = account.preferences.record?.values.floating_mobile_nav ?? true
   const { pathname, search, hash } = useLocation()
   const active = tabForPath(pathname)
   const lastLocation = useRef(new Map<TabPath, string>())
@@ -26,6 +29,6 @@ export function TabLayout({ enabled, floating = true }: { enabled: readonly TabP
         </Link>
       })}
     </nav>
-    <div className={styles.tabContent}><Outlet /></div>
+    <div className={styles.tabContent}><Outlet context={account} /></div>
   </>
 }

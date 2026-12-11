@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database'
 import { backendFetch } from '../platform/transport'
 import { legacyOwner } from './preferenceCache'
+import { CatalogResponse } from '../platform/catalogResponse'
 
 const url: string = import.meta.env.VITE_SUPABASE_URL
 export const redirectUrl: string = import.meta.env.VITE_APP_REDIRECT_URL
@@ -11,9 +12,15 @@ function readInitialOwner() {
   try { return sessionKey ? legacyOwner(localStorage, sessionKey) : null } catch { return null }
 }
 export const initialOwner = readInitialOwner()
-const client = configured ? createClient<Database>(url, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+const transport = configured ? backendFetch(url) : undefined
+const client = configured && transport ? createClient<Database>(url, import.meta.env.VITE_SUPABASE_ANON_KEY, {
   auth: { storageKey: sessionKey, flowType: 'pkce', detectSessionInUrl: false },
-  global: { fetch: backendFetch(url) },
+  global: { fetch: async (input, init) => {
+    const response = await transport(input, init)
+    const endpoint = input instanceof Request ? input.url : String(input)
+    return response.ok && endpoint.endsWith('/functions/v1/igdb-proxy') && response.headers.get('content-type')?.includes('application/json')
+      ? new CatalogResponse(response, init?.signal) : response
+  } },
 }) : null
 export function getBackend() {
   if (!client) throw new Error('Para conectar tu cuenta, configura las variables públicas de Supabase en .env.local.')

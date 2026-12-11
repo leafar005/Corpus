@@ -19,7 +19,7 @@ async function logout(page: Page) {
 
 test('el invitado guarda ajustes, créditos y guía permanente sin sesión', async ({ context, page }) => {
   const api = await mockSupabase(context)
-  await page.goto('/')
+  await page.goto('/cuenta')
   await expect(page.getByText('Modo invitado')).toBeVisible()
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click()
   await page.getByRole('combobox', { name: 'Tema', exact: true }).selectOption('dark')
