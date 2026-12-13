@@ -5,9 +5,10 @@ import { Link, NavLink, Outlet, useLocation, useOutletContext } from 'react-rout
 import { configured, getBackend } from '../../data/backend'
 import { tabForPath } from '../../app/navigation'
 import { useSettings } from './useSettings'
+import {refreshLibrary} from '../library/cache'
 import styles from './account.module.css'
 
-type Account = { user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string> }
+type Account = { user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
 export function useAccount() { return useOutletContext<Account>() }
 function AccountScope({ user }: { user: User | null }) {
   const id = user?.id
@@ -24,6 +25,7 @@ function AccountScope({ user }: { user: User | null }) {
     return client
   })
   const [online, setOnline] = useState<Set<string>>(new Set())
+  const [notice,notify]=useState('')
   const preferences = useSettings(id ?? 'guest')
   const values = preferences.record?.values
   const { pathname } = useLocation()
@@ -44,6 +46,12 @@ function AccountScope({ user }: { user: User | null }) {
     }
   }, [values])
   useEffect(() => () => { queries.clear() }, [queries])
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel('corpus.library')
+    channel.onmessage = () => { void refreshLibrary(queries) }
+    return () => channel.close()
+  }, [queries])
   useEffect(() => {
     if (!id) return
     let active = true
@@ -70,7 +78,8 @@ function AccountScope({ user }: { user: User | null }) {
       <nav aria-label="Cuenta y ajustes"><NavLink to="/cuenta" end>Cuenta</NavLink><NavLink to="/ajustes">Ajustes</NavLink><Link to="/design">Diseño</Link></nav>
     </div></header>
     <main id="contenido" tabIndex={-1} className={styles.main} data-product={Boolean(tabForPath(pathname))}>
-      <Outlet context={{ user, preferences, online } satisfies Account} />
+      {notice && <div role="status">{notice} <button type="button" onClick={()=>notify('')}>Cerrar aviso</button></div>}
+      <Outlet context={{ user, preferences, online,notify } satisfies Account} />
     </main>
   </QueryClientProvider>
 }

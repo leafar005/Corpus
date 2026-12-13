@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { getBackend } from '../../data/backend'
+import { useAccount } from '../account/AccountLayout'
+import { Art, Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
+import { parseGame, rows } from '../catalog/model'
+import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
+import { card, library, useLibraryAction } from './data'
+import { completed } from './profileModel'
+import s from './library.module.css'
+export function HallOfFame({ owner }: { owner: string }) {
+  const [slot, setSlot] = useState<number>()
+  const mine = useAccount().user?.id === owner
+  const tab = useCatalogTab()
+  const query = useRead('fame', [owner], async (signal) => {
+    const { data } = await getBackend()
+      .from('hall_of_fame')
+      .select('pin_order,game_id,games(' + card + ')')
+      .eq('user_id', owner)
+      .order('pin_order')
+      .abortSignal(signal)
+      .throwOnError()
+    return rows(data)
+  })
+  const lib = useRead('library', [owner], (signal) => library(owner, signal), slot !== undefined)
+  const action = useLibraryAction(owner)
+  return (
+    <section className={s.group}>
+      <h2>Salón de la Fama</h2>
+      <Read query={query}>
+        {(list) => (
+          <div className={s.fame}>
+            {[1, 2, 3, 4, 5].map((i) => {
+              const row = list.find((r) => r.pin_order === i)
+              const g = parseGame(row?.games)
+              return (
+                <div className={s.card} key={i}>
+                  <strong>Puesto {i}</strong>
+                  {g ? (
+                    <Link to={tab + '/' + g.id}>
+                      <Art src={g.cover} />
+                      {g.title}
+                    </Link>
+                  ) : (
+                    <span>Vacío</span>
+                  )}
+                  {mine && (
+                    <Button variant="outline" aria-label={'Editar puesto ' + i} onClick={() => setSlot(i)}>
+                      Editar
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Read>
+      {slot && (
+        <Dialog title={'Puesto ' + slot} onCancel={() => setSlot(undefined)}>
+          <Read query={lib}>
+            {(list) => (
+              <form
+                className={s.form}
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const game = Number(new FormData(e.currentTarget).get('game'))
+                  void action.run(
+                    async () => {
+                      const table = getBackend().from('hall_of_fame')
+                      if (game)
+                        await table
+                          .upsert(
+                            { user_id: owner, pin_order: slot, game_id: game },
+                            { onConflict: 'user_id,pin_order' },
+                          )
+                          .throwOnError()
+                      else await table.delete().eq('user_id', owner).eq('pin_order', slot).throwOnError()
+                    },
+                    () => setSlot(undefined),
+                  )
+                }}
+              >
+                <label>
+                  Juego terminado
+                  <select
+                    name="game"
+                    defaultValue={Number(query.data?.find((r) => r.pin_order === slot)?.game_id) || ''}
+                  >
+                    <option value="">Dejar vacío</option>
+                    {list
+                      .filter((row) => completed(row.status))
+                      .map((row) => parseGame(row.games))
+                      .map(
+                        (g) =>
+                          g && (
+                            <option key={g.id} value={g.id}>
+                              {g.title}
+                            </option>
+                          ),
+                      )}
+                  </select>
+                </label>
+                {action.issue && <p role="alert">{action.issue}</p>}
+                <Button type="submit" disabled={action.busy}>
+                  Guardar puesto
+                </Button>
+                <Button variant="outline" onClick={() => setSlot(undefined)}>
+                  Cancelar
+                </Button>
+              </form>
+            )}
+          </Read>
+        </Dialog>
+      )}
+    </section>
+  )
+}

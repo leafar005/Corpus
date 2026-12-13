@@ -1,10 +1,13 @@
 import { Link } from 'react-router'
+import {lazy,Suspense} from 'react'
 import { accents, modes } from '../design/appearance'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
 import type { Changes, Settings as Values } from '../../data/settingsModel'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from './AccountLayout'
 import styles from './account.module.css'
+
+const DebugClear=import.meta.env.DEV ? lazy(()=>import('../library/DebugClear')) : null
 
 function Sections({ values, group, save }: { values: Values; group: 'home_sections' | 'info_tab'; save: (patch: Changes) => void }) {
   const orderKey = `${group}_order` as const
@@ -62,6 +65,7 @@ export function Settings() {
       </section>
       <Sections group="home_sections" values={values} save={change} /><Sections group="info_tab" values={values} save={change} />
     </>}
+    {user && DebugClear && <Suspense fallback={null}><DebugClear owner={user.id}/></Suspense>}
     <div className={styles.links}><Link to="/design">Sistema de diseño</Link><Link to="/informacion">Acerca de Corpus</Link></div>
   </>
 }

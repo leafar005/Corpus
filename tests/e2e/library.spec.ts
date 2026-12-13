@@ -1,0 +1,360 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from './browser'
+import { libraryFixture, libraryState } from '../fixtures/library'
+import { first, second } from '../fixtures/supabase'
+import type { Page } from '@playwright/test'
+
+const icon = 'public/icons/Icon-192.png'
+const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+const closed = (page: Page) => expect(page.getByRole('dialog')).toHaveCount(0)
+async function manage(page: Page) {
+  await click(page, 'Registrar o editar partida')
+}
+async function accessible(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect(
+    (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map(
+      (v) => v.id,
+    ),
+  ).toEqual([])
+}
+test('partidas con fotos y compañeros, reintento, fechas y retirada de la última reseña', async ({
+  context,
+  page,
+  browser,
+}) => {
+  const state = await libraryFixture(context)
+  await page.goto('/mis-juegos/41')
+  await manage(page)
+  await click(page, 'Nueva reseña')
+  await page.getByLabel('Jugabilidad').fill('8')
+  await page.getByLabel('Narrativa').fill('10')
+  await page.getByLabel('Fecha de la reseña').fill('2023-08-12')
+  await page.getByLabel('Comentario').fill('Recorrido compartido')
+  const status = page.getByRole('combobox', { name: 'Estado', exact: true })
+  await status.selectOption('wishlist')
+  await expect(page.getByLabel('Comentario')).toBeHidden()
+  await status.selectOption('playing')
+  await expect(page.getByLabel('Comentario')).toHaveValue('Recorrido compartido')
+  await page.getByLabel('Luis').check()
+  await page.getByLabel('Horas jugadas').fill('12.5')
+  await page.getByLabel('Añadir fotos').setInputFiles(icon)
+  state.rejectReview = true
+  await click(page, 'Guardar reseña')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Guardado interrumpido')
+  expect(state.objects.size).toBe(0)
+  state.unlockNext = true
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  await expect(page.getByText('Logros desbloqueados · Primera partida')).toBeVisible()
+  const review = state.tables.reviews![0]!
+  expect(state.tables.reviews).toHaveLength(1)
+  expect(review).toMatchObject({
+    rating: 9,
+    comment: 'Recorrido compartido',
+    partner_ids: [second],
+    play_time_hours: 12.5,
+  })
+  const original = String(review.created_at)
+  expect(original.slice(0, 10)).toBe('2023-08-12')
+  expect(state.objects.size).toBe(1)
+  expect(state.tables.activity_feed).toHaveLength(1)
+  await manage(page)
+  await click(page, 'Editar reseña')
+  await page.getByLabel('Comentario').fill('Texto editado')
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  expect(review.created_at).toBe(original)
+  expect(state.tables.activity_feed).toHaveLength(1)
+  await manage(page)
+  await click(page, 'Editar reseña')
+  await page.getByRole('combobox', { name: 'Estado', exact: true }).selectOption('beaten')
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  expect(review.created_at).not.toBe(original)
+  expect(state.tables.activity_feed!.map((row) => [row.status, row.created_at])).toEqual([
+    ['playing', original],
+    ['beaten', review.created_at],
+  ])
+
+  const other = await browser.newContext({ baseURL: 'http://127.0.0.1:4173', serviceWorkers: 'block' })
+  try {
+    await other.route(/^https?:\/\/(?!127\.0\.0\.1:4173\/)/, (route) => route.abort())
+    await libraryFixture(other, second, state)
+    const visitor = await other.newPage()
+    await visitor.goto('/perfil/' + first + '?vista=resenas')
+    await expect(visitor.getByRole('heading', { name: 'Ana' })).toBeVisible()
+    await expect(visitor.getByRole('button', { name: 'Editar perfil' })).toHaveCount(0)
+    await visitor.getByRole('link', { name: 'Horizonte II' }).click()
+    await expect(visitor.getByText('Texto editado')).toBeVisible()
+    await expect(visitor.getByRole('link', { name: 'Editar esta reseña' })).toHaveCount(0)
+    await expect(visitor.getByAltText('Foto de la reseña')).toBeVisible()
+    await expect(visitor.getByRole('link', { name: 'Luis', exact: true })).toBeVisible()
+  } finally {
+    await other.close()
+  }
+
+  await manage(page)
+  await click(page, 'Nueva reseña')
+  await page.getByLabel('Comentario').fill('Segunda partida')
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  await manage(page)
+  await page.getByRole('button', { name: 'Eliminar reseña', exact: true }).first().click()
+  await click(page, 'Confirmar eliminación')
+  await closed(page)
+  expect(state.tables.reviews).toHaveLength(1)
+  expect(state.tables.user_games!.some((r) => r.game_id === 41 && r.user_id === first)).toBe(true)
+  await manage(page)
+  await click(page, 'Retirar de mi biblioteca')
+  await click(page, 'Confirmar eliminación')
+  await closed(page)
+  expect(state.tables.reviews).toHaveLength(0)
+  expect(state.tables.user_games!.filter((r) => r.game_id === 41).map((r) => r.user_id)).toEqual([second])
+  expect(state.objects.size).toBe(0)
+  expect(state.problems).toEqual([])
+})
+test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ context, page }) => {
+  const state = await libraryFixture(context)
+  state.tables.hall_of_fame!.push({ user_id: first, pin_order: 5, game_id: 41 })
+  state.tables.reviews!.push({
+    user_id: first,
+    id: '00000000-0000-4000-8000-000000000033',
+    game_id: 43,
+    status: 'beaten',
+    created_at: '2025-01-03',
+    played_until: '2024-12-01',
+    completion_type: '100_percent',
+  })
+  await page.goto('/perfil')
+  await click(page, 'Editar puesto 5')
+  await page.getByLabel('Juego terminado').selectOption('43')
+  await click(page, 'Guardar puesto')
+  await closed(page)
+  expect(state.tables.hall_of_fame![0]).toMatchObject({ user_id: first, pin_order: 5, game_id: 43 })
+  expect(state.tables.hall_of_fame).toHaveLength(1)
+  await click(page, 'Editar perfil')
+  await page.getByLabel('Nombre visible').fill('Ana Corpus')
+  await page.getByLabel('Biografía').fill('Coleccionista')
+  await page.getByLabel('Avatar', { exact: true }).setInputFiles(icon)
+  await page.getByLabel('Banner', { exact: true }).setInputFiles(icon)
+  state.failUpload = 2
+  await click(page, 'Guardar perfil')
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(state.objects.size).toBe(0)
+  await click(page, 'Guardar perfil')
+  await closed(page)
+  await expect(page.getByRole('heading', { name: 'Ana Corpus' })).toBeVisible()
+  const profile = state.tables.users![0]!
+  expect(profile.avatar_url).toContain('/avatars/' + first + '/')
+  expect(profile.banner_url).toContain('/banners/' + first + '/')
+  expect(state.objects.size).toBe(2)
+  expect(state.dimensions.get(String(profile.banner_url).split('/public/')[1]!)).toEqual([192, 64])
+  await click(page, 'Editar perfil')
+  await page.getByLabel('Avatar', { exact: true }).setInputFiles(icon)
+  await click(page, 'Guardar perfil')
+  await closed(page)
+  expect(state.objects.size).toBe(2)
+  await page.getByRole('link', { name: 'Diario', exact: true }).click()
+  await expect(page.getByLabel('Año del diario')).toBeVisible()
+  await page.getByLabel('Año del diario').selectOption('2024')
+  await expect(page.getByRole('link', { name: 'Final Fantasy VII' })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Secciones del perfil' })
+    .getByRole('link', { name: 'Juegos', exact: true })
+    .click()
+  await page.getByRole('combobox', { name: 'Estado' }).selectOption('completed')
+  await expect(page.getByRole('link', { name: /Final Fantasy VII/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Estadísticas', exact: true }).click()
+  await expect(page.getByText('Aventura', { exact: false }).first()).toBeVisible()
+  await page.goto('/perfil/logros/final_fantasy')
+  await expect(page.getByText(/Desbloqueado 2024-06-02/)).toBeVisible()
+  await expect(page.getByText('Progreso · 1 / 1')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Catálogo asociado' })).toBeVisible()
+  expect(state.problems).toEqual([])
+})
+for (const legacy of [false, true])
+  test(
+    'colecciones clasificadas, portada, orden y notas · ' + (legacy ? 'histórico' : 'actual'),
+    async ({ context, page }) => {
+      const state = await libraryFixture(context)
+      state.legacy = legacy
+      state.tables.user_games!.push({ user_id: first, game_id: 41, status: 'playing' })
+      await page.goto('/mis-juegos?vista=colecciones')
+      for (const name of ['Favoritos', 'Pendientes']) {
+        await click(page, 'Crear colección')
+        await page.getByLabel('Nombre de la colección').fill(name)
+        await page.getByLabel('Descripción').fill('Mi selección')
+        await page.getByLabel('Lista clasificada').check()
+        await click(page, 'Guardar colección')
+        await closed(page)
+      }
+      await click(page, 'Subir Pendientes')
+      await expect(page.getByRole('button', { name: 'Subir Pendientes' })).toBeDisabled()
+      await click(page, 'Favoritos')
+      for (const id of ['41', '43']) {
+        await page.getByLabel('Juego de la biblioteca').selectOption(id)
+        await click(page, 'Añadir a la colección')
+        await expect(page.getByLabel('Juego de la biblioteca').locator('option[value="' + id + '"]')).toHaveCount(0)
+      }
+      await page.getByRole('button', { name: 'Subir', exact: true }).last().click()
+      await expect(page.getByRole('link', { name: '1. Final Fantasy VII' })).toBeVisible()
+      await page.getByRole('button', { name: 'Editar nota' }).first().click()
+      await page.getByLabel('Nota del juego').fill('Mi primera edición')
+      await click(page, 'Guardar nota')
+      await expect(page.getByText('Mi primera edición')).toBeVisible()
+      await click(page, 'Editar colección')
+      await page.getByLabel('Nombre de la colección').fill('Mis favoritos')
+      await page.getByLabel('Portada').selectOption('43')
+      await click(page, 'Guardar colección')
+      await closed(page)
+      const row = state.tables.game_groups!.find((g) => g.name === 'Mis favoritos')
+      expect(row).toMatchObject({
+        cover_game_id: 43,
+        description: legacy ? '[#ranked#]\nMi selección' : 'Mi selección',
+      })
+      await click(page, 'Eliminar colección')
+      await click(page, 'Confirmar eliminación')
+      await closed(page)
+      expect(state.tables.game_group_items).toHaveLength(0)
+      expect(state.tables.game_groups).toHaveLength(1)
+      expect(state.problems).toEqual([])
+    },
+  )
+test('estantería por edición y selección en lote', async ({ context, page }) => {
+  const state = await libraryFixture(context)
+  state.tables.user_games!.push({ user_id: first, game_id: 41, status: 'playing' })
+  await page.goto('/mis-juegos?vista=estanteria')
+  for (const platform of ['PS2', 'PS3']) {
+    await click(page, 'Añadir juegos a la estantería')
+    await page.getByRole('checkbox', { name: 'Horizonte II' }).check()
+    if (platform === 'PS2') await page.getByLabel('Final Fantasy VII').check()
+    await page.getByRole('combobox', { name: 'Plataforma' }).selectOption(platform)
+    await click(page, 'Guardar estantería')
+    await closed(page)
+  }
+  expect(state.tables.user_game_platforms).toHaveLength(3)
+  await click(page, 'Horizonte II · PS2')
+  await page.getByRole('combobox', { name: 'Plataforma' }).selectOption('PS3')
+  await click(page, 'Guardar estantería')
+  await closed(page)
+  expect(state.tables.user_game_platforms).toHaveLength(2)
+  await click(page, 'Ver carátulas')
+  await click(page, 'Horizonte II · PS3')
+  await page.getByLabel('Retirar esta edición').check()
+  await click(page, 'Confirmar retirada')
+  await closed(page)
+  expect(state.tables.user_game_platforms).toHaveLength(1)
+})
+test('subida por lotes, compensación y limpieza tras confirmar cambios', async ({ context, page }) => {
+  const state = await libraryFixture(context)
+  await page.goto('/mis-juegos/41')
+  await manage(page)
+  await click(page, 'Nueva reseña')
+  const large = 'public/icons/Icon-512.png'
+  await page.getByLabel('Añadir fotos').setInputFiles([icon, large, icon, large])
+  state.failUpload = 2
+  await click(page, 'Guardar reseña')
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  expect(state.objects.size).toBe(0)
+  expect(state.tables.reviews).toHaveLength(0)
+  expect(state.uploads).toBe(3)
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  expect(state.peak).toBeLessThanOrEqual(3)
+  expect(state.objects.size).toBe(4)
+  const review = state.tables.reviews![0]!
+  const photos = review.image_urls as string[]
+  expect(photos.map((url) => state.dimensions.get(url.split('/public/')[1]!)?.[0])).toEqual([192, 512, 192, 512])
+  await manage(page)
+  await click(page, 'Editar reseña')
+  await click(page, 'Quitar foto 2')
+  state.failCleanup = true
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  await expect(page.getByText(/archivos antiguos pendientes/)).toBeVisible()
+  expect(review.image_urls).toHaveLength(3)
+  expect(state.tables.reviews).toHaveLength(1)
+})
+test('conserva una edición concurrente y avisa al autor del borrador', async ({ context, page }) => {
+  const state = await libraryFixture(context)
+  const review = {
+    user_id: first,
+    game_id: 41,
+    id: '00000000-0000-4000-8000-000000000033',
+    status: 'playing',
+    created_at: '2025-01-03',
+    comment: 'Texto inicial',
+  }
+  state.tables.reviews!.push(review)
+  await page.goto('/mis-juegos/41')
+  await manage(page)
+  await click(page, 'Editar reseña')
+  await page.getByLabel('Comentario').fill('Mi borrador')
+  review.comment = 'Cambio remoto'
+  await click(page, 'Guardar reseña')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('otra sesión')
+  expect(review.comment).toBe('Cambio remoto')
+  await expect(page.getByLabel('Comentario')).toHaveValue('Mi borrador')
+  await click(page, 'Cancelar')
+  await closed(page)
+  await manage(page)
+  await expect(page.getByText('Cambio remoto')).toBeVisible()
+})
+test('solo crea el perfil ausente del usuario autenticado', async ({ context, page }) => {
+  const state = await libraryFixture(context)
+  state.tables.users = []
+  await page.goto('/perfil/' + second)
+  await expect(page.getByRole('heading', { name: 'Perfil no disponible' })).toBeVisible()
+  expect(state.tables.users).toHaveLength(0)
+  await page.goto('/perfil')
+  await expect(page.getByText('@ana')).toBeVisible()
+  expect(state.tables.users).toHaveLength(1)
+  await click(page, 'Editar perfil')
+  await page.getByLabel('Nombre de usuario').fill('a!')
+  await click(page, 'Guardar perfil')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('3 a 30')
+  expect(state.tables.users[0]).toMatchObject({ id: first, username: 'ana' })
+  expect(state.problems).toEqual([])
+})
+test('biblioteca grande paginada, filtros y regreso con caché', async ({ context, page }, info) => {
+  const state = libraryState()
+  for (let i = 1000; i < 2200; i++) {
+    state.tables.games!.push({ igdb_id: i, title: 'Colección ' + i })
+    state.tables.user_games!.push({ user_id: first, game_id: i, status: i < 1200 ? 'beaten' : 'to_play' })
+  }
+  await libraryFixture(context, first, state)
+  await page.goto('/mis-juegos?vista=biblioteca')
+  await expect(page.getByText('1201 juegos', { exact: true })).toBeVisible()
+  expect(state.pages).toEqual([0, 500, 1000])
+  expect(await page.locator('a[href^="/mis-juegos/"]').count()).toBeLessThan(150)
+  await page.getByLabel('Filtrar por título').fill('2199')
+  await expect(page.getByRole('link', { name: /Colección 2199/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Estantería', exact: true }).click()
+  await expect(page.getByText('La estantería está vacía.')).toBeVisible()
+  const start = await page.evaluate(() => performance.now())
+  await page.getByRole('link', { name: 'Mi biblioteca' }).click()
+  await expect(page.getByText('1201 juegos', { exact: true })).toBeVisible()
+  const elapsed = Math.round((await page.evaluate(() => performance.now())) - start)
+  console.log(info.project.name + ' · regreso a 1.201 juegos: ' + elapsed + ' ms')
+  expect(state.pages).toEqual([0, 500, 1000])
+  await page.getByRole('navigation', { name: 'Pestañas de Corpus' }).getByRole('link', { name: 'Perfil' }).click()
+  await page.getByRole('link', { name: 'Logros', exact: true }).click()
+  await expect(page.getByText('Progreso · 1 / 1')).toBeVisible()
+  expect(state.pages).toEqual([0, 500, 1000])
+})
+test('perfil, formulario y estantería accesibles a 320 píxeles', async ({ context, page }) => {
+  await libraryFixture(context)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/perfil')
+  await expect(page.getByRole('heading', { name: 'Ana' })).toBeVisible()
+  await accessible(page)
+  await page.goto('/mis-juegos?vista=estanteria')
+  await expect(page.getByText('La estantería está vacía.')).toBeVisible()
+  await accessible(page)
+  await page.goto('/mis-juegos/41')
+  await manage(page)
+  await click(page, 'Nueva reseña')
+  await expect(page.getByLabel('Luis')).toBeVisible()
+  await accessible(page)
+})

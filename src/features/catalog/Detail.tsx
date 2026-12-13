@@ -11,6 +11,10 @@ import { DetailInfo, GroupLink } from './DetailInfo'
 import { filterOptions } from './filterOptions'
 import { bundleGame, gameId, httpUrl, localizedUrl, object, parseGame, statusLabels, str } from './model'
 import { loadBundle } from './homeRepository'
+import { lazy, Suspense } from 'react'
+import { uuid } from '../library/profileModel'
+const ReviewEditor=lazy(async()=>({default:(await import('../library/ReviewEditor')).ReviewEditor}))
+const PublicProfile=lazy(async()=>({default:(await import('../library/Profile')).Profile}))
 import type { Game, Row } from './model'
 import { detailFields } from './queries'
 import s from './catalog.module.css'
@@ -68,13 +72,16 @@ function Related({ game }: { game:Game }) {
     }) : <p>No hay juegos relacionados.</p>}</Read> : <p>No hay juegos relacionados.</p>}</section>
 }
 function Reviews({ list }: { list:Row[] }) {
+  const tab=useCatalogTab()
   return list.length ? <ul className={s.notes}>{list.map(row=><li key={String(row.id)}><strong>{str(row.stash_user_display_name) || str(row.platform)}</strong>
     <p>{printedDate(str(row.stash_created_at) || str(row.created_at))}{row.rating != null && ' · '+String(row.rating)+'/10'}</p><p className={s.copy}>{str(row.comment)}</p>
+    {!row.stash_created_at && !row.stash_user_display_name && uuid.test(str(row.id)) && <Link to={tab+'/resena/'+row.id}>Ver reseña</Link>}
     {Array.isArray(row.image_urls) && <div className={s.gallery}>{row.image_urls.map(httpUrl).filter(Boolean).map(url=><Art key={url} src={url} alt="Imagen de la reseña" />)}</div>}
   </li>)}</ul> : <p>No hay reseñas.</p>
 }
 function Community({ game }: { game:Game }) {
   const owner = useAccount().user?.id
+  const tab=useCatalogTab()
   const stash = useRead('stash-reviews',[game.id],signal=>stashReviews(game.id,signal),Boolean(owner) && game.id>0)
   const own = useRead('own-reviews',[game.id,owner],signal=>ownReviews(game.id,owner!,signal),Boolean(owner))
   const friends = useRead('friends-game',[game.id,owner],signal=>friendsWithGame(game.id,owner!,signal),Boolean(owner))
@@ -83,7 +90,8 @@ function Community({ game }: { game:Game }) {
     <section className={s.section}><h2>Mis reseñas</h2><Read query={own}>{list=><Reviews list={list}/>}</Read></section>
     <section className={s.section}><h2>Quién lo tiene</h2><Read query={friends}>{list=>list.length ? <ul>{list.map(row=>{
       const profile = object(row.users)
-      return <li key={str(profile.id)}>{str(profile.display_name) || str(profile.username)} · {statusLabels[str(row.status)] || str(row.status)}</li>
+      const name=str(profile.display_name) || str(profile.username)
+      return <li key={str(profile.id)}>{uuid.test(str(profile.id))?<Link to={tab+'/'+profile.id}>{name}</Link>:name} · {statusLabels[str(row.status)] || str(row.status)}</li>
     })}</ul> : <p>Ningún amigo lo tiene.</p>}</Read></section>
   </div>
 }
@@ -106,6 +114,7 @@ function Sheet({ game }: { game:Game }) {
     <div className={s.row}>{game.developer.name && <span>Estudio · <GroupLink item={game.developer} kind="estudio" /></span>}
     {game.publisher.name && <span>Distribuidora · <GroupLink item={game.publisher} kind="editor" /></span>}</div>
     <Link to={'/buscar/seleccionar?pestana='+encodeURIComponent(tab)+'&origen='+game.id}>Seleccionar otro juego</Link>
+    <Suspense fallback={null}><ReviewEditor game={game}/></Suspense>
   </div></div><nav className={s.switcher} aria-label="Secciones de la ficha">{Object.entries(sections).map(([id,label])=><Link key={id}
     aria-current={id===view ? 'page':undefined} preventScrollReset to={panel(id)}>{label}</Link>)}</nav>
     {view==='informacion' ? <DetailInfo game={game} /> : view==='medios' ? <Media game={game} /> : view==='enlaces' ? <Links game={game} />
@@ -133,6 +142,7 @@ function LoadGame({ id }: { id:number }) {
 }
 export function Detail() {
   const {id} = useParams()
+  if(id && uuid.test(id)) return <Suspense fallback={<p role="status">Cargando perfil…</p>}><PublicProfile key={id} target={id}/></Suspense>
   const valid = id && /^-?\d+$/.test(id) && gameId(id)
   return valid ? <LoadGame key={valid} id={valid} /> : <h1>Página no disponible</h1>
 }

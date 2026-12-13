@@ -3,7 +3,7 @@ import type { RouteObject } from 'react-router'
 import { bundleDestination, tabForPath } from './navigation'
 import type { TabPath } from './navigation'
 import { TabLayout } from './TabLayout'
-import { bundleRoute, catalogRoutes, gameRoute } from '../features/catalog/routes'
+import { bundleRoute, catalogRoutes, gameRoute, profileChildren } from '../features/catalog/routes'
 import { guideSections } from '../features/design/sections'
 
 function Shell() {
@@ -56,7 +56,7 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
           ...(['/perfil', '/actividad', '/mis-juegos'] as const).filter(path => !features[path]).map(path => ({
             path, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).PrivateEntry }),
           })),
-          ...(['/perfil', '/actividad', '/mis-juegos'] as const).filter(path => !features[path]).map(path => ({ path, children: [gameRoute, bundleRoute] })),
+          ...(['/perfil', '/actividad', '/mis-juegos'] as const).filter(path => !features[path]).map(path => ({ path, children: [...profileChildren,gameRoute, bundleRoute] })),
           { element: <TabLayout enabled={enabled} />, children: enabled.map(path => ({ path: path.slice(1), children: features[path] })) },
           { path: 'cuenta', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountHome }) },
           ...['entrar', 'registro', 'recuperar', 'contrasena', 'correo'].map(form => ({

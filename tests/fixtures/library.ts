@@ -1,0 +1,251 @@
+import type { BrowserContext } from '@playwright/test'
+import { catalogFixture } from './catalog'
+import { first, second, sessionFor } from './supabase'
+import type { Row } from '../../src/features/catalog/model'
+import { randomUUID } from 'node:crypto'
+
+const date = '2024-06-02T12:00:00Z'
+export function libraryState() {
+  const tables: Record<string, Row[]> = {
+    games: [
+      { igdb_id: 41, title: 'Horizonte II' },
+      { igdb_id: 43, title: 'Final Fantasy VII' },
+    ].map((g) => ({
+      ...g,
+      genres: ['Aventura', 'Indie'],
+      platforms: ['PC'],
+      release_date: '2020-01-01',
+      game_type: 0,
+      metacritic_score: 86,
+      metacritic_updated_at: new Date().toISOString(),
+    })),
+    users: [
+      { id: first, username: 'ana', display_name: 'Ana', xp: 300 },
+      { id: second, username: 'luis', display_name: 'Luis', xp: 50 },
+    ],
+    v_friend_pairs: [
+      { user_id: first, friend_id: second },
+      { user_id: second, friend_id: first },
+    ],
+    user_games: [
+      { user_id: first, game_id: 43, status: 'beaten', rating: 8, play_time_hours: 16, last_played_at: date },
+      { user_id: second, game_id: 41, status: 'playing' },
+    ].map((row) => ({ ...row, updated_at: date })),
+    achievements: [
+      {
+        id: 'final_fantasy_1',
+        name: 'Final Fantasy 1',
+        description: 'Termina un juego.',
+        rarity: 'rare',
+        xp_reward: 50,
+        saga_target: 1,
+      },
+    ],
+    user_achievements: [{ user_id: first, achievement_id: 'final_fantasy_1', unlocked_at: date }],
+    user_game_platforms: [],
+    reviews: [],
+    review_comments: [],
+    activity_feed: [],
+    game_groups: [],
+    game_group_items: [],
+    hall_of_fame: [],
+  }
+  return {
+    tables,
+    legacy: false,
+    rejectReview: false,
+    failUpload: 0,
+    uploads: 0,
+    objects: new Set<string>(),
+    dimensions: new Map<string, number[]>(),
+    uploading: 0,
+    peak: 0,
+    unlockNext: false,
+    failCleanup: false,
+    pages: [] as number[],
+    problems: [] as string[],
+  }
+}
+export async function libraryFixture(context: BrowserContext, owner = first, state = libraryState()) {
+  await catalogFixture(context)
+  await context.addInitScript((session) => {
+    if (!localStorage.getItem('sb-supabase-auth-token'))
+      localStorage.setItem('sb-supabase-auth-token', JSON.stringify(session))
+  }, sessionFor(owner))
+  // WebKit omite los binarios multipart al interceptar la petición. Observamos el Blob del SDK.
+  await context.exposeFunction('recordImageSize', (key: string, width: number, height: number) => {
+    state.dimensions.set(key, [width, height])
+  })
+  await context.addInitScript(() => {
+    const fetch = globalThis.fetch.bind(globalThis)
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href)
+      const prefix = '/storage/v1/object/'
+      if (url.pathname.startsWith(prefix) && init?.body instanceof FormData) {
+        for (const entry of init.body.values()) {
+          if (!(entry instanceof Blob) || entry.type !== 'image/png') continue
+          const data = new DataView(await entry.slice(0, 24).arrayBuffer())
+          if (data.getUint32(0) !== 0x89504e47) throw new Error('PNG inválido')
+          const target = window as Window & {
+            recordImageSize?: (key: string, w: number, h: number) => Promise<void>
+          }
+          await target.recordImageSize?.(
+            decodeURIComponent(url.pathname.slice(prefix.length)),
+            data.getUint32(16),
+            data.getUint32(20),
+          )
+        }
+      }
+      return fetch(input, init)
+    }
+  })
+  await context.route(/^https:\/\/supabase\.corpus\.test\/storage\/v1\/object\//, async (route) => {
+    const req = route.request()
+    const key = decodeURIComponent(new URL(req.url()).pathname.split('/object/')[1]!)
+    if (req.method() === 'GET')
+      return route.fulfill({ path: 'public/icons/Icon-192.png', contentType: 'image/png' })
+    if (req.method() === 'DELETE') {
+      if (state.failCleanup) return route.fulfill({ status: 400, json: { message: 'No disponible' } })
+      for (const path of req.postDataJSON().prefixes) state.objects.delete(key + '/' + path)
+    } else {
+      state.uploads++
+      if (state.failUpload === state.uploads)
+        return route.fulfill({ status: 400, json: { message: 'Error de subida simulado' } })
+      state.uploading++
+      state.peak = Math.max(state.peak, state.uploading)
+      await new Promise((resolve) => setTimeout(resolve, state.uploads % 2 === 1 ? 80 : 10))
+      state.uploading--
+      state.objects.add(key)
+    }
+    await route.fulfill({ json: { Key: key } })
+  })
+  const { tables } = state
+  await context.route(/^https:\/\/supabase\.corpus\.test\/rest\/v1\//, async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      p = url.searchParams
+    const name = url.pathname.split('/').at(-1)!,
+      table = tables[name]
+    if (!table) return route.fallback()
+    const method = req.method(),
+      body = req.postDataJSON()
+    const respond = (json: unknown, status = 200) => route.fulfill({ status, json })
+    if (
+      name === 'game_groups' &&
+      state.legacy &&
+      (p.get('select')?.includes('is_ranked') || body?.is_ranked !== undefined)
+    )
+      return respond({ message: 'column is_ranked does not exist', code: '42703' }, 400)
+    if (name === 'reviews' && state.rejectReview && ['PATCH', 'POST'].includes(method)) {
+      state.rejectReview = false
+      return respond({ message: 'Guardado interrumpido' }, 400)
+    }
+    const selected = table.filter((row) =>
+      [...p.entries()].every(([k, v]) => {
+        if (v.startsWith('eq.')) return String(row[k]) === v.slice(3)
+        if (v.startsWith('in.(')) return v.slice(4, -1).split(',').includes(String(row[k]))
+        return true
+      }),
+    )
+    let result = selected
+    if (method === 'GET') {
+      for (const part of (p.get('order') ?? '').split(',').reverse()) {
+        if (!part) continue
+        const [key, direction] = part.split('.')
+        result.sort(
+          (a, b) =>
+            String(a[key!] ?? '').localeCompare(String(b[key!] ?? ''), 'en', { numeric: true }) *
+            (direction === 'desc' ? -1 : 1),
+        )
+      }
+      const offset = Number(p.get('offset')) || 0
+      if (name === 'user_games' && p.has('limit')) state.pages.push(offset)
+      result = result.slice(offset, offset + Number(p.get('limit') ?? 1000))
+      const join = (row: Row) => ({
+        ...row,
+        games: tables.games!.find((g) => g.igdb_id === row.game_id),
+        users: tables.users!.find((u) => u.id === row.user_id),
+      })
+      result = result.map((row) =>
+        name === 'game_groups'
+          ? { ...row, game_group_items: tables.game_group_items!.filter((i) => i.group_id === row.id).map(join) }
+          : join(row),
+      )
+    } else {
+      const jwt = req.headers().authorization?.split('.')[1]
+      const account = jwt && JSON.parse(Buffer.from(jwt, 'base64url').toString()).sub
+      const payload: Row[] = method === 'POST' ? (Array.isArray(body) ? body : [body]) : selected
+      const rowOwner = (r: Row) =>
+        name === 'users'
+          ? r.id
+          : name === 'game_group_items'
+            ? tables.game_groups!.find((g) => g.id === r.group_id)?.user_id
+            : r.user_id
+      if (!account || (name !== 'games' && payload.some((r) => rowOwner(r) !== account))) {
+        state.problems.push(name)
+        return respond({ message: 'Cuenta incorrecta' }, 403)
+      }
+      if (method === 'POST') {
+        const keys = (p.get('on_conflict') ?? 'id').split(',')
+        result = payload.map((r) => {
+          const duplicate = table.find((old) => keys.every((k) => r[k] != null && old[k] === r[k]))
+          if (duplicate) {
+            if (!req.headers().prefer?.includes('ignore-duplicates')) Object.assign(duplicate, r)
+            return duplicate
+          }
+          const row = { id: randomUUID(), created_at: new Date().toISOString(), ...r }
+          table.push(row)
+          return row
+        })
+      } else if (method === 'PATCH') selected.forEach((r) => Object.assign(r, body))
+      else if (method === 'DELETE') {
+        tables[name] = table.filter((r) => !selected.includes(r))
+        if (name === 'game_groups')
+          tables.game_group_items = tables.game_group_items!.filter(
+            (r) => !selected.some((g) => g.id === r.group_id),
+          )
+        if (name === 'reviews')
+          tables.activity_feed = tables.activity_feed!.filter(
+            (r) => !selected.some((rev) => rev.id === r.review_id),
+          )
+      }
+      if (name === 'reviews' && method !== 'DELETE')
+        for (const r of result) {
+          r.updated_at = new Date().toISOString()
+          const lib = tables.user_games!.find((g) => g.game_id === r.game_id && g.user_id === r.user_id)
+          const game = {
+            user_id: r.user_id,
+            game_id: r.game_id,
+            status: r.status,
+            rating: r.rating,
+            updated_at: r.updated_at,
+          }
+          if (lib?.status !== r.status)
+            tables.activity_feed!.push({
+              ...game,
+              action_type: 'status_change',
+              created_at: r.created_at,
+              review_id: r.id,
+              post_id: randomUUID(),
+            })
+          if (lib) Object.assign(lib, game)
+          else tables.user_games!.push(game)
+          if (state.unlockNext) {
+            state.unlockNext = false
+            tables.achievements!.push({ id: 'first_run', name: 'Primera partida', xp_reward: 10 })
+            tables.user_achievements!.push({
+              user_id: r.user_id,
+              achievement_id: 'first_run',
+              unlocked_at: r.updated_at,
+            })
+          }
+        }
+    }
+    if (req.headers().accept?.includes('vnd.pgrst.object')) {
+      if (result.length !== 1) return respond({ code: 'PGRST116', message: 'La fila ha cambiado' }, 406)
+      return respond(result[0])
+    }
+    return respond(result, method === 'POST' ? 201 : 200)
+  })
+  return state
+}

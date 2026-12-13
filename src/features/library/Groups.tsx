@@ -1,0 +1,331 @@
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { getBackend } from '../../data/backend'
+import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
+import { useAccount } from '../account/AccountLayout'
+import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
+import { parseGame, str } from '../catalog/model'
+import { library, useLibraryAction } from './data'
+import { changeGroupItem, groups, reorderGroups, reorderItems, storeGroup } from './collections'
+import type { Group } from './collections'
+import s from './library.module.css'
+
+export function Groups({ owner }: { owner: string }) {
+  const mine = useAccount().user?.id === owner
+  const tab = useCatalogTab()
+  const query = useRead('groups', [owner], (signal) => groups(owner, signal))
+  const [params, update] = useSearchParams()
+  const current = query.data?.find((group) => group.id === params.get('coleccion'))
+  const [form, setForm] = useState<Group | null>()
+  const [newId, setNewId] = useState('')
+  const [editItem, setEditItem] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const action = useLibraryAction(owner)
+  const choices = useRead('library', [owner], (signal) => library(owner, signal), mine && Boolean(current))
+  const db = getBackend
+  function select(id?: string) {
+    const next = new URLSearchParams(params)
+    if (id) next.set('coleccion', id)
+    else next.delete('coleccion')
+    update(next)
+    setConfirm('')
+    setEditItem('')
+  }
+  return (
+    <section className={s.group}>
+      <h2>{current?.name ?? 'Colecciones'}</h2>
+      {action.issue && <p role="alert">{action.issue}</p>}
+      <Read query={query}>
+        {(list) => {
+          if (!current)
+            return (
+              <>
+                {mine && (
+                  <div>
+                    <Button
+                      onClick={() => {
+                        setNewId(crypto.randomUUID())
+                        setForm(null)
+                      }}
+                    >
+                      Crear colección
+                    </Button>
+                  </div>
+                )}
+                {list.length === 0 && <p>Todavía no hay colecciones.</p>}
+                <ol className={s.list}>
+                  {list.map((g, i) => {
+                    const cover = parseGame((g.items.find((item) => item.game_id === g.cover) ?? g.items[0])?.games)
+                    return (
+                      <li key={g.id} className={s.card}>
+                        {cover?.cover && <img width="80" src={cover.cover} alt="" loading="lazy" />}
+                        <button type="button" onClick={() => select(g.id)}>
+                          {g.name}
+                        </button>
+                        <p>{g.description}</p>
+                        <small>
+                          {g.ranked ? 'Lista clasificada · ' : ''}
+                          {g.items.length} juegos
+                        </small>
+                        {mine && (
+                          <div className={s.row}>
+                            <Button
+                              variant="outline"
+                              aria-label={'Subir ' + g.name}
+                              disabled={i === 0 || action.busy}
+                              onClick={() => void action.run(() => reorderGroups(owner, list, i, -1))}
+                            >
+                              Subir
+                            </Button>
+                            <Button
+                              variant="outline"
+                              aria-label={'Bajar ' + g.name}
+                              disabled={i === list.length - 1 || action.busy}
+                              onClick={() => void action.run(() => reorderGroups(owner, list, i, 1))}
+                            >
+                              Bajar
+                            </Button>
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+              </>
+            )
+          return (
+            <>
+              <div className={s.row}>
+                <Button variant="outline" onClick={() => select()}>
+                  Todas las colecciones
+                </Button>
+                {mine && (
+                  <>
+                    <Button onClick={() => setForm(current)}>Editar colección</Button>
+                    <Button variant="outline" onClick={() => setConfirm(current.id)}>
+                      Eliminar colección
+                    </Button>
+                  </>
+                )}
+              </div>
+              <p>{current.description}</p>
+              {mine && (
+                <Read query={choices}>
+                  {(options) => (
+                    <form
+                      className={s.fields}
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const game = Number(new FormData(e.currentTarget).get('game'))
+                        void action.run(() =>
+                          changeGroupItem(owner, current.id, () =>
+                            db()
+                              .from('game_group_items')
+                              .upsert(
+                                {
+                                  group_id: current.id,
+                                  game_id: game,
+                                  sort_order:
+                                    1 + Math.max(-1, ...current.items.map((item) => Number(item.sort_order))),
+                                },
+                                { onConflict: 'group_id,game_id', ignoreDuplicates: true },
+                              )
+                              .throwOnError(),
+                          ),
+                        )
+                      }}
+                    >
+                      <label>
+                        Juego de la biblioteca
+                        <select name="game" defaultValue="" required>
+                          <option value="">Selecciona un juego</option>
+                          {options
+                            .map((row) => parseGame(row.games))
+                            .filter((g) => g && !current.items.some((item) => item.game_id === g.id))
+                            .map(
+                              (g) =>
+                                g && (
+                                  <option key={g.id} value={g.id}>
+                                    {g.title}
+                                  </option>
+                                ),
+                            )}
+                        </select>
+                      </label>
+                      <Button type="submit" disabled={action.busy}>
+                        Añadir a la colección
+                      </Button>
+                    </form>
+                  )}
+                </Read>
+              )}
+              <ol className={s.list}>
+                {current.items.map((row, i) => {
+                  const game = parseGame(row.games)
+                  const itemId = str(row.id)
+                  return (
+                    <li key={itemId} className={s.card}>
+                      <Link to={tab + '/' + row.game_id}>
+                        {current.ranked && i + 1 + '. '}
+                        {game?.title || 'Ver juego'}
+                      </Link>
+                      {mine && editItem === itemId ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            const note = str(new FormData(e.currentTarget).get('note')) || null
+                            void action.run(
+                              () =>
+                                changeGroupItem(owner, current.id, () =>
+                                  db()
+                                    .from('game_group_items')
+                                    .update({ note })
+                                    .eq('id', itemId)
+                                    .eq('group_id', current.id)
+                                    .throwOnError(),
+                                ),
+                              () => setEditItem(''),
+                            )
+                          }}
+                        >
+                          <label>
+                            Nota del juego
+                            <textarea name="note" defaultValue={str(row.note)} />
+                          </label>
+                          <Button type="submit" disabled={action.busy}>
+                            Guardar nota
+                          </Button>
+                        </form>
+                      ) : (
+                        <p>{str(row.note)}</p>
+                      )}
+                      {mine && (
+                        <div className={s.row}>
+                          <Button
+                            variant="outline"
+                            disabled={action.busy || i === 0}
+                            onClick={() => void action.run(() => reorderItems(owner, current, i, -1))}
+                          >
+                            Subir
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={action.busy || i === current.items.length - 1}
+                            onClick={() => void action.run(() => reorderItems(owner, current, i, 1))}
+                          >
+                            Bajar
+                          </Button>
+                          <Button variant="outline" onClick={() => setEditItem(itemId)}>
+                            Editar nota
+                          </Button>
+                          <Button variant="outline" onClick={() => setConfirm(itemId)}>
+                            Quitar juego
+                          </Button>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ol>
+            </>
+          )
+        }}
+      </Read>
+      {form !== undefined && (
+        <Dialog title={form ? 'Editar colección' : 'Crear colección'} onCancel={() => setForm(undefined)}>
+          <form
+            className={s.form}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const fields = new FormData(e.currentTarget)
+              void action.run(
+                () =>
+                  storeGroup(
+                    owner,
+                    form?.id ?? newId,
+                    str(fields.get('name')),
+                    str(fields.get('description')),
+                    fields.has('ranked'),
+                    Number(fields.get('cover')) || null,
+                    Math.max(-1, ...(query.data ?? []).map((g) => g.order)) + 1,
+                    Boolean(form),
+                  ),
+                () => setForm(undefined),
+              )
+            }}
+          >
+            <label>
+              Nombre de la colección
+              <input required maxLength={100} name="name" defaultValue={form?.name} />
+            </label>
+            <label>
+              Descripción
+              <textarea name="description" defaultValue={form?.description} />
+            </label>
+            <label>
+              <input type="checkbox" name="ranked" defaultChecked={form?.ranked} /> Lista clasificada
+            </label>
+            {form && (
+              <label>
+                Portada
+                <select name="cover" defaultValue={form.cover ?? ''}>
+                  <option value="">Primer juego</option>
+                  {form.items.map((item) => (
+                    <option key={str(item.id)} value={Number(item.game_id)}>
+                      {parseGame(item.games)?.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {action.issue && <p role="alert">{action.issue}</p>}
+            <Button type="submit" disabled={action.busy}>
+              Guardar colección
+            </Button>
+            <Button variant="outline" onClick={() => setForm(undefined)}>
+              Cancelar
+            </Button>
+          </form>
+        </Dialog>
+      )}
+      {confirm && current && (
+        <Dialog
+          title={confirm === current.id ? 'Eliminar colección' : 'Quitar juego de la colección'}
+          onCancel={() => setConfirm('')}
+        >
+          <Button
+            variant="danger"
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(
+                async () => {
+                  if (confirm === current.id)
+                    await db().from('game_groups').delete().eq('id', current.id).eq('user_id', owner).throwOnError()
+                  else
+                    await changeGroupItem(owner, current.id, () =>
+                      db()
+                        .from('game_group_items')
+                        .delete()
+                        .eq('id', confirm)
+                        .eq('group_id', current.id)
+                        .throwOnError(),
+                    )
+                },
+                () => {
+                  if (confirm === current.id) select()
+                  setConfirm('')
+                },
+              )
+            }
+          >
+            Confirmar eliminación
+          </Button>
+          <Button variant="outline" onClick={() => setConfirm('')}>
+            Cancelar
+          </Button>
+        </Dialog>
+      )}
+    </section>
+  )
+}

@@ -57,7 +57,7 @@ export async function ownReviews(id: number, owner: string, signal: AbortSignal)
     .eq('user_id',owner).eq('game_id',id).order('created_at',{ascending:false}).limit(200).abortSignal(signal).throwOnError()
   return rows(data)
 }
-export async function friendsWithGame(id: number, owner: string, signal: AbortSignal) {
+export async function friendIds(owner: string, signal: AbortSignal) {
   const db = getBackend()
   const pairs = await db.from('v_friend_pairs').select('friend_id').eq('user_id',owner).limit(1000).abortSignal(signal)
   let ids = (pairs.data ?? []).map(r=>r.friend_id)
@@ -69,8 +69,12 @@ export async function friendsWithGame(id: number, owner: string, signal: AbortSi
     ])
     ids = [...new Set([...sent.data.map(r=>r.addressee_id), ...received.data.map(r=>r.requester_id)])]
   }
+  return ids
+}
+export async function friendsWithGame(id: number, owner: string, signal: AbortSignal) {
+  const ids = await friendIds(owner,signal)
   if (!ids.length) return []
-  const { data } = await db.from('user_games').select('status,rating,users!user_games_user_id_fkey(id,username,display_name,avatar_url)')
+  const { data } = await getBackend().from('user_games').select('status,rating,users!user_games_user_id_fkey(id,username,display_name,avatar_url)')
     .eq('game_id',id).in('user_id',ids).limit(500).abortSignal(signal).throwOnError()
   return rows(data).filter(row => row.status !== 'wishlist' && row.status !== 'abandoned')
 }

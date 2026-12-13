@@ -1,0 +1,327 @@
+import { useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { getBackend } from '../../data/backend'
+import { useAccount } from '../account/AccountLayout'
+import { PrivateEntry } from '../account/AccountPages'
+import { Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
+import { httpUrl, names, number, parseGame, str, statusLabels } from '../catalog/model'
+import type { Row } from '../catalog/model'
+import { Button } from '../../ui/Primitives'
+import { library, reviews, readProfile, friends } from './data'
+import { completionTypes, effectiveRating, journalDate, statusOf, subratings } from './reviewModel'
+import { LibraryGrid } from './Library'
+import { ProfileEdit } from './ProfileEdit'
+import { Stats } from './Stats'
+import { Groups } from './Groups'
+import { Shelf } from './Shelf'
+import { AwardList } from './Achievements'
+import { HallOfFame } from './HallOfFame'
+import { levelProgress, uuid } from './profileModel'
+import s from './library.module.css'
+
+function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
+  const [year, setYear] = useState(''),
+    [needle, setNeedle] = useState(''),
+    [limit, setLimit] = useState(30)
+  const tab = useCatalogTab()
+  const records = entries.filter((row) =>
+    diary ? ['playing', 'beaten', 'completed'].includes(statusOf(row.status) ?? '') : Boolean(str(row.comment)),
+  )
+  const years = [...new Set(records.map((row) => journalDate(row).slice(0, 4)).filter(Boolean))].sort().reverse()
+  const filtered = records.filter(
+    (row) =>
+      (!diary || journalDate(row).startsWith(year)) &&
+      parseGame(row.games)?.title.toLowerCase().includes(needle.toLowerCase()),
+  )
+  if (diary) filtered.sort((a, b) => journalDate(b).localeCompare(journalDate(a)))
+  return (
+    <section className={s.group}>
+      <h2>{diary ? 'Diario' : 'Reseñas'}</h2>
+      <div className={s.fields}>
+        <label>
+          Buscar juego
+          <input
+            type="search"
+            value={needle}
+            onChange={(e) => {
+              setNeedle(e.target.value)
+              setLimit(30)
+            }}
+          />
+        </label>
+        {diary && (
+          <label>
+            Año del diario
+            <select
+              value={year}
+              onChange={(e) => {
+                setYear(e.target.value)
+                setLimit(30)
+              }}
+            >
+              <option value="">Todos</option>
+              {years.map((y) => (
+                <option key={y}>{y}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {!filtered.length && <p>No hay registros para esta selección.</p>}
+      {filtered.slice(0, limit).map((row) => (
+        <article key={str(row.id)} className={s.card}>
+          <h3>
+            <Link to={tab + '/resena/' + row.id}>{parseGame(row.games)?.title ?? 'Ver reseña'}</Link>
+          </h3>
+          <p>
+            {printedDate(diary ? journalDate(row) : str(row.created_at))} · {statusLabels[str(row.status)]}
+            {effectiveRating(row) != null &&
+              ' · ' + effectiveRating(row)?.toLocaleString('es-ES', { maximumFractionDigits: 2 }) + '/10'}
+          </p>
+          <p>{str(row.comment)}</p>
+        </article>
+      ))}
+      {filtered.length > limit && <Button onClick={() => setLimit(limit + 30)}>Mostrar más</Button>}
+    </section>
+  )
+}
+export function Profile({ target }: { target?: string }) {
+  const { user, online } = useAccount()
+  const tab = useCatalogTab()
+  const owner = target ?? user?.id
+  const mine = owner === user?.id
+  const [params] = useSearchParams()
+  const sections = {
+    resumen: 'Resumen',
+    juegos: 'Juegos',
+    resenas: 'Reseñas',
+    diario: 'Diario',
+    estadisticas: 'Estadísticas',
+    estanteria: 'Estantería',
+    colecciones: 'Colecciones',
+    amigos: 'Amigos',
+    logros: 'Logros',
+  }
+  const requested = params.get('vista') ?? ''
+  const view = Object.hasOwn(sections, requested) ? requested : 'resumen'
+  const [edit, setEdit] = useState(false)
+  const valid = Boolean(owner && uuid.test(owner))
+  const profile = useRead('profile', [owner], (signal) => readProfile(owner!, mine, signal), valid)
+  const lib = useRead(
+    'library',
+    [owner],
+    (signal) => library(owner!, signal),
+    valid && ['resumen', 'juegos', 'estadisticas'].includes(view),
+  )
+  const entries = useRead(
+    'profile-reviews',
+    [owner],
+    (signal) => reviews(owner!, signal),
+    valid && ['diario', 'resenas', 'estadisticas'].includes(view),
+  )
+  const people = useRead('friend-list', [owner], (signal) => friends(owner!, signal), valid && view === 'amigos')
+  if (!owner) return <PrivateEntry />
+  if (!valid) return <h1>Perfil no disponible</h1>
+  return (
+    <Read query={profile}>
+      {(person) => {
+        if (!person) return <h1>Perfil no disponible</h1>
+        const xp = Number(person.xp) || 0
+        const progress = levelProgress(xp)
+        return (
+          <article className={s.page}>
+            <header className={s.profile}>
+              {httpUrl(person.banner_url) && <img className={s.banner} src={httpUrl(person.banner_url)} alt="" />}
+              <div className={s.identity}>
+                {httpUrl(person.avatar_url) ? (
+                  <img className={s.avatar} src={httpUrl(person.avatar_url)} alt="" />
+                ) : (
+                  <span className={s.avatar} aria-hidden="true">
+                    {(person.display_name || person.username).slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <div>
+                  <h1>{person.display_name || person.username}</h1>
+                  <div className={s.row}>
+                    <span>@{person.username}</span>
+                    {online.has(owner) && <small className={s.online}>En línea</small>}
+                  </div>
+                </div>
+              </div>
+              <div className={s.level}>
+                <strong>
+                  Nivel {progress.level} · {xp} XP
+                </strong>
+                <progress aria-label="Progreso de nivel" value={progress.current} max={progress.required} />
+                <small>{progress.required - progress.current} XP para el siguiente nivel</small>
+              </div>
+              <div className={s.about}>
+                {person.bio && <p>{person.bio}</p>}
+                {names(person.platforms).length > 0 && <p>{names(person.platforms).join(' · ')}</p>}
+                {person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>}
+              </div>
+              {mine && (
+                <div className={s.edit}>
+                  <Button onClick={() => setEdit(true)}>Editar perfil</Button>
+                </div>
+              )}
+            </header>
+            <nav className={s.tabs} aria-label="Secciones del perfil">
+              {Object.entries(sections).map(([v, label]) => (
+                <Link key={v} to={'?vista=' + v} aria-current={view === v ? 'page' : undefined}>
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {view === 'resumen' && (
+              <>
+                <Read query={lib}>
+                  {(list) => (
+                    <p>
+                      {list.length} {list.length === 1 ? 'juego' : 'juegos'} en la biblioteca ·{' '}
+                      {list.filter((row) => statusOf(row.status) === 'playing').length} en curso
+                    </p>
+                  )}
+                </Read>
+                <HallOfFame owner={owner} />
+              </>
+            )}
+            {view === 'juegos' && <Read query={lib}>{(list) => <LibraryGrid list={list} owner={owner} />}</Read>}
+            {(view === 'diario' || view === 'resenas') && (
+              <Read query={entries}>
+                {(list) => <Journal key={view} entries={list} diary={view === 'diario'} />}
+              </Read>
+            )}
+            {view === 'estadisticas' && (
+              <Read query={lib}>
+                {(list) => <Read query={entries}>{(all) => <Stats list={list} entries={all} />}</Read>}
+              </Read>
+            )}
+            {view === 'estanteria' && <Shelf owner={owner} />}
+            {view === 'colecciones' && <Groups owner={owner} />}
+            {view === 'amigos' && (
+              <section>
+                <h2>Amigos</h2>
+                <Read query={people}>
+                  {(list) =>
+                    list.length ? (
+                      <ul>
+                        {list.map((friend) => (
+                          <li key={friend.id}>
+                            <Link to={tab + '/' + friend.id}>{friend.display_name || friend.username}</Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No hay amigos.</p>
+                    )
+                  }
+                </Read>
+              </section>
+            )}
+            {view === 'logros' && <AwardList owner={owner} base={tab + (target ? '/' + target : '') + '/logros'} />}
+            {mine && edit && <ProfileEdit owner={owner} profile={person} close={() => setEdit(false)} />}
+          </article>
+        )
+      }}
+    </Read>
+  )
+}
+export function ReviewPage() {
+  const { reviewId = '' } = useParams()
+  const { user } = useAccount()
+  const tab = useCatalogTab()
+  const query = useRead(
+    'review-page',
+    [reviewId],
+    async (signal) => {
+      const { reviewFields, card } = await import('./data')
+      const { data } = await getBackend()
+        .from('reviews')
+        .select(reviewFields + ',games(' + card + '),users!reviews_user_id_users_fkey(id,username,display_name)')
+        .eq('id', reviewId)
+        .abortSignal(signal)
+        .maybeSingle()
+        .throwOnError()
+      const row = data as Row | null
+      const ids = Array.isArray(row?.partner_ids) ? row.partner_ids.filter((id) => uuid.test(id)) : []
+      if (!row || !ids.length) return row
+      const companions = await getBackend()
+        .from('users')
+        .select('id,display_name,username')
+        .in('id', ids)
+        .abortSignal(signal)
+      row.companions = companions.data ?? []
+      return row
+    },
+    uuid.test(reviewId),
+  )
+  if (!uuid.test(reviewId)) return <h1>Reseña no disponible</h1>
+  return (
+    <Read query={query}>
+      {(row) => {
+        if (!row) return <h1>Reseña no disponible</h1>
+        const game = parseGame(row.games),
+          author = row.users as Row | null
+        return (
+          <article className={s.group}>
+            <h1>{game?.title ?? 'Reseña'}</h1>
+            <Link to={tab + '/' + row.user_id}>
+              {str(author?.display_name) || str(author?.username) || 'Ver perfil'}
+            </Link>
+            <p>
+              {printedDate(str(row.created_at))} · {statusLabels[str(row.status)]}
+            </p>
+            <p>{str(row.comment)}</p>
+            {effectiveRating(row) != null && (
+              <p>Nota · {effectiveRating(row)?.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10</p>
+            )}
+            <div className={s.row}>
+              {Object.entries(subratings).map(
+                ([field, label]) =>
+                  number(row[field]) != null && (
+                    <span key={field}>
+                      {label} · {String(row[field])}/10
+                    </span>
+                  ),
+              )}
+            </div>
+            <div className={s.row}>
+              {str(row.platform) && <span>{str(row.platform)}</span>}
+              {number(row.play_time_hours) != null && <span>{String(row.play_time_hours)} h</span>}
+              {number(row.progress_percent) != null && <span>{String(row.progress_percent)} %</span>}
+              {str(row.completion_type) !== 'none' && <span>{completionTypes[str(row.completion_type)]}</span>}
+              {row.is_replay === true && <span>Rejugada {String(row.replay_number ?? 1)}</span>}
+              {str(row.played_from) && <span>Inicio · {printedDate(str(row.played_from))}</span>}
+              {str(row.played_until) && <span>Fin · {printedDate(str(row.played_until))}</span>}
+            </div>
+            {Array.isArray(row.companions) && row.companions.length > 0 && (
+              <div className={s.row}>
+                En compañía de{' '}
+                {row.companions.map((friend) => (
+                  <Link key={friend.id} to={tab + '/' + friend.id}>
+                    {friend.display_name || friend.username}
+                  </Link>
+                ))}
+              </div>
+            )}
+            {Array.isArray(row.image_urls) &&
+              row.image_urls
+                .map(httpUrl)
+                .filter(Boolean)
+                .map((url) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer">
+                    <img width="180" alt="Foto de la reseña" src={url} />
+                  </a>
+                ))}
+            {game && (
+              <Link to={tab + '/' + game.id + (row.user_id === user?.id ? '?editar=' + reviewId : '')}>
+                {row.user_id === user?.id ? 'Editar esta reseña' : 'Ver ficha'}
+              </Link>
+            )}
+          </article>
+        )
+      }}
+    </Read>
+  )
+}

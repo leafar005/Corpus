@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+import { reviewPayload, statuses, statusOf, journalDate } from '../../src/features/library/reviewModel'
+import {
+  levelProgress,
+  genreStats,
+  histogram,
+  finishedGames,
+  milestone,
+} from '../../src/features/library/profileModel'
+import { rankedDescription } from '../../src/features/library/collections'
+import { ownedPath } from '../../src/features/library/media'
+import { encoding, sourceRect } from '../../src/features/library/imageEncoding'
+import { matchesSaga, sagaGame } from '../../src/features/library/sagas'
+import { platforms } from '../../src/features/library/platforms'
+import { parseGame } from '../../src/features/catalog/model'
+const input = {
+  status: 'playing',
+  rating: 2,
+  rating_gameplay: 7,
+  rating_narrative: 10,
+  comment: 'Texto',
+  play_time_hours: 23.5,
+  image_urls: ['foto'],
+  platform: 'PC',
+  partner_ids: ['Luis', 'Luis'],
+  is_replay: true,
+  replay_number: 2,
+  progress_percent: 80,
+}
+const now = new Date('2025-03-08T12:00:00Z')
+describe('Partidas y biblioteca', () => {
+  it('normaliza los estados de Flutter y respeta sus campos', () => {
+    expect(['quiero', 'backlog', 'in progress', 'finished', 'platino', 'dropped', 'paused'].map(statusOf)).toEqual(
+      statuses,
+    )
+    for (const status of statuses) expect(reviewPayload('ana', 41, { ...input, status }).status).toBe(status)
+    expect(reviewPayload('ana', 41, input)).toMatchObject({
+      rating: 8.5,
+      partner_ids: ['Luis'],
+      is_replay: true,
+      progress_percent: 80,
+    })
+    expect(reviewPayload('ana', 41, { status: 'playing', rating: 0, rating_gameplay: 0 })).toMatchObject({
+      rating: null,
+      rating_gameplay: null,
+    })
+    const clear = {
+      rating: null,
+      comment: null,
+      image_urls: [],
+      partner_ids: [],
+      play_time_hours: null,
+      is_replay: false,
+      progress_percent: null,
+    }
+    for (const status of ['wishlist', 'to_play'])
+      expect(reviewPayload('ana', 41, { ...input, status })).toMatchObject(clear)
+    expect(reviewPayload('ana', 41, { ...input, status: 'to_play' }, input)).toMatchObject({
+      rating: null,
+      comment: 'Texto',
+      image_urls: ['foto'],
+      play_time_hours: 23.5,
+      is_replay: false,
+    })
+    expect(reviewPayload('ana', 41, { ...input, status: 'wishlist' }, input)).toMatchObject(clear)
+  })
+  it('conserva la fecha al editar y sella un cambio de estado', () => {
+    expect(reviewPayload('ana', 41, input, { ...input, created_at: '2020-01-01' }, now)).not.toHaveProperty(
+      'created_at',
+    )
+    expect(reviewPayload('ana', 41, { ...input, status: 'beaten' }, input, now).created_at).toBe(now.toISOString())
+    expect(
+      reviewPayload('ana', 41, { ...input, review_date: '2021-08-07' }, input, now).created_at?.slice(0, 10),
+    ).toBe('2021-08-07')
+    expect(journalDate({ played_until: '2020', played_from: '2019', created_at: '2022' })).toBe('2020')
+  })
+  it('valida notas, fechas, horas y límites', () => {
+    for (const bad of [
+      { rating_gameplay: 12 },
+      { progress_percent: 101 },
+      { progress_percent: 1.2 },
+      { play_time_hours: -1 },
+      { replay_number: 0 },
+      { played_from: '2025-08-01', played_until: '2024-01-01' },
+    ])
+      expect(() => reviewPayload('ana', 41, { ...input, ...bad })).toThrow()
+    expect(() => reviewPayload('ana', -1, input)).toThrow()
+  })
+  it('cuenta juegos únicos, géneros con horas, hitos y niveles', () => {
+    const row = {
+      game_id: 1,
+      games: { igdb_id: 1, title: 'Final Fantasy VII', genres: ['RPG', 'Indie'] },
+      status: 'finished',
+      rating: 8.8,
+      updated_at: '2024-12-01',
+      play_time_hours: 35,
+    }
+    expect(finishedGames([row], [row, row])).toHaveLength(1)
+    expect(matchesSaga('final_fantasy', sagaGame(parseGame(row.games)!))).toBe(true)
+    expect(
+      matchesSaga(
+        'final_fantasy',
+        sagaGame(parseGame({ ...row.games, title: 'Super Smash Bros. Ultimate', collection: 'Final Fantasy' })!),
+      ),
+    ).toBe(false)
+    expect(histogram([row], [row, row])[8]).toBe(1)
+    expect(histogram([row], [{ ...row, rating: 6 }, row])[5]).toBe(1)
+    expect(genreStats([row, row], '2024').map(([g, v]) => [g, v.hours])).toEqual([['RPG', 35]])
+    expect(genreStats([row], '2023')).toEqual([])
+    expect([0, 99, 100, 299, 300].map((x) => levelProgress(x).level)).toEqual([1, 1, 2, 2, 3])
+    expect(milestone({ id: 'dark_souls_all' })).toBe(3)
+    expect(milestone({ id: 'serie_5', saga_target: 10 })).toBe(10)
+  })
+  it('recorta con zoom y respeta el formato binario aunque el MIME sea incorrecto', async () => {
+    expect(sourceRect(1200, 900, { x: 1, y: 0, ratio: 3, zoom: 2 })).toMatchObject({
+      x: 600,
+      y: 0,
+      width: 600,
+      height: 200,
+    })
+    expect(sourceRect(3200, 1600)).toMatchObject({ width: 1600, height: 800 })
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'incorrecto.jpg', { type: 'image/jpeg' })
+    expect((await encoding(file)).type).toBe('image/png')
+    const jpeg = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'foto', { type: 'application/octet-stream' })
+    expect((await encoding(jpeg)).type).toBe('image/jpeg')
+  })
+  it('interpreta listas históricas y ediciones PAL', () => {
+    for (const prefix of ['[#ranked#]', '\u200B[ranked]'])
+      expect(rankedDescription(prefix + '\nTexto')).toEqual({ isRanked: true, description: 'Texto' })
+    expect(rankedDescription('Texto')).toEqual({ isRanked: false, description: 'Texto' })
+    expect(platforms.find((p) => p.id === 'PS1')?.spine).toBe(24)
+  })
+  it('limita la limpieza al objeto público de su dueño y bucket', () => {
+    const base = 'https://corpus.test',
+      path = '/storage/v1/object/public/avatars/ana/foto.png'
+    expect(ownedPath(base + path, base, 'avatars', 'ana')).toBe('ana/foto.png')
+    for (const url of [
+      'https://otro.test' + path,
+      base + path.replace('ana/', 'luis/'),
+      base + path.replace('avatars', 'banners'),
+      base + path + '/otro',
+    ])
+      expect(ownedPath(url, base, 'avatars', 'ana')).toBeNull()
+  })
+})

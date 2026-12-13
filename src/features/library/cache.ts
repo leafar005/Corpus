@@ -1,0 +1,26 @@
+import type { QueryClient } from '@tanstack/react-query'
+
+const dependent = new Set([
+  'library',
+  'profile',
+  'profile-reviews',
+  'library-game-reviews',
+  'groups',
+  'shelf',
+  'fame',
+  'awards',
+  'review-page',
+  'badges',
+  'playing',
+  'own-reviews',
+  'friends-game',
+  'friend-list',
+  'anticipated',
+  'global-reviews',
+])
+export function refreshLibrary(client: QueryClient) {
+  return client.invalidateQueries({
+    queryKey: ['catalog'],
+    predicate: (query) => dependent.has(String(query.queryKey[1])),
+  })
+}
