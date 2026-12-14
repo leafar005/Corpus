@@ -5,10 +5,17 @@ export const gameRoute: RouteObject = { path: ':id', lazy: async () => ({ Compon
 export const bundleRoute: RouteObject = { path: 'bundle/:bundleId', lazy: async () => ({ Component: (await import('./Bundle')).Bundle }) }
 const explore = async () => ({ Component: (await import('./Explore')).Explore })
 export const profileChildren: RouteObject[] = [
+  {path:'amigos',lazy:async()=>({Component:(await import('../social/Friends')).Friends})},
+  {path:'notificaciones',lazy:async()=>({Component:(await import('../social/Notices')).Inbox})},
+  {path:'post/:postId',lazy:async()=>({Component:(await import('../social/Feed')).PostPage})},
   {path:'resena/:reviewId',lazy:async()=>({Component:(await import('../library/Profile')).ReviewPage})},
   ...['logros','logros/:achievementId',':userId/logros',':userId/logros/:achievementId'].map(path=>({path,lazy:async()=>({Component:(await import('../library/Achievements')).Achievements})})),
 ]
 export const catalogRoutes: Partial<Record<TabPath, RouteObject[]>> = {
+  '/actividad': [
+    {index:true,lazy:async()=>({Component:(await import('../social/Feed')).Feed})},
+    ...profileChildren,gameRoute,bundleRoute,
+  ],
   '/perfil': [{index:true,lazy:async()=>({Component:(await import('../library/Profile')).Profile})},...profileChildren,gameRoute,bundleRoute],
   '/mis-juegos': [{index:true,lazy:async()=>({Component:(await import('../library/Library')).Library})},...profileChildren,gameRoute,bundleRoute],
   '/inicio': [{ index: true, lazy: async () => ({ Component: (await import('./Home')).Home }) }, ...profileChildren, gameRoute, bundleRoute],

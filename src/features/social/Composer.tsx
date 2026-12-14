@@ -1,0 +1,163 @@
+import { useState, type RefObject } from 'react'
+import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
+import { Read, useRead } from '../catalog/CatalogUI'
+import { games, type Game } from '../catalog/model'
+import { catalogFilters, listQuery } from '../catalog/queries'
+import { igdb } from '../catalog/api'
+import { publish, type Target } from './interactions'
+import { useAction } from './sync'
+import s from './social.module.css'
+
+function GamePicker({ select, close }: { select: (game: Game) => void; close: () => void }) {
+  const [input, setInput] = useState('')
+  const [query, setQuery] = useState('')
+  const result = useRead(
+    'quote',
+    [query],
+    async (signal) => games(await igdb(listQuery(catalogFilters(new URLSearchParams({ q: query })), 0), signal)),
+    !!query,
+  )
+  return (
+    <Dialog title="Citar un juego" onCancel={close}>
+      <form
+        className={s.row}
+        onSubmit={(e) => {
+          e.preventDefault()
+          setQuery(input.trim())
+        }}
+      >
+        <label>
+          Nombre del juego
+          <input type="search" maxLength={120} value={input} onChange={(e) => setInput(e.target.value)} />
+        </label>
+        <Button type="submit" disabled={!input.trim()}>
+          Buscar
+        </Button>
+      </form>
+      {query && (
+        <Read query={result}>
+          {(list) => (
+            <div className={s.stack}>
+              {!list.length && <p>No hay resultados.</p>}
+              {list.map((game) => (
+                <Button variant="outline" key={game.id} onClick={() => select(game)}>
+                  {game.title}
+                </Button>
+              ))}
+            </div>
+          )}
+        </Read>
+      )}
+      <Button variant="ghost" onClick={close}>
+        Cancelar
+      </Button>
+    </Dialog>
+  )
+}
+export type Reply = { id: string; username: string }
+export function Composer({
+  owner,
+  target,
+  reply,
+  cancel,
+  input,
+}: {
+  owner: string
+  target: Target
+  reply?: Reply
+  cancel: () => void
+  input: RefObject<HTMLTextAreaElement | null>
+}) {
+  const { busy, run, error } = useAction(owner, 'threads')
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [game, setGame] = useState<Game | null>(null)
+  const [picker, setPicker] = useState(false)
+  const [text, setText] = useState('')
+  return (
+    <>
+      <form
+        className={s.stack}
+        onSubmit={(e) => {
+          e.preventDefault()
+          const message = (reply?.username ? '@' + reply.username + ' ' : '') + text.trim()
+          void run(
+            () => publish(owner, target, message, reply?.id ?? null, game, photo),
+            () => {
+              setText('')
+              setGame(null)
+              setPhoto(null)
+              cancel()
+            },
+          )
+        }}
+      >
+        {reply && (
+          <div className={s.row}>
+            <strong>Respondiendo a {reply.username ? '@' + reply.username : 'un comentario'}</strong>
+            <Button variant="ghost" onClick={cancel}>
+              Cancelar respuesta
+            </Button>
+          </div>
+        )}
+        <label>
+          Comentario
+          <textarea
+            ref={input}
+            rows={3}
+            disabled={busy}
+            placeholder="Escribe un comentario…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        {game && (
+          <div className={s.row}>
+            {game.title}
+            <Button variant="ghost" onClick={() => setGame(null)}>
+              Quitar juego
+            </Button>
+          </div>
+        )}
+        {photo && (
+          <div className={s.row}>
+            {photo.name}
+            <Button variant="ghost" onClick={() => setPhoto(null)}>
+              Quitar foto
+            </Button>
+          </div>
+        )}
+        <div className={s.row}>
+          <Button disabled={busy} variant="outline" onClick={() => setPicker(true)}>
+            Citar juego
+          </Button>
+          <label className={s.file}>
+            Adjuntar foto
+            <input
+              type="file"
+              disabled={busy}
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                setPhoto(e.target.files?.[0] ?? null)
+                e.target.value = ''
+              }}
+            />
+          </label>
+          <Button type="submit" disabled={busy || (!text.trim() && !game && !photo)}>
+            {busy ? 'Publicando…' : 'Publicar'}
+          </Button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </form>
+      {picker && (
+        <GamePicker
+          close={() => setPicker(false)}
+          select={(g) => {
+            setGame(g)
+            setPicker(false)
+          }}
+        />
+      )}
+    </>
+  )
+}

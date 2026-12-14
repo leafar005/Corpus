@@ -82,7 +82,7 @@ export type LibraryTables = {
   activity_feed: Table<{
     id: string
     user_id: string
-    game_id: number
+    game_id: number | null
     post_id: string
     review_id: string | null
     action_type: string

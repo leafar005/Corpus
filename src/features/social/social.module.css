@@ -1,0 +1,280 @@
+.page,
+.stack,
+.panel,
+.comment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+  min-width: 0;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.page {
+  max-width: 45rem;
+  margin-inline: auto;
+  gap: 1.35rem;
+}
+.page h1,
+.page h2,
+.panel h2,
+.stack p,
+.panel p,
+.comment p {
+  margin: 0;
+}
+.page h2,
+.panel h2 {
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  letter-spacing: -0.03em;
+}
+.panel {
+  padding: clamp(0.85rem, 3vw, 1.45rem);
+  border-radius: var(--large);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+}
+.panel[data-linked='true'],
+.comment[data-linked='true'] {
+  background: var(--tint);
+  border-color: var(--accent-ink);
+}
+.row,
+.person,
+.game,
+.check,
+.threadLink,
+.file {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  min-width: 0;
+}
+.row {
+  flex-wrap: wrap;
+}
+.row > * {
+  min-width: 0;
+}
+.row h1,
+.row h2,
+.row .person {
+  margin-inline-end: auto;
+}
+.row time,
+.row small,
+.person small,
+.story small {
+  color: var(--muted);
+}
+.row button,
+.row a,
+.file,
+.check {
+  min-height: 44px;
+}
+.row a,
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.page nav a,
+.file {
+  justify-content: center;
+  text-decoration: none;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--medium);
+  color: var(--accent-ink);
+  font-weight: 700;
+  background: var(--surface);
+}
+.page nav a[aria-current],
+.page nav a:hover,
+.file:hover {
+  background: var(--tint);
+}
+.row label:not(.file),
+.stack label:not(.file) {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: min(100%, 12rem);
+  font-weight: 600;
+}
+.row input,
+.stack textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border-radius: var(--small);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.stack textarea {
+  resize: vertical;
+  scroll-margin-block: 6rem;
+}
+.file {
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file:focus-within {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+.check input {
+  width: 1.3rem;
+  height: 1.3rem;
+  accent-color: var(--accent-ink);
+  flex: none;
+}
+.person {
+  text-decoration: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.person:hover,
+.story:hover {
+  text-decoration: underline;
+}
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent-ink);
+  object-fit: cover;
+  font-weight: 800;
+}
+.strip {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  gap: 0.6rem;
+  scroll-snap-type: x proximity;
+  padding: 0.35rem;
+}
+.story {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  flex: 0 0 5.3rem;
+  min-width: 0;
+  scroll-snap-align: start;
+  text-align: center;
+  padding: 0.5rem 0.15rem;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  border: 0;
+  background: none;
+  text-decoration: none;
+  cursor: pointer;
+}
+.story .avatar {
+  width: 3.75rem;
+  height: 3.75rem;
+  font-size: 1.5rem;
+  outline: 2px solid var(--edge);
+  outline-offset: 3px;
+}
+.story[data-new='true'] .avatar {
+  outline: 3px solid var(--accent-ink);
+}
+.game {
+  gap: 1rem;
+}
+.cover {
+  width: clamp(4rem, 24%, 7.5rem);
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  border-radius: var(--small);
+}
+.title {
+  font-size: clamp(1.18rem, 4vw, 1.65rem);
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  line-height: 1.18;
+}
+.title:hover {
+  text-decoration: underline;
+}
+.status {
+  background: var(--tint);
+  color: var(--accent-ink);
+  border-radius: var(--small);
+  justify-self: start;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.9rem;
+}
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.text strong {
+  color: var(--accent-ink);
+}
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.photo {
+  max-width: 100%;
+  max-height: 18rem;
+  width: auto;
+  object-fit: contain;
+  border-radius: var(--small);
+}
+.photos:empty {
+  display: none;
+}
+.comment {
+  border-inline-start: 2px solid var(--edge);
+  padding: 0.75rem;
+  scroll-margin-block: 6rem;
+}
+.stack progress {
+  width: 100%;
+  accent-color: var(--accent-ink);
+}
+@media (max-width: 480px) {
+  .panel {
+    padding: 0.75rem;
+  }
+  .row {
+    gap: 0.4rem;
+  }
+  .game {
+    gap: 0.6rem;
+  }
+  .comment {
+    padding: 0.55rem;
+  }
+  .page nav a {
+    padding: 0.45rem 0.65rem;
+  }
+}
+.virtual {
+  position: absolute;
+  inset: 0 0 auto;
+  min-width: 0;
+  padding-bottom: 0.8rem;
+}

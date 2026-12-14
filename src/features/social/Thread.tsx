@@ -1,0 +1,224 @@
+import { WindowList } from './WindowList'
+import { useCallback, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { IconHeart, IconHeartFilled } from '@tabler/icons-react'
+import { getBackend } from '../../data/backend'
+import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
+import { Read, useCatalogTab, useRead, printedDate } from '../catalog/CatalogUI'
+import { catalogKey } from '../catalog/api'
+import { httpUrl, object, parseGame, str, type Row } from '../catalog/model'
+import { allPages } from '../library/data'
+import { uuid } from '../library/profileModel'
+import { threaded } from './model'
+import { statsFor } from './activity'
+import { useAction } from './sync'
+import { Person } from './Friends'
+import { Composer, type Reply } from './Composer'
+import { matchesPostStatus, like, removeComment, type Target } from './interactions'
+import type { Stats } from './tables'
+import s from './social.module.css'
+
+export function Like({ owner, target, stats }: { owner: string; target: Target; stats?: Stats }) {
+  const { run, error, busy } = useAction(owner, 'threads')
+  const liked = !!stats?.liked_by_me
+  const Heart = liked ? IconHeartFilled : IconHeart
+  return (
+    <>
+      <Button
+        disabled={busy}
+        variant="ghost"
+        aria-pressed={liked}
+        onClick={() => void run(() => like(owner, target, liked))}
+      >
+        <Heart size={20} aria-hidden /> Me gusta · {stats?.likes_count ?? 0}
+      </Button>
+      {error && <span role="alert">{error}</span>}
+    </>
+  )
+}
+function Comments({
+  list,
+  owner,
+  postId,
+  answer,
+}: {
+  list: Row[]
+  owner: string
+  postId: string
+  answer: (reply: Reply) => void
+}) {
+  const { run, busy, error } = useAction(owner, 'threads')
+  const [confirm, setConfirm] = useState('')
+  const tab = useCatalogTab()
+  const [params] = useSearchParams()
+  const id = params.get('comentario') ?? ''
+  const hasTarget = uuid.test(id) && list.some((c) => c.id === id)
+  const focusLinked = useCallback((target: HTMLElement | null) => {
+    if (!target) return
+    const frame = requestAnimationFrame(() => {
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <>
+      {id && !hasTarget && <p role="status">Este comentario ya no está disponible.</p>}
+      <WindowList items={threaded(list)} id={(row) => str(row.comment.id)} focusId={id} estimate={200}>
+        {({ comment: c, depth }) => {
+          const person = object(c.users)
+          const game = parseGame(c.attached_game)
+          const url = httpUrl(c.image_url)
+          const key = str(c.id)
+          return (
+            <article
+              ref={hasTarget && key === id ? focusLinked : undefined}
+              id={'comment-' + key}
+              tabIndex={-1}
+              data-linked={key === id}
+              key={key}
+              className={s.comment}
+              style={{ marginInlineStart: Math.min(3, depth) * 0.85 + 'rem' }}
+            >
+              <div className={s.row}>
+                <Person id={str(c.user_id)} person={person} />
+                <small>{printedDate(str(c.created_at))}</small>
+              </div>
+              {str(c.content) && (
+                <p className={s.text}>
+                  {str(c.content)
+                    .split(/(@\w+)/)
+                    .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
+                </p>
+              )}
+              {game && <Link to={tab + '/' + game.id}>Juego citado · {game.title}</Link>}
+              {url && (
+                <a href={url} target="_blank" rel="noreferrer">
+                  <img loading="lazy" src={url} alt="Foto del comentario" className={s.photo} />
+                </a>
+              )}
+              <div className={s.row}>
+                <Button variant="ghost" onClick={() => answer({ id: key, username: str(person.username) })}>
+                  Responder
+                </Button>
+                {c.user_id === owner && (
+                  <Button variant="ghost" onClick={() => setConfirm(key)}>
+                    Borrar comentario
+                  </Button>
+                )}
+              </div>
+            </article>
+          )
+        }}
+      </WindowList>
+      {confirm && (
+        <Dialog title="¿Borrar comentario?" onCancel={() => setConfirm('')}>
+          <p>También se borrarán las respuestas de este hilo.</p>
+          <div className={s.row}>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => removeComment(owner, postId, confirm),
+                  () => setConfirm(''),
+                )
+              }
+            >
+              Borrar
+            </Button>
+            <Button variant="outline" onClick={() => setConfirm('')}>
+              Cancelar
+            </Button>
+          </div>
+          {error && <p role="alert">{error}</p>}
+        </Dialog>
+      )}
+    </>
+  )
+}
+export function Thread({ owner, target }: { owner: string; target: Target }) {
+  const { postId } = target
+  const [reply, setReply] = useState<Reply>()
+  const input = useRef<HTMLTextAreaElement>(null)
+  // These two tables aren't part of the Realtime publication. Poll only the open thread.
+  const query = useQuery({
+    queryKey: catalogKey('comments', postId),
+    refetchInterval: 20000,
+    refetchOnMount: 'always',
+    enabled: !!postId,
+    queryFn: async ({ signal }) => {
+      const [stats, items] = await Promise.all([
+        statsFor([postId], signal),
+        allPages((a, b) =>
+          getBackend()
+            .from('review_comments')
+            .select(
+              'id,user_id,post_id,content,image_url,attached_game,parent_comment_id,created_at,users(id,username,display_name,avatar_url)',
+            )
+            .eq('post_id', postId)
+            .order('created_at')
+            .order('id')
+            .range(a, b)
+            .abortSignal(signal),
+        ),
+      ])
+      return { stats: stats.get(postId), items }
+    },
+  })
+  const body = (list: Row[], stats?: Stats) => (
+    <>
+      <div className={s.row}>
+        <h2>Comentarios · {list.length}</h2>
+        <Like target={target} stats={stats} owner={owner} />
+      </div>
+      <Comments
+        list={list}
+        postId={postId}
+        owner={owner}
+        answer={(value) => {
+          setReply(value)
+          input.current?.focus()
+        }}
+      />
+      <Composer
+        input={input}
+        target={target}
+        owner={owner}
+        reply={reply && list.some((c) => c.id === reply.id) ? reply : undefined}
+        cancel={() => setReply(undefined)}
+      />
+    </>
+  )
+  return (
+    <section className={s.panel}>
+      {postId ? <Read query={query}>{({ stats, items }) => body(items, stats)}</Read> : body([])}
+    </section>
+  )
+}
+export function ReviewThread({ owner, reviewId, status }: { owner: string; reviewId: string; status: string }) {
+  const current = useRead('review-post', [reviewId, status], async (signal) => {
+    const { data } = await getBackend()
+      .rpc('current_post_for_review', { p_review_id: reviewId })
+      .abortSignal(signal)
+      .throwOnError()
+    if (data && !(await matchesPostStatus(data, status, signal))) return null
+    return data || ''
+  })
+  return (
+    <Read query={current}>
+      {(postId) =>
+        postId === null ? (
+          <p role="status">
+            No se puede identificar el hilo de este estado.{' '}
+            <Link to="/actividad">Ver las publicaciones por separado</Link>
+          </p>
+        ) : (
+          <Thread key={reviewId + postId} owner={owner} target={{ reviewId, postId, status }} />
+        )
+      }
+    </Read>
+  )
+}

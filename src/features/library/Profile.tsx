@@ -17,6 +17,8 @@ import { Shelf } from './Shelf'
 import { AwardList } from './Achievements'
 import { HallOfFame } from './HallOfFame'
 import { levelProgress, uuid } from './profileModel'
+import { ProfileActions } from '../social/Friends'
+import { ReviewThread } from '../social/Thread'
 import s from './library.module.css'
 
 function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
@@ -160,6 +162,7 @@ export function Profile({ target }: { target?: string }) {
                 {names(person.platforms).length > 0 && <p>{names(person.platforms).join(' · ')}</p>}
                 {person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>}
               </div>
+              {!mine && <ProfileActions id={owner} />}
               {mine && (
                 <div className={s.edit}>
                   <Button onClick={() => setEdit(true)}>Editar perfil</Button>
@@ -202,6 +205,7 @@ export function Profile({ target }: { target?: string }) {
             {view === 'amigos' && (
               <section>
                 <h2>Amigos</h2>
+                {mine && <Link to={tab + '/amigos'}>Buscar amigos y gestionar solicitudes</Link>}
                 <Read query={people}>
                   {(list) =>
                     list.length ? (
@@ -209,6 +213,7 @@ export function Profile({ target }: { target?: string }) {
                         {list.map((friend) => (
                           <li key={friend.id}>
                             <Link to={tab + '/' + friend.id}>{friend.display_name || friend.username}</Link>
+                            <ProfileActions id={friend.id} />
                           </li>
                         ))}
                       </ul>
@@ -319,6 +324,7 @@ export function ReviewPage() {
                 {row.user_id === user?.id ? 'Editar esta reseña' : 'Ver ficha'}
               </Link>
             )}
+            {user && <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />}
           </article>
         )
       }}

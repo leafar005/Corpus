@@ -1,6 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
 
 const dependent = new Set([
+  'activity',
+  'stories',
+  'post',
+  'review-post',
   'library',
   'profile',
   'profile-reviews',

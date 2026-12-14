@@ -6,6 +6,7 @@ import { configured, getBackend } from '../../data/backend'
 import { tabForPath } from '../../app/navigation'
 import { useSettings } from './useSettings'
 import {refreshLibrary} from '../library/cache'
+import { SocialSync } from '../social/sync'
 import styles from './account.module.css'
 
 type Account = { user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
@@ -73,6 +74,7 @@ function AccountScope({ user }: { user: User | null }) {
     return () => { active = false; if (subscription) void getBackend().removeChannel(subscription) }
   }, [id])
   return <QueryClientProvider client={queries}>
+    <SocialSync owner={id} />
     <header className={styles.header}><div>
       <Link to="/inicio" className={styles.brand}><img src="/icons/Icon-192.png" width="32" height="32" alt="" />Corpus</Link>
       <nav aria-label="Cuenta y ajustes"><NavLink to="/cuenta" end>Cuenta</NavLink><NavLink to="/ajustes">Ajustes</NavLink><Link to="/design">Diseño</Link></nav>

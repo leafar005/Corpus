@@ -1,0 +1,287 @@
+import { WindowList } from './WindowList'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { getBackend } from '../../data/backend'
+import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
+import { useAccount } from '../account/AccountLayout'
+import { PrivateEntry } from '../account/AccountPages'
+import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
+import { httpUrl, str, type Row } from '../catalog/model'
+import { uuid } from '../library/profileModel'
+import { allPages, friends } from '../library/data'
+import { nameOf, relationships } from './model'
+import { useAction } from './sync'
+import type { Pair } from './tables'
+import s from './social.module.css'
+
+export function Person({ person, id }: { person: Row; id: string }) {
+  const tab = useCatalogTab()
+  const { online } = useAccount()
+  const url = httpUrl(person.avatar_url)
+  const name = nameOf(person)
+  const body = (
+    <>
+      {url ? (
+        <img alt="" className={s.avatar} src={url} loading="lazy" />
+      ) : (
+        <span aria-hidden className={s.avatar}>
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      <span>
+        <strong>{name}</strong>
+        {str(person.username) && name !== person.username && <small> @{str(person.username)}</small>}
+        {online.has(id) && <small> · En línea</small>}
+        {str(person.currently_playing_name) && <small> · Jugando a {str(person.currently_playing_name)}</small>}
+      </span>
+    </>
+  )
+  return uuid.test(id) ? (
+    <Link className={s.person} to={tab + '/' + id}>
+      {body}
+    </Link>
+  ) : (
+    <span className={s.person}>{body}</span>
+  )
+}
+function useRelationships(owner: string) {
+  return useRead(
+    'relationships',
+    [owner],
+    async (signal) => {
+      const pairs = await allPages((a, b) =>
+        getBackend()
+          .from('friendships')
+          .select('requester_id,addressee_id,status')
+          .or('requester_id.eq.' + owner + ',addressee_id.eq.' + owner)
+          .order('requester_id')
+          .order('addressee_id')
+          .range(a, b)
+          .abortSignal(signal),
+      )
+      return relationships(owner, pairs as Pair[])
+    },
+    uuid.test(owner),
+  )
+}
+function Actions({ owner, id, pair }: { owner: string; id: string; pair?: Pair }) {
+  const { busy, run, error } = useAction(owner, 'friends', 'notices')
+  const [confirm, setConfirm] = useState(false)
+  if (!uuid.test(id) || !owner || owner === id) return null
+  const remove = () =>
+    run(
+      async () => {
+        if (!pair) return
+        const { requester_id, addressee_id, status } = pair
+        await getBackend()
+          .from('friendships')
+          .delete()
+          .match({ requester_id, addressee_id, status })
+          .select('requester_id')
+          .single()
+          .throwOnError()
+      },
+      () => setConfirm(false),
+    )
+  return (
+    <div className={s.row}>
+      {!pair ? (
+        <Button
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              await getBackend()
+                .from('friendships')
+                .insert({ requester_id: owner, addressee_id: id, status: 'pending' })
+                .throwOnError()
+            })
+          }
+        >
+          Enviar solicitud
+        </Button>
+      ) : pair.status === 'accepted' ? (
+        <>
+          <Button variant="outline" onClick={() => setConfirm(true)}>
+            Eliminar amistad
+          </Button>
+          {confirm && (
+            <Dialog title="¿Eliminar esta amistad?" onCancel={() => setConfirm(false)}>
+              <p>Dejaréis de ver vuestra actividad compartida.</p>
+              <div className={s.row}>
+                <Button disabled={busy} onClick={() => void remove()}>
+                  Eliminar
+                </Button>
+                <Button variant="outline" onClick={() => setConfirm(false)}>
+                  Volver
+                </Button>
+              </div>
+              {error && <p role="alert">{error}</p>}
+            </Dialog>
+          )}
+        </>
+      ) : pair.requester_id === owner ? (
+        <Button disabled={busy} variant="outline" onClick={() => void remove()}>
+          Cancelar solicitud
+        </Button>
+      ) : (
+        <>
+          <Button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await getBackend()
+                  .from('friendships')
+                  .update({ status: 'accepted' })
+                  .match({ requester_id: id, addressee_id: owner, status: 'pending' })
+                  .select('requester_id')
+                  .single()
+                  .throwOnError()
+              })
+            }
+          >
+            Aceptar
+          </Button>
+          <Button disabled={busy} variant="outline" onClick={() => void remove()}>
+            Rechazar
+          </Button>
+        </>
+      )}
+      {!confirm && error && <p role="alert">{error}</p>}
+    </div>
+  )
+}
+export function ProfileActions({ id }: { id: string }) {
+  const owner = useAccount().user?.id ?? ''
+  const links = useRelationships(owner)
+  if (!owner || owner === id) return null
+  return <Read query={links}>{(pairs) => <Actions owner={owner} id={id} pair={pairs.get(id)} />}</Read>
+}
+export function Friends() {
+  const owner = useAccount().user?.id ?? ''
+  const [params, update] = useSearchParams()
+  const tab = useCatalogTab()
+  const [input, setInput] = useState(params.get('q') ?? '')
+  const requested = params.get('ver') ?? ''
+  const view = ['recibidas', 'enviadas', 'buscar'].includes(requested) ? requested : 'lista'
+  const query = (params.get('q') ?? '').trim().slice(0, 60)
+  const links = useRelationships(owner)
+  const ids = [...(links.data ?? [])]
+    .filter(
+      ([, pair]) =>
+        pair.status === 'pending' && (view === 'recibidas' ? pair.addressee_id : pair.requester_id) === owner,
+    )
+    .map(([id]) => id)
+  const accepted = useRead('friend-list', [owner], (signal) => friends(owner, signal), !!owner && view === 'lista')
+  const pending = useRead(
+    'pending-users',
+    [ids],
+    async (signal) => {
+      const profiles = new Map<string, Row>()
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data } = await getBackend()
+          .from('users')
+          .select('id,username,display_name,avatar_url')
+          .in('id', ids.slice(i, i + 100))
+          .abortSignal(signal)
+          .throwOnError()
+        data.forEach((p) => profiles.set(p.id, p))
+      }
+      return ids.map((id) => profiles.get(id) ?? { id })
+    },
+    !!owner && ['recibidas', 'enviadas'].includes(view),
+  )
+  const search = useRead(
+    'people-search',
+    [query],
+    async (signal) => {
+      const { data } = await getBackend()
+        .from('users')
+        .select('id,display_name,username,avatar_url')
+        .ilike('username', '%' + query.replace(/[\\%_]/g, '\\$&') + '%')
+        .neq('id', owner)
+        .order('username')
+        .limit(20)
+        .abortSignal(signal)
+        .throwOnError()
+      return data
+    },
+    !!query && !!owner && view === 'buscar',
+  )
+  if (!owner) return <PrivateEntry />
+  return (
+    <div className={s.page}>
+      <div className={s.row}>
+        <h1>Amigos</h1>
+        <Link to={tab}>Volver</Link>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (input.trim()) update({ ver: 'buscar', q: input.trim() })
+        }}
+        className={s.row}
+      >
+        <label>
+          Buscar usuario
+          <input type="search" value={input} maxLength={60} onChange={(e) => setInput(e.target.value)} />
+        </label>
+        <Button type="submit" disabled={!input.trim()}>
+          Buscar
+        </Button>
+      </form>
+      <Read query={links}>
+        {(pairs) => {
+          const received = [...pairs.values()].filter(
+            (p) => p.status === 'pending' && p.addressee_id === owner,
+          ).length
+          const sent = [...pairs.values()].filter((p) => p.status === 'pending' && p.requester_id === owner).length
+          return (
+            <>
+              <nav aria-label="Amistades" className={s.row}>
+                {Object.entries({
+                  lista: 'Mis amigos',
+                  recibidas: 'Recibidas · ' + received,
+                  enviadas: 'Enviadas · ' + sent,
+                }).map(([key, title]) => (
+                  <Link aria-current={key === view ? 'page' : undefined} key={key} to={'?ver=' + key}>
+                    {title}
+                  </Link>
+                ))}
+              </nav>
+              {view === 'buscar' && !query ? (
+                <p>Escribe un nombre de usuario.</p>
+              ) : (
+                <Read<Row[]> query={view === 'buscar' ? search : view === 'lista' ? accepted : pending}>
+                  {(list) => (
+                    <>
+                      {!list.length && (
+                        <p>
+                          {view === 'buscar'
+                            ? 'Sin resultados.'
+                            : view === 'lista'
+                              ? 'Busca a alguien para empezar a compartir juegos.'
+                              : 'No hay solicitudes pendientes.'}
+                        </p>
+                      )}
+                      <WindowList items={list} id={(person) => str(person.id)} estimate={120}>
+                        {(person) => (
+                          <article key={str(person.id)} className={s.panel}>
+                            <div className={s.row}>
+                              <Person person={person} id={str(person.id)} />
+                              <Actions owner={owner} id={str(person.id)} pair={pairs.get(str(person.id))} />
+                            </div>
+                          </article>
+                        )}
+                      </WindowList>
+                    </>
+                  )}
+                </Read>
+              )}
+            </>
+          )
+        }}
+      </Read>
+    </div>
+  )
+}

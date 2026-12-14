@@ -91,13 +91,13 @@ export async function friends(owner: string, signal: AbortSignal) {
   for (let i = 0; i < ids.length; i += 100) {
     const { data } = await db
       .from('users')
-      .select('id,display_name,username,avatar_url')
+      .select('id,display_name,username,avatar_url,xp,currently_playing_name')
       .in('id', ids.slice(i, i + 100))
       .abortSignal(signal)
       .throwOnError()
     profiles.push(...data)
   }
-  return profiles.sort((a, b) => a.username.localeCompare(b.username, 'es'))
+  return profiles.sort((a, b) => str(a.username).localeCompare(str(b.username), 'es'))
 }
 export function useLibraryAction(owner: string) {
   const client = useQueryClient()

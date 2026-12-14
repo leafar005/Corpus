@@ -1,0 +1,191 @@
+import { getBackend } from '../../data/backend'
+import { allPages, reviewFields, assertOwner } from '../library/data'
+import { uuid } from '../library/profileModel'
+import { str, rows, type Row } from '../catalog/model'
+import { before, groupPosts, matchesReview, pageOf, type Activity } from './model'
+import type { Cursor } from './tables'
+export const activityFields =
+  'id,user_id,game_id,action_type,review_id,post_id,metadata,created_at,users!activity_feed_user_id_fkey(id,username,display_name,avatar_url),games!activity_feed_game_id_fkey(igdb_id,title,cover_url)'
+const distinct = <T>(values: T[]) => [...new Set(values)]
+async function batches<T, R>(values: T[], read: (ids: T[]) => PromiseLike<{ data: R[] }>) {
+  const results: R[] = []
+  const unique = distinct(values)
+  for (let i = 0; i < unique.length; i += 75) results.push(...(await read(unique.slice(i, i + 75))).data)
+  return results
+}
+export async function statsFor(ids: string[], signal: AbortSignal) {
+  const stats = await batches(ids, (group) =>
+    getBackend().rpc('get_post_stats', { p_post_ids: group }).abortSignal(signal).throwOnError(),
+  )
+  return new Map(stats.map((item) => [item.post_id, item]))
+}
+function partnerIds(row?: Row) {
+  return Array.isArray(row?.partner_ids) ? row.partner_ids.map(str).filter((id) => uuid.test(id)) : []
+}
+async function hydrate(data: unknown, signal: AbortSignal) {
+  const events = rows(data) as Activity[]
+  const db = getBackend()
+  const reviewId = (event: Activity) => event.review_id || str(event.metadata?.review_id)
+  const ids = events.map(reviewId).filter((id) => uuid.test(id))
+  const withGame = events.filter((event) => event.game_id != null)
+  const authors = distinct(withGame.map((e) => e.user_id))
+  const [stats, reviews, current, played] = await Promise.all([
+    statsFor(events.map((e) => e.post_id).filter(Boolean), signal),
+    batches(ids, (batch) =>
+      db.from('reviews').select(reviewFields).in('id', batch).abortSignal(signal).throwOnError(),
+    ),
+    batches(ids, (batch) =>
+      db.rpc('get_review_post_stats', { p_review_ids: batch }).abortSignal(signal).throwOnError(),
+    ),
+    batches(authors, (batch) =>
+      db
+        .from('user_games')
+        .select('user_id,game_id,partner_ids')
+        .in('user_id', batch)
+        .in('game_id', distinct(withGame.filter((e) => batch.includes(e.user_id)).map((e) => e.game_id!)))
+        .abortSignal(signal)
+        .throwOnError(),
+    ),
+  ])
+  const byReview = new Map(reviews.map((r) => [r.id, r]))
+  const canonical = new Map(current.map((r) => [r.review_id, r.post_id]))
+  const coops = new Map(played.map((r) => [r.user_id + '/' + r.game_id, partnerIds(r)]))
+  const users = await batches([...reviews, ...played].flatMap(partnerIds), (batch) =>
+    db
+      .from('users')
+      .select('id,display_name,username,avatar_url')
+      .in('id', batch)
+      .abortSignal(signal)
+      .throwOnError(),
+  )
+  const byId = new Map<string, Row>(users.map((p) => [p.id, p]))
+  return events.map((event) => {
+    const id = reviewId(event)
+    const review = byReview.get(id)
+    const superseded = !!review && !matchesReview(event, review, canonical.get(id) ?? undefined)
+    const ids = superseded
+      ? []
+      : partnerIds(review).length
+        ? partnerIds(review)
+        : (coops.get(event.user_id + '/' + event.game_id) ?? [])
+    return {
+      ...event,
+      review: superseded ? undefined : review,
+      stats: stats.get(event.post_id),
+      partners: rows(ids.map((id) => byId.get(id))),
+    }
+  })
+}
+export async function activityPage(cursor: Cursor | null, signal: AbortSignal) {
+  let query = getBackend().from('activity_feed').select(activityFields)
+  if (cursor) query = query.or(before(cursor))
+  const { data } = await query
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(30)
+    .abortSignal(signal)
+    .throwOnError()
+  return pageOf(await hydrate(data, signal), 30)
+}
+export async function postById(id: string, signal: AbortSignal) {
+  const data = await allPages((a, b) =>
+    getBackend()
+      .from('activity_feed')
+      .select(activityFields)
+      .eq('post_id', id)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(a, b)
+      .abortSignal(signal),
+  )
+  if (data.length) return groupPosts(await hydrate(data, signal), false).find((p) => p.id === id) ?? null
+  // Implicit posts and posts outside the viewer's feed still have a public thread.
+  const { data: post } = await getBackend()
+    .from('feed_posts')
+    .select('id,user_id,status,review_id,created_at,users(id,username,display_name,avatar_url)')
+    .eq('id', id)
+    .abortSignal(signal)
+    .maybeSingle()
+    .throwOnError()
+  if (!post) return null
+  if (post.review_id) {
+    const { data: review } = await getBackend()
+      .from('reviews')
+      .select('id,user_id,game_id,games(igdb_id,title,cover_url)')
+      .eq('id', post.review_id)
+      .abortSignal(signal)
+      .maybeSingle()
+      .throwOnError()
+    if (review) {
+      const event = {
+        ...post,
+        post_id: id,
+        game_id: review.game_id,
+        games: review.games,
+        metadata: { status: post.status },
+        action_type: 'status_change',
+      }
+      return groupPosts(await hydrate([event], signal), false)[0] ?? null
+    }
+  }
+  const fallback: Activity = {
+    ...post,
+    post_id: id,
+    game_id: null,
+    users: post.users as unknown as Row,
+    games: null,
+    metadata: { status: post.status },
+    action_type: 'status_change',
+  }
+  return { id, items: [fallback], activities: [], previous: [] }
+}
+export async function stories(owner: string, ids: string[], signal: AbortSignal) {
+  const since = new Date(Date.now() - 7 * 86400000).toISOString()
+  const db = getBackend()
+  const recent = await batches(ids, (batch) =>
+    db
+      .from('activity_feed')
+      .select(activityFields)
+      .in('user_id', batch)
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(Math.min(300, Math.max(50, batch.length * 10)))
+      .abortSignal(signal)
+      .throwOnError(),
+  )
+  const [events, views] = await Promise.all([
+    hydrate(recent, signal),
+    batches(
+      rows(recent).map((e) => str(e.id)),
+      (batch) =>
+        db
+          .from('story_views')
+          .select('activity_id')
+          .eq('user_id', owner)
+          .in('activity_id', batch)
+          .abortSignal(signal)
+          .throwOnError(),
+    ),
+  ])
+  const grouped = new Map<string, Activity[]>()
+  for (const event of events) {
+    const list = grouped.get(event.user_id) ?? []
+    list.push(event)
+    grouped.set(event.user_id, list)
+  }
+  return {
+    posts: new Map([...grouped].map(([key, list]) => [key, groupPosts(list).slice(0, 15).reverse()])),
+    viewed: new Set(views.map((v) => v.activity_id)),
+  }
+}
+export async function viewSlide(owner: string, ids: string[]) {
+  await assertOwner(owner)
+  await getBackend()
+    .from('story_views')
+    .upsert(
+      ids.map((activity_id) => ({ user_id: owner, activity_id })),
+      { onConflict: 'user_id,activity_id', ignoreDuplicates: true },
+    )
+    .throwOnError()
+}

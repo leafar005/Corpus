@@ -51,6 +51,7 @@ export function libraryState() {
     hall_of_fame: [],
   }
   return {
+    connections: new Map<string,Awaited<ReturnType<typeof catalogFixture>>['account']>(),
     tables,
     legacy: false,
     rejectReview: false,
@@ -67,7 +68,8 @@ export function libraryState() {
   }
 }
 export async function libraryFixture(context: BrowserContext, owner = first, state = libraryState()) {
-  await catalogFixture(context)
+  const {account: connection} = await catalogFixture(context)
+  state.connections.set(owner,connection)
   await context.addInitScript((session) => {
     if (!localStorage.getItem('sb-supabase-auth-token'))
       localStorage.setItem('sb-supabase-auth-token', JSON.stringify(session))
@@ -142,6 +144,13 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
     }
     const selected = table.filter((row) =>
       [...p.entries()].every(([k, v]) => {
+        if (v.startsWith('neq.')) return String(row[k]) !== v.slice(4)
+        if (v.startsWith('ilike.')) return String(row[k]).toLowerCase().includes(v.slice(7,-1).toLowerCase())
+        if (v.startsWith('gte.')) return String(row[k]) >= v.slice(4)
+        if (k==='or' && v.startsWith('(created_at.lt.')){
+          const [,date,,id]=v.match(/created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),id\.lt\.([\w-]+)/)??[]
+          return !!date && !!id && (String(row.created_at)<date || (row.created_at===date&&String(row.id)<id))
+        }
         if (v.startsWith('eq.')) return String(row[k]) === v.slice(3)
         if (v.startsWith('in.(')) return v.slice(4, -1).split(',').includes(String(row[k]))
         return true
@@ -154,7 +163,7 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
         const [key, direction] = part.split('.')
         result.sort(
           (a, b) =>
-            String(a[key!] ?? '').localeCompare(String(b[key!] ?? ''), 'en', { numeric: true }) *
+            String(a[key!] ?? '').localeCompare(String(b[key!] ?? ''), 'en', { numeric: key !== 'id' || typeof a.id === 'number' }) *
             (direction === 'desc' ? -1 : 1),
         )
       }
@@ -164,7 +173,7 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
       const join = (row: Row) => ({
         ...row,
         games: tables.games!.find((g) => g.igdb_id === row.game_id),
-        users: tables.users!.find((u) => u.id === row.user_id),
+        users: tables.users!.find((u) => u.id === (row.actor_id ?? row.user_id)),
       })
       result = result.map((row) =>
         name === 'game_groups'

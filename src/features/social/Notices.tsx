@@ -1,0 +1,233 @@
+import { WindowList } from './WindowList'
+import { useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router'
+import { getBackend } from '../../data/backend'
+import { Button } from '../../ui/Primitives'
+import { useAccount } from '../account/AccountLayout'
+import { PrivateEntry } from '../account/AccountPages'
+import { Read, useRead, printedDate, useCatalogTab } from '../catalog/CatalogUI'
+import { catalogKey } from '../catalog/api'
+import { str, object, httpUrl, type Row } from '../catalog/model'
+import { destination, nameOf, before, pageOf } from './model'
+import { useAction } from './sync'
+import { options, type Preferences, type Notice, type Cursor } from './tables'
+import s from './social.module.css'
+
+type Item = Notice & { users: Row | null }
+async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal) {
+  let query = getBackend()
+    .from('notifications')
+    .select(
+      'id,recipient_id,actor_id,type,post_id,review_id,comment_id,metadata,created_at,read_at,users!notifications_actor_id_fkey(id,username,display_name,avatar_url)',
+    )
+    .eq('recipient_id', owner)
+  if (cursor) query = query.or(before(cursor))
+  const { data } = await query
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(30)
+    .abortSignal(signal)
+    .throwOnError()
+  return pageOf(data as unknown as Item[], 30)
+}
+function description(item: Item) {
+  const meta = object(item.metadata)
+  const what =
+    Number(meta.games_count) > 1
+      ? 'tu publicación de ' + meta.games_count + ' juegos'
+      : str(meta.game_title)
+        ? 'tu publicación de ' + str(meta.game_title)
+        : 'tu publicación'
+  switch (item.type) {
+    case 'like':
+      return 'le ha dado a Me gusta en ' + what
+    case 'comment':
+      return 'ha comentado en ' + what
+    case 'reply':
+      return 'ha respondido a tu comentario'
+    case 'friend_request':
+      return 'te ha enviado una solicitud de amistad'
+    case 'friend_request_accepted':
+      return 'ha aceptado tu solicitud de amistad'
+    default:
+      return 'ha compartido una novedad'
+  }
+}
+export function Inbox() {
+  const owner = useAccount().user?.id ?? ''
+  const navigate = useNavigate()
+  const tab = useCatalogTab()
+  const { run, busy, error } = useAction(owner, 'notices')
+  const query = useInfiniteQuery({
+    queryKey: catalogKey('notices', owner),
+    enabled: !!owner,
+    initialPageParam: null as Cursor | null,
+    queryFn: ({ signal, pageParam }) => notices(owner, pageParam, signal),
+    getNextPageParam: (page) => page.next,
+  })
+  if (!owner) return <PrivateEntry />
+  function read(item: Item, path?: string) {
+    if (item.read_at) {
+      if (path) void navigate(path)
+      return
+    }
+    void run(
+      async () => {
+        await getBackend().rpc('mark_notification_read', { p_notification_id: item.id }).throwOnError()
+      },
+      () => {
+        if (path) void navigate(path)
+      },
+    )
+  }
+  return (
+    <div className={s.page}>
+      <h1>Notificaciones</h1>
+      <div className={s.row}>
+        <Link to={tab}>Volver</Link>
+        <Link to="/ajustes/notificaciones">Preferencias de avisos</Link>
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              await getBackend().rpc('mark_all_notifications_read').throwOnError()
+            })
+          }
+        >
+          Marcar todas como leídas
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <Read query={query}>
+        {(data) => {
+          const list = [...new Map(data.pages.flatMap((p) => p.items).map((item) => [item.id, item])).values()]
+          return (
+            <>
+              {!list.length && <p>No hay notificaciones.</p>}
+              <WindowList items={list} id={(item) => item.id} estimate={195}>
+                {(item) => {
+                  const name = nameOf(item.users ?? {})
+                  const path = destination(item, tab)
+                  const avatar = httpUrl(item.users?.avatar_url)
+                  return (
+                    <article className={s.panel} key={item.id} data-linked={!item.read_at}>
+                      <div className={s.row}>
+                        {avatar && <img className={s.avatar} alt="" src={avatar} />}
+                        <time dateTime={item.created_at}>{printedDate(item.created_at)}</time>
+                        {!item.read_at && <strong>Sin leer</strong>}
+                      </div>
+                      <p>
+                        <strong>{name}</strong> {description(item)}.
+                      </p>
+                      {str(item.metadata?.comment_snippet) && (
+                        <p className={s.text}>{str(item.metadata?.comment_snippet)}</p>
+                      )}
+                      <div className={s.row}>
+                        {path && (
+                          <Button disabled={busy} onClick={() => read(item, path)}>
+                            Abrir
+                          </Button>
+                        )}
+                        {!item.read_at && (
+                          <Button disabled={busy} variant="ghost" onClick={() => read(item)}>
+                            Marcar como leída
+                          </Button>
+                        )}
+                      </div>
+                    </article>
+                  )
+                }}
+              </WindowList>
+              {query.isError && <p role="alert">No se pudo actualizar la bandeja.</p>}
+              {query.hasNextPage && (
+                <Button disabled={query.isFetching} variant="outline" onClick={() => void query.fetchNextPage()}>
+                  Mostrar más avisos
+                </Button>
+              )}
+            </>
+          )
+        }}
+      </Read>
+    </div>
+  )
+}
+const keys = Object.keys(options) as (keyof Preferences)[]
+function Editor({ owner, values }: { owner: string; values: Preferences }) {
+  const { run, busy, error } = useAction(owner, 'settings')
+  const { notify } = useAccount()
+  const [changes, setChanges] = useState<Partial<Preferences>>({})
+  const current = { ...values, ...changes }
+  return (
+    <form
+      className={s.panel}
+      onSubmit={(e) => {
+        e.preventDefault()
+        void run(
+          async () => {
+            await getBackend()
+              .from('notification_preferences')
+              .upsert(
+                { user_id: owner, ...current, updated_at: new Date().toISOString() },
+                { onConflict: 'user_id' },
+              )
+              .throwOnError()
+            return 'Preferencias de notificaciones guardadas.'
+          },
+          () => setChanges({}),
+        )
+      }}
+    >
+      {keys.map((key) => (
+        <label key={key} className={s.check}>
+          <input
+            type="checkbox"
+            checked={current[key]}
+            disabled={busy}
+            onChange={(e) => setChanges({ ...changes, [key]: e.target.checked })}
+          />
+          {options[key]}
+        </label>
+      ))}
+      {error && <p role="alert">{error}</p>}
+      <div className={s.row}>
+        <Button type="submit" disabled={busy || !Object.keys(changes).length}>
+          Guardar preferencias
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => notify('Aviso de prueba de Corpus. Los avisos dentro de la aplicación funcionan.')}
+        >
+          Probar aviso interno
+        </Button>
+      </div>
+    </form>
+  )
+}
+export function NotificationSettings() {
+  const owner = useAccount().user?.id ?? ''
+  const prefs = useRead(
+    'notification-settings',
+    [owner],
+    async (signal) => {
+      const { data } = await getBackend()
+        .from('notification_preferences')
+        .select(keys.join(','))
+        .eq('user_id', owner)
+        .abortSignal(signal)
+        .maybeSingle()
+        .throwOnError()
+      return Object.fromEntries(keys.map((key) => [key, object(data)[key] !== false])) as Preferences
+    },
+    !!owner,
+  )
+  if (!owner) return <PrivateEntry />
+  return (
+    <div className={s.page}>
+      <h1>Notificaciones</h1>
+      <Link to="/actividad/notificaciones">Ver bandeja</Link>
+      <Read query={prefs}>{(values) => <Editor owner={owner} values={values} />}</Read>
+    </div>
+  )
+}

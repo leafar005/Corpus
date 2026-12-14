@@ -14,20 +14,38 @@ export function sessionFor(id: string, expired = false) {
     token_type: 'bearer', refresh_token: 'fixture-' + id, expires_in: 3600, expires_at: exp, user }
 }
 
+export type Change = (table: string, type: string, row: Record<string,unknown>)=>void
 export async function mockSupabase(context: BrowserContext) {
   const state = {
+    listeners:new Set<Change>(), socialJoins:0,
     settings: new Map<string, Settings>(), writes: [] as string[], errors: [] as string[], offline: false,
     refreshes: 0, verifiers: [] as string[], presence: [] as string[], joins: 0, leaves: 0,
     registration: {} as Record<string, unknown>, updates: [] as Record<string, unknown>[], recoveryRedirect: '',
     confirmRegistration: true, delayNextRead: undefined as Promise<void> | undefined,
   }
   await context.routeWebSocket(/^wss:\/\/supabase\.corpus\.test\//, socket => {
+    let listener: Change | undefined
+    const leave=()=>{if(listener)state.listeners.delete(listener)}
+    socket.onClose(leave)
     socket.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw))
       if (event === 'phx_join') state.joins++
       if (event === 'phx_leave') state.leaves++
       if (event === 'presence' && payload.event === 'track') state.presence.push(payload.payload.user_id)
-      socket.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response: {} }]))
+      const bindings = payload?.config?.postgres_changes?.map((b: {table:string}, i:number)=>({...b,id:i+1}))
+      if(event==='phx_join'&&bindings?.length){
+        state.socialJoins++
+        leave()
+        listener=(table,type,row)=>{
+          const binding=bindings.find((b:{table:string})=>b.table===table)
+          if(binding)socket.send(JSON.stringify([join,null,topic,'postgres_changes',{ids:[binding.id],data:{
+            table,schema:'public',type,commit_timestamp:new Date().toISOString(),columns:[],record:row,old_record:row,
+          }}]))
+        }
+        state.listeners.add(listener)
+      }
+      if(event==='phx_leave'&&topic.includes('social-'))leave()
+      socket.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response: bindings?.length?{postgres_changes:bindings}:{} }]))
       if (event === 'presence' && payload.event === 'track') {
         socket.send(JSON.stringify([join, null, topic, 'presence_state', { test: { metas: [{ phx_ref: 'test', user_id: payload.payload.user_id }] } }]))
       }
@@ -65,6 +83,10 @@ export async function mockSupabase(context: BrowserContext) {
       if (method === 'PUT') state.updates.push(payload)
       return reply(sessionFor(id).user)
     }
+    if (url.pathname === '/rest/v1/rpc/get_unread_activity_summary') return reply([{unread_count:0}])
+    if (url.pathname === '/rest/v1/rpc/get_unread_notifications_count') return reply(0)
+    if (url.pathname === '/rest/v1/rpc/current_post_for_review') return reply(null)
+    if (url.pathname === '/rest/v1/friendships') return reply([])
     if (url.pathname === '/rest/v1/user_settings') {
       if (state.offline) return route.abort('internetdisconnected')
       if (!id || (method === 'GET' ? url.searchParams.get('user_id') !== 'eq.' + id : payload.user_id !== id)) {

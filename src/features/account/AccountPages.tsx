@@ -46,7 +46,7 @@ export function PrivateEntry() {
   const { user } = useAccount()
   if (user) return <Navigate replace to="/cuenta" />
   const tab = corpusTabs.find(tab => tab.path === pathname)
-  return <><h1>{tab?.label}</h1><section className={styles.card}>
+  return <><h1>{tab?.label ?? 'Acceso a Corpus'}</h1><section className={styles.card}>
     <p>Inicia sesión con tu cuenta de Corpus para acceder a esta sección.</p>
     <Link to="/cuenta/entrar">Iniciar sesión</Link><Link to="/cuenta">Continuar como invitado</Link>
   </section></>

@@ -25,6 +25,7 @@ export async function catalogFixture(context: BrowserContext, signed = false) {
     const req = route.request()
     const url = new URL(req.url())
     const body = req.postDataJSON() ?? {}
+    if (url.pathname.startsWith('/rest/v1/rpc/') || url.pathname === '/rest/v1/friendships') return route.fallback()
     const path = url.pathname.split('/').at(-1)!
     const raw = req.headers().authorization?.split('.')[1]
     const owner = raw && JSON.parse(Buffer.from(raw,'base64url').toString()).sub
