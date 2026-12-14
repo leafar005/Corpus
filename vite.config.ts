@@ -4,14 +4,16 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { loadEnv } from 'vite'
 import { fileURLToPath } from 'node:url'
+import process from 'node:process'
 import fixture from './tests/fixtures/config.json'
 
 function publicConfig(mode: string) {
   const root = fileURLToPath(new URL('.', import.meta.url))
   const mocked = mode === 'fixture' || mode === 'test'
-  const env: Record<string, string> = mocked ? fixture : loadEnv(mode, root, 'VITE_')
+  const hosting = mode === 'hosting'
+  const env: Record<string, string> = mocked ? fixture : hosting ? {} : loadEnv(mode, root, 'VITE_')
   const legacyFile = fileURLToPath(new URL('./.env.json', import.meta.url))
-  const legacy = !mocked && existsSync(legacyFile) ? JSON.parse(readFileSync(legacyFile, 'utf8')) : {}
+  const legacy = !mocked && !hosting && existsSync(legacyFile) ? JSON.parse(readFileSync(legacyFile, 'utf8')) : {}
   if (mode === 'android' && !env.VITE_SUPABASE_URL && !env.VITE_SUPABASE_ANON_KEY) {
     env.VITE_SUPABASE_URL = legacy.SUPABASE_URL
     env.VITE_SUPABASE_ANON_KEY = legacy.SUPABASE_ANON_KEY
@@ -27,6 +29,18 @@ function publicConfig(mode: string) {
     'APP_ID',
     'VAPID_KEY',
   ]
+  if (hosting) {
+    // Vercel may still use the variable names from the Flutter build. Only public fields cross this boundary.
+    const required = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', ...fields.map((key) => 'FIREBASE_' + key)]
+    for (const name of [...required, 'APP_REDIRECT_URL']) {
+      env['VITE_' + name] = (process.env['VITE_' + name] || process.env[name] || '').trim()
+    }
+    const missing = required.filter((name) => !env['VITE_' + name])
+    if (missing.length) throw new Error('Faltan variables públicas para el despliegue. ' + missing.join(', '))
+    for (const address of [env.VITE_SUPABASE_URL, env.VITE_APP_REDIRECT_URL]) {
+      if (address && new URL(address).protocol !== 'https:') throw new Error('El despliegue requiere HTTPS.')
+    }
+  }
   const custom = fields.some((key) => !!env['VITE_FIREBASE_' + key])
   const config = fields.map((key) =>
     custom

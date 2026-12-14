@@ -63,6 +63,10 @@ describe('Destinos de Corpus', () => {
     expect(pushTarget({ review_id: post })).toBe('/actividad/resena/' + post)
     expect(pushTarget({ game_id: -42 })).toBe('/buscar/-42')
     expect(pushTarget({ type: 'new_bundle' })).toBe('/buscar')
+    expect(pushTarget({ type: 'new_bundle', bundle_id: 'pack-123' })).toBe('/buscar/bundle/pack-123')
+    const offer = notification({ data: { type: 'bundle_expiring', bundle_title: 'RPG & Acción' } })
+    expect(pushTarget(offer.options.data)).toBe('/buscar?oferta=RPG+%26+Acci%C3%B3n')
+    expect(pushTarget({ type: 'new_bundle', bundle_id: '../perfil' })).toBe('/buscar')
     expect(pushTarget({ type: 'test' })).toBe('/ajustes/notificaciones')
     expect(pushTarget({ post_id: '../../cuenta', targetUrl: 'https://otro.test' })).toBe(
       '/actividad/notificaciones',

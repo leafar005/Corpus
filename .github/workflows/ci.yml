@@ -2,9 +2,9 @@ name: Corpus CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, migration/web-ts-capacitor]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, migration/web-ts-capacitor]
   workflow_dispatch:
 
 permissions:
@@ -32,110 +32,48 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   analyze-and-test:
-    name: Analyze, Edge Functions & Tests
+    name: TypeScript, coverage, SQL and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 18
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Allow Chrome sandbox on Ubuntu 24.04
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-
-      - name: Setup Chrome
-        id: setup-chrome
-        uses: browser-actions/setup-chrome@v2
-
-      - name: Export CHROME_EXECUTABLE
-        run: echo "CHROME_EXECUTABLE=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
-          flutter-version: '3.44.7'
-          channel: stable
-          cache: true
-
-      - name: Prepare local test config
-        run: |
-          cp .env.json.example .env.json
-          dart run tool/generate_firebase_sw_config.dart
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Check Dart formatting (advisory, non-blocking)
-        run: |
-          if ! dart format --output=none --set-exit-if-changed lib test integration_test tool; then
-            echo "### ℹ️ Aviso de formato Dart" >> "$GITHUB_STEP_SUMMARY"
-            echo "Existen archivos con diferencias respecto a \`dart format\` (no bloqueante)." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Static analysis (errors & warnings fatal)
-        run: flutter analyze --no-fatal-infos
-
-      - name: Validate Edge Functions, Web Service Worker
-        run: |
-          npx --yes esbuild supabase/functions/*/index.ts supabase/functions/_shared/*.ts --log-level=warning --outdir=/tmp/corpus_ts_check
-          node --check web/firebase-messaging-sw.js
-
-      - name: Run unit, widget & mock-integration tests (VM)
-        run: |
-          set +e
-          flutter test --coverage --file-reporter json:/tmp/flutter_test.json
-          TEST_EXIT=$?
-          set -e
-          if [[ -f /tmp/flutter_test.json && $TEST_EXIT -ne 0 ]]; then
-            node -e '
-              const fs = require("fs");
-              const lines = fs.readFileSync("/tmp/flutter_test.json", "utf8").trim().split("\n");
-              const tests = new Map(), suites = new Map(), errors = new Map();
-              for (const line of lines) {
-                try {
-                  const ev = JSON.parse(line);
-                  if (ev.type === "suite") suites.set(ev.suite.id, ev.suite.path);
-                  if (ev.type === "testStart") tests.set(ev.test.id, ev.test);
-                  if (ev.type === "error") {
-                    const prev = errors.get(ev.testID) || "";
-                    errors.set(ev.testID, (prev ? prev + " | " : "") + String(ev.error).replace(/\r?\n/g, " ").slice(0, 400));
-                  }
-                  if (ev.type === "testDone" && (ev.result === "error" || ev.result === "failure")) {
-                    const t = tests.get(ev.testID) || {};
-                    const rawPath = t.url || suites.get(t.suiteID) || "";
-                    const rel = rawPath.replace(/^file:\/\/.*\/Corpus\//, "").replace(/^.*\/Corpus\//, "");
-                    const msg = errors.get(ev.testID) || ("Failed: " + (t.name || ev.testID));
-                    const lineNum = t.line || 1;
-                    console.log(`::error file=${rel || "test"},line=${lineNum},title=${String(t.name || "Test failed").replace(/[:,]/g, " ")}::${msg}`);
-                  }
-                } catch (_) {}
-              }
-            '
-          fi
-          exit $TEST_EXIT
-
-      - name: Run browser unit tests (Chrome headless)
-        run: flutter test --platform chrome test/utils/web_js_chrome_test.dart
-
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@v7
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm run test:sql
+      - name: Build with public test configuration
+        run: node scripts/hosting-fixture.mjs
+      - run: npm run verify:build
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-lcov
           path: coverage/lcov.info
-          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-checksums-fixture
+          path: artifacts/web-SHA256SUMS.txt
+          if-no-files-found: error
           retention-days: 7
 
   build-verification:
-    name: Build Verification (Web & Android)
+    name: Android debug APK
     needs: [secret-scan, analyze-and-test]
     runs-on: ubuntu-latest
     timeout-minutes: 25
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
       - name: Setup Java 21
         uses: actions/setup-java@v6
         with:
@@ -154,17 +92,8 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.44.7'
-          channel: stable
-          cache: true
-
-      - name: Prepare CI placeholder configs (.env.json, firebase-config.js, google-services.json)
+      - name: Prepare placeholder Firebase config for Android
         run: |
-          cp .env.json.example .env.json
-          dart run tool/generate_firebase_sw_config.dart
           cat <<'EOF' > android/app/google-services.json
           {
             "project_info": {
@@ -196,29 +125,5 @@ jobs:
             "configuration_version": "1"
           }
           EOF
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Verify Web Release build
-        run: flutter build web --release --pwa-strategy=none --dart-define-from-file=.env.json
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - name: Verify Android Debug APK build
-        run: |
-          set +e
-          npm run android:debug -- --fixture 2>&1 | tee /tmp/apk_build.log
-          APK_EXIT=${PIPESTATUS[0]}
-          set -e
-          if [[ $APK_EXIT -ne 0 && -f /tmp/apk_build.log ]]; then
-            SUMMARY=$(grep -E -A 8 "What went wrong:|FAILURE:|Exception|Error:" /tmp/apk_build.log | tail -n 25 | tr '\r\n' '  ' | cut -c1-800)
-            if [[ -z "$SUMMARY" ]]; then
-              SUMMARY=$(tail -n 20 /tmp/apk_build.log | tr '\r\n' '  ' | cut -c1-800)
-            fi
-            echo "::error title=Android Debug APK Build Failed::${SUMMARY}"
-          fi
-          exit $APK_EXIT
+      - run: npm run android:debug -- --fixture
+      - run: test -s android/app/build/outputs/apk/debug/app-debug.apk

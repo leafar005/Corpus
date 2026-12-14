@@ -28,6 +28,7 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
   function apply(form: HTMLFormElement) {
     clearTimeout(timer.current)
     const next = new URLSearchParams(params)
+    next.delete('oferta')
     const data = new FormData(form)
     for (const key of ['q', 'orden', 'dir', ...filterKeys]) {
       next.delete(key)
@@ -103,7 +104,7 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
   return <div className={s.stack}><h1>{title}</h1>
     {selector && <Link to={destination + (gameId(params.get('origen')) ? '/' + gameId(params.get('origen')) : '')}>Cancelar selección</Link>}
     <SearchForm params={params} group={group} update={update} />
-    {popular && <section className={s.section}><h2>Bundles activos</h2><Bundles /></section>}
+    {popular && <section className={s.section}><h2>Bundles activos</h2><Bundles offer={params.get('oferta')} /></section>}
     <section className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query}>{data => {
       const list = [...new Map(data.pages.flatMap(p=>p.list).map(g=>[g.id,g])).values()]
       return <>{list.length ? <GameGrid list={list} badges={badges.data} onSelect={onSelect} /> : <p>No se encontraron juegos.</p>}

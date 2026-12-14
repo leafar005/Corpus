@@ -1,6 +1,6 @@
 # Migración del cliente de Corpus
 
-**Fase 7 implementada · 14 de diciembre de 2026 · pendiente de validación física y aprobación de la fase 8.**
+**Fase 8 · 14 de diciembre de 2026 · verificación web local completada. Pendientes las pruebas en dispositivos y la aceptación del corte.**
 
 La referencia funcional es Corpus `1.3.2+12` en `dc37f8b71031b3a86ec5c34aa15b8f6c21d1cec5`. La rama local `migration/web-ts-capacitor` nació en ese commit, verificado también como punta remota de `main`. El commit posterior `76196cd` recoge tres borrados de documentación que ya estaban en el checkout al comenzar. Los informes originales se pueden consultar con `git show dc37f8b:AUDIT_REPORT.md`, `AUDIT_IMPLEMENTATION_PLAN.md` y `USE_CASES_ROADMAP.md` usando la misma revisión. El alcance corresponde al cliente activo en esa revisión y a la aclaración del propietario del 10 de diciembre.
 
@@ -106,7 +106,7 @@ Cada fila tiene una fase responsable. **Pendiente** significa que todavía se ej
 | 4–6 | Perfil, reseñas y comentarios verificados con fixtures | Medios · `services/media_upload_service.dart`, `utils/{image_compressor,storage_utils}.dart` | Recorte, formatos reales, transparencia y metadatos. Subida múltiple con orden de selección, máximo actual de 3 en paralelo y eliminación compensatoria si falla el lote. Renovar perfil y limpiar el objeto sustituido después de guardar. La reseña y el comentario conservan sus propios adjuntos. |
 | 6 | Implementada · muestras reales y escritura verificada | Importación de archivos · `services/import_service.dart`, `utils/stash_json_to_csv_converter.dart`, `screens/settings/{integrations,import_preview}_screen.dart` | CSV, JSON Stash y HAR con respuestas JSON o base64. Límite actual de 25 MiB. UTF-8/BOM y Windows-1252, comillas, saltos, alias de columnas, decimales, horas, notas 0–10/100 y fechas. Deduplicar Stash por juego y modificación más reciente. Coincidencias IGDB exactas/ambiguas/ausentes, corrección manual, selección y edición previa. Cancelar, mostrar progreso y reintentar sin duplicar reseñas ni borrar actividad manual. El conversor Stash alimenta el importador. En la UI vigente no se encontró una acción de exportación general. |
 | 6 | Implementada · fixtures y SQL local | Steam · `repositories/integrations_repository.dart`, `screens/settings/steam_import_*` | Vincular por URL o ID, desvincular, filtrar por minutos jugados, gestionar perfil privado. Trabajo por lotes, progreso Realtime, `done`, `catalogGames` y `userGames`. Conservar minutos, última partida e ID exclusivo de Steam al llegar a la misma vista previa que Stash. |
-| 7–8 | PWA y Capacitor implementados · distribución y dispositivos pendientes | PWA, Android y distribución · `web/`, `android/`, `ios/Runner/`, `vercel*`, `.github/workflows/`, `tool/` | Instalación, actualización sobre instalaciones existentes, arranque en frío, reanudación, permisos rechazados, edición con teclado y pérdida de red. Distribución web y APK/AAB reproducibles, firma, notas y checksums. Escritorio e iOS pasan a distribución PWA. |
+| 7–8 | PWA y build web verificados en local · Capacitor sincronizado · dispositivos y distribución pendientes | PWA, Android y distribución · `web/`, `android/`, `ios/Runner/`, `vercel*`, `.github/workflows/`, `tool/` | Instalación, actualización sobre instalaciones existentes, arranque en frío, reanudación, permisos rechazados, edición con teclado y pérdida de red. Distribución web y APK/AAB reproducibles, firma, notas y checksums. Escritorio e iOS pasan a distribución PWA. |
 
 ### Contratos del backend que consume el cliente
 
@@ -379,4 +379,74 @@ Cada muestra se abrió con Playwright, IGDB y Supabase simulados y tráfico exte
 
 **Validación pendiente en F8.** Probar instalación limpia y actualización sobre Flutter firmado, comparar el certificado de distribución y verificar App Links en el dominio antes de publicar la asociación. En iPhone instalado y Android real quedan la entrega FCM en primer y segundo plano y con la app cerrada, el clic único, la sesión tras actualizar, permisos, selector de documentos y fotos, teclado, rotación y botón Atrás. El control de instalación de Chromium y la emulación WebKit no cubren la instalación física.
 
-**Próxima decisión.** Aprobar F8 para completar la matriz de paridad, Firefox, dispositivos, CI, despliegue web y validación de artefactos desde un checkout limpio. La retirada del legado está condicionada a la aceptación de la matriz. La publicación y el cambio de tráfico se deciden por separado.
+**Aprobación de F8.** Tras la entrega de F7 en `c607884`, el propietario indicó continuar y confirmó que el SDK de Android y los teléfonos siguen sin estar disponibles.
+
+## Entrega de la fase 8
+
+Corpus 1.3.2, código de versión Android 13. La referencia de Flutter sigue en `dc37f8b`. Para esta fase se usaron datos locales, servicios simulados y PostgreSQL en memoria. Las comprobaciones con cuentas y archivos de usuario de fases anteriores se documentan en sus respectivos apartados.
+
+### Cambios y verificación local
+
+| Área | Trabajo y evidencia |
+|---|---|
+| Navegación y compatibilidad | `src/platform/targets.ts` y `src/features/catalog/` resuelven los avisos de bundles con ID de texto o solo título. Una coincidencia activa abre la ficha, varias permiten elegir y una oferta caducada muestra un aviso. `src/ui/Primitives.tsx` conserva el nombre accesible de cada sección en Firefox. La pestaña Diseño permanece en `/design`. El favicon se sirve desde `src/` de forma independiente al shell Flutter. |
+| Biblioteca | `GameGrid.tsx` reutiliza las tarjetas que permanecen visibles. `Library.tsx` conserva el índice, los filtros y los estados mientras siga en caché la misma lista inmutable. El cambio de lista vuelve a calcularlos. |
+| Calidad | `npm run typecheck` y `npm run lint` pasaron. `npm run test:coverage` pasó 61 pruebas en nueve archivos y generó LCOV. El 44 % de líneas (781 de 1.775) corresponde a los módulos cargados por Vitest. No mide la cobertura de todo el cliente ni la de Playwright. |
+| Contratos SQL | `tests/sql/run.mjs` y `setup.sql` reproducen el entorno de F5. `npm run test:sql` procesó 68 migraciones y pasaron los cuatro grupos de permisos sociales, importaciones, dispositivos y publicaciones. Se excluyen cuatro archivos de cron, operaciones de cron y red no disponibles, dos ajustes de webhooks ausentes y el trigger sustituido de `20260804000014`. Para CI se separan dos transiciones por dos segundos solo en memoria. La ejecución adicional con `-- --original` pasó una vez. El empate de fecha y UUID documentado en F5 sigue siendo posible en la suite original. |
+| Build de producción | `npm run build` y `npm run verify:build` pasaron. La entrada pesa 112.367 B gzip y el worker 8,96 kB gzip. El precaché contiene siete recursos y ocupa 398,86 KiB. Se verificaron los iconos, el manifiesto, el worker y la lista de salidas. Se escribieron 88 sumas en `artifacts/web-SHA256SUMS.txt`, fuera de `dist/`. Esbuild procesó 20 archivos de funciones y código compartido. Quedan fuera el chequeo de tipos Deno y la ejecución de funciones remotas. |
+| Clon local sin credenciales | Clon independiente de F7 con el parche de F8 y `npm ci` desde el lockfile. Se contrastaron los árboles Git antes de redactar este informe. `npm run android:sync -- --fixture` copió los recursos y sincronizó los cuatro plugins. `npm run build:hosting` sin variables rechazó la compilación. Dos ejecuciones de `node scripts/hosting-fixture.mjs` y `npm run verify:build` produjeron las mismas 89 sumas, incluida la asociación Android de prueba. El SHA-256 del listado fue `1b3f9ac1af7fd11ac93cf7f1e412769cdabaa7dfc8a9a2f49143855eb2edbdff`. |
+| Hosting | `vercel.json`, `vite.config.ts`, `scripts/hosting.mjs`, `vercel_build.sh` y `README.md` especifican la compilación, las variables públicas nuevas y heredadas y la huella opcional `ANDROID_APP_LINKS_SHA256`. Las pruebas con `@vercel/routing-utils` contrastan las rutas de navegación con el worker. API, funciones y recursos ausentes quedan fuera del fallback. Solo los recursos con hash reciben caché inmutable. |
+| Integración continua | `.github/workflows/ci.yml` integra el trabajo de `web-ts.yml` y conserva Gitleaks. Ejecuta las comprobaciones del cliente, SQL, LCOV, build web y APK de depuración. `web-e2e.yml` cubre tres motores en cambios y semanalmente. `release-android.yml` comprueba etiqueta, paquete, versión, firmas de APK/AAB y sumas SHA-256, con notas de CHANGELOG. Se revisó la sintaxis local de los tres workflows. La ejecución en GitHub Actions queda pendiente. |
+
+En el clon limpio se repitieron también TypeScript, lint, cobertura y SQL con los mismos resultados. Se recalcularon y contrastaron todas las sumas de ambas salidas. Se comprobó con Bash la sintaxis de los 23 pasos de shell de los workflows y de `vercel_build.sh`, sin ejecutar tareas remotas.
+
+### Matriz de paridad web
+
+`npm run test:e2e` terminó en 5,3 minutos con 161 casos aprobados, cuatro omisiones previstas y cero fallos. Las columnas cuentan pruebas aprobadas en cada proyecto de `playwright.config.ts`. WebKit usa el perfil iPhone 13 en Windows. Las pruebas de cuenta, catálogo y actividad interceptan HTTP y WebSocket. El navegador y el service worker se ejecutan localmente.
+
+| Suite de `tests/e2e/` | Comportamientos verificados | Chromium | WebKit móvil | Firefox |
+|---|---|---:|---:|---:|
+| `guide` y `navigation` | Diseño, tema, teclado, zoom, selección, áreas seguras, historial, pestañas, recuperación tras error de red | 7 | 7 | 7 |
+| `account` | Visitante, registro, PKCE, sesión heredada, cambios de usuario, dos pestañas y conciliación sin conexión | 8 | 8 | 8 |
+| `catalog` | Inicio, filtros, selector, ficha, Stash, avisos por título, caducidad y enlaces históricos | 8 | 8 | 8 |
+| `library` | Biblioteca, partidas, fotos, colecciones actuales e históricas, estantería, perfil, diario, Salón de la Fama y logros | 10 | 10 | 10 |
+| `social` | Amigos, actividad, historias, co-op, avisos, comentarios históricos, aislamiento de hilos y paginación | 11 | 11 | 11 |
+| `imports` | CSV, HAR, Steam, vista previa, corrección, cancelación, escritura parcial y reintento | 4 | 4 | 4 |
+| `pwa` | Caché pública, reinicio sin conexión, datos privados, actualización, permisos y sesión revocada | 5 | 5 | 5 |
+| `pwa` con inyección en Chromium | Un clic por aviso y ciclo de vida del token FCM simulado | 2 | Omitidas | Omitidas |
+| **Total** | | **55** | **53** | **53** |
+
+En Firefox se retiran los interceptores de red tras activar la desconexión para que el worker atienda la recarga. El aislamiento de la caché tras el cierre de sesión se comprueba por separado en los tres motores. La matriz agrupa comportamientos del inventario y se complementa con las verificaciones de F1 a F7.
+
+### Rendimiento de los flujos principales
+
+`npm run test:performance` pasó los tres escenarios. Cada motor recorrió 5.850 px en una biblioteca de 1.201 juegos, descargada en tres páginas locales. La columna de vuelta recoge la mediana de cinco cambios desde Estantería hasta el recuento visible y el siguiente frame, incluido el clic automatizado. La importación mide desde la selección de un JSON de 26.214.399 B hasta la vista previa de 1.000 coincidencias con IGDB simulado.
+
+| Motor | Biblioteca en frío | Vuelta | Intervalo p95 en scroll | Máx. tarjetas | Búsqueda | Apertura de Actividad | Vista previa |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Chromium | 661 ms | 75 ms | 16,7 ms | 70 | 117 ms | 401 ms | 231 ms |
+| WebKit móvil | 1.246 ms | 130 ms | 34 ms | 30 | 269 ms | 563 ms | 382 ms |
+| Firefox | 1.396 ms | 110 ms | 34,7 ms | 70 | 209 ms | 502 ms | 294 ms |
+
+Los tres motores quedaron por debajo de 200 ms al volver a la biblioteca. Solo se montaron de seis a siete filas de vista previa. Chromium registró cero tareas de más de 50 ms durante el desplazamiento. Tras recoger basura, la memoria JS pasó de 6,10 a 6,98 MB en cinco cambios. WebKit y Firefox superaron la referencia de 20 ms por frame para 60 Hz. Falta medirla en WebView real. Los tiempos incluyen la respuesta local y el renderizado. La latencia en producción y la llegada de actividad en tiempo real se deben medir por separado.
+
+### Comparación de Diseño con F1
+
+`node tests/performance/guide.ts` repitió las cinco parejas de mediciones de F1 con la guía de referencia y la ruta actual `/design`. Se usó Chromium 159.0.8154.6 en Windows con 390 × 520 px, DPR 1 y gzip local. Se muestran medianas.
+
+| Medida | TypeScript en F1 | TypeScript en F8 | Flutter medido en F8 |
+|---|---:|---:|---:|
+| Apertura en frío | 148 ms | 158 ms | 1.160 ms |
+| Apertura con caché | 80 ms | 95 ms | 530 ms |
+| Transferencia en frío | 197.309 B | 199.187 B | 3.305.371 B |
+| Intervalo p95 entre frames | 16,8 ms | 16,7 ms | 16,8 ms |
+
+La guía web transfirió un 94 % menos que la referencia Flutter en esta ejecución. Se mantienen los tres objetivos de F1 para esta pantalla, con menos de 225 kB transferidos, menos de 115 kB gzip de entrada y menos de 20 ms de intervalo p95. Esta comparación se limita a la guía sin sesión.
+
+### Reversión y aceptación pendiente
+
+Se compiló Flutter web en un checkout separado de `dc37f8b`, con `.env.json.example`, recursos locales y sin el worker de precaché de Flutter. `scripts/prepare-rollback.mjs` prepara una copia independiente. `tests/performance/rollback.mjs` cambió el contenido del mismo origen local de TypeScript a esa copia en Chromium. Se verificaron la retirada del registro raíz y de las cachés de Corpus, la conservación de otra caché y de un valor de almacenamiento local y el primer frame de Flutter. Se usaron módulos Firebase locales. Quedan por comprobar la sesión real tras la vuelta y el procedimiento en el dominio de distribución.
+
+- En iPhone, instalar desde Safari, probar la apertura desde Inicio, la actualización, el teclado y las áreas seguras. En Android de gama media o baja, instalar desde cero y actualizar sobre Flutter firmado, revisar la migración de la sesión, la reanudación, Atrás, los enlaces, la rotación, el selector y la fluidez.
+- En ambos, comprobar permisos y entrega única de FCM en primer y segundo plano y con el proceso cerrado. Validar el destino tras el clic. En CI con SDK 36, generar APK y AAB firmados, verificar sus sumas y contrastar el certificado de distribución y los App Links con el dominio.
+- Revisar la matriz antes de retirar el cliente Flutter de la rama. Se conservan el código y las pruebas de referencia. No se modificaron `main`, el backend, los recursos compartidos ni `docs/`. La publicación y el cambio de tráfico se deciden por separado.

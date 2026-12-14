@@ -55,7 +55,7 @@ async function sample(browser: Browser, origin: string, flutter: boolean) {
     const loads = []
     for (const warm of [false, true]) {
       if (warm) await page.reload({ waitUntil: 'commit' })
-      else await page.goto(origin, { waitUntil: 'commit' })
+      else await page.goto(flutter ? origin : origin + '/design', { waitUntil: 'commit' })
       await page.waitForFunction(isFlutter => isFlutter
         ? document.documentElement.dataset.firstFlutterFrame === 'true'
         : !!document.querySelector('main h3'), flutter, { polling: 'raf' })

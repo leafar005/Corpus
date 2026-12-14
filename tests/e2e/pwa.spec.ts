@@ -18,7 +18,7 @@ const cachePaths = (page: Page) =>
     )
     return lists.flat()
   })
-test('Instalación de la PWA, caché pública acotada, ruta profunda y reinicio sin conexión', async ({
+test('Instalación de la PWA, caché pública acotada y reinicio sin conexión', async ({
   page,
   context,
   browserName,
@@ -57,10 +57,20 @@ test('Instalación de la PWA, caché pública acotada, ruta profunda y reinicio 
     })
     .toEqual([])
   await context.setOffline(true)
+  // Firefox aborta la navegación interceptada antes de que pueda resolverla el SW.
+  // Quitamos los interceptores una vez cortada la red y dejamos el contexto sin conexión.
+  if (browserName === 'firefox') await context.unrouteAll({ behavior: 'wait' })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByText(/Sin conexión\./).first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
-  await context.setOffline(false)
+})
+test('una ruta profunda y el cierre de sesión mantienen fuera de la caché los datos privados', async ({
+  page,
+  context,
+}) => {
+  await socialFixture(context)
+  await page.goto('/cuenta')
+  await ready(page)
   await page.goto('/actividad/post/' + current)
   await expect(page.getByRole('main')).toBeVisible()
   await page.goto('/cuenta')

@@ -1,8 +1,9 @@
-name: Web E2E Tests
-
+name: Corpus browser tests
 on:
+  push:
+    branches: [main, dev, migration/web-ts-capacitor]
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, migration/web-ts-capacitor]
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
@@ -16,38 +17,28 @@ concurrency:
 
 jobs:
   web-e2e:
-    name: Headless Chrome E2E Suite
+    name: Playwright / ${{ matrix.project }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, engine: chromium }
+          - { project: webkit-mobile, engine: webkit }
+          - { project: firefox, engine: firefox }
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Allow Chrome sandbox on Ubuntu 24.04
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-
-      - name: Setup Chrome
-        id: setup-chrome
-        uses: browser-actions/setup-chrome@v2
-
-      - name: Export CHROME_EXECUTABLE
-        run: echo "CHROME_EXECUTABLE=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
-          flutter-version: '3.44.7'
-          channel: stable
-          cache: true
-
-      - name: Prepare local test config
-        run: |
-          cp .env.json.example .env.json
-          dart run tool/generate_firebase_sw_config.dart
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Run Web E2E suite in headless Chrome
-        run: dart run tool/run_web_e2e.dart
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run test:e2e -- --project=${{ matrix.project }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: traces-${{ matrix.project }}
+          path: test-results/
+          retention-days: 7

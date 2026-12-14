@@ -123,6 +123,16 @@ test('ficha pública, metadatos parciales, galería, saga, relacionados y Steam'
   await expect(page.getByRole('heading',{name:'Juego no disponible'})).toBeVisible()
 })
 
+test('aviso de bundle por título abre la oferta o explica que ha caducado', async ({page,context})=>{
+  await catalogFixture(context)
+  await page.goto('/buscar?oferta=Paquete+de+aventuras')
+  await expect(page).toHaveURL(/\/buscar\/bundle\/pack$/)
+  await expect(page.getByRole('heading',{name:'Nivel oro'})).toBeVisible()
+  await page.goto('/buscar?oferta=Oferta+caducada')
+  await expect(page.getByText('La oferta del aviso ya no está disponible.')).toBeVisible()
+  await expect(page.getByRole('link',{name:/Paquete de aventuras/})).toBeVisible()
+})
+
 test('bundles históricos, niveles, tienda, fechas y elementos sin identificador',async ({page,context})=>{
   await catalogFixture(context)
   await page.goto('/bundles/pack')

@@ -63,3 +63,4 @@ android/.kotlin/
 /test-results/
 /playwright-report/
 /coverage/
+/artifacts/

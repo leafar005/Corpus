@@ -2,7 +2,7 @@
 
 > Personal & social video game tracker for you and your friends.
 
-Corpus is a cross-platform app (Flutter) built around one idea: your gaming library should be yours — detailed, private, and shared only with the people you actually play with.
+Corpus is a personal game journal and social library. This branch runs on the web, installs as a PWA and packages the same TypeScript client for Android with Capacitor. Device acceptance is tracked in [MIGRATION_TRACKER.md](MIGRATION_TRACKER.md).
 
 It combines a personal game journal with a closed social layer for your group, enriches everything automatically with data from IGDB and Stash, and wraps it all in an extensive gamification system that rewards you for playing and discovering.
 
@@ -16,7 +16,7 @@ It combines a personal game journal with a closed social layer for your group, e
 - **Custom Collections & Ranked Lists:** Organize games into custom groups or numbered rankings (`Top 10`, sagas, thematic lists) with per-game notes
 - Auto-populated covers, release dates, completion times, and genres from **IGDB**
 - Saga progress tracker grouped by IGDB collection
-- **Import Data:** Import your game history from CSV or JSON (e.g., from Backloggd, Stash).
+- **Import Data:** Import your game history from CSV, Stash JSON/HAR or Steam.
 
 ### Reviews & Social
 - Overall score + per-category breakdown (Gameplay, Soundtrack, …)
@@ -44,11 +44,11 @@ It combines a personal game journal with a closed social layer for your group, e
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | Flutter (Dart) |
+| Frontend | React, TypeScript, Vite, Workbox and Capacitor |
 | Backend / DB | Supabase (PostgreSQL + Realtime + Storage + pg_cron) |
 | DevOps & Schema | Supabase CLI Migrations & Modular SQL Schema |
 | Cloud logic | Supabase Edge Functions (Deno / TypeScript) |
-| Local storage | `shared_preferences` |
+| Local storage | IndexedDB, web storage, Capacitor Preferences and Android Keystore |
 | Game metadata | IGDB API |
 | Community reviews | Stash (public HTML scraping via pg_cron) |
 | Bundles Sync | Barter API (via pg_cron) |
@@ -70,7 +70,7 @@ It combines a personal game journal with a closed social layer for your group, e
 | 6 | Community (Stash scraper) | ✅ Completed |
 | 7 | Discovery (Active Bundles, Genre Map) | ✅ Completed |
 | 8 | Gamification (42 Sagas, XP, Triggers) | ✅ Completed |
-| 9 | Web & desktop builds | ⏳ Pending |
+| 9 | PWA and Android | Device validation pending |
 
 ---
 
@@ -97,24 +97,59 @@ Corpus maintains a highly robust Supabase backend. All schema changes, storage b
 
 ---
 
-## Despliegue en Vercel
+## Cliente TypeScript
 
-El build de producción (`vercel_build.sh`) genera `.env.json` a partir de variables de entorno de Vercel — **no** a partir de ningún archivo del repo. Si faltan, se inyectan como cadenas vacías sin error visible en el build (aunque `Env.assertConfigured()` hará que la app falle rápido al arrancar si eso pasa).
+Usa Node 24 y el lockfile de npm desde la raíz de la rama. Para el desarrollo local copia `.env.local.example` a `.env.local` solo si aún no existe. Rellena la URL y la clave pública de Supabase del mismo proyecto. El catálogo llama al proxy del backend. Los secretos de IGDB, Steam y las credenciales de servidor nunca deben ir en variables `VITE_*`.
 
-Configura estas 10 variables en Vercel → Project Settings → Environment Variables, marcadas para Production, Preview y Development:
+```sh
+npm ci
+npm run dev
+```
 
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-- `IGDB_CLIENT_ID`
-- `FIREBASE_API_KEY`
-- `FIREBASE_AUTH_DOMAIN`
-- `FIREBASE_PROJECT_ID`
-- `FIREBASE_STORAGE_BUCKET`
-- `FIREBASE_MESSAGING_SENDER_ID`
-- `FIREBASE_APP_ID`
-- `FIREBASE_VAPID_KEY`
+La ruta `/design` conserva la guía interactiva. Para revisar instalación y avisos usa `npm run build` seguido de `npm run preview`. Los ajustes contienen las instrucciones para instalar la PWA. En iPhone, abre la aplicación desde el icono añadido a Inicio antes de habilitar los avisos.
 
-Los valores son los mismos que tienes en tu `.env.json` local (ver `.env.json.example` para la plantilla).
+### Verificación local
+
+```sh
+npm run typecheck
+npm run lint
+npm run test:coverage
+npm run test:sql
+npx playwright install chromium webkit firefox
+npm run test:e2e
+npm run test:performance
+node scripts/hosting-fixture.mjs
+npm run verify:build
+```
+
+Los navegadores de prueba utilizan los puertos locales 4173 y 4174. Las pruebas SQL se ejecutan en PostgreSQL en memoria. El [registro de migración](MIGRATION_TRACKER.md) detalla las exclusiones y la diferencia temporal en la prueba de publicaciones. Para ejecutar la versión original usa `npm run test:sql -- --original`. El comando de hosting con fixtures sirve solo para validar el build. Genera un sitio con un backend ficticio y una huella ficticia.
+
+### Despliegue en Vercel
+
+`vercel.json` ejecuta `npm ci` y `npm run build:hosting`. La salida es `dist/`. El build requiere estas variables de entorno públicas del proyecto. También admite los mismos nombres con prefijo `VITE_`, que tienen prioridad.
+
+- `SUPABASE_URL` y `SUPABASE_ANON_KEY`
+- `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID` y `FIREBASE_VAPID_KEY`
+
+`APP_REDIRECT_URL` permite cambiar el retorno HTTPS de Auth. Debe estar admitido en Supabase. Para los App Links, proporciona en `ANDROID_APP_LINKS_SHA256` las huellas SHA-256 de los certificados de distribución que firmaron los APK instalados, con pares hexadecimales separados por dos puntos y una coma entre huellas. Verifica la firma de distribución si usas Play App Signing. Si la variable falta, el build omite `/.well-known/assetlinks.json`.
+
+`npm run verify:build` analiza las funciones, el service worker, el precaché y el tamaño de entrada. Escribe las sumas fuera del directorio público en `artifacts/web-SHA256SUMS.txt`.
+
+### Android
+
+Con Java 21 y Android SDK 36, configura la ubicación del SDK en `android/local.properties` o `ANDROID_HOME`. Usa `android/app/google-services.json` del paquete `com.rafaelcasado.corpus.corpus`. La firma de distribución se lee de `android/key.properties`. Ninguno de estos archivos pertenece al repositorio.
+
+```sh
+npm run android:sync
+npm run android:debug
+npm run android:release
+```
+
+La sincronización recompila `dist/` para Android y copia los recursos al proyecto nativo. Ejecuta de nuevo el build web antes de servirlo. El APK y el AAB se generan en `android/app/build/outputs/`. El workflow de release comprueba firma, versión y sumas antes de empaquetarlos.
+
+### Ensayo local de vuelta a Flutter
+
+Usa el build web de referencia de `dc37f8b`, generado en otro checkout con la configuración de prueba. Tras compilar el cliente TypeScript, ejecuta `node scripts/prepare-rollback.mjs RUTA_AL_BUILD_WEB_FLUTTER`. El script crea una copia independiente en `artifacts/` que retira el worker raíz y sus cachés. Pasa la ruta que imprime a `node tests/performance/rollback.mjs RUTA_DE_LA_COPIA` para ensayar el cambio en Chromium sin publicar nada. Conserva los cambios de usuario aún sin sincronizar antes de un corte real. Android requiere otro APK firmado con el mismo certificado y un código de versión superior al instalado.
 
 ---
 

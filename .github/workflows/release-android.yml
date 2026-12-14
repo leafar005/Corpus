@@ -41,7 +41,7 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
@@ -171,12 +171,28 @@ jobs:
       - name: Build signed Capacitor APK and AAB
         run: npm run android:release -- ${{ steps.meta.outputs.fixture }}
 
+      - name: Verify the signatures and application version before packaging
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          apk_cert=$("$tools/apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF)}')
+          jarsigner -verify "$aab"
+          aab_cert=$(keytool -J-Duser.language=en -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/:/,"",$NF);print $NF;exit}')
+          expected=$(node -p "require('./android/app/build/outputs/links/assetlinks.json')[0].target.sha256_cert_fingerprints[0].replaceAll(':','')")
+          test -n "$expected" && test "$apk_cert" = "$expected"
+          test "$aab_cert" = "$expected"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='com.rafaelcasado.corpus.corpus'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "versionName='${{ steps.meta.outputs.version_name }}'" "$RUNNER_TEMP/apk-badging.txt"
+
       - name: Package artifacts & checksums
         run: |
           mkdir -p artifacts
           cp android/app/build/outputs/apk/release/app-release.apk "artifacts/Corpus-${{ steps.meta.outputs.version_tag }}-release.apk"
           cp android/app/build/outputs/bundle/release/app-release.aab "artifacts/Corpus-${{ steps.meta.outputs.version_tag }}-release.aab"
-          (cd artifacts && sha256sum *.apk *.aab > SHA256SUMS.txt)
+          (cd artifacts && sha256sum *.apk *.aab > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
 
       - name: Extract release notes from CHANGELOG.md
         id: notes

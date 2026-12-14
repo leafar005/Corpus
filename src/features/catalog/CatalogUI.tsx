@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { tabForPath } from '../../app/navigation'
 import { defaults } from '../../data/settingsModel'
 import { Button } from '../../ui/Primitives'
@@ -41,14 +41,19 @@ export function useClock() {
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer) }, [])
   return now
 }
-export function Bundles({ days }: { days?: number }) {
+export function Bundles({ days, offer }: { days?: number; offer?: string | null }) {
   const tab = useCatalogTab()
   const query = useRead('bundles', [days], signal => activeBundles(signal, days))
   const now = useClock()
   return <Read query={query}>{list => {
-    const current = list.filter(b => !b.end || Date.parse(b.end) > now)
-    return current.length ? <ul className={s.bundles}>{current.map(b => <li key={b.id}><Link to={tab + '/bundle/' + encodeURIComponent(b.id)}>
+    const active = list.filter(b => !b.end || Date.parse(b.end) > now)
+    const matches = offer ? active.filter(b => b.title.trim() === offer) : []
+    if (matches.length === 1 && matches[0])
+      return <Navigate replace to={tab + '/bundle/' + encodeURIComponent(matches[0].id)} />
+    const current = matches.length ? matches : active
+    return <>{offer && !matches.length && <p role="status">La oferta del aviso ya no está disponible.</p>}
+    {current.length ? <ul className={s.bundles}>{current.map(b => <li key={b.id}><Link to={tab + '/bundle/' + encodeURIComponent(b.id)}>
       <small>{b.store}</small><strong>{b.title}</strong>{b.end && <span>Termina el {printedDate(b.end)}</span>}
-    </Link></li>)}</ul> : <p>No hay ofertas activas en este periodo.</p>
+    </Link></li>)}</ul> : <p>No hay ofertas activas en este periodo.</p>}</>
   }}</Read>
 }

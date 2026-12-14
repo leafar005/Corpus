@@ -16,7 +16,10 @@ export function pushTarget(input: unknown) {
   if (post || review)
     return '/actividad/' + (post ? 'post/' + post : 'resena/' + review) + (comment ? '?comentario=' + comment : '')
   if (data.type === 'new_bundle' || data.type === 'bundle_expiring') {
-    return id(data.bundle_id) ? '/buscar/bundle/' + id(data.bundle_id) : '/buscar'
+    if (typeof data.bundle_id === 'string' && /^[a-z0-9_-]{1,160}$/i.test(data.bundle_id))
+      return '/buscar/bundle/' + data.bundle_id
+    const title = typeof data.bundle_title === 'string' ? data.bundle_title.trim().slice(0, 256) : ''
+    return title ? '/buscar?' + new URLSearchParams({ oferta: title }) : '/buscar'
   }
   const game = String(data.game_id)
   if (/^-?[1-9]\d*$/.test(game) && Number.isSafeInteger(Number(game))) return '/buscar/' + game
@@ -25,6 +28,7 @@ export function pushTarget(input: unknown) {
 export function appPath(path: string) {
   return (
     path === '/' ||
+    !path.includes('.') &&
     /^\/(?:inicio|buscar|mis-juegos|actividad|perfil|cuenta|informacion|ajustes|design|bundles|auth\/confirmar)(?:\/|$)/.test(
       path,
     )
@@ -79,6 +83,7 @@ export function notification(input: unknown) {
         actor_id: data.actor_id,
         game_id: data.game_id,
         bundle_id: data.bundle_id,
+        bundle_title: typeof data.bundle_title === 'string' ? data.bundle_title.slice(0, 256) : undefined,
       },
     },
   }

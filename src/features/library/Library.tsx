@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAccount } from '../account/AccountLayout'
 import { PrivateEntry } from '../account/AccountPages'
@@ -35,6 +35,34 @@ function values(game: Game, key: keyof typeof filters) {
   if (key !== 'category') return game[key]
   return [filterOptions.game_type.find(([code]) => code === game.category)?.[1] ?? 'Otros']
 }
+function buildIndex(list: Row[], active: boolean) {
+  const data = list.flatMap((row) => {
+    const game = parseGame(row.games)
+    const code = statusOf(row.status)
+    return game && (!active || code === 'playing' || code === 'to_play') ? [{ game, row, code }] : []
+  })
+  const badges = new Map(
+    data.map(({ game, row, code }) => [game.id, { status: code || str(row.status), rating: number(row.rating) }]),
+  )
+  const options = keys.map((key) => ({
+    key,
+    items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) => a.localeCompare(b, 'es')),
+  }))
+  return { data, badges, options }
+}
+
+// TanStack Query replaces the immutable row array on edits and account changes.
+// Keep parsed games and filter options only while the matching array remains cached.
+const allGames = new WeakMap<Row[], ReturnType<typeof buildIndex>>()
+const activeGames = new WeakMap<Row[], ReturnType<typeof buildIndex>>()
+function libraryIndex(list: Row[], active: boolean) {
+  const cache = active ? activeGames : allGames
+  const existing = cache.get(list)
+  if (existing) return existing
+  const index = buildIndex(list, active)
+  cache.set(list, index)
+  return index
+}
 export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owner: string; active?: boolean }) {
   const [needle, setNeedle] = useState('')
   const [status, setStatus] = useState('')
@@ -52,21 +80,7 @@ export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owne
     const id = Number(entry.game_id)
     if (entry.completion_type && !completion.has(id)) completion.set(id, str(entry.completion_type))
   }
-  const { data, badges, options } = useMemo(() => {
-    const data = list.flatMap((row) => {
-      const game = parseGame(row.games)
-      const code = statusOf(row.status)
-      return game && (!active || code === 'playing' || code === 'to_play') ? [{ game, row, code }] : []
-    })
-    const badges = new Map(
-      data.map(({ game, row, code }) => [game.id, { status: code || str(row.status), rating: number(row.rating) }]),
-    )
-    const options = keys.map((key) => ({
-      key,
-      items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) => a.localeCompare(b, 'es')),
-    }))
-    return { data, badges, options }
-  }, [list, active])
+  const { data, badges, options } = libraryIndex(list, active)
   const text = needle.trim().toLowerCase()
   const filtered = data.filter(({ game, row, code }) => {
     if (!game.title.toLowerCase().includes(text)) return false
