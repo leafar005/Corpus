@@ -12,17 +12,20 @@ import { completionTypes, effectiveRating, statusOf, statuses, subratings } from
 import type { Status } from './reviewModel'
 import s from './library.module.css'
 
-function Form({
+export function Form({
+  onDraft,
   owner,
   game,
   previous: initial,
   close,
 }: {
+  onDraft?: (draft: Row) => void
   owner: string
   game: Game
   previous?: Row
   close: () => void
 }) {
+  const [draftError, setDraftError] = useState('')
   const [previous] = useState(initial)
   const [id] = useState(() => str(previous?.id) || crypto.randomUUID())
   const [status, setStatus] = useState<Status>(statusOf(previous?.status) ?? 'playing')
@@ -35,8 +38,8 @@ function Form({
   )
   const [completion, setCompletion] = useState(str(previous?.completion_type) || 'none')
   const action = useLibraryAction(owner)
-  const people = useRead('friend-list', [owner], (signal) => friends(owner, signal))
-  const rated = status !== 'wishlist' && status !== 'to_play'
+  const people = useRead('friend-list', [owner], (signal) => friends(owner, signal), !onDraft)
+  const rated = !!onDraft || (status !== 'wishlist' && status !== 'to_play')
   const details = rated || (status === 'to_play' && Boolean(previous))
   const scoreKeys =
     status === 'playing'
@@ -62,6 +65,14 @@ function Form({
           image_urls: images,
           partner_ids: partners,
         }
+        if (onDraft) {
+          try {
+            onDraft(draft)
+          } catch (e) {
+            setDraftError(e instanceof Error ? e.message : 'Revisa los datos.')
+          }
+          return
+        }
         void action.run(() => saveReview(owner, game, draft, id, files, previous), close)
       }}
     >
@@ -82,7 +93,7 @@ function Form({
         </select>
       </label>
       <label>
-        Fecha de la reseña <input name="review_date" type="date" />
+        Fecha de la reseña <input name="review_date" type="date" defaultValue={field('review_date')} />
       </label>
       {previous?.created_at != null && <small>Fecha guardada · {field('created_at').slice(0, 10)}</small>}
       <fieldset className={s.part} disabled={!rated} hidden={!rated} aria-label="Datos de la partida">
@@ -175,53 +186,60 @@ function Form({
             />
           </label>
         </div>
-        <fieldset>
-          <legend>Compañeros de partida</legend>
-          <Read query={people}>
-            {(list) =>
-              list.length ? (
-                list.map((friend) => (
-                  <label key={friend.id}>
-                    <input
-                      type="checkbox"
-                      checked={partners.includes(friend.id)}
-                      onChange={(e) =>
-                        setPartners(
-                          e.target.checked ? [...partners, friend.id] : partners.filter((id) => id !== friend.id),
-                        )
-                      }
-                    />{' '}
-                    {friend.display_name || friend.username}
-                  </label>
-                ))
-              ) : (
-                <p>No hay amistades disponibles.</p>
-              )
-            }
-          </Read>
-        </fieldset>
-        <label>
-          Añadir fotos
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-          />
-        </label>
-        {images.map((url, i) => (
-          <div key={url} className={s.row}>
-            <img width="72" src={url} alt={'Foto ' + (i + 1)} />
-            <Button variant="outline" onClick={() => setImages(images.filter((v) => v !== url))}>
-              Quitar foto {i + 1}
-            </Button>
-          </div>
-        ))}
+        {!onDraft && (
+          <>
+            <fieldset>
+              <legend>Compañeros de partida</legend>
+              <Read query={people}>
+                {(list) =>
+                  list.length ? (
+                    list.map((friend) => (
+                      <label key={friend.id}>
+                        <input
+                          type="checkbox"
+                          checked={partners.includes(friend.id)}
+                          onChange={(e) =>
+                            setPartners(
+                              e.target.checked
+                                ? [...partners, friend.id]
+                                : partners.filter((id) => id !== friend.id),
+                            )
+                          }
+                        />{' '}
+                        {friend.display_name || friend.username}
+                      </label>
+                    ))
+                  ) : (
+                    <p>No hay amistades disponibles.</p>
+                  )
+                }
+              </Read>
+            </fieldset>
+            <label>
+              Añadir fotos
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+              />
+            </label>
+            {images.map((url, i) => (
+              <div key={url} className={s.row}>
+                <img width="72" src={url} alt={'Foto ' + (i + 1)} />
+                <Button variant="outline" onClick={() => setImages(images.filter((v) => v !== url))}>
+                  Quitar foto {i + 1}
+                </Button>
+              </div>
+            ))}
+          </>
+        )}
       </fieldset>
+      {draftError && <p role="alert">{draftError}</p>}
       {action.issue && <p role="alert">{action.issue}</p>}
       <div className={s.row}>
         <Button type="submit" disabled={action.busy}>
-          Guardar reseña
+          {onDraft ? 'Aplicar cambios' : 'Guardar reseña'}
         </Button>
         <Button variant="outline" disabled={action.busy} onClick={close}>
           Cancelar

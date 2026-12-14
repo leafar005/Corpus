@@ -1,0 +1,132 @@
+.page {
+  overflow-wrap: anywhere;
+}
+.page summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding-block: 0.65rem;
+  font-weight: 600;
+}
+.page details p + p {
+  margin-top: 0.7rem;
+}
+.page p {
+  line-height: 1.55;
+}
+.page h2,
+.panel p,
+.item p {
+  margin: 0;
+}
+.panel,
+.list,
+.tools,
+.page label {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.panel,
+.item {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--large);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  min-width: 0;
+}
+.panel {
+  margin-block: 1rem;
+}
+.panel > button,
+.list > button {
+  justify-self: start;
+}
+.page label {
+  font-weight: 600;
+  gap: 0.4rem;
+}
+.page :is(input:not([type='checkbox']), select, progress) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.page input[type='file'] {
+  padding: 0.4rem;
+}
+.page input[type='file']::file-selector-button {
+  min-height: 44px;
+}
+.page input[type='range'] {
+  accent-color: var(--accent-ink);
+  padding: 0;
+}
+.tools {
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  align-items: end;
+  margin-block: 0.8rem;
+}
+.bar,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.actions [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent-ink);
+}
+.bar {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 2;
+  background: var(--surface);
+  border-block: 1px solid var(--edge);
+  padding-block: 0.65rem;
+  margin-block: 1rem;
+  justify-content: space-between;
+}
+.item {
+  display: flex;
+  gap: 0.8rem;
+  margin-bottom: 0.75rem;
+  align-items: flex-start;
+  scroll-margin-top: 9rem;
+}
+.item > div {
+  min-width: 0;
+  flex: 1;
+}
+.item label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.item p {
+  font-size: 0.92rem;
+  color: var(--muted);
+  margin-bottom: 0.55rem;
+}
+.item img {
+  object-fit: cover;
+  border-radius: var(--small);
+}
+.list button {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+@media (max-width: 420px) {
+  .item {
+    padding: 0.75rem;
+  }
+  .item img {
+    width: 37px;
+    height: 50px;
+  }
+  .item .actions {
+    gap: 0.15rem;
+  }
+}

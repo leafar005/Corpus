@@ -144,6 +144,7 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
     }
     const selected = table.filter((row) =>
       [...p.entries()].every(([k, v]) => {
+        if (v === 'is.null') return row[k] == null
         if (v.startsWith('neq.')) return String(row[k]) !== v.slice(4)
         if (v.startsWith('ilike.')) return String(row[k]).toLowerCase().includes(v.slice(7,-1).toLowerCase())
         if (v.startsWith('gte.')) return String(row[k]) >= v.slice(4)

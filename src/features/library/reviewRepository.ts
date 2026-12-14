@@ -5,35 +5,35 @@ import { assertOwner, reviewFields } from './data'
 import { cleanAfterSave, removeImages, uploadImages } from './media'
 import { reviewPayload } from './reviewModel'
 
+export function catalogPayload(game: Game) {
+  return {
+    igdb_id: game.id,
+    title: game.title,
+    cover_url: game.cover || null,
+    release_date: game.release || null,
+    summary: game.summary || null,
+    developer: game.developer.name || null,
+    publisher: game.publisher.name || null,
+    publisher_id: game.publisher.id,
+    category: game.category,
+    game_type: game.category,
+    platforms: game.platforms,
+    genres: game.genres,
+    themes: game.themes,
+    game_modes: game.modes,
+    parent_game: game.parent,
+    version_parent: game.version,
+    player_perspectives: game.perspectives,
+    collection: game.collections[0] ? JSON.stringify(game.collections[0]) : null,
+    franchises: game.franchises.map((item) => item.name),
+    steam_app_id: game.steam,
+    game_engines: game.engines,
+  }
+}
 async function ensureGame(game: Game) {
   await getBackend()
     .from('games')
-    .upsert(
-      {
-        igdb_id: game.id,
-        title: game.title,
-        cover_url: game.cover || null,
-        release_date: game.release || null,
-        summary: game.summary || null,
-        developer: game.developer.name || null,
-        publisher: game.publisher.name || null,
-        publisher_id: game.publisher.id,
-        category: game.category,
-        game_type: game.category,
-        platforms: game.platforms,
-        genres: game.genres,
-        themes: game.themes,
-        game_modes: game.modes,
-        parent_game: game.parent,
-        version_parent: game.version,
-        player_perspectives: game.perspectives,
-        collection: game.collections[0] ? JSON.stringify(game.collections[0]) : null,
-        franchises: game.franchises.map((item) => item.name),
-        steam_app_id: game.steam,
-        game_engines: game.engines,
-      },
-      { onConflict: 'igdb_id', ignoreDuplicates: true },
-    )
+    .upsert(catalogPayload(game), { onConflict: 'igdb_id', ignoreDuplicates: true })
     .throwOnError()
 }
 export async function gameReviews(owner: string, id: number, signal: AbortSignal) {

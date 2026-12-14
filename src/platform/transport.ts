@@ -14,7 +14,7 @@ export function backendFetch(base: string, android = Capacitor.getPlatform() ===
     request.signal.throwIfAborted()
     const response = await nativeRequest({
       url: url.href, method: 'POST', headers: Object.fromEntries(request.headers), data: await request.json(),
-      responseType: 'text', disableRedirects: true, connectTimeout: 15000, readTimeout: 30000,
+      responseType: 'text', disableRedirects: true, connectTimeout: 15000, readTimeout: url.pathname === functions.pathname + 'steam-library-import' ? 130000 : 30000,
     })
     request.signal.throwIfAborted()
     const body = response.status === 204 || response.status === 205 || response.status === 304 ? null :

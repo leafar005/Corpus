@@ -1,6 +1,6 @@
 # Migración del cliente de Corpus
 
-**Fase 5 implementada · 14 de diciembre de 2026 · pendiente de aprobación de la fase 6.**
+**Fase 6 implementada · 14 de diciembre de 2026 · pendiente de aprobación de la fase 7.**
 
 La referencia funcional es Corpus `1.3.2+12` en `dc37f8b71031b3a86ec5c34aa15b8f6c21d1cec5`. La rama local `migration/web-ts-capacitor` nació en ese commit, verificado también como punta remota de `main`. El commit posterior `76196cd` recoge tres borrados de documentación que ya estaban en el checkout al comenzar. Los informes originales se pueden consultar con `git show dc37f8b:AUDIT_REPORT.md`, `AUDIT_IMPLEMENTATION_PLAN.md` y `USE_CASES_ROADMAP.md` usando la misma revisión. El alcance corresponde al cliente activo en esa revisión y a la aclaración del propietario del 10 de diciembre.
 
@@ -104,8 +104,8 @@ Cada fila tiene una fase responsable. **Pendiente** significa que todavía se ej
 | 5 | Implementada · fixtures y SQL aislado | Actividad · `screens/activity/`, `repositories/activity_repository.dart`, `models/post_stats.dart` | Feed paginado e incremental, grupos de cambios de estado, detalle individual/agrupado, historias y vistas. Likes, comentarios, hilos, respuesta al comentario, mención, cita de juego, fotos, borrado y co-op. Conservar aislamiento de interacciones por `post_id` aunque compartan `review_id`, offset y lectura. |
 | 5/7 | Bandeja interna verificada · entrega del sistema pendiente en F7 | Notificaciones · `screens/social/notifications_feed_screen.dart`, `screens/settings/notifications_screen.dart`, `repositories/notifications_repository.dart`, `services/notification_service.dart` | Preferencias de amigos, wishlist, bundles, comentarios y respuestas. Contadores en vivo, lectura individual/global, paginación estable `created_at,id`, aviso de prueba y selección del destino y comentario correctos. F5 cierra el flujo interno. F7 comprueba entrega de sistema. |
 | 4–6 | Perfil, reseñas y comentarios verificados con fixtures | Medios · `services/media_upload_service.dart`, `utils/{image_compressor,storage_utils}.dart` | Recorte, formatos reales, transparencia y metadatos. Subida múltiple con orden de selección, máximo actual de 3 en paralelo y eliminación compensatoria si falla el lote. Renovar perfil y limpiar el objeto sustituido después de guardar. La reseña y el comentario conservan sus propios adjuntos. |
-| 6 | Pendiente | Importación de archivos · `services/import_service.dart`, `utils/stash_json_to_csv_converter.dart`, `screens/settings/{integrations,import_preview}_screen.dart` | CSV, JSON Stash y HAR con respuestas JSON o base64. Límite actual de 25 MiB. UTF-8/BOM y Windows-1252, comillas, saltos, alias de columnas, decimales, horas, notas 0–10/100 y fechas. Deduplicar Stash por juego y modificación más reciente. Coincidencias IGDB exactas/ambiguas/ausentes, corrección manual, selección y edición previa. Cancelar, mostrar progreso y reintentar sin duplicar reseñas ni borrar actividad manual. El conversor Stash alimenta el importador. En la UI vigente no se encontró una acción de exportación general. |
-| 6 | Pendiente | Steam · `repositories/integrations_repository.dart`, `screens/settings/steam_import_*` | Vincular por URL o ID, desvincular, filtrar por minutos jugados, gestionar perfil privado. Trabajo por lotes, progreso Realtime, `done`, `catalogGames` y `userGames`. Conservar minutos, última partida e ID exclusivo de Steam al llegar a la misma vista previa que Stash. |
+| 6 | Implementada · muestras reales y escritura verificada | Importación de archivos · `services/import_service.dart`, `utils/stash_json_to_csv_converter.dart`, `screens/settings/{integrations,import_preview}_screen.dart` | CSV, JSON Stash y HAR con respuestas JSON o base64. Límite actual de 25 MiB. UTF-8/BOM y Windows-1252, comillas, saltos, alias de columnas, decimales, horas, notas 0–10/100 y fechas. Deduplicar Stash por juego y modificación más reciente. Coincidencias IGDB exactas/ambiguas/ausentes, corrección manual, selección y edición previa. Cancelar, mostrar progreso y reintentar sin duplicar reseñas ni borrar actividad manual. El conversor Stash alimenta el importador. En la UI vigente no se encontró una acción de exportación general. |
+| 6 | Implementada · fixtures y SQL local | Steam · `repositories/integrations_repository.dart`, `screens/settings/steam_import_*` | Vincular por URL o ID, desvincular, filtrar por minutos jugados, gestionar perfil privado. Trabajo por lotes, progreso Realtime, `done`, `catalogGames` y `userGames`. Conservar minutos, última partida e ID exclusivo de Steam al llegar a la misma vista previa que Stash. |
 | 7–8 | Pendiente | PWA, Android y distribución · `web/`, `android/`, `ios/Runner/`, `vercel*`, `.github/workflows/`, `tool/` | Instalación, actualización sobre instalaciones existentes, arranque en frío, reanudación, permisos rechazados, edición con teclado y pérdida de red. Distribución web y APK/AAB reproducibles, firma, notas y checksums. Escritorio e iOS pasan a distribución PWA. |
 
 ### Contratos del backend que consume el cliente
@@ -313,4 +313,42 @@ La pestaña **Actividad** permite recorrer las publicaciones y las historias, ge
 
 **Entorno y límites.** Se utilizó PostgreSQL en memoria con PGlite 0.3.16, roles y funciones mínimas de Auth y Storage. Para cargar las migraciones locales se excluyeron los trabajos de cron, dos ajustes de webhooks ausentes y la migración `20260804000014`, que carece de `BEGIN` y está sustituida por la siguiente. La instalación de PostgreSQL del equipo carecía de `postgres.bki`. La comprobación de lectura en Supabase desplegado no pudo completarse por una restricción de acceso al terminal. El cliente se probó con datos simulados sin cambiar cuentas reales. Los likes y comentarios no figuran en la publicación Realtime del repositorio. El hilo abierto se actualiza al recibir avisos y cada 20 segundos en primer plano. La entrega de notificaciones del sistema corresponde a F7. La prueba de la PWA instalada y la del teléfono Android siguen reservadas para la fase final.
 
-**Próxima decisión.** Aprobar F6 para migrar importaciones CSV, Stash y Steam, procesamiento en workers, coincidencias IGDB y vista previa virtualizada.
+**Aprobación de F6.** El propietario autorizó las importaciones tras la entrega de F5 en `3b024a9`, facilitó dos archivos de Stash para validar los formatos y permitió modificar las cuentas de prueba.
+
+## Entrega de la fase 6
+
+**Alcance.** Desde Ajustes → Importar juegos se accede a `/ajustes/integraciones` con sesión iniciada. Se mantiene la pestaña Diseño. La rama sigue siendo `migration/web-ts-capacitor`. Las migraciones, funciones de Supabase y fuentes de Flutter se conservan intactas.
+
+| Archivos | Resultado |
+|---|---|
+| `src/features/imports/{parser,parse.worker,read}.ts` | El worker lee CSV, JSON de Stash y cuerpos HAR en texto o base64. Aplica el límite de 25 MiB, detecta UTF-8 y Windows-1252 y conserva la última revisión de cada juego de Stash. El archivo, las cabeceras y los datos de sesión del HAR permanecen en el dispositivo. |
+| `match.ts`, `Preview.tsx`, `Imports.tsx`, `useImport.ts`, `imports.module.css`, `src/app/routes.tsx` y `Settings.tsx` | Consultas por grupos de 200 identificadores y hasta cuatro búsquedas simultáneas por título único. Corrección manual, filtros por título, estado y coincidencia, selección por juego, edición en memoria y lista virtualizada. |
+| `steam.ts`, `library/tables.ts`, `src/data/backend.ts` y `src/platform/transport.ts` | Vinculación por URL o ID, filtro en minutos, perfil privado, seguimiento Realtime de la cuenta y acumulación de respuestas hasta `done`. Las respuestas JSON grandes se decodifican en un worker. El transporte Android reserva 130 segundos para la función de Steam, cuyo presupuesto interno es de 120 segundos. |
+| `save.ts`, `library/{ReviewEditor.tsx,reviewModel.ts,reviewRepository.ts}` y `catalog/api.ts` | Lotes de 25, UUID estable por reseña y relectura antes de reintentar. Se conservan las partidas existentes y las horas manuales. Steam actualiza sus propios campos. Los IDs negativos se aceptan al importar si corresponden al AppID de Steam. El cliente intenta retirar solo la actividad asociada a sus propias inserciones y comprueba el resultado. |
+| `tests/unit/imports.test.ts`, `tests/e2e/imports.spec.ts`, `tests/fixtures/library.ts` y `tests/sql/imports.sql` | Casos reproducibles con datos sintéticos. Se cubren formatos, errores, selección, interrupción después de insertar reseñas, reintento, cancelación, Realtime, juegos exclusivos de Steam y permisos. |
+
+### Comprobaciones de F6
+
+**Comparación con Flutter.** Se ejecutaron las pruebas originales de `test/services/import_service_test.dart` y una prueba diferencial local con los dos archivos facilitados. Pasaron 14 pruebas en total. Coincidieron por orden las huellas SHA-256 de las columnas de título, identificador, año, estado, nota, comentario, plataforma, horas, tipo de finalización y fecha. Para la comparación, notas y horas se expresaron con dos decimales. Los archivos personales se excluyeron del repositorio y de las llamadas reales.
+
+| Muestra | Juegos únicos en Dart y TypeScript | Chromium | WebKit móvil |
+|---|---:|---|---|
+| JSON de Stash | 254 | 254 reseñas, cancelar en 8 ms, p95 de 18 ms | 254 reseñas, cancelar en 35 ms, p95 de 42 ms |
+| HAR de Stash | 223 | 223 reseñas, cancelar en 10 ms, p95 de 18 ms | 223 reseñas, cancelar en 26 ms, p95 de 40 ms |
+
+Cada muestra se abrió con Playwright, IGDB y Supabase simulados y tráfico externo bloqueado. Se midió desde la pulsación de cancelar con la consulta IGDB retenida hasta el siguiente fotograma con el aviso. El percentil 95 corresponde a los intervalos entre 60 fotogramas de desplazamiento programado por la lista. Hubo un máximo de 15 filas montadas y ninguna página desbordó el ancho de la pantalla. Las cuatro ejecuciones terminaron sin actividad residual. Estas cifras corresponden al equipo de desarrollo.
+
+**Supabase desplegado.** En Chromium se usó una cuenta de prueba autorizada y un CSV sintético con un juego existente en el catálogo, ausente de la cuenta. La primera importación y la repetición devolvieron una reseña en estado `to_play`, un juego en biblioteca y cero filas de actividad. Después se retiraron las filas de prueba y se verificó que los totales de reseñas, juegos, actividad y logros coincidieran con los iniciales. Se cerró esa sesión.
+
+**PostgreSQL local.** Pasó la transacción de `tests/sql/imports.sql` en PGlite con la preparación descrita en F5. Se comprobaron los permisos de trabajos de Steam, el guardado de un ID negativo, el estado, la nota, los minutos y la fecha, así como la conservación de actividad manual. El esquema local publica `steam_import_jobs` en Realtime y carece de una política de borrado de `activity_feed` para el cliente. La vista previa avisa de la posible visibilidad y el resumen señala si no se pudo confirmar la retirada.
+
+**Límites.** Al cancelar un guardado, el lote iniciado puede terminar. El reintento mantiene el progreso mientras siga abierta la pantalla. El servicio de Steam puede continuar en el servidor con el filtro original y omitir en la reanudación un lote cuya respuesta se perdió. En ese caso hay que repetir la descarga completa. Se validó Steam con respuestas simuladas. El teléfono Android y la PWA instalada en iPhone quedan pendientes de la validación física final.
+
+| Verificación final | Resultado |
+|---|---|
+| `npm run typecheck` y `npm run lint` | Ambas terminaron sin errores. |
+| `npm test` | 51 pruebas aprobadas en seis archivos. |
+| `npm run test:e2e` | 94 pruebas aprobadas, 47 por motor. Tras añadir el aviso previo sobre actividad se repitieron los ocho casos de importación en Chromium y WebKit móvil. Pasaron los ocho, incluida la comprobación de accesibilidad de la vista previa con Axe. |
+| `npm run build` | Compilación correcta. Entrada de 106,08 kB gzip, módulo diferido de importaciones de 7,98 kB gzip y worker de lectura de 5,95 kB sin comprimir. Rollup omitió dos anotaciones de Zod. |
+
+**Próxima decisión.** Aprobar F7 para trabajar en la PWA de iOS y escritorio, actualizaciones y caché, notificaciones del sistema y la integración definitiva con Capacitor Android.

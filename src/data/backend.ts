@@ -18,7 +18,7 @@ const client = configured && transport ? createClient<Database>(url, import.meta
   global: { fetch: async (input, init) => {
     const response = await transport(input, init)
     const endpoint = input instanceof Request ? input.url : String(input)
-    return response.ok && endpoint.endsWith('/functions/v1/igdb-proxy') && response.headers.get('content-type')?.includes('application/json')
+    return response.ok && (endpoint.endsWith('/functions/v1/igdb-proxy') || endpoint.endsWith('/functions/v1/steam-library-import')) && response.headers.get('content-type')?.includes('application/json')
       ? new CatalogResponse(response, init?.signal) : response
   } },
 }) : null

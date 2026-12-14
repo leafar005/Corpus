@@ -10,6 +10,8 @@ export type LibraryTables = {
   users: Existing<
     'users',
     {
+      steam_id: string | null
+      steam_name: string | null
       avatar_url: string | null
       banner_url: string | null
       bio: string
@@ -43,6 +45,8 @@ export type LibraryTables = {
       updated_at: string
       play_time_hours: number | null
       last_played_at: string | null
+      steam_last_played_at: string | null
+      steam_imported_at: string | null
       steam_owned: boolean
       steam_playtime_minutes: number
       is_steam_only: boolean

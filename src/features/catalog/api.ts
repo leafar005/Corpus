@@ -15,7 +15,7 @@ export class CatalogError extends Error {
     super(status === 429 ? 'El catálogo está recibiendo demasiadas solicitudes.' : 'No se pudo cargar la información.')
   }
 }
-function wait(ms: number, signal: AbortSignal) {
+export function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted()
     const abort = () => { clearTimeout(timer); reject(signal.reason) }

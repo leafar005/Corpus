@@ -65,6 +65,7 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
             path: 'cuenta/' + form, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountForm }),
           })),
           { path: 'cuenta/enlace-invalido', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).InvalidLink }) },
+          { path: 'ajustes/integraciones', lazy: async () => ({ Component: (await import('../features/imports/Imports')).Imports }) },
           { path: 'ajustes/notificaciones', lazy: async () => ({ Component: (await import('../features/social/Notices')).NotificationSettings }) },
           { path: 'ajustes', lazy: async () => ({ Component: (await import('../features/account/Settings')).Settings }) },
           { path: 'informacion', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).Info }) },

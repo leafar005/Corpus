@@ -38,11 +38,25 @@ function bounded(value: unknown, label: string, min: number, max: number, intege
   return n
 }
 export function reviewPayload(owner: string, gameId: number, input: Row, previous?: Row, now = new Date()) {
+  return validateReview(owner, gameId, input, previous, now, false)
+}
+export function importedReview(owner: string, gameId: number, input: Row, steamAppId?: number) {
+  if (gameId < 0 && steamAppId !== -gameId) throw new Error('El identificador de Steam no es válido.')
+  return validateReview(owner, gameId, input, undefined, new Date(), true)
+}
+function validateReview(
+  owner: string,
+  gameId: number,
+  input: Row,
+  previous: Row | undefined,
+  now: Date,
+  importing: boolean,
+) {
   const status = statusOf(input.status)
-  if (!owner || !Number.isSafeInteger(gameId) || gameId <= 0 || !status)
+  if (!owner || !Number.isSafeInteger(gameId) || gameId === 0 || (!importing && gameId < 0) || !status)
     throw new Error('Juego, estado o cuenta no válido.')
-  const skip = status === 'wishlist' || status === 'to_play'
-  const clear = status === 'wishlist' || (!previous && status === 'to_play')
+  const skip = !importing && (status === 'wishlist' || status === 'to_play')
+  const clear = !importing && (status === 'wishlist' || (!previous && status === 'to_play'))
   const score = (value: unknown) => {
     if (skip) return null
     const n = bounded(value, 'Puntuación', 0, 10)
