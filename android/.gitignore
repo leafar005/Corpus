@@ -1,8 +1,5 @@
-gradle-wrapper.jar
 /.gradle
 /captures/
-/gradlew
-/gradlew.bat
 /local.properties
 GeneratedPluginRegistrant.java
 .cxx/
@@ -12,3 +9,11 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+/capacitor-cordova-android-plugins/
+/app/src/main/assets/public/
+/app/src/main/assets/capacitor.*.json
+/app/src/main/res/xml/config.xml
+/app/capacitor.build.gradle
+/capacitor.settings.gradle
+/app/release/

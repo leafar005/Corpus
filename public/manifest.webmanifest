@@ -1,11 +1,14 @@
 {
     "name": "Corpus",
     "short_name": "Corpus",
+    "id": "/",
+    "scope": "/",
+    "lang": "es",
     "start_url": "/",
     "display": "standalone",
     "background_color": "#000000",
     "theme_color": "#7E57C2",
-    "description": "Personal & social video game tracker.",
+    "description": "Organiza tus juegos, escribe reseñas y sigue la actividad de tus amigos.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

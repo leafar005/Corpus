@@ -32,6 +32,7 @@ export function AccountHome() {
     try { await signOut() } catch (error) { setIssue(message(error)); setBusy(false) }
   }
   return <><h1>Mi cuenta</h1><section className={styles.card}>
+    {!user && sessionStorage.getItem('corpus.reauthenticate') && <p role="status">Tu sesión anterior ya no está disponible. Vuelve a iniciar sesión.</p>}
     <h2>{user ? 'Sesión iniciada' : 'Modo invitado'}</h2>
     {user ? <><p>{user.email}</p>{online.has(user.id) && <p>En línea</p>}<Link to="/cuenta/correo">Cambiar correo</Link>
       <Link to="/cuenta/contrasena">Cambiar contraseña</Link>

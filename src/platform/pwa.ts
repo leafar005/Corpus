@@ -1,0 +1,105 @@
+import { Capacitor } from '@capacitor/core'
+import { pushTarget } from './targets'
+
+type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+let install: InstallPrompt | undefined
+let waiting: ServiceWorker | undefined
+let applying = false
+let registration: Promise<ServiceWorkerRegistration> | undefined
+const change = () => window.dispatchEvent(new Event('corpus:install'))
+export const standalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches || Reflect.get(navigator, 'standalone') === true
+export const appleMobile = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+export function installation() {
+  return { installed: standalone(), available: !!install, waiting: !!waiting, apple: appleMobile() }
+}
+export async function promptInstall() {
+  const prompt = install
+  if (!prompt) return
+  install = undefined
+  change()
+  await prompt.prompt()
+  await prompt.userChoice
+}
+export function activateUpdate() {
+  if (!waiting || applying) return
+  applying = true
+  waiting.postMessage({ type: 'CORPUS_ACTIVATE' })
+}
+export function webRegistration() {
+  if (!registration) {
+    registration = navigator.serviceWorker
+      .register('/firebase-messaging-sw.js', { scope: '/', updateViaCache: 'none' })
+      .then(async (reg) => {
+        const check = () => {
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            waiting = reg.waiting
+            change()
+          }
+        }
+        const watch = () => {
+          const worker = reg.installing
+          worker?.addEventListener('statechange', () => {
+            if (worker.state === 'installed') check()
+          })
+          check()
+        }
+        reg.addEventListener('updatefound', watch)
+        watch()
+        let last = Date.now()
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && Date.now() - last > 3600000) {
+            last = Date.now()
+            void reg.update().catch(() => {})
+          }
+        })
+        return reg.active ? reg : navigator.serviceWorker.ready
+      })
+      .catch((error) => {
+        registration = undefined
+        throw error
+      })
+  }
+  return registration
+}
+
+export function startWeb(navigate: (url: string) => void) {
+  if (Capacitor.isNativePlatform()) return
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault()
+    install = event as InstallPrompt
+    change()
+  })
+  window.addEventListener('appinstalled', () => {
+    install = undefined
+    change()
+  })
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !isSecureContext) return
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.origin === location.origin && event.data?.type === 'CORPUS_NOTIFICATION_CLICK')
+      navigate(pushTarget(event.data.data))
+  })
+  let first = !navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (first) {
+      first = false
+      // The first page may already have loaded its route before the worker took control.
+      // Replay only public JS and CSS through the cache policy, using the HTTP cache.
+      for (const resource of performance.getEntriesByType('resource')) {
+        const url = new URL(resource.name, location.href)
+        if (
+          url.origin === location.origin &&
+          !url.search &&
+          /^\/assets\/[\w.-]+-[\w-]{8,}\.(?:js|css)$/.test(url.pathname)
+        )
+          void fetch(url, { cache: 'force-cache', credentials: 'omit' }).catch(() => {})
+      }
+    }
+    waiting = undefined
+    if (applying) location.reload()
+    else change()
+  })
+  void webRegistration().catch(() => window.dispatchEvent(new Event('corpus:worker-error')))
+}

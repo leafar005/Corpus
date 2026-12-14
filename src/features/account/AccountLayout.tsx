@@ -1,3 +1,4 @@
+import { observePush, retireSignedOutDevice } from '../../platform/push'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,6 +14,10 @@ type Account = { user: User | null; preferences: ReturnType<typeof useSettings>;
 export function useAccount() { return useOutletContext<Account>() }
 function AccountScope({ user }: { user: User | null }) {
   const id = user?.id
+  useEffect(() => {
+    if (id) return observePush(id)
+    if (configured) retireSignedOutDevice()
+  }, [id])
   const [queries] = useState(() => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: 600000, gcTime: 600000, retry: false } } })
     const cache = client.getQueryCache()

@@ -1,3 +1,4 @@
+import {SystemNotice} from '../platform/Install'
 import { Link, Navigate, Outlet, replace, ScrollRestoration, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
 import { bundleDestination, tabForPath } from './navigation'
@@ -8,6 +9,7 @@ import { guideSections } from '../features/design/sections'
 function Shell() {
   return <>
     <a className="skip" href="#contenido">Saltar al contenido</a>
+    <SystemNotice />
     <Outlet />
     <ScrollRestoration getKey={location => location.pathname + location.search} />
   </>

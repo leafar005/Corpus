@@ -1,3 +1,4 @@
+import { android } from '../../platform/session'
 import { Link } from 'react-router'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -122,7 +123,7 @@ function Workspace({ owner }: { owner: string }) {
               Seleccionar archivo
               <input
                 type="file"
-                accept=".csv,.json,.har"
+                accept={android ? undefined : '.csv,.json,.har'}
                 onChange={(event) => {
                   const file = event.target.files?.[0]
                   event.target.value = ''

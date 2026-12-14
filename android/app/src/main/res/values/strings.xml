@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Corpus</string>
+    <string name="package_name">com.rafaelcasado.corpus.corpus</string>
+    <string name="custom_url_scheme">corpus</string>
+</resources>

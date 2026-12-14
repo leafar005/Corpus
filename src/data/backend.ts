@@ -1,3 +1,4 @@
+import { android, androidStorage } from '../platform/session'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database'
 import { backendFetch } from '../platform/transport'
@@ -14,7 +15,7 @@ function readInitialOwner() {
 export const initialOwner = readInitialOwner()
 const transport = configured ? backendFetch(url) : undefined
 const client = configured && transport ? createClient<Database>(url, import.meta.env.VITE_SUPABASE_ANON_KEY, {
-  auth: { storageKey: sessionKey, flowType: 'pkce', detectSessionInUrl: false },
+  auth: { ...(android ? { storage: androidStorage } : {}), storageKey: sessionKey, flowType: 'pkce', detectSessionInUrl: false },
   global: { fetch: async (input, init) => {
     const response = await transport(input, init)
     const endpoint = input instanceof Request ? input.url : String(input)

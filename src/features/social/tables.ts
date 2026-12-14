@@ -34,7 +34,9 @@ export const options = {
 }
 export type Preferences = Record<keyof typeof options, boolean>
 type PrefRow = Preferences & { user_id: string; updated_at: string }
+type PushToken = {user_id:string; token:string; platform:string}
 export type SocialTables = {
+  push_tokens: Table<PushToken,PushToken,PushToken>
   feed_posts: Table<Cursor & { user_id: string; status: string | null; review_id: string | null }>
   friendships: Table<Pair, Pair, { status: 'accepted' }>
   user_games: LibraryTables['user_games'] & { Row: { partner_ids: string[] | null } }

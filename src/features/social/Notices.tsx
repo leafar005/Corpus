@@ -1,3 +1,4 @@
+import { PushSettings } from '../../platform/PushSettings'
 import { WindowList } from './WindowList'
 import { useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -227,6 +228,7 @@ export function NotificationSettings() {
     <div className={s.page}>
       <h1>Notificaciones</h1>
       <Link to="/actividad/notificaciones">Ver bandeja</Link>
+      <PushSettings owner={owner} />
       <Read query={prefs}>{(values) => <Editor owner={owner} values={values} />}</Read>
     </div>
   )

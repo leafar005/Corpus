@@ -1,0 +1,247 @@
+import { test, expect } from './browser'
+import { socialFixture, current, comment } from '../fixtures/social'
+import { first, mockSupabase } from '../fixtures/supabase'
+import type { Page } from '@playwright/test'
+
+test.use({ serviceWorkers: 'allow' })
+const preferences = '/ajustes/notificaciones'
+async function ready(page: Page) {
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 10000 })
+  return page.evaluate(async () =>
+    (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname),
+  )
+}
+const cachePaths = (page: Page) =>
+  page.evaluate(async () => {
+    const lists = await Promise.all(
+      (await caches.keys()).map(async (key) => (await (await caches.open(key)).keys()).map((r) => r.url)),
+    )
+    return lists.flat()
+  })
+test('Instalación de la PWA, caché pública acotada, ruta profunda y reinicio sin conexión', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await socialFixture(context)
+  const requests: string[] = []
+  page.on('request', (req) => requests.push(req.url()))
+  await page.goto('/ajustes')
+  await expect(page.getByRole('heading', { name: 'Instalar Corpus' })).toBeVisible()
+  const portrait = { width: 390, height: 844 }
+  await page.setViewportSize({ width: 844, height: 390 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.setViewportSize(portrait)
+  if (browserName === 'webkit') {
+    await expect(page.getByText(/En Safari/)).toBeVisible()
+    await page.goto(preferences)
+    await expect(page.getByText(/En Safari/)).toBeVisible()
+    await page.goto('/ajustes')
+  }
+  expect(await ready(page)).toEqual(['/'])
+  const start = await cachePaths(page)
+  expect(start.some((url) => url.includes('index.html'))).toBe(true)
+  expect(requests.some((url) => /\.(?:jpg|mp3|wav|webp)(?:$|\?)/.test(url))).toBe(false)
+  expect(start.every((url) => !/\.(?:jpg|webp|mp3|wav)|splash|storage\/|auth\/|rest\//.test(url))).toBe(true)
+  const resources = await page.evaluate(() =>
+    performance
+      .getEntriesByType('resource')
+      .map((e) => new URL(e.name).pathname)
+      .filter((path) => /^\/assets\/.*\.(js|css)$/.test(path)),
+  )
+  expect(resources.some((path) => path.includes('/Settings-'))).toBe(true)
+  await expect
+    .poll(async () => {
+      const cached = new Set((await cachePaths(page)).map((u) => new URL(u).pathname))
+      return resources.filter((path) => !cached.has(path))
+    })
+    .toEqual([])
+  await context.setOffline(true)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByText(/Sin conexión\./).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
+  await context.setOffline(false)
+  await page.goto('/actividad/post/' + current)
+  await expect(page.getByRole('main')).toBeVisible()
+  await page.goto('/cuenta')
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  const stored = await cachePaths(page)
+  expect(
+    stored.every(
+      (u) =>
+        new URL(u).origin === new URL(page.url()).origin &&
+        /^\/(?:index\.html|manifest\.webmanifest|icons\/|assets\/)/.test(new URL(u).pathname) &&
+        !u.includes(first),
+    ),
+  ).toBe(true)
+})
+test('actualizar espera al salir de la importación y conserva un solo registro', async ({ page, context }) => {
+  await socialFixture(context)
+  await page.goto('/ajustes/integraciones')
+  await ready(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('/firebase-messaging-sw.js?revision=2', { scope: '/' })
+  })
+  await expect(page.getByText(/Hay una actualización/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Actualizar ahora' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Volver a ajustes' }).click()
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Actualizar ahora' }).click()])
+  expect(await ready(page)).toEqual(['/'])
+  await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
+})
+test('un push produce una sola notificación y un clic abre el comentario en la pestaña existente', async ({
+  context,
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Se inyecta el evento en el worker de Chromium')
+  await socialFixture(context)
+  await page.goto(preferences)
+  await ready(page)
+  const worker = context.serviceWorkers()[0]!
+  const count = await worker.evaluate(
+    async (payload) => {
+      const scope = globalThis as unknown as ServiceWorkerGlobalScope
+      const received: { title: string; data: unknown }[] = []
+      scope.registration.showNotification = async (title, options) => {
+        received.push({ title, data: options?.data })
+      }
+      const jobs: Promise<unknown>[] = []
+      const waitUntil = (job: Promise<unknown>) => jobs.push(job)
+      scope.dispatchEvent(Object.assign(new Event('push'), { data: { json: () => payload }, waitUntil }))
+      await Promise.all(jobs)
+      scope.dispatchEvent(
+        Object.assign(new Event('notificationclick'), {
+          notification: { data: received[0]?.data, close: () => {} },
+          waitUntil,
+        }),
+      )
+      await Promise.all(jobs)
+      return received.map((n) => n.title)
+    },
+    { notification: { title: 'Prueba' }, data: { post_id: current, comment_id: comment } },
+  )
+  expect(count).toEqual(['Prueba'])
+  await expect(page).toHaveURL('/actividad/post/' + current + '?comentario=' + comment)
+  expect(context.pages()).toHaveLength(1)
+  const cold = await worker.evaluate(async () => {
+    const scope = globalThis as unknown as ServiceWorkerGlobalScope
+    const windows: string[] = []
+    Object.defineProperty(scope.clients, 'matchAll', { value: async () => [] })
+    Object.defineProperty(scope.clients, 'openWindow', {
+      value: async (path: string) => {
+        windows.push(path)
+        return null
+      },
+    })
+    const jobs: Promise<unknown>[] = []
+    scope.dispatchEvent(
+      Object.assign(new Event('notificationclick'), {
+        notification: { data: { game_id: -33 }, close: () => {} },
+        waitUntil: (job: Promise<unknown>) => jobs.push(job),
+      }),
+    )
+    await Promise.all(jobs)
+    return windows
+  })
+  expect(cold).toEqual(['/buscar/-33'])
+})
+test('FCM web usa el registro raíz, envía la prueba al token propio y lo retira al salir', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Se simulan PushManager y FCM en Chromium')
+  const { tables } = await socialFixture(context)
+  tables.push_tokens = []
+  const token = 'test-device-token'
+  let sent = 0
+  await context.addInitScript(() => {
+    let permission = 'default'
+    Object.defineProperty(Notification, 'permission', { get: () => permission })
+    Object.defineProperty(Notification, 'requestPermission', {
+      value: async () => {
+        permission = 'granted'
+        return permission
+      },
+    })
+    let subscribed = false
+    const subscription = {
+      endpoint: 'https://push.corpus.test/subscription',
+      getKey: () => new Uint8Array([9, 2, 4, 1]).buffer,
+      unsubscribe: async () => {
+        subscribed = false
+        return true
+      },
+    }
+    Object.defineProperty(PushManager.prototype, 'getSubscription', {
+      value: async () => (subscribed ? subscription : null),
+    })
+    Object.defineProperty(PushManager.prototype, 'subscribe', {
+      value: async () => {
+        subscribed = true
+        return subscription
+      },
+    })
+  })
+  await context.route('https://firebaseinstallations.googleapis.com/**', (r) =>
+    r.fulfill({
+      json: {
+        fid: 'cpR8lCo9Xc1r2Jfpllp09s',
+        refreshToken: 'fake',
+        authToken: { token: 'fixture', expiresIn: '604800s' },
+      },
+    }),
+  )
+  await context.route('https://fcmregistrations.googleapis.com/**', (r) => r.fulfill({ json: { token } }))
+  await context.route('**/functions/v1/send-test-notification', async (r) => {
+    expect(r.request().postDataJSON()).toEqual({ token })
+    sent++
+    await r.fulfill({ json: { sent: 1, success: true } })
+  })
+  await page.goto(preferences)
+  await ready(page)
+  expect(await page.evaluate(() => Notification.permission)).toBe('default')
+  await page.getByRole('button', { name: 'Activar avisos del sistema', exact: true }).click()
+  await expect(page.getByText('Avisos activados.', { exact: true })).toBeVisible()
+  expect(tables.push_tokens).toMatchObject([{ user_id: first, token, platform: 'web' }])
+  expect(await ready(page)).toEqual(['/'])
+  await page.getByRole('button', { name: 'Enviar prueba a este dispositivo' }).click()
+  await expect(page.getByText('Prueba enviada a este dispositivo.')).toBeVisible()
+  expect(sent).toBe(1)
+  await page.getByRole('link', { name: 'Cuenta', exact: true }).click()
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  expect(tables.push_tokens).toHaveLength(0)
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('corpus.push.')))).toEqual(
+    [],
+  )
+})
+test('una sesión revocada retira el dispositivo antiguo y respeta otros proyectos', async ({ context, page }) => {
+  await mockSupabase(context)
+  await context.addInitScript((owner) => {
+    const prior = JSON.stringify({ owner, token: 'expired' })
+    localStorage.setItem('corpus.push.sb-supabase-auth-token', prior)
+    localStorage.setItem('corpus.push.sb-second-auth-token', prior)
+  }, first)
+  await page.goto('/cuenta')
+  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('corpus.push.'))))
+    .toEqual(['corpus.push.sb-second-auth-token'])
+})
+test('permiso denegado mantiene accesible la bandeja', async ({ context, page, browserName }) => {
+  if (browserName === 'webkit')
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true })
+      if (!('PushManager' in window)) Object.defineProperty(window, 'PushManager', { value: class {} })
+      if (!('Notification' in window)) Object.defineProperty(window, 'Notification', { value: class {} })
+    })
+  await socialFixture(context)
+  await context.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'denied' }))
+  await page.goto(preferences)
+  await expect(page.getByText(/Permiso denegado/)).toBeVisible()
+  await page.getByRole('link', { name: 'Ver bandeja' }).click()
+  await expect(page).toHaveURL('/actividad/notificaciones')
+})

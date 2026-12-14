@@ -1,0 +1,27 @@
+.card,
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1rem;
+  border: 1px solid var(--edge);
+}
+.card {
+  margin: 1rem 0;
+  border-radius: var(--large);
+  align-items: flex-start;
+  flex-direction: column;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.card p,
+.card h2 {
+  margin: 0;
+}
+.notice {
+  justify-content: center;
+  padding: max(0.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.75rem
+    max(1rem, env(safe-area-inset-left));
+}

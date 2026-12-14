@@ -1,3 +1,5 @@
+import { android } from '../../platform/session'
+import { beforeLogout } from '../../platform/push'
 import { getBackend, redirectUrl, sessionKey } from '../../data/backend'
 
 export async function signIn(email: string, password: string) {
@@ -19,6 +21,7 @@ export async function updateAccount(attributes: { password: string } | { email: 
   if (error) throw error
 }
 export async function signOut() {
+  await beforeLogout()
   const { error } = await getBackend().auth.signOut({ scope: 'local' })
   if (error) throw error
 }
@@ -39,7 +42,7 @@ export async function completeEmailLink(url: URL) {
   if (params.has('error') || params.has('error_code')) throw new Error('El enlace ha caducado o ya se ha utilizado.')
   const code = params.get('code')
   if (code) {
-    if (!params.has('sb_flow_id')) importFlutterVerifier()
+    if (!android && !params.has('sb_flow_id')) importFlutterVerifier()
     const flowId = params.get('sb_flow_id')
     const auth = getBackend().auth
     let recovering = false

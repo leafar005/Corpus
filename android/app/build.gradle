@@ -1,0 +1,92 @@
+import groovy.json.JsonSlurper
+
+apply plugin: 'com.android.application'
+
+def signing = new Properties()
+def propertiesFile = rootProject.file('key.properties')
+if (propertiesFile.exists()) propertiesFile.withInputStream { signing.load(it) }
+def releaseVersion = new JsonSlurper().parse(rootProject.file('../package.json')).version
+def services = file('google-services.json')
+if (services.isFile()) apply plugin: 'com.google.gms.google-services'
+
+tasks.register('verifyCorpusRelease') {
+    doLast {
+        if (!services.isFile()) throw new GradleException('Falta android/app/google-services.json')
+        if (!['storeFile','storePassword','keyAlias','keyPassword'].every { signing[it] } ||
+            !file(signing.storeFile).isFile()) throw new GradleException('Comprueba la firma en android/key.properties')
+        def config = new JsonSlurper().parse(services)
+        def appId = android.defaultConfig.applicationId
+        if (appId != 'com.rafaelcasado.corpus.corpus' || !config.client.any {
+            it.client_info.android_client_info?.package_name == appId
+        }) throw new GradleException('El paquete no coincide con Firebase')
+        if (!android.defaultConfig.versionName || android.defaultConfig.versionCode <= 12)
+            throw new GradleException('Comprueba la versión de la actualización de Corpus')
+        def store = java.security.KeyStore.getInstance(file(signing.storeFile), signing.storePassword.toCharArray())
+        if (!store.isKeyEntry(signing.keyAlias)) throw new GradleException('Alias de firma no encontrado')
+        def certificate = store.getCertificate(signing.keyAlias)
+        certificate.checkValidity()
+        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded)
+        def fingerprint = digest.collect { String.format('%02X', it) }.join(':')
+        def links = [[relation: ['delegate_permission/common.handle_all_urls'],
+            target: [namespace: 'android_app', package_name: appId, sha256_cert_fingerprints: [fingerprint]]]]
+        def output = layout.buildDirectory.file('outputs/links/assetlinks.json').get().asFile
+        output.parentFile.mkdirs()
+        output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(links))
+    }
+}
+tasks.configureEach {
+    if (name == 'preReleaseBuild') dependsOn 'verifyCorpusRelease'
+}
+
+android {
+    namespace = "com.rafaelcasado.corpus.corpus"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.rafaelcasado.corpus.corpus"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 13
+        versionName releaseVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    sourceSets.main.java.exclude 'io/flutter/**'
+    signingConfigs {
+        release {
+            if (signing.storeFile) storeFile file(signing.storeFile)
+            storePassword signing.storePassword
+            keyAlias signing.keyAlias
+            keyPassword signing.keyPassword
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

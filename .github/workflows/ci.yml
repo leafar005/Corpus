@@ -203,10 +203,15 @@ jobs:
       - name: Verify Web Release build
         run: flutter build web --release --pwa-strategy=none --dart-define-from-file=.env.json
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
       - name: Verify Android Debug APK build
         run: |
           set +e
-          flutter build apk --debug --dart-define-from-file=.env.json 2>&1 | tee /tmp/apk_build.log
+          npm run android:debug -- --fixture 2>&1 | tee /tmp/apk_build.log
           APK_EXIT=${PIPESTATUS[0]}
           set -e
           if [[ $APK_EXIT -ne 0 && -f /tmp/apk_build.log ]]; then

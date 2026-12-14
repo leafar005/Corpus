@@ -1,3 +1,4 @@
+import { Install } from '../../platform/Install'
 import { Link } from 'react-router'
 import {lazy,Suspense} from 'react'
 import { accents, modes } from '../design/appearance'
@@ -66,6 +67,7 @@ export function Settings() {
       <Sections group="home_sections" values={values} save={change} /><Sections group="info_tab" values={values} save={change} />
     </>}
     {user && DebugClear && <Suspense fallback={null}><DebugClear owner={user.id}/></Suspense>}
+    <Install />
     <div className={styles.links}>{user && <Link to="/ajustes/integraciones">Importar juegos</Link>}{user && <Link to="/ajustes/notificaciones">Notificaciones</Link>}<Link to="/design">Sistema de diseño</Link><Link to="/informacion">Acerca de Corpus</Link></div>
   </>
 }

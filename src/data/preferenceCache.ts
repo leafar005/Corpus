@@ -1,3 +1,4 @@
+import { android, nativeSettings, storeNativeSettings } from '../platform/session'
 import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
 import { defaults, readChanges, settingsKeys } from './settingsModel'
@@ -45,20 +46,22 @@ export function flutterCache(storage: Storage, importPending: boolean): CachedSe
 }
 
 export async function initializeCache(owner: string, previous: string | null) {
+  const source = android ? await nativeSettings(project,owner,project==='local'?'':'sb-'+new URL(project).hostname.split('.')[0]+'-auth-token') : undefined
   const tx = (await db()).transaction(['accounts', 'migration'], 'readwrite')
   const accounts = tx.objectStore('accounts')
   const marker = tx.objectStore('migration')
   const migrated = await marker.get('flutter')
   let record = await accounts.get(owner)
   if (!record) {
-    record = { values: { ...defaults }, pending: {} }
-    if (project !== 'local' && !migrated && owner === (previous ?? 'guest')) {
+    record = source ?? { values: { ...defaults }, pending: {} }
+    if (!android && project !== 'local' && !migrated && owner === (previous ?? 'guest')) {
       record = flutterCache(localStorage, previous !== null)
       await marker.put(true, 'flutter')
     }
     await accounts.put(record, owner)
   }
   await tx.done
+  if (android) await storeNativeSettings(project,owner,record)
   return record
 }
 
@@ -69,6 +72,7 @@ export async function editCache(owner: string, edit: (record: CachedSettings) =>
   const next = edit(before)
   await tx.store.put(next, owner)
   await tx.done
+  if (android) await storeNativeSettings(project,owner,next)
   return next
 }
 export async function getCache(owner: string) { return (await db()).get('accounts', owner) }
