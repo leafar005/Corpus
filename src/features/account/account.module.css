@@ -103,3 +103,4 @@
   .preferences select { max-width: 100%; margin-left: auto }
   .preferences > label:has(input) { flex-wrap: nowrap }
 }
+.settings { display:inline-flex; align-items:center; gap:.45rem; padding:.65rem 1rem; text-decoration:none; border-radius:var(--medium); background:var(--control); color:var(--ink); font-weight:600 }

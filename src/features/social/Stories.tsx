@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../ui/Primitives'
@@ -25,7 +25,8 @@ function Viewer({
   close: () => void
   seen: Set<string>
 }) {
-  const [index, setIndex] = useState(start)
+  const [current, setIndex] = useState(start)
+  const index = Math.min(slides.length - 1, current)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [failed, setFailed] = useState(false)
   const slide = slides[index]!
@@ -38,7 +39,7 @@ function Viewer({
     return () => document.removeEventListener('visibilitychange', change)
   }, [])
   useEffect(() => {
-    if (hidden) return
+    if (hidden || slide.items[0]?.user_id === owner) return
     const ids = slide.activities.filter((id) => !viewed.current.has(id) && !seen.has(id))
     if (!ids.length) return
     ids.forEach((id) => viewed.current.add(id))
@@ -60,7 +61,7 @@ function Viewer({
   }, [index, last, paused, hidden, close])
   return (
     <Dialog title={'Historia ' + (index + 1) + ' de ' + slides.length} onCancel={close}>
-      <div className={s.stack}>
+      <div className={s.stack + ' ' + s.viewer}>
         <progress aria-label="Historias" max={slides.length} value={index + 1} />
         <div className={s.row}>
           <Button variant="ghost" onClick={() => setPaused(!paused)}>
@@ -80,6 +81,67 @@ function Viewer({
         </div>
       </div>
     </Dialog>
+  )
+}
+export function StoryAvatar({
+  target,
+  name,
+  children,
+  lazy = false,
+  strip = false,
+}: {
+  target: string
+  name: string
+  children: ReactNode
+  lazy?: boolean
+  strip?: boolean
+}) {
+  const owner = useAccount().user?.id
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const query = useRead(
+    'stories',
+    [owner, [target]],
+    (signal) => stories(owner!, [target], signal),
+    Boolean(owner) && (!lazy || open),
+  )
+  if (!owner) return children
+  const slides = query.data?.posts.get(target) ?? []
+  const unseen = slides.findIndex((post) => post.activities.some((id) => !query.data?.viewed.has(id)))
+  return (
+    <>
+      <button
+        type="button"
+        className={strip ? s.story : s.ring}
+        data-new={unseen >= 0}
+        aria-label={'Historia de ' + name}
+        onClick={() => setOpen(true)}
+      >
+        {children}
+      </button>
+      {open &&
+        (query.data && slides.length ? (
+          <Viewer
+            owner={owner}
+            slides={slides}
+            start={Math.max(0, unseen)}
+            close={close}
+            seen={query.data.viewed}
+          />
+        ) : (
+          <Dialog title={'Historia de ' + name} onCancel={close}>
+            <div className={s.stack}>
+              <Read query={query}>{() => <p>Sin historias en los últimos 7 días.</p>}</Read>
+              {owner !== target && (
+                <Link to={'/actividad/' + target} onClick={close}>
+                  Ver perfil
+                </Link>
+              )}
+              <Button onClick={close}>Cerrar</Button>
+            </div>
+          </Dialog>
+        ))}
+    </>
   )
 }
 function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<typeof friends>> }) {
@@ -139,9 +201,9 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
                     {body}
                   </button>
                 ) : (
-                  <Link className={s.story} key={person.id} to={'/actividad/' + person.id}>
+                  <StoryAvatar key={person.id} target={person.id} name={name} strip lazy>
                     {body}
-                  </Link>
+                  </StoryAvatar>
                 )
               })}
             </div>

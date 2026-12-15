@@ -1,0 +1,351 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: clamp(2rem, 7vw, 7.8rem);
+  padding: clamp(0.8rem, 2.4vw, 2rem);
+  background: linear-gradient(115deg, #231f35, var(--action));
+  border-radius: var(--large);
+  overflow: hidden;
+  color: white;
+}
+.banner,
+.hero:before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.hero:before {
+  content: '';
+  background: linear-gradient(0deg, #101018ef 0%, #10101887 48%, transparent 99%);
+  z-index: -1;
+}
+.actions,
+.identity,
+.heading,
+.heading a,
+.all,
+.identity a,
+.tags,
+.tags span,
+.entry strong,
+.strip small {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.actions {
+  justify-content: flex-end;
+}
+.actions a:first-child:has(+ a) {
+  margin-right: auto;
+}
+.actions a,
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 99px;
+  background: #1a192bd9;
+  color: white;
+  border: 1px solid #fff4;
+}
+.actions :is(button, a):hover {
+  background: #39364b;
+}
+.identity {
+  gap: clamp(0.8rem, 2vw, 1.8rem);
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.identity h1 {
+  font-size: clamp(1.45rem, 3vw, 2.6rem);
+}
+.identity a {
+  color: white;
+  text-decoration: none;
+  width: fit-content;
+  font-weight: 600;
+  font-size: 0.92rem;
+  min-height: 2rem;
+}
+.identity a:hover {
+  text-decoration: underline;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: clamp(4rem, 14vw, 7.5rem);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  font: 800 2.2rem var(--display);
+  background: var(--tint);
+  color: var(--accent-ink);
+}
+.level {
+  margin-left: auto;
+  display: grid;
+  gap: 0.4rem;
+  width: min(100%, 18rem);
+}
+.level progress,
+.aside progress {
+  width: 100%;
+  display: block;
+  border: 0;
+  height: 0.5rem;
+  border-radius: 99px;
+  overflow: hidden;
+  accent-color: var(--secondary);
+}
+.level progress::-webkit-progress-bar {
+  background: #ffffff35;
+}
+.level progress::-webkit-progress-value {
+  background: var(--secondary);
+  border-radius: 99px;
+}
+.layout,
+.body,
+.aside,
+.aside section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.3rem;
+  min-width: 0;
+}
+.layout {
+  align-items: start;
+}
+.aside {
+  gap: 1rem;
+}
+.aside section,
+.entry,
+.totals {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--large);
+  padding: 1rem;
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.aside section {
+  gap: 0.8rem;
+  font-size: 0.93rem;
+}
+.aside h2 {
+  font-size: 1.1rem;
+}
+.aside p,
+.entry p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.tags {
+  flex-wrap: wrap;
+}
+.tags span {
+  background: var(--control);
+  padding: 0.4rem 0.65rem;
+  border-radius: 99px;
+  font-size: 0.85rem;
+}
+.graph {
+  height: 7rem;
+  display: flex;
+  gap: 0.28rem;
+}
+.graph div {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  flex: 1;
+  gap: 0.2rem;
+  font-size: 0.76rem;
+}
+.graph i {
+  width: 100%;
+  border-radius: 4px;
+  background: var(--seed);
+}
+.aside b {
+  float: right;
+}
+.aside progress::-webkit-progress-bar {
+  background: var(--control);
+}
+.aside progress::-webkit-progress-value {
+  background: var(--seed);
+}
+@media (max-width: 949px) {
+  .layout .aside {
+    display: contents;
+  }
+  .aside section:not(.bio) {
+    order: 2;
+  }
+  .body {
+    order: 1;
+  }
+}
+.aside progress {
+  margin-top: 0.3rem;
+  accent-color: var(--seed);
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0.4rem;
+}
+.totals a {
+  text-align: center;
+  font-size: clamp(0.74rem, 1.2vw, 0.92rem);
+  color: var(--muted);
+  text-decoration: none;
+  padding: 0.6rem 0.1rem;
+  border-radius: var(--medium);
+}
+.totals b {
+  display: block;
+  color: var(--ink);
+  font: 750 1.65rem var(--display);
+}
+.totals a:hover {
+  background: var(--tint);
+}
+.all,
+.heading a {
+  justify-content: center;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.all {
+  margin-top: -0.6rem;
+  text-align: center;
+}
+.heading {
+  justify-content: space-between;
+}
+.heading a {
+  min-height: 44px;
+}
+.strip {
+  display: grid;
+  grid-auto-flow: column;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: 0.85rem;
+  grid-auto-columns: clamp(6.7rem, 16%, 10rem);
+  padding: 0.35rem 0.2rem 0.7rem;
+}
+.strip a {
+  display: grid;
+  align-content: start;
+  scroll-snap-align: start;
+  gap: 0.4rem;
+  position: relative;
+  text-decoration: none;
+  color: var(--ink);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.strip img,
+.strip a > span,
+.entry img,
+.entry a > span {
+  display: block;
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  width: 100%;
+  border-radius: var(--small);
+}
+.strip small {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  border-radius: 99px;
+  color: #ffdc81;
+  background: #161521e6;
+  font-weight: 700;
+  padding: 0.2rem 0.45rem;
+}
+.strip a:hover img {
+  box-shadow: 0 0 0 2px var(--seed);
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.entry > a {
+  width: clamp(3.2rem, 9vw, 5.2rem);
+  flex: none;
+}
+.entry h3,
+.month {
+  margin: 0;
+}
+.entry h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.entry small,
+.month {
+  color: var(--muted);
+}
+.entry strong {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.entry svg {
+  color: #e89b12;
+}
+.month:first-letter {
+  text-transform: uppercase;
+}
+@media (min-width: 950px) {
+  .layout:has(.aside) {
+    grid-template-columns: minmax(14rem, 23%) minmax(0, 1fr);
+  }
+}
+@media (max-width: 949px) {
+  .aside {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  }
+  .level {
+    margin: 0;
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .entry {
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+  .entry div {
+    flex: 1;
+    min-width: 53%;
+  }
+  .totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .identity > div:first-of-type {
+    flex: 1;
+  }
+  .identity {
+    font-size: 0.92rem;
+  }
+  .actions button {
+    padding-inline: 0.7rem;
+  }
+}

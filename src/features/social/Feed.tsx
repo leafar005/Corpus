@@ -1,8 +1,9 @@
+import { PullRefresh } from './PullRefresh'
 import { WindowList } from './WindowList'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { IconBell, IconUsers, IconRefresh } from '@tabler/icons-react'
+import { IconBell, IconUsers } from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
@@ -54,20 +55,24 @@ function Timeline({ owner }: { owner: string }) {
   }, [owner, client, activity, loaded, feed.dataUpdatedAt])
   return (
     <div className={s.page}>
-      <div className={s.row}>
+      <PullRefresh />
+      <div className={s.top}>
         <h1>Actividad</h1>
-        <Button variant="outline" disabled={feed.isFetching} onClick={() => void feed.refetch()}>
-          <IconRefresh size={18} aria-hidden /> Actualizar
-        </Button>
+        <nav className={s.row} aria-label="Comunidad">
+          <Link to="/actividad/amigos" title="Amigos" aria-label={requests ? 'Amigos · ' + requests : 'Amigos'}>
+            <IconUsers size={20} aria-hidden /> <span>Amigos</span>
+            {requests ? ' · ' + requests : ''}
+          </Link>
+          <Link
+            to="/actividad/notificaciones"
+            title="Notificaciones"
+            aria-label={notices ? 'Notificaciones · ' + notices : 'Notificaciones'}
+          >
+            <IconBell size={20} aria-hidden /> <span>Notificaciones</span>
+            {notices ? ' · ' + notices : ''}
+          </Link>
+        </nav>
       </div>
-      <nav className={s.row} aria-label="Comunidad">
-        <Link to="/actividad/amigos">
-          <IconUsers size={20} aria-hidden /> Amigos{requests ? ' · ' + requests : ''}
-        </Link>
-        <Link to="/actividad/notificaciones">
-          <IconBell size={20} aria-hidden /> Notificaciones{notices ? ' · ' + notices : ''}
-        </Link>
-      </nav>
       {failed && <p role="alert">No se pudo marcar la actividad como leída.</p>}
       <Stories owner={owner} />
       <section className={s.stack}>

@@ -64,22 +64,36 @@ export function Shelf({ owner }: { owner: string }) {
                 const p = platforms.find((opt) => opt.id === row.platform_name)
                 const title = g.title + ' · ' + str(row.platform_name)
                 const height = p?.height ?? 183
+                if (covers)
+                  return (
+                    <div
+                      key={g.id + ':' + row.platform_name}
+                      className={s.box}
+                      style={{ width: Math.min(155, height), backgroundColor: p?.color ?? '#424242' }}
+                    >
+                      <button type="button" aria-label={title} onClick={() => setDialog(row)}>
+                        {p?.short ?? str(row.platform_name)} · Editar
+                      </button>
+                      <Link to={tab + '/' + g.id} title={g.title}>
+                        {g.cover && <img src={g.cover} alt="" loading="lazy" />}
+                        <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
+                      </Link>
+                    </div>
+                  )
                 return (
                   <button
                     key={g.id + ':' + row.platform_name}
                     type="button"
-                    className={covers ? s.box : s.spine}
+                    className={s.spine}
                     aria-label={title}
                     onClick={() => setDialog(row)}
                     style={{
                       height: height * 1.5,
-                      width: covers ? Math.min(155, height) : Math.max(26, (p?.spine ?? 14) * 1.9),
+                      width: Math.max(26, (p?.spine ?? 14) * 1.9),
                       backgroundColor: p?.color ?? '#424242',
                     }}
                   >
-                    {covers && <strong>{p?.short ?? str(row.platform_name)}</strong>}
-                    {covers && g.cover && <img src={g.cover} alt="" loading="lazy" />}
-                    <span>{covers ? g.title : title}</span>
+                    <span>{title}</span>
                   </button>
                 )
               })}
@@ -143,7 +157,9 @@ export function Shelf({ owner }: { owner: string }) {
                                   checked={selected.includes(g.id)}
                                   onChange={(e) =>
                                     setSelected(
-                                      e.target.checked ? [...selected, g.id] : selected.filter((id) => id !== g.id),
+                                      e.target.checked
+                                        ? [...selected, g.id]
+                                        : selected.filter((id) => id !== g.id),
                                     )
                                   }
                                 />
@@ -170,8 +186,8 @@ export function Shelf({ owner }: { owner: string }) {
                 {!remove && <Platform initial={dialog === 'add' ? undefined : str(dialog.platform_name)} />}
                 {dialog !== 'add' && (
                   <label>
-                    <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} /> Retirar
-                    esta edición
+                    <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />{' '}
+                    Retirar esta edición
                   </label>
                 )}
                 <Button type="submit" disabled={action.busy || (dialog === 'add' && !selected.length)}>

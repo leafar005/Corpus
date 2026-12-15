@@ -73,7 +73,7 @@ test('CSV, corrección de coincidencias, edición local y reimportación segura'
   await page.getByLabel('Estado de partida').selectOption('')
   await page.getByRole('button', { name: 'Editar reseña' }).first().click()
   await page.getByLabel('Comentario', { exact: true }).fill('Partida editada')
-  await page.getByLabel('Jugabilidad').fill('9')
+  await page.getByLabel('Jugabilidad',{exact:true}).fill('9')
   await page.getByLabel('Fecha de la reseña').fill('2025-01-03')
   await page.getByLabel('Inicio de partida').fill('2025-01-04')
   await page.getByLabel('Fin de partida').fill('2025-01-02')

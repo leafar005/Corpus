@@ -66,7 +66,7 @@ function Activity() {
               const id = gameId(row.game_id)
               return (
                 <li key={String(row.id)}>
-                  {httpUrl(game.cover_url) && <Art src={httpUrl(game.cover_url)} />}
+                  {id && httpUrl(game.cover_url) && <Link to={'/inicio/'+id} aria-label={'Abrir ficha de '+str(game.title)}><Art src={httpUrl(game.cover_url)} /></Link>}
                   <div>
                     <div className={s.author}>
                       <strong>{str(row.stash_user_display_name)}</strong>
@@ -93,12 +93,13 @@ export function Home() {
   const order = normalizedOrder(settings.home_sections_order, defaults.home_sections_order).filter(
     (key) => !settings.home_sections_hidden.includes(key),
   )
-  if (!preferences.record && !preferences.issue) return <p role="status">Cargando Inicio…</p>
+
   return (
     <div data-home className={s.home}>
       <h1 className="srOnly">Inicio</h1>
       {order.map((key) => {
         if (key === 'hero') return <Hero key={key} owner={user?.id} />
+        if (!preferences.record && !preferences.issue) return null
         if (!user && ['stash_activity', 'wishlist_anticipated'].includes(key)) return null
         const Icon = icons[key as keyof typeof icons]
         return (

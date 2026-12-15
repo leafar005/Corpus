@@ -1,3 +1,4 @@
+import { Choices } from './FilterChoices'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -51,9 +52,11 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
       <div key={params.toString()} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
         {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
         <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
-      {values.filters.map(({key,ids}) => <fieldset key={key}><legend>{filterLabels[key]}</legend><div className={s.checks}>
-        {filterOptions[key].map(([id,label]) => <label key={id}><input type="checkbox" name={key} value={id} defaultChecked={ids.includes(id)} />{label}</label>)}
-      </div></fieldset>)}</div>
+      {values.filters.map(({key,ids}) => <Choices key={key} platforms={key==='platforms'} title={filterLabels[key]}
+        items={filterOptions[key].map(([,label])=>label)} input={label=>{
+          const id=filterOptions[key].find(([,name])=>name===label)![0]
+          return <input type="checkbox" name={key} value={id} defaultChecked={ids.includes(id)}/>
+        }}/>)}</div>
       <div className={s.row}><Button type="submit">Aplicar filtros</Button><Button variant="outline" onClick={event => {
         const form = event.currentTarget.form
         if (!form) return

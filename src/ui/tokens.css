@@ -72,7 +72,8 @@ h3 { font-size: 1.07rem }
 :where(a,button,summary) { -webkit-tap-highlight-color: transparent; touch-action: manipulation }
 :where(a,button,summary) svg { flex: none; vertical-align: middle }
 :where(input[type=checkbox],input[type=radio]) { inline-size: 1.15rem; block-size: 1.15rem; flex: none; cursor: pointer }
-:where(.srOnly) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%) }
+:where(.srOnly), :root:not([data-cover-titles="true"]) [data-cover-title] { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%) }
+:root:not([data-cover-titles="true"]) [data-cover-title] { inset:0 auto auto 0 }
 :where(main) :where(a:not([class])) { text-decoration: none; font-weight: 600 }
 :where(main) :where(a:not([class])):hover { text-decoration: underline }
 fieldset { padding: 0; border: 0; min-inline-size: 0 }

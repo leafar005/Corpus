@@ -1,0 +1,133 @@
+import { Link } from 'react-router'
+import { IconArrowRight, IconStarFilled } from '@tabler/icons-react'
+import { Art, useCatalogTab } from '../catalog/CatalogUI'
+import { PlatformLogo } from '../catalog/FilterChoices'
+import { number, type Row } from '../catalog/model'
+import { completionByGame, libraryIndex } from './Library'
+import p from './profile.module.css'
+
+export function About({ bio, platforms, list }: { bio: string; platforms: string[]; list: Row[] }) {
+  const genres = new Map<string, number>()
+  const ratings = Array<number>(10).fill(0)
+  const { data } = libraryIndex(list, false)
+  for (const { game, row } of data) {
+    for (const genre of game.genres) genres.set(genre, (genres.get(genre) ?? 0) + 1)
+    const rating = number(row.rating)
+    if (rating && rating >= 1 && rating <= 10) ratings[Math.round(rating) - 1]!++
+  }
+  const top = [...genres].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  const peak = Math.max(...ratings)
+  if (!bio && !platforms.length && !peak && !top.length) return null
+  return (
+    <aside className={p.aside}>
+      {bio && (
+        <section className={p.bio}>
+          <h2>Biografía</h2>
+          <p>{bio}</p>
+        </section>
+      )}
+      {!!platforms.length && (
+        <section>
+          <h2>Plataformas</h2>
+          <div className={p.tags}>
+            {platforms.map((name) => (
+              <span key={name}>
+                <PlatformLogo name={name} />
+                {name}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+      {peak > 0 && (
+        <section>
+          <h2>Puntuaciones</h2>
+          <div className={p.graph}>
+            {ratings.map((n, i) => (
+              <div key={i} title={n + ' con nota ' + (i + 1)}>
+                <span>{n || ''}</span>
+                <i style={{ height: Math.round((n / peak) * 65) + '%' }} />
+                {i + 1}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {!!top.length && (
+        <section>
+          <h2>Géneros favoritos</h2>
+          {top.map(([name, count]) => (
+            <div key={name}>
+              {name} <b>{count}</b>
+              <progress aria-label={name} value={count} max={top[0]![1]} />
+            </div>
+          ))}
+        </section>
+      )}
+    </aside>
+  )
+}
+const groups = {
+  wishlist: 'Wishlist',
+  to_play: 'Por jugar',
+  playing: 'Jugando',
+  beaten: 'Terminados',
+  completed: 'Platinos',
+}
+export function ProfileRows({ list, entries }: { list: Row[]; entries: Row[] }) {
+  const tab = useCatalogTab()
+  const { data } = libraryIndex(list, false)
+  const completion = completionByGame(entries)
+  const rows = Object.entries(groups).map(([key, title]) => ({
+    key,
+    title,
+    to: '?vista=juegos&estado=' + key,
+    items: data.filter(({ game, code, row }) =>
+      code === key
+        ? key !== 'wishlist' || !row.is_steam_only
+        : key === 'completed' && code === 'beaten' && completion.get(game.id) === '100_percent',
+    ),
+  }))
+  return (
+    <>
+      <div className={p.totals}>
+        {rows.map(({ key, title, to, items }) => (
+          <Link key={key} to={to}>
+            <b>{items.length}</b>
+            {title}
+          </Link>
+        ))}
+      </div>
+      <Link className={p.all} to="?vista=juegos">
+        {list.length} {list.length === 1 ? 'juego' : 'juegos'} en la biblioteca ·{' '}
+        {rows.find((r) => r.key === 'playing')?.items.length} en curso <IconArrowRight size={17} aria-hidden />
+      </Link>
+      {rows
+        .filter((r) => r.items.length)
+        .map(({ key, title, to, items }) => (
+          <section key={key}>
+            <div className={p.heading}>
+              <h2>{title}</h2>
+              <Link to={to}>
+                Ver todo <IconArrowRight size={17} aria-hidden />
+              </Link>
+            </div>
+            <div className={p.strip}>
+              {items.slice(0, 15).map(({ game, row }) => (
+                <Link key={game.id} to={tab + '/' + game.id} title={game.title}>
+                  <Art src={game.cover} />
+                  <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
+                  {!!number(row.rating) && (
+                    <small>
+                      <IconStarFilled size={12} aria-hidden />
+                      {number(row.rating)}
+                    </small>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
+    </>
+  )
+}

@@ -14,6 +14,12 @@ export function sessionFor(id: string, expired = false) {
     token_type: 'bearer', refresh_token: 'fixture-' + id, expires_in: 3600, expires_at: exp, user }
 }
 
+export async function designSession(context: BrowserContext) {
+  const session=sessionFor(first)
+  session.user.email='test@gmail.com'
+  await context.addInitScript(s=>localStorage.setItem('sb-supabase-auth-token',JSON.stringify(s)),session)
+}
+
 export type Change = (table: string, type: string, row: Record<string,unknown>)=>void
 export async function mockSupabase(context: BrowserContext) {
   const state = {

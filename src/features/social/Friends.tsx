@@ -1,3 +1,4 @@
+import { StoryAvatar } from './Stories'
 import { WindowList } from './WindowList'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -15,30 +16,38 @@ import { useAction } from './sync'
 import type { Pair } from './tables'
 import s from './social.module.css'
 
-export function Person({ person, id }: { person: Row; id: string }) {
+export function Person({ person, id, story = false }: { person: Row; id: string; story?: boolean }) {
   const tab = useCatalogTab()
   const { online } = useAccount()
   const url = httpUrl(person.avatar_url)
   const name = nameOf(person)
-  const body = (
-    <>
-      {url ? (
-        <img alt="" className={s.avatar} src={url} loading="lazy" />
-      ) : (
-        <span aria-hidden className={s.avatar}>
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-      )}
-      <span>
-        <strong>{name}</strong>
-        {str(person.username) && name !== person.username && <small> @{str(person.username)}</small>}
-        {online.has(id) && <small> · En línea</small>}
-        {str(person.currently_playing_name) && <small> · Jugando a {str(person.currently_playing_name)}</small>}
-      </span>
-    </>
+  const avatar = url ? (
+    <img alt="" className={s.avatar} src={url} loading="lazy" />
+  ) : (
+    <span aria-hidden className={s.avatar}>
+      {name.slice(0, 1).toUpperCase()}
+    </span>
   )
+  const body = (
+    <span>
+      <strong>{name}</strong>
+      {str(person.username) && name !== person.username && <small> @{str(person.username)}</small>}
+      {online.has(id) && <small> · En línea</small>}
+      {str(person.currently_playing_name) && <small> · Jugando a {str(person.currently_playing_name)}</small>}
+    </span>
+  )
+  if (story && uuid.test(id))
+    return (
+      <div className={s.person}>
+        <StoryAvatar target={id} name={name} lazy>
+          {avatar}
+        </StoryAvatar>
+        <Link to={tab + '/' + id}>{body}</Link>
+      </div>
+    )
   return uuid.test(id) ? (
     <Link className={s.person} to={tab + '/' + id}>
+      {avatar}
       {body}
     </Link>
   ) : (
@@ -268,7 +277,7 @@ export function Friends() {
                         {(person) => (
                           <article key={str(person.id)} className={s.panel}>
                             <div className={s.row}>
-                              <Person person={person} id={str(person.id)} />
+                              <Person story={view === 'lista'} person={person} id={str(person.id)} />
                               <Actions owner={owner} id={str(person.id)} pair={pairs.get(str(person.id))} />
                             </div>
                           </article>

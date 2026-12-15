@@ -17,7 +17,7 @@ async function logout(page: Page) {
   await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
 }
 
-test('el invitado guarda ajustes, créditos y guía permanente sin sesión', async ({ context, page }) => {
+test('el invitado guarda ajustes, accede a créditos y no puede abrir la guía', async ({ context, page }) => {
   const api = await mockSupabase(context)
   await page.goto('/cuenta')
   await expect(page.getByText('Modo invitado')).toBeVisible()
@@ -41,9 +41,9 @@ test('el invitado guarda ajustes, créditos y guía permanente sin sesión', asy
   await expect(page.getByRole('checkbox', { name: 'Actividad global de Stash' })).not.toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Sinopsis' })).not.toBeChecked()
   await expect(page.getByRole('button', { name: 'Subir Géneros' })).toBeDisabled()
-  await page.getByRole('link', { name: 'Sistema de diseño' }).click()
-  await expect(page.getByRole('combobox', { name: 'Tema', exact: true })).toHaveValue('system')
-  await page.getByRole('link', { name: 'Mi cuenta' }).click()
+  await expect(page.getByRole('link',{name:'Sistema de diseño'})).toHaveCount(0)
+  await page.goto('/design/inputs')
+  await expect(page).toHaveURL(/\/ajustes$/)
   await page.getByRole('link', { name: 'Acerca de Corpus' }).click()
   await expect(page.getByRole('link', { name: 'coldrzz' })).toBeVisible()
   expect(api.writes).toEqual([])
@@ -112,7 +112,6 @@ test('reconexión sin recargar y aislamiento de los cambios en vuelo', async ({ 
   api.delayNextRead = new Promise<void>(resolve => { release = resolve })
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await old
-  await page.getByRole('link', { name: 'Cuenta', exact: true }).click()
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page.getByText('Modo invitado')).toBeVisible()
   await page.getByRole('link', { name: 'Iniciar sesión' }).click()

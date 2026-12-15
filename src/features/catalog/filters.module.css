@@ -1,0 +1,86 @@
+.section {
+  min-width: 0;
+  margin: 0;
+}
+.section legend {
+  font: 700 1.08rem var(--display);
+}
+.line {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.45rem 0;
+}
+.line + .line {
+  border-top: 1px solid var(--edge);
+  padding-top: 0.85rem;
+  margin-top: 0.4rem;
+}
+.line strong {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 12px;
+  background: var(--control);
+  padding: 0.55rem 0.75rem;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.choices label:hover {
+  background: var(--edge);
+}
+.choices label:has(:checked) {
+  background: var(--tint);
+  color: var(--accent-ink);
+  outline: 1px solid var(--accent-ink);
+  outline-offset: -1px;
+}
+.choices label {
+  position: relative;
+}
+.choices input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.choices label:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.choices label:has(:checked)::after {
+  content: '✓';
+  font-weight: 750;
+}
+.logo {
+  display: inline-block;
+  object-fit: contain;
+  width: 23px;
+  height: 23px;
+  vertical-align: middle;
+  flex: none;
+  background: #35353d;
+  padding: 3px;
+  border-radius: 5px;
+}
+@media (min-width: 850px) {
+  .line:has(strong) {
+    grid-template-columns: 8rem minmax(0, 1fr);
+    align-items: center;
+  }
+}

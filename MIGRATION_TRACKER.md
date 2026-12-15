@@ -484,3 +484,36 @@ En una primera medición de `npm run test:performance` con 1.201 juegos, el inte
 Los tres escenarios pasaron, con 5.850 px recorridos y una vista previa de 1.000 coincidencias. En dos repeticiones de WebKit se midieron 180 y 179 ms de vuelta, con intervalos p95 de 47 y 66 ms. El objetivo de 200 ms al volver no se cumple en todas las ejecuciones de WebKit y sigue pendiente la referencia de 20 ms por fotograma en ese motor. Las pruebas de navegador con datos locales no permiten dar por validada la fluidez en iPhone o Android.
 
 Quedan pendientes la valoración visual del propietario y las pruebas físicas de la fase 8. Se conservan el código Flutter y los recursos originales. Sin cambios en el backend ni en `main`, sin publicación y sin cambio de tráfico.
+
+## Segunda revisión visual tras la fase 8 · 15 de diciembre de 2026
+
+Se revisaron las 19 capturas de Flutter facilitadas por el propietario para recuperar la organización del contenido en las fichas, las reseñas, la actividad y los perfiles. La interfaz mantiene los controles y la tipografía de la versión web. Esta revisión sustituye la ubicación y el acceso a Diseño descritos en las entregas previas.
+
+### Cambios
+
+- En `src/features/catalog/`, Inicio solicita los juegos activos al montar la página. El título, los enlaces y la carátula se pueden utilizar aunque las capturas de IGDB sigan pendientes. El fondo se desplaza hacia la derecha y cambia con un fundido. Las barras marcan intervalos de siete segundos. Se puede cambiar de juego por los laterales y con el teclado. Se respeta la reducción de movimiento.
+- Explorar y Mis juegos comparten el selector de filtros por familias de plataformas con los logos de Corpus. Las carátulas enlazan con las fichas. Para los bundles históricos sin identificador se busca por nombre al pulsar la portada. Si no se encuentra una única coincidencia exacta, se ofrece la búsqueda y el enlace disponible a la tienda. La tarjeta anticipa cuánto tiempo queda y la ficha indica la fecha y adapta las columnas al escritorio.
+- La ficha de juego separa el registro de partida, los amigos que tienen el juego, la información, la comunidad, los medios, los enlaces y las relaciones. El editor de `src/features/library/` reúne el estado, la nota global o desglosada, las fechas, el progreso, el comentario, la selección de compañeros y la vista previa de fotos. También conserva los borradores del importador.
+- En la biblioteca se separan los juegos en curso, por jugar y en wishlist. Se conserva el mismo cálculo de columnas que en la biblioteca completa. Las colecciones usan mosaicos de dos columnas en móvil. El perfil recupera la cabecera con nivel, el Salón de la Fama, las estadísticas y las filas por estado con accesos a la lista filtrada. El diario agrupa por meses.
+- En `src/features/social/`, el feed recupera los márgenes de las demás pantallas. Los accesos a amigos y avisos se sitúan en la parte superior derecha. Se revisaron las publicaciones, los hilos y el editor de comentarios. Se puede actualizar al deslizar hacia abajo al comienzo de la página. Los avatares de historias, de la lista de amigos y de los perfiles abren el visor. Se conservan los siete días de actividad y se tratan los eventos antiguos sin publicación asociada.
+- La barra de `src/app/` se alinea a la izquierda. Ajustes se abre desde la esquina superior izquierda del perfil e incluye Cuenta. La guía de siete secciones se mantiene en `/design`. El cliente restringe el acceso a las tres cuentas de prueba indicadas por el propietario y redirige el resto a Ajustes. Es un control de presentación del cliente. El ajuste de títulos viene desactivado y se guarda por cuenta y navegador en almacenamiento local. No requiere migraciones de Supabase.
+
+### Comprobaciones
+
+- `npm run typecheck`, `npm run lint`, `npm run test:coverage`, `npm run build` y `npm run verify:build` completados. Las 62 pruebas unitarias pasaron. La entrada pesa 112.931 bytes gzip y la PWA precarga seis recursos.
+- La batería de Playwright en Chromium, WebKit móvil y Firefox pasó 194 casos. Cuatro se omiten porque simulan notificaciones exclusivas de Chromium. Una segunda ejecución centrada en los cambios finales pasó 42 casos de 42, incluida la resolución de una carátula de bundle sin identificador. Se probaron las rutas restringidas, la animación de Inicio, la carga con IGDB en espera, el gesto de refresco simulado, las historias, la edición de reseñas y las columnas de juegos y colecciones.
+- La galería local `artifacts/Corpus-revision.html` contiene 34 vistas del rediseño y referencias de Flutter y la web anterior. Se comprobó sin conexión en Chromium y WebKit. Queda fuera del repositorio porque contiene capturas facilitadas por el propietario.
+
+### Rendimiento y límites
+
+`npm run test:performance` pasó en los tres motores con 1.201 juegos y una vista previa de 1.000 coincidencias. Se repitieron los dos motores que superaron el objetivo de 20 ms por fotograma. La vuelta a la biblioteca quedó por debajo de 200 ms en todos los casos.
+
+| Motor | Mediana de vuelta a la biblioteca | Intervalo p95 entre fotogramas | Máximo de tarjetas montadas |
+|---|---:|---:|---:|
+| Chromium | 68 ms | 16,7 ms | 77 |
+| WebKit móvil | 116 ms | 48 ms | 33 |
+| Firefox | 139 ms | 32,9 ms | 77 |
+
+La repetición dio 115 ms de vuelta y 49 ms de intervalo p95 en WebKit, y 152 ms y 33 ms en Firefox. Queda margen de mejora en el desplazamiento de ambos motores. Las mediciones proceden de Playwright en este equipo.
+
+Las verificaciones usaron datos simulados sin cambiar cuentas reales ni el backend. Falta validar en iPhone con la PWA instalada y en Android físico la interacción táctil, las áreas seguras y la fluidez. El código Flutter y los recursos originales siguen intactos. Sin despliegue ni cambios en `main`.

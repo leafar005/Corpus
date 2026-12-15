@@ -1,3 +1,4 @@
+import { useCoverTitles } from './display'
 import { observePush, retireSignedOutDevice } from '../../platform/push'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
@@ -13,7 +14,7 @@ import {refreshLibrary} from '../library/cache'
 import { SocialSync } from '../social/sync'
 import styles from './account.module.css'
 
-type Account = { user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
+type Account = { titles: ReturnType<typeof useCoverTitles>; user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
 export function useAccount() { return useOutletContext<Account>() }
 function AccountScope({ user }: { user: User | null }) {
   const id = user?.id
@@ -35,6 +36,7 @@ function AccountScope({ user }: { user: User | null }) {
   })
   const [online, setOnline] = useState<Set<string>>(new Set())
   const [notice,notify]=useState('')
+  const titles = useCoverTitles(id ?? 'guest')
   const preferences = useSettings(id ?? 'guest')
   const values = preferences.record?.values
   const { pathname } = useLocation()
@@ -89,7 +91,7 @@ function AccountScope({ user }: { user: User | null }) {
     {!tabForPath(pathname) && <AppBar />}
     <main id="contenido" tabIndex={-1} className={styles.main} data-product={Boolean(tabForPath(pathname))}>
       {notice && <div className={styles.notice} role="status">{notice} <Button variant="outline" onClick={()=>notify('')}>Cerrar aviso</Button></div>}
-      <Outlet context={{ user, preferences, online,notify } satisfies Account} />
+      <Outlet context={{ titles, user, preferences, online,notify } satisfies Account} />
     </main>
   </QueryClientProvider>
 }

@@ -1,15 +1,19 @@
-import { IconEdit } from '@tabler/icons-react'
+import { Fragment } from 'react'
+import { StoryAvatar } from '../social/Stories'
+import { About, ProfileRows } from './ProfileOverview'
+import p from './profile.module.css'
+import { IconEdit, IconSettings, IconTrophy, IconUsers, IconStarFilled } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { PrivateEntry } from '../account/AccountPages'
-import { Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
+import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { httpUrl, names, number, parseGame, str, statusLabels } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { SectionNav } from '../../ui/SectionNav'
-import { library, reviews, readProfile, friends } from './data'
+import { completions, library, reviews, readProfile, friends } from './data'
 import { completionTypes, effectiveRating, journalDate, statusOf, subratings } from './reviewModel'
 import { LibraryGrid } from './Library'
 import { ProfileEdit } from './ProfileEdit'
@@ -72,19 +76,43 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
         )}
       </div>
       {!filtered.length && <p>No hay registros para esta selección.</p>}
-      {filtered.slice(0, limit).map((row) => (
-        <article key={str(row.id)} className={s.card}>
-          <h3>
-            <Link to={tab + '/resena/' + row.id}>{parseGame(row.games)?.title ?? 'Ver reseña'}</Link>
-          </h3>
-          <p>
-            {printedDate(diary ? journalDate(row) : str(row.created_at))} · {statusLabels[str(row.status)]}
-            {effectiveRating(row) != null &&
-              ' · ' + effectiveRating(row)?.toLocaleString('es-ES', { maximumFractionDigits: 2 }) + '/10'}
-          </p>
-          <p>{str(row.comment)}</p>
-        </article>
-      ))}
+      {filtered.slice(0, limit).map((row, i) => {
+        const game = parseGame(row.games)
+        const rating = effectiveRating(row)
+        const date = diary ? journalDate(row) : str(row.created_at)
+        const month = date.slice(0, 7)
+        return (
+          <Fragment key={str(row.id)}>
+            {diary && month && (!i || month !== journalDate(filtered[i - 1]!).slice(0, 7)) && (
+              <h3 className={p.month}>
+                {new Date(month + '-01T12:00Z').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
+              </h3>
+            )}
+            <article className={p.entry}>
+              {game && (
+                <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
+                  <Art src={game.cover} />
+                </Link>
+              )}
+              <div>
+                <small>
+                  {printedDate(date)} · {statusLabels[str(row.status)]}
+                </small>
+                <h3>
+                  <Link to={tab + '/resena/' + row.id}>{game?.title ?? 'Ver reseña'}</Link>
+                </h3>
+                {str(row.comment) && <p>{str(row.comment)}</p>}
+              </div>
+              {rating != null && (
+                <strong>
+                  <IconStarFilled size={16} aria-hidden />
+                  {rating.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10
+                </strong>
+              )}
+            </article>
+          </Fragment>
+        )
+      })}
       {filtered.length > limit && <Button onClick={() => setLimit(limit + 30)}>Mostrar más</Button>}
     </section>
   )
@@ -123,7 +151,14 @@ export function Profile({ target }: { target?: string }) {
     (signal) => reviews(owner!, signal),
     valid && ['diario', 'resenas', 'estadisticas'].includes(view),
   )
-  const people = useRead('friend-list', [owner], (signal) => friends(owner!, signal), valid && view === 'amigos')
+  const history = useRead(
+    'completions',
+    [owner],
+    (signal) => completions(owner!, signal),
+    valid && view === 'resumen',
+  )
+  const people = useRead('friend-list', [owner], (signal) => friends(owner!, signal), valid)
+  const status = statusOf(params.get('estado')) ?? ''
   if (!owner) return <PrivateEntry />
   if (!valid) return <h1>Perfil no disponible</h1>
   return (
@@ -134,102 +169,117 @@ export function Profile({ target }: { target?: string }) {
         const progress = levelProgress(xp)
         return (
           <article className={s.page}>
-            <header className={s.profile} data-banner={Boolean(httpUrl(person.banner_url))}>
-              {httpUrl(person.banner_url) && <img className={s.banner} src={httpUrl(person.banner_url)} alt="" />}
-              <div className={s.identity}>
-                {httpUrl(person.avatar_url) ? (
-                  <img className={s.avatar} src={httpUrl(person.avatar_url)} alt="" />
-                ) : (
-                  <span className={s.avatar} aria-hidden="true">
-                    {(person.display_name || person.username).slice(0, 1).toUpperCase()}
-                  </span>
+            <header className={p.hero}>
+              {httpUrl(person.banner_url) && <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />}
+              <div className={p.actions}>
+                {mine && (
+                  <Link to="/ajustes" aria-label="Ajustes" title="Ajustes">
+                    <IconSettings size={22} aria-hidden />
+                  </Link>
                 )}
+                <Link to="?vista=logros" aria-label="Ver logros" title="Ver logros">
+                  <IconTrophy size={22} aria-hidden />
+                </Link>
+                {mine && (
+                  <Button variant="outline" onClick={() => setEdit(true)}>
+                    <IconEdit size={18} aria-hidden /> Editar perfil
+                  </Button>
+                )}
+              </div>
+              <div className={p.identity}>
+                <StoryAvatar key={owner} name={person.display_name || person.username} target={owner}>
+                  {httpUrl(person.avatar_url) ? (
+                    <img className={p.avatar} src={httpUrl(person.avatar_url)} alt="" />
+                  ) : (
+                    <span className={p.avatar} aria-hidden>
+                      {(person.display_name || person.username).slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </StoryAvatar>
                 <div>
                   <h1>{person.display_name || person.username}</h1>
-                  <div className={s.row}>
-                    <span>@{person.username}</span>
-                    {online.has(owner) && <small className={s.online}>En línea</small>}
-                  </div>
-                </div>
-              </div>
-              <div className={s.level}>
-                <strong>
-                  Nivel {progress.level} · {xp} XP
-                </strong>
-                <progress aria-label="Progreso de nivel" value={progress.current} max={progress.required} />
-                <small>{progress.required - progress.current} XP para el siguiente nivel</small>
-              </div>
-              <div className={s.about}>
-                {person.bio && <p>{person.bio}</p>}
-                {names(person.platforms).length > 0 && <p>{names(person.platforms).join(' · ')}</p>}
-                {person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>}
-              </div>
-              {!mine && <ProfileActions id={owner} />}
-              {mine && (
-                <div className={s.edit}>
-                  <Button variant="outline" onClick={() => setEdit(true)}>
-                    <IconEdit size={18} aria-hidden />
-                    Editar perfil
-                  </Button>
-                </div>
-              )}
-            </header>
-            <SectionNav label="Secciones del perfil" current={view}>
-              {Object.entries(sections).map(([v, label]) => (
-                <Link key={v} to={'?vista=' + v} aria-current={view === v ? 'page' : undefined}>
-                  {label}
-                </Link>
-              ))}
-            </SectionNav>
-            {view === 'resumen' && (
-              <>
-                <Read query={lib}>
-                  {(list) => (
-                    <p className={s.counts}>
-                      {list.length} {list.length === 1 ? 'juego' : 'juegos'} en la biblioteca ·{' '}
-                      {list.filter((row) => statusOf(row.status) === 'playing').length} en curso
-                    </p>
+                  <span>@{person.username}</span>
+                  {online.has(owner) && <small> · En línea</small>}
+                  {people.data && (
+                    <Link to="?vista=amigos">
+                      <IconUsers size={16} aria-hidden />
+                      {people.data.length} {people.data.length === 1 ? 'amigo' : 'amigos'}
+                    </Link>
                   )}
-                </Read>
-                <HallOfFame owner={owner} />
-              </>
-            )}
-            {view === 'juegos' && <Read query={lib}>{(list) => <LibraryGrid list={list} owner={owner} />}</Read>}
-            {(view === 'diario' || view === 'resenas') && (
-              <Read query={entries}>
-                {(list) => <Journal key={view} entries={list} diary={view === 'diario'} />}
-              </Read>
-            )}
-            {view === 'estadisticas' && (
-              <Read query={lib}>
-                {(list) => <Read query={entries}>{(all) => <Stats list={list} entries={all} />}</Read>}
-              </Read>
-            )}
-            {view === 'estanteria' && <Shelf owner={owner} />}
-            {view === 'colecciones' && <Groups owner={owner} />}
-            {view === 'amigos' && (
-              <section>
-                <h2>Amigos</h2>
-                {mine && <Link to={tab + '/amigos'}>Buscar amigos y gestionar solicitudes</Link>}
-                <Read query={people}>
-                  {(list) =>
-                    list.length ? (
-                      <ul>
-                        {list.map((friend) => (
-                          <li key={friend.id}>
-                            <Link to={tab + '/' + friend.id}>{friend.display_name || friend.username}</Link>
-                            <ProfileActions id={friend.id} />
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>No hay amigos.</p>
-                    )
-                  }
-                </Read>
-              </section>
-            )}
-            {view === 'logros' && <AwardList owner={owner} base={tab + (target ? '/' + target : '') + '/logros'} />}
+                </div>
+                <div className={p.level}>
+                  <strong>
+                    Nivel {progress.level} · {xp} XP
+                  </strong>
+                  <progress aria-label="Progreso de nivel" value={progress.current} max={progress.required} />
+                  <small>{progress.required - progress.current} XP para el siguiente nivel</small>
+                </div>
+              </div>
+            </header>
+            {!mine && <ProfileActions id={owner} />}
+            {person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>}
+            <div className={p.layout}>
+              {view === 'resumen' && (
+                <About bio={str(person.bio)} platforms={names(person.platforms)} list={lib.data ?? []} />
+              )}
+              <div className={p.body}>
+                <SectionNav label="Secciones del perfil" current={view}>
+                  {Object.entries(sections).map(([v, label]) => (
+                    <Link key={v} to={'?vista=' + v} aria-current={view === v ? 'page' : undefined}>
+                      {label}
+                    </Link>
+                  ))}
+                </SectionNav>
+                {view === 'resumen' && (
+                  <>
+                    <HallOfFame owner={owner} />
+                    <Read query={lib}>{(list) => <ProfileRows list={list} entries={history.data ?? []} />}</Read>
+                  </>
+                )}
+                {view === 'juegos' && (
+                  <Read query={lib}>
+                    {(list) => <LibraryGrid key={status} list={list} owner={owner} initialStatus={status} />}
+                  </Read>
+                )}
+                {(view === 'diario' || view === 'resenas') && (
+                  <Read query={entries}>
+                    {(list) => <Journal key={view} entries={list} diary={view === 'diario'} />}
+                  </Read>
+                )}
+                {view === 'estadisticas' && (
+                  <Read query={lib}>
+                    {(list) => <Read query={entries}>{(all) => <Stats list={list} entries={all} />}</Read>}
+                  </Read>
+                )}
+                {view === 'estanteria' && <Shelf owner={owner} />}
+                {view === 'colecciones' && <Groups owner={owner} />}
+                {view === 'amigos' && (
+                  <section>
+                    <h2>Amigos</h2>
+                    {mine && <Link to={tab + '/amigos'}>Buscar amigos y gestionar solicitudes</Link>}
+                    <Read query={people}>
+                      {(list) =>
+                        list.length ? (
+                          <ul>
+                            {list.map((friend) => (
+                              <li key={friend.id}>
+                                <Link to={tab + '/' + friend.id}>{friend.display_name || friend.username}</Link>
+                                <ProfileActions id={friend.id} />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p>No hay amigos.</p>
+                        )
+                      }
+                    </Read>
+                  </section>
+                )}
+                {view === 'logros' && (
+                  <AwardList owner={owner} base={tab + (target ? '/' + target : '') + '/logros'} />
+                )}
+              </div>
+            </div>
             {mine && edit && <ProfileEdit owner={owner} profile={person} close={() => setEdit(false)} />}
           </article>
         )

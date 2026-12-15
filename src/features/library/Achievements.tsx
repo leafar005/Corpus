@@ -1,3 +1,4 @@
+import { IconAward } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -174,65 +175,72 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                             </label>
                           </div>
                         )}
-                        {[...grouped]
-                          .filter(([slug, list]) =>
-                            key
-                              ? key === slug
-                              : (!only || list.some((it) => unlocked.has(str(it.id)))) &&
-                                list.some((it) => str(it.name).toLowerCase().includes(search.toLowerCase())),
-                          )
-                          .map(([slug, list]) => {
-                            const milestones = [...list].sort((a, b) => milestone(a) - milestone(b))
-                            const matched = new Set(counts.get(slug))
-                            const next =
-                              milestones.find((it) => !unlocked.has(str(it.id))) ??
-                              milestones[milestones.length - 1]!
-                            return (
-                              <article className={s.card} key={slug}>
-                                {!key && (
-                                  <h3>
-                                    <Link to={base + '/' + encodeURIComponent(slug)}>
-                                      {str(milestones[0]?.name).replace(/\s*\(.*\)|\s+\d+$/g, '')}
-                                    </Link>
-                                  </h3>
-                                )}
-                                <p>{str(next.description)}</p>
-                                <span>
-                                  {str(next.rarity)} · {String(next.xp_reward)} XP
-                                </span>
-                                {(sagaCatalog[slug] ||
-                                  milestones.length > 1 ||
-                                  matched.size > 0 ||
-                                  slug === 'lone_wolf') && (
-                                  <label>
-                                    Progreso · {matched.size} / {milestone(next)}{' '}
-                                    <progress value={matched.size} max={Math.max(1, milestone(next))} />
-                                  </label>
-                                )}
-                                {key && (
-                                  <>
-                                    <ul>
-                                      {milestones.map((it) => (
-                                        <li key={str(it.id)}>
-                                          {str(it.name)} ·{' '}
-                                          {unlocked.has(str(it.id))
-                                            ? 'Desbloqueado ' + unlocked.get(str(it.id))?.slice(0, 10)
-                                            : 'Pendiente'}
-                                        </li>
-                                      ))}
-                                    </ul>
-                                    <h3>Juegos completados</h3>
-                                    {matched.size ? (
-                                      <GameGrid list={done.filter((g) => matched.has(g.id))} />
-                                    ) : (
-                                      <p>Todavía no hay juegos completados de esta saga.</p>
-                                    )}
-                                    <SagaCatalog slug={slug} />
-                                  </>
-                                )}
-                              </article>
+                        <div className={key ? s.group : s.awards}>
+                          {[...grouped]
+                            .filter(([slug, list]) =>
+                              key
+                                ? key === slug
+                                : (!only || list.some((it) => unlocked.has(str(it.id)))) &&
+                                  list.some((it) => str(it.name).toLowerCase().includes(search.toLowerCase())),
                             )
-                          })}
+                            .map(([slug, list]) => {
+                              const milestones = [...list].sort((a, b) => milestone(a) - milestone(b))
+                              const matched = new Set(counts.get(slug))
+                              const next =
+                                milestones.find((it) => !unlocked.has(str(it.id))) ??
+                                milestones[milestones.length - 1]!
+                              return (
+                                <article
+                                  className={s.card}
+                                  key={slug}
+                                  data-earned={milestones.some((it) => unlocked.has(str(it.id)))}
+                                >
+                                  <IconAward size={32} aria-hidden />
+                                  {!key && (
+                                    <h3>
+                                      <Link to={base + '/' + encodeURIComponent(slug)}>
+                                        {str(milestones[0]?.name).replace(/\s*\(.*\)|\s+\d+$/g, '')}
+                                      </Link>
+                                    </h3>
+                                  )}
+                                  <p>{str(next.description)}</p>
+                                  <span>
+                                    {str(next.rarity)} · {String(next.xp_reward)} XP
+                                  </span>
+                                  {(sagaCatalog[slug] ||
+                                    milestones.length > 1 ||
+                                    matched.size > 0 ||
+                                    slug === 'lone_wolf') && (
+                                    <label>
+                                      Progreso · {matched.size} / {milestone(next)}{' '}
+                                      <progress value={matched.size} max={Math.max(1, milestone(next))} />
+                                    </label>
+                                  )}
+                                  {key && (
+                                    <>
+                                      <ul>
+                                        {milestones.map((it) => (
+                                          <li key={str(it.id)}>
+                                            {str(it.name)} ·{' '}
+                                            {unlocked.has(str(it.id))
+                                              ? 'Desbloqueado ' + unlocked.get(str(it.id))?.slice(0, 10)
+                                              : 'Pendiente'}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                      <h3>Juegos completados</h3>
+                                      {matched.size ? (
+                                        <GameGrid list={done.filter((g) => matched.has(g.id))} />
+                                      ) : (
+                                        <p>Todavía no hay juegos completados de esta saga.</p>
+                                      )}
+                                      <SagaCatalog slug={slug} />
+                                    </>
+                                  )}
+                                </article>
+                              )
+                            })}
+                        </div>
                       </section>
                     )
                   }}

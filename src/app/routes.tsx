@@ -29,7 +29,7 @@ export function MissingPage() {
   return <main className="missing" id="contenido" tabIndex={-1}>
     <h1>Página no disponible</h1>
     <p>Este enlace no tiene una pantalla disponible en esta versión de Corpus.</p>
-    <Link to="/design">Abrir el sistema de diseño</Link>
+    <Link to="/inicio">Volver a Inicio</Link>
   </main>
 }
 

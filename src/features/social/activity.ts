@@ -175,7 +175,14 @@ export async function stories(owner: string, ids: string[], signal: AbortSignal)
     grouped.set(event.user_id, list)
   }
   return {
-    posts: new Map([...grouped].map(([key, list]) => [key, groupPosts(list).slice(0, 15).reverse()])),
+    posts: new Map(
+      [...grouped].map(([key, list]) => [
+        key,
+        groupPosts(list.map((e) => (e.post_id ? e : { ...e, post_id: 'activity/' + e.id })))
+          .slice(0, 15)
+          .reverse(),
+      ]),
+    ),
     viewed: new Set(views.map((v) => v.activity_id)),
   }
 }

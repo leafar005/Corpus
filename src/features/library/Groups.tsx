@@ -1,3 +1,4 @@
+import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -54,14 +55,36 @@ export function Groups({ owner }: { owner: string }) {
                   </div>
                 )}
                 {list.length === 0 && <p>Todavía no hay colecciones.</p>}
-                <ol className={s.list}>
+                <ol className={s.collections + ' ' + s.mosaics}>
                   {list.map((g, i) => {
-                    const cover = parseGame((g.items.find((item) => item.game_id === g.cover) ?? g.items[0])?.games)
+                    const cover = parseGame(
+                      (g.items.find((item) => item.game_id === g.cover) ?? g.items[0])?.games,
+                    )
                     return (
                       <li key={g.id} className={s.card}>
-                        {cover?.cover && <img width="80" src={cover.cover} alt="" loading="lazy" />}
+                        <div className={s.collage}>
+                          <IconStack2 aria-hidden size={48} />
+                          {[cover, ...g.items.map((item) => parseGame(item.games))]
+                            .filter(
+                              (game, index, all) =>
+                                game?.cover && all.findIndex((other) => other?.id === game.id) === index,
+                            )
+                            .slice(0, 3)
+                            .map(
+                              (game) =>
+                                game && (
+                                  <Link
+                                    key={game.id}
+                                    to={tab + '/' + game.id}
+                                    aria-label={'Abrir ficha de ' + game.title}
+                                  >
+                                    <img src={game.cover} alt="" loading="lazy" />
+                                  </Link>
+                                ),
+                            )}
+                        </div>
                         <button type="button" onClick={() => select(g.id)}>
-                          {g.name}
+                          {g.name} <IconChevronRight size={19} aria-hidden />
                         </button>
                         <p>{g.description}</p>
                         <small>
@@ -76,7 +99,8 @@ export function Groups({ owner }: { owner: string }) {
                               disabled={i === 0 || action.busy}
                               onClick={() => void action.run(() => reorderGroups(owner, list, i, -1))}
                             >
-                              Subir
+                              <IconChevronUp aria-hidden size={18} />
+                              <span>Subir</span>
                             </Button>
                             <Button
                               variant="outline"
@@ -84,7 +108,8 @@ export function Groups({ owner }: { owner: string }) {
                               disabled={i === list.length - 1 || action.busy}
                               onClick={() => void action.run(() => reorderGroups(owner, list, i, 1))}
                             >
-                              Bajar
+                              <IconChevronDown aria-hidden size={18} />
+                              <span>Bajar</span>
                             </Button>
                           </div>
                         )}
@@ -160,15 +185,18 @@ export function Groups({ owner }: { owner: string }) {
                   )}
                 </Read>
               )}
-              <ol className={s.list}>
+              <ol className={s.collections}>
                 {current.items.map((row, i) => {
                   const game = parseGame(row.games)
                   const itemId = str(row.id)
                   return (
                     <li key={itemId} className={s.card}>
                       <Link to={tab + '/' + row.game_id}>
+                        {game?.cover && (
+                          <img className={s.collectionGame} src={game.cover} loading="lazy" alt="" />
+                        )}
                         {current.ranked && i + 1 + '. '}
-                        {game?.title || 'Ver juego'}
+                        <span data-cover-title={game?.cover ? '' : undefined}>{game?.title || 'Ver juego'}</span>
                       </Link>
                       {mine && editItem === itemId ? (
                         <form
@@ -301,7 +329,12 @@ export function Groups({ owner }: { owner: string }) {
               void action.run(
                 async () => {
                   if (confirm === current.id)
-                    await db().from('game_groups').delete().eq('id', current.id).eq('user_id', owner).throwOnError()
+                    await db()
+                      .from('game_groups')
+                      .delete()
+                      .eq('id', current.id)
+                      .eq('user_id', owner)
+                      .throwOnError()
                   else
                     await changeGroupItem(owner, current.id, () =>
                       db()

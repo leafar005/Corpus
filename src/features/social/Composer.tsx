@@ -1,3 +1,4 @@
+import { IconPhoto, IconSend, IconDeviceGamepad2 } from '@tabler/icons-react'
 import { useState, type RefObject } from 'react'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -77,7 +78,7 @@ export function Composer({
   return (
     <>
       <form
-        className={s.stack}
+        className={s.stack + ' ' + s.composer}
         onSubmit={(e) => {
           e.preventDefault()
           const message = (reply?.username ? '@' + reply.username + ' ' : '') + text.trim()
@@ -129,10 +130,10 @@ export function Composer({
         )}
         <div className={s.row}>
           <Button disabled={busy} variant="outline" onClick={() => setPicker(true)}>
-            Citar juego
+            <IconDeviceGamepad2 size={18} aria-hidden /> Citar juego
           </Button>
           <label className={s.file}>
-            Adjuntar foto
+            <IconPhoto size={18} aria-hidden /> Adjuntar foto
             <input
               type="file"
               disabled={busy}
@@ -144,6 +145,7 @@ export function Composer({
             />
           </label>
           <Button type="submit" disabled={busy || (!text.trim() && !game && !photo)}>
+            <IconSend size={17} aria-hidden />
             {busy ? 'Publicando…' : 'Publicar'}
           </Button>
         </div>

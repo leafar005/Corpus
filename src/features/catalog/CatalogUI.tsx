@@ -10,7 +10,7 @@ import { catalogKey } from './api'
 import { IconClockHour4, IconDeviceGamepad2, IconTicket } from '@tabler/icons-react'
 import humble from '../../../assets/images/humble_logo.png'
 import fanatical from '../../../assets/images/fanatical_logo.png'
-import { bundleGame, httpUrl } from './model'
+import { bundleGame } from './model'
 import { activeBundles } from './homeRepository'
 import s from './catalog.module.css'
 
@@ -65,17 +65,18 @@ export function Bundles({ days, offer }: { days?: number; offer?: string | null 
     return <>{offer && !matches.length && <p role="status">La oferta del aviso ya no está disponible.</p>}
     {current.length ? <ul className={s.bundles}>{current.map(b => {
       const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
-      const covers = [...new Set(b.tiers.flatMap(t => t.items.map(row => bundleGame(row)?.cover || httpUrl(row.cover_url))).filter(Boolean))].slice(0, 3)
+      const covers = b.tiers.flatMap(t=>t.items.map(bundleGame)).filter(g=>g!==null).filter(g=>g.cover)
+      const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,3)
       return <li key={b.id}><Link to={tab + '/bundle/' + encodeURIComponent(b.id)}>
         <span className={s.offerInfo}>
           <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
           <strong>{b.title}</strong>
-          {b.end && <time dateTime={b.end}><IconClockHour4 size={15} aria-hidden />Termina el {printedDate(b.end)}</time>}
+          {b.end && <time dateTime={b.end}><IconClockHour4 size={15} aria-hidden />Quedan {remaining(b.end,true,now)}</time>}
         </span>
-        {covers.length > 0 && <span className={s.montage}>
-          {covers.map(src => <Art src={src} key={src} />)}
-        </span>}
-      </Link></li>
+      </Link>
+      {unique.length>0 && <span className={s.montage}>
+        {unique.map(g=><Link aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></Link>)}
+      </span>}</li>
     })}</ul> : <p>No hay ofertas activas en este periodo.</p>}</>
   }}</Read>
 }

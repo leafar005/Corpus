@@ -1,3 +1,7 @@
+import { Choices } from '../catalog/FilterChoices'
+import { IconSearch } from '@tabler/icons-react'
+import catalog from '../catalog/catalog.module.css'
+import { Button } from '../../ui/Primitives'
 import {
   IconAdjustmentsHorizontal,
   IconBooks,
@@ -15,7 +19,7 @@ import { GameGrid } from '../catalog/GameGrid'
 import { filterOptions } from '../catalog/filterOptions'
 import { parseGame, statusLabels, str, number } from '../catalog/model'
 import type { Row, Game } from '../catalog/model'
-import { library, reviews } from './data'
+import { library, completions } from './data'
 import { Shelf } from './Shelf'
 import { Groups } from './Groups'
 import { statuses, statusOf, completionTypes } from './reviewModel'
@@ -54,7 +58,9 @@ function buildIndex(list: Row[], active: boolean) {
   const data = list.flatMap((row) => {
     const game = parseGame(row.games)
     const code = statusOf(row.status)
-    return game && (!active || code === 'playing' || code === 'to_play') ? [{ game, row, code }] : []
+    return game && (!active || code === 'playing' || code === 'to_play' || code === 'wishlist')
+      ? [{ game, row, code }]
+      : []
   })
   const badges = new Map(
     data.map(({ game, row, code }) => [game.id, { status: code || str(row.status), rating: number(row.rating) }]),
@@ -70,7 +76,7 @@ function buildIndex(list: Row[], active: boolean) {
 // Keep parsed games and filter options only while the matching array remains cached.
 const allGames = new WeakMap<Row[], ReturnType<typeof buildIndex>>()
 const activeGames = new WeakMap<Row[], ReturnType<typeof buildIndex>>()
-function libraryIndex(list: Row[], active: boolean) {
+export function libraryIndex(list: Row[], active: boolean) {
   const cache = active ? activeGames : allGames
   const existing = cache.get(list)
   if (existing) return existing
@@ -78,28 +84,42 @@ function libraryIndex(list: Row[], active: boolean) {
   cache.set(list, index)
   return index
 }
-export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owner: string; active?: boolean }) {
+export function completionByGame(entries: Row[]) {
+  const completion = new Map<number, string>()
+  for (const entry of entries) {
+    const id = Number(entry.game_id)
+    if (entry.completion_type && !completion.has(id)) completion.set(id, str(entry.completion_type))
+  }
+  return completion
+}
+export function LibraryGrid({
+  list,
+  owner,
+  active = false,
+  initialStatus = '',
+}: {
+  list: Row[]
+  owner: string
+  active?: boolean
+  initialStatus?: string
+}) {
   const [needle, setNeedle] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(initialStatus)
   const [sort, setSort] = useState('recent')
   const [reverse, setReverse] = useState(false)
   const [selected, setSelected] = useState<Partial<Record<keyof typeof filters, string[]>>>({})
   const history = useRead(
-    'profile-reviews',
+    'completions',
     [owner],
-    (signal) => reviews(owner, signal),
+    (signal) => completions(owner, signal),
     active || status === 'completed',
   )
-  const completion = new Map<number, string>()
-  for (const entry of history.data ?? []) {
-    const id = Number(entry.game_id)
-    if (entry.completion_type && !completion.has(id)) completion.set(id, str(entry.completion_type))
-  }
+  const completion = completionByGame(history.data ?? [])
   const { data, badges, options } = libraryIndex(list, active)
   const text = needle.trim().toLowerCase()
   const filtered = data.filter(({ game, row, code }) => {
     if (!game.title.toLowerCase().includes(text)) return false
-    if (status === 'wishlist' && row.is_steam_only) return false
+    if ((status === 'wishlist' || (active && code === 'wishlist')) && row.is_steam_only) return false
     const platinum = code === 'beaten' && completion.get(game.id) === '100_percent'
     if (status && code !== status && !(status === 'completed' && platinum)) return false
     return keys.every(
@@ -111,7 +131,8 @@ export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owne
   if (sort === 'critic')
     filtered.sort((a, b) => Number(b.game.raw.metacritic_score ?? 0) - Number(a.game.raw.metacritic_score ?? 0))
   if (sort === 'release') filtered.sort((a, b) => b.game.release.localeCompare(a.game.release))
-  if (sort === 'played') filtered.sort((a, b) => str(b.row.last_played_at).localeCompare(str(a.row.last_played_at)))
+  if (sort === 'played')
+    filtered.sort((a, b) => str(b.row.last_played_at).localeCompare(str(a.row.last_played_at)))
   if (reverse) filtered.reverse()
   const games = filtered.map(({ game }) => game)
   function caption(game: Game) {
@@ -124,7 +145,25 @@ export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owne
       <p>
         {games.length} {games.length === 1 ? 'juego' : 'juegos'}
       </p>
-      {games.length ? (
+      {active ? (
+        (['playing', 'to_play', 'wishlist'] as const)
+          .filter((key) => !status || key === status)
+          .map((key) => {
+            const group = filtered.filter((entry) => entry.code === key).map((entry) => entry.game)
+            return (
+              <section key={key} className={s.group}>
+                <h2>
+                  {key === 'playing' ? 'En curso' : statusLabels[key]} <small>{group.length}</small>
+                </h2>
+                {group.length ? (
+                  <GameGrid list={group} badges={badges} caption={caption} />
+                ) : (
+                  <p>Aún no hay juegos en esta sección.</p>
+                )}
+              </section>
+            )
+          })
+      ) : games.length ? (
         <GameGrid list={games} badges={badges} caption={caption} />
       ) : (
         <p>No hay juegos con estos filtros.</p>
@@ -133,77 +172,85 @@ export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owne
   )
   return (
     <div className={s.group}>
-      <div className={s.filters}>
-        <div className={s.fields}>
-          <label>
-            <span className="srOnly">Filtrar por título</span>
-            <input
-              type="search"
-              placeholder="Filtrar por título"
-              value={needle}
-              onChange={(e) => setNeedle(e.target.value)}
-            />
-          </label>
-          <label>
-            Estado
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Todos</option>
-              {(active ? ['playing', 'to_play'] : statuses).map((k) => (
-                <option value={k} key={k}>
-                  {statusLabels[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Ordenar
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              {Object.entries(orders).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> Invertir
-            orden
-          </label>
+      <div className={catalog.form}>
+        <div className={catalog.search}>
+          <IconSearch size={20} aria-hidden />
+          <input
+            type="search"
+            aria-label="Filtrar por título"
+            placeholder="Filtrar por título"
+            value={needle}
+            onChange={(e) => setNeedle(e.target.value)}
+          />
+          <select aria-label="Estado" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Todos</option>
+            {(active ? ['playing', 'to_play', 'wishlist'] : statuses).map((k) => (
+              <option key={k} value={k}>
+                {statusLabels[k]}
+              </option>
+            ))}
+          </select>
         </div>
-        <details>
-          <summary>
-            <IconAdjustmentsHorizontal size={18} aria-hidden /> Más filtros
+        <details className={catalog.filters}>
+          <summary aria-label="Filtros y orden" title="Filtros y orden">
+            <IconAdjustmentsHorizontal size={20} aria-hidden />
+            <span>Filtros y orden</span>
+            {Object.values(selected).flat().length > 0 && ' · ' + Object.values(selected).flat().length}
           </summary>
-          <div className={s.fields}>
+          <div className={catalog.facets}>
+            <div className={catalog.row}>
+              <label>
+                Ordenar por{' '}
+                <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                  {Object.entries(orders).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> Invertir
+                orden
+              </label>
+            </div>
             {options.map(
               ({ key, items }) =>
-                items.length > 0 && (
-                  <fieldset key={key}>
-                    <legend>{filters[key]}</legend>
-                    {items.map((item) => (
-                      <label key={item}>
-                        <input
-                          type="checkbox"
-                          checked={selected[key]?.includes(item) ?? false}
-                          onChange={(e) =>
-                            setSelected({
-                              ...selected,
-                              [key]: e.target.checked
-                                ? [...(selected[key] ?? []), item]
-                                : selected[key]?.filter((v) => v !== item),
-                            })
-                          }
-                        />
-                        {item}
-                      </label>
-                    ))}
-                  </fieldset>
+                !!items.length && (
+                  <Choices
+                    key={key}
+                    platforms={key === 'platforms'}
+                    title={filters[key]}
+                    items={items}
+                    input={(item) => (
+                      <input
+                        type="checkbox"
+                        checked={selected[key]?.includes(item) ?? false}
+                        onChange={(e) =>
+                          setSelected({
+                            ...selected,
+                            [key]: e.target.checked
+                              ? [...(selected[key] ?? []), item]
+                              : selected[key]?.filter((id) => id !== item),
+                          })
+                        }
+                      />
+                    )}
+                  />
                 ),
             )}
           </div>
-          <button type="button" onClick={() => setSelected({})}>
-            Limpiar filtros adicionales
-          </button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setSelected({})
+              setStatus('')
+              setSort('recent')
+              setReverse(false)
+            }}
+          >
+            Limpiar filtros
+          </Button>
         </details>
       </div>
       {status === 'completed' ? <Read query={history}>{() => results}</Read> : results}

@@ -41,9 +41,9 @@ export function HallOfFame({ owner }: { owner: string }) {
                 <div className={s.card} key={i}>
                   <strong className={s.place}>Puesto {i}</strong>
                   {g ? (
-                    <Link to={tab + '/' + g.id}>
+                    <Link title={g.title} to={tab + '/' + g.id}>
                       <Art src={g.cover} />
-                      {g.title}
+                      <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
                     </Link>
                   ) : (
                     <span className={s.vacant}>

@@ -1,3 +1,5 @@
+import { AccountPanel } from './AccountPages'
+import { canViewDesign } from './display'
 import { Install } from '../../platform/Install'
 import { IconBell, IconChevronDown, IconChevronRight, IconChevronUp, IconDatabaseImport, IconDeviceGamepad2, IconInfoCircle, IconLayoutGrid, IconPalette } from '@tabler/icons-react'
 import { Link } from 'react-router'
@@ -34,7 +36,7 @@ function Sections({ values, group, save }: { values: Values; group: 'home_sectio
 }
 const colorValue = (hex: string) => Number.parseInt('ff' + hex.slice(1), 16)
 export function Settings() {
-  const { user, preferences: { record, syncing, issue, change, retry } } = useAccount()
+  const { user, titles, preferences: { record, syncing, issue, change, retry } } = useAccount()
   const values = record?.values
   return <><h1>Preferencias</h1>
     {issue && <div role="alert">{issue} <Button variant="outline" onClick={retry}>Reintentar</Button></div>}
@@ -55,6 +57,7 @@ export function Settings() {
           {Object.entries(accents).map(([name, hex]) => <option key={name} value={colorValue(hex)}>{name}</option>)}</select></label>
         <label>Columnas en móvil<select value={values.mobile_grid_columns} onChange={e => void change({ mobile_grid_columns: Number(e.target.value) as 2 | 3 | 4 })}>
           {[2, 3, 4].map(n => <option key={n}>{n}</option>)}</select></label>
+        <label><input type="checkbox" checked={titles.visible} onChange={e => titles.toggle(e.target.checked)} />Títulos bajo las carátulas</label>
         <label><input type="checkbox" checked={values.floating_mobile_nav} onChange={e => void change({ floating_mobile_nav: e.target.checked })} />Barra flotante en móvil</label>
       </section>
       <section className={styles.preferences}><h2><IconDeviceGamepad2 size={21} aria-hidden />Juegos y tiendas</h2>
@@ -71,9 +74,10 @@ export function Settings() {
       </section>
       <Sections group="home_sections" values={values} save={change} /><Sections group="info_tab" values={values} save={change} />
     </>}
+    <h2>Mi cuenta</h2><AccountPanel />
     {user && DebugClear && <Suspense fallback={null}><DebugClear owner={user.id}/></Suspense>}
     <Install />
-    <div className={styles.links}><Link to="/design"><IconPalette size={20} aria-hidden />Sistema de diseño<IconChevronRight size={17} aria-hidden /></Link>
+    <div className={styles.links}>{canViewDesign(user?.email) && <Link to="/design"><IconPalette size={20} aria-hidden />Sistema de diseño<IconChevronRight size={17} aria-hidden /></Link>}
       <Link to="/informacion"><IconInfoCircle size={20} aria-hidden />Acerca de Corpus<IconChevronRight size={17} aria-hidden /></Link></div>
   </>
 }

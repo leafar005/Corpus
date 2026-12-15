@@ -220,7 +220,7 @@ test('FCM web usa el registro raíz, envía la prueba al token propio y lo retir
   await page.getByRole('button', { name: 'Enviar prueba a este dispositivo' }).click()
   await expect(page.getByText('Prueba enviada a este dispositivo.')).toBeVisible()
   expect(sent).toBe(1)
-  await page.getByRole('link', { name: 'Cuenta', exact: true }).click()
+  await page.goto('/ajustes')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
   expect(tables.push_tokens).toHaveLength(0)

@@ -2,6 +2,13 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from './browser'
 import { guideSections } from '../../src/features/design/sections'
 
+import {designSession,mockSupabase} from '../fixtures/supabase'
+
+test.beforeEach(async({context})=>{
+  await mockSupabase(context)
+  await designSession(context)
+})
+
 test('guía, preferencias, recursos selectivos y retorno de historial', async ({ page }) => {
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))

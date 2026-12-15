@@ -1,3 +1,7 @@
+import { getBackend, configured } from '../../data/backend'
+import { canViewDesign } from '../account/display'
+import { Navigate } from 'react-router'
+import { useEffect } from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useOutletContext } from 'react-router'
 import { IconAdjustmentsHorizontal, IconCircleDot, IconClick, IconForms, IconLayoutGrid, IconLayoutNavbar, IconPalette, IconBell } from '@tabler/icons-react'
@@ -12,6 +16,16 @@ type GuideState = { appearance: Appearance; change: (patch: Partial<Appearance>)
 export function useAppearance() { return useOutletContext<GuideState>() }
 
 export function Guide() {
+  const [allowed, setAllowed] = useState<boolean | undefined>(configured ? undefined : false)
+  useEffect(() => {
+    if (!configured) return
+    const { data } = getBackend().auth.onAuthStateChange((_event, session) => setAllowed(canViewDesign(session?.user.email)))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  if (allowed === undefined) return <p role="status">Comprobando sesión…</p>
+  return allowed ? <DesignGuide /> : <Navigate replace to="/ajustes" />
+}
+function DesignGuide() {
   const location = useLocation()
   const section = guideSections.find(item => location.pathname === '/design/' + item.slug) ?? guideSections[0]
   const heading = useRef<HTMLHeadingElement>(null)
@@ -46,7 +60,7 @@ export function Guide() {
         <Link className={styles.brand} to="/design" aria-label="Corpus, sistema de diseño">
           <img src="/icons/Icon-192.png" alt="" width="34" height="34" />Corpus
         </Link>
-        <Link to="/cuenta">Mi cuenta</Link>
+        <Link to="/ajustes">Ajustes</Link>
         <label className={styles.themeControl}>
           <IconAdjustmentsHorizontal size={18} aria-hidden="true" />
           <span>Tema</span>

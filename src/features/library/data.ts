@@ -73,6 +73,10 @@ export const library = (owner: string, signal: AbortSignal) =>
       .range(a, b)
       .abortSignal(signal),
   )
+// El resumen y los filtros solo necesitan el tipo de la última partida de cada título.
+export const completions = (owner:string,signal:AbortSignal)=>
+  allPages((a,b)=>getBackend().from('reviews').select('game_id,completion_type').eq('user_id',owner)
+    .order('created_at',{ascending:false}).order('id').range(a,b).abortSignal(signal))
 export const reviews = (owner: string, signal: AbortSignal) =>
   allPages((a, b) =>
     getBackend()

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { once } from 'node:events'
+import {designSession} from '../fixtures/supabase'
 import { chromium } from '@playwright/test'
 import type { Browser } from '@playwright/test'
 
@@ -44,6 +45,7 @@ async function serveBuild(directory: string) {
 async function sample(browser: Browser, origin: string, flutter: boolean) {
   const context = await browser.newContext({ viewport: { width: 390, height: 520 }, colorScheme: 'light', deviceScaleFactor: 1 })
   try {
+    if (!flutter) await designSession(context)
     const page = await context.newPage()
     // El runner aislado omite el arranque de Auth que normalmente descarta el splash.
     await page.addInitScript(() => {
@@ -94,7 +96,8 @@ async function sample(browser: Browser, origin: string, flutter: boolean) {
   } finally { await context.close() }
 }
 
-const web = await serveBuild('dist')
+// El modo fixture usa la misma clave de sesión ficticia que las pruebas del navegador.
+const web = await serveBuild('scratch/web-fixture')
 const flutter = await serveBuild('scratch/phase1/flutter-build')
 try {
   // Chromium en Windows escribe los mensajes del proceso GPU en el directorio de trabajo.

@@ -38,7 +38,9 @@ export async function playing(owner: string, signal: AbortSignal) {
   ])
   const hidden = new Set(paused.data.map(r => r.game_id))
   const list = games(rows(items.data).filter(r => !hidden.has(Number(r.game_id))).map(r => r.games))
-  const ids = list.map(g => g.id).filter(id => id > 0)
+  return { name: str(profile.data?.display_name) || str(profile.data?.username), list }
+}
+export async function playingScenes(ids:number[],signal:AbortSignal) {
   let captures = new Map<number | undefined, string>()
   if (ids.length) {
     try {
@@ -46,7 +48,7 @@ export async function playing(owner: string, signal: AbortSignal) {
       captures = new Map(enriched.map(row => [gameId(row.id), imageUrl(rows(row.screenshots)[0], '1080p')]))
     } catch { signal.throwIfAborted() }
   }
-  return { name: str(profile.data?.display_name) || str(profile.data?.username), list: list.map(g => ({ ...g, backdrop: captures.get(g.id) || g.cover })) }
+  return captures
 }
 export async function anticipated(signal: AbortSignal, owner?: string) {
   const fields = cardFields + ',artworks.image_id'

@@ -1,3 +1,4 @@
+import { IconSettings } from '@tabler/icons-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
@@ -25,6 +26,11 @@ function message(error: unknown) {
 }
 
 export function AccountHome() {
+  return <><h1>Mi cuenta</h1><AccountPanel /><div className={styles.links}>
+    <Link to="/ajustes">Ajustes</Link><Link to="/informacion">Acerca de Corpus</Link>
+  </div></>
+}
+export function AccountPanel() {
   const { user, online } = useAccount()
   const [issue, setIssue] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,7 +38,7 @@ export function AccountHome() {
     setBusy(true)
     try { await signOut() } catch (error) { setIssue(message(error)); setBusy(false) }
   }
-  return <><h1>Mi cuenta</h1><section className={styles.card}>
+  return <section className={styles.card}>
     {!user && sessionStorage.getItem('corpus.reauthenticate') && <p role="status">Tu sesión anterior ya no está disponible. Vuelve a iniciar sesión.</p>}
     <h2>{user ? 'Sesión iniciada' : 'Modo invitado'}</h2>
     {user ? <><p>{user.email}</p>{online.has(user.id) && <p>En línea</p>}<Link to="/cuenta/correo">Cambiar correo</Link>
@@ -41,7 +47,7 @@ export function AccountHome() {
       <><p>Puedes personalizar Corpus en este dispositivo. Inicia sesión para sincronizar tus ajustes.</p>
         <Link to="/cuenta/entrar">Iniciar sesión</Link><Link to="/cuenta/registro">Crear cuenta</Link></>}
     {issue && <p role="alert">{issue}</p>}
-  </section><div className={styles.links}><Link to="/ajustes">Preferencias</Link><Link to="/informacion">Acerca de Corpus</Link></div></>
+  </section>
 }
 export function PrivateEntry() {
   const { pathname } = useLocation()
@@ -49,13 +55,14 @@ export function PrivateEntry() {
   if (user) return <Navigate replace to="/cuenta" />
   const tab = corpusTabs.find(tab => tab.path === pathname)
   const Icon = pathname === '/actividad' ? IconUsers : pathname === '/mis-juegos' ? IconDeviceGamepad2 : IconUser
-  return <section className={styles.empty}>
+  return <>{pathname === '/perfil' && <Link className={styles.settings} to="/ajustes"><IconSettings aria-hidden/> Ajustes</Link>}
+  <section className={styles.empty}>
     <Icon size={64} stroke={1.5} aria-hidden />
     <h1>{tab?.label ?? 'Acceso a Corpus'}</h1>
     <p>Inicia sesión con tu cuenta de Corpus para acceder a esta sección.</p>
     <Link className={styles.login} to="/cuenta/entrar"><IconLogin size={19} aria-hidden />Iniciar sesión</Link>
     <Link to="/cuenta">Continuar como invitado</Link>
-  </section>
+  </section></>
 }
 
 function Form({ path }: { path: FormPath }) {

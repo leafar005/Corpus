@@ -58,24 +58,34 @@ const GameCard = memo(function GameCard({
           </span>
         )}
       </span>
-      <strong>{game.title}</strong>
+      <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
       {badge && (
-        <small className={s.gameStatus}>
+        <small data-cover-title="" className={s.gameStatus}>
           {status}
           {badge.rating !== undefined && <span className="srOnly">{' · ' + badge.rating + '/10'}</span>}
         </small>
       )}
-      {caption?.(game)}
+      {caption && (
+        <span data-cover-title="" className={s.caption}>
+          {caption(game)}
+        </span>
+      )}
     </>
   )
-  return onSelect ? (
-    <button type="button" className={s.game} onClick={() => onSelect(game)}>
-      {contents}
-    </button>
-  ) : (
-    <Link to={tab + '/' + game.id} className={s.game}>
+  const tile = (
+    <Link title={game.title} to={tab + '/' + game.id} className={s.game}>
       {contents}
     </Link>
+  )
+  return onSelect ? (
+    <div className={s.pick}>
+      {tile}
+      <button type="button" aria-label={game.title} onClick={() => onSelect(game)}>
+        Seleccionar
+      </button>
+    </div>
+  ) : (
+    tile
   )
 })
 

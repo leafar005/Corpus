@@ -80,11 +80,12 @@ function Comments({
               data-linked={key === id}
               key={key}
               className={s.comment}
+              data-reply={depth > 0}
               style={{ marginInlineStart: Math.min(3, depth) * 0.85 + 'rem' }}
             >
               <div className={s.row}>
                 <Person id={str(c.user_id)} person={person} />
-                <small>{printedDate(str(c.created_at))}</small>
+                <time dateTime={str(c.created_at)}>{printedDate(str(c.created_at))}</time>
               </div>
               {str(c.content) && (
                 <p className={s.text}>

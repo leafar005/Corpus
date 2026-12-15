@@ -180,7 +180,7 @@ export function Preview({ owner, initial, save, close }: Props) {
       <WindowList items={filtered} id={(e) => e.key} estimate={166}>
         {(e) => (
           <article className={s.item} key={e.key}>
-            {e.game?.cover && <img src={e.game.cover} alt="" loading="lazy" width="56" height="74" />}
+            {e.game?.cover && <a href={'/buscar/'+e.game.id} target="_blank" rel="noreferrer" aria-label={'Abrir ficha de '+e.game.title}><img src={e.game.cover} alt="" loading="lazy" width="56" height="74" /></a>}
             <div>
               <label>
                 <input
