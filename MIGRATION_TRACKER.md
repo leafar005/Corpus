@@ -450,3 +450,37 @@ Se compiló Flutter web en un checkout separado de `dc37f8b`, con `.env.json.exa
 - En iPhone, instalar desde Safari, probar la apertura desde Inicio, la actualización, el teclado y las áreas seguras. En Android de gama media o baja, instalar desde cero y actualizar sobre Flutter firmado, revisar la migración de la sesión, la reanudación, Atrás, los enlaces, la rotación, el selector y la fluidez.
 - En ambos, comprobar permisos y entrega única de FCM en primer y segundo plano y con el proceso cerrado. Validar el destino tras el clic. En CI con SDK 36, generar APK y AAB firmados, verificar sus sumas y contrastar el certificado de distribución y los App Links con el dominio.
 - Revisar la matriz antes de retirar el cliente Flutter de la rama. Se conservan el código y las pruebas de referencia. No se modificaron `main`, el backend, los recursos compartidos ni `docs/`. La publicación y el cambio de tráfico se deciden por separado.
+
+## Revisión visual tras la fase 8 · 15 de diciembre de 2026
+
+El propietario pidió recuperar la identidad de la aplicación Flutter y simplificar los controles siguiendo el estilo de GNOME Adwaita. Se tomó como referencia el cliente de `dc37f8b`. La revisión sigue en la rama de migración, con la pestaña Diseño y sus siete secciones disponibles en `/design`.
+
+### Cambios de interfaz
+
+- `src/app/AppBar.tsx`, `TabLayout.tsx` y `src/ui/tokens.css` recuperan el logotipo original, el acento violeta y los títulos en Syne. Se usa la fuente del sistema para textos, formularios y controles. Desde 800 px las cinco pestañas comparten cabecera. En móvil se mantiene la preferencia de barra inferior flotante o fija y se respetan las áreas seguras.
+- `src/features/catalog/` recupera el destacado de Inicio a todo el ancho, el saludo, la portada y el acceso a editar la partida actual. Se conservan las 21 imágenes de invitado y el orden y la visibilidad configurables. Las ofertas, los próximos lanzamientos, Explorar y la ficha dan prioridad a las imágenes y a las acciones principales.
+- `src/features/library/`, `src/features/social/` y `src/features/account/` agrupan filtros, estado, nota, actividad y preferencias. Se revisaron las tarjetas de perfil y del Salón de la Fama, la edición de reseñas, el acceso a la cuenta y los estilos compartidos con importaciones e instalación.
+- `src/ui/SectionNav.tsx` mantiene visible la sección activa al entrar por enlace directo y al cambiar el ancho. `src/ui/windowOffset.ts` toma la posición actual al volver a montar una lista virtual. Se corrigieron los saltos de desplazamiento en Chromium y el contraste de Cerrar aviso en WebKit.
+
+### Comprobación local
+
+Se comparó el Inicio de invitado de la compilación original de Flutter con la web de `c35b464` y el rediseño. Para Explorar y Preferencias también se capturó la web anterior. La galería local `artifacts/Corpus-visual.html` reúne 26 capturas de nueve vistas a 390 y 1280 px. La apertura y ampliación de las capturas se comprobaron sin red en Chromium y WebKit. Se usaron datos simulados y algunas portadas ilustrativas de los recursos del proyecto. La galería queda fuera de Git y de la aplicación distribuida. La revisión visual incluyó además anchos de 320 y 800 px. Se comprobó que los cinco puestos del Salón de la Fama, con y sin portada, permanecen dentro de sus tarjetas a 320, 390, 840 y 1280 px.
+
+- TypeScript y ESLint sin errores. Vitest pasó 62 pruebas en nueve archivos. La cobertura de líneas de los módulos importados fue del 44,1 % (790 de 1.791).
+- Playwright pasó 167 pruebas en Chromium, WebKit móvil y Firefox. Se mantienen las cuatro omisiones de inyección de avisos de la fase 8. Tras el ajuste de las secciones y del Salón de la Fama pasaron los 63 casos de catálogo y biblioteca, con tres nuevos para enlaces directos y cambios de ancho. En total se verificaron 170 casos distintos. Los servicios externos se simularon.
+- Se repitieron 30 casos de búsqueda, historial, accesibilidad y diseño adaptable después del ajuste final de las tarjetas. En WebKit una búsqueda lanzada justo al abrir Explorar quedó vacía. Se sincroniza el campo con la URL antes del primer pintado. El recorrido de rendimiento con búsqueda inmediata pasó tres veces seguidas en WebKit tras el cambio.
+- La compilación de producción y `verify:build` pasaron con 112.671 B gzip en la entrada, seis recursos en precaché, 104 archivos y 20 módulos de funciones verificados.
+
+### Rendimiento de la biblioteca
+
+En una primera medición de `npm run test:performance` con 1.201 juegos, el intervalo p95 entre fotogramas llegó a 257 ms en WebKit móvil y 194,5 ms en Firefox. Se aisló el coste de repetir sombras difuminadas en cada tarjeta. Se sustituyeron por contornos finos en la cuadrícula y en la barra inferior flotante. Las tarjetas sin portada usan el icono de estado como imagen de sustitución y conservan la etiqueta de texto.
+
+| Motor | Vuelta a la biblioteca | Intervalo p95 en desplazamiento | Máximo de tarjetas montadas |
+|---|---:|---:|---:|
+| Chromium | 78 ms | 16,8 ms | 70 |
+| WebKit móvil | 212 ms | 45 ms | 33 |
+| Firefox | 146 ms | 17,1 ms | 70 |
+
+Los tres escenarios pasaron, con 5.850 px recorridos y una vista previa de 1.000 coincidencias. En dos repeticiones de WebKit se midieron 180 y 179 ms de vuelta, con intervalos p95 de 47 y 66 ms. El objetivo de 200 ms al volver no se cumple en todas las ejecuciones de WebKit y sigue pendiente la referencia de 20 ms por fotograma en ese motor. Las pruebas de navegador con datos locales no permiten dar por validada la fluidez en iPhone o Android.
+
+Quedan pendientes la valoración visual del propietario y las pruebas físicas de la fase 8. Se conservan el código Flutter y los recursos originales. Sin cambios en el backend ni en `main`, sin publicación y sin cambio de tráfico.

@@ -1,10 +1,12 @@
-.section { padding: clamp(1.2rem, 3vw, 2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large); margin-bottom: 1.2rem }
+.section { padding: clamp(1.2rem, 3vw, 2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--shadow); margin-bottom: 1.2rem }
 .section h3, .dialog h3 { font-size: 1.32rem; letter-spacing: -.035em; margin-bottom: 1.1rem }
 .row, .shapes, .typeScale { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center }
-.button, .choice, .tabs button { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; min-height: 48px; padding: .55rem 1rem; font-weight: 600; border-radius: var(--medium); border: 1px solid transparent }
-.button { background: var(--accent-ink); color: var(--surface) }
+.button, .choice, .tabs button { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; min-height: 44px; padding: .55rem 1rem; font-weight: 650; font-size: .94rem; border-radius: var(--small); border: 1px solid transparent }
+.button { background: var(--action); color: #fff; line-height: 1.25; transition: background-color .15s, transform .15s }
+.button:not(:disabled):active { transform: scale(.98) }
+@media (hover: hover) { .button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--edge) } }
 .button[data-variant="secondary"], .choice, .badge { background: var(--tint); color: var(--accent-ink) }
-.button[data-variant="outline"], .tabs button { background: var(--surface); color: var(--ink); border-color: var(--muted) }
+.button[data-variant="outline"], .tabs button { background: var(--control); color: var(--ink); border-color: transparent }
 .button[data-variant="ghost"] { background: transparent; color: var(--accent-ink) }
 .button[data-variant="accent"] { background: var(--secondary); color: #281c00 }
 .button[data-variant="danger"] { background: var(--error); color: var(--surface) }
@@ -21,7 +23,7 @@
 .colorChoice input:checked + span, .colorChoice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px }
 .specimen { background: var(--tint); border-radius: var(--medium); padding: clamp(1rem, 4vw, 2rem) }
 .specimen > span { font-weight: 700 }
-.hero { font-size: clamp(2rem, 5vw, 3rem); font-weight: 600; letter-spacing: -.055em; line-height: 1.02; margin: 1.25rem 0 }
+.hero { font-family: var(--display); font-size: clamp(2rem, 5vw, 3rem); font-weight: 600; letter-spacing: -.055em; line-height: 1.02; margin: 1.25rem 0 }
 .hero strong { color: var(--accent-ink) }
 .typeScale { border-top: 1px solid var(--edge); padding-top: .75rem; justify-content: space-between }
 .shapes > div, .gridSample span { background: var(--tint); border: 1px solid var(--edge) }
@@ -39,7 +41,7 @@
 .tabs { display: flex; overflow-x: auto; gap: .3rem; padding: .3rem }
 .tabs button[aria-selected="true"] { background: var(--tint); border-color: var(--accent-ink); color: var(--accent-ink) }
 .panel { padding: 1.4rem .3rem }
-.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--large); padding: 1.75rem; max-width: min(30rem, calc(100% - 2rem)) }
+.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--float); padding: clamp(1rem,4vw,1.65rem); max-width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overscroll-behavior: contain }
 .dialog::backdrop { background: rgb(0 0 0 / 60%) }
 .dialog p { margin: .5rem 0 1.5rem }
 .notice, .empty { margin-top: 1rem; padding: 1rem; border-radius: var(--medium); background: var(--tint) }

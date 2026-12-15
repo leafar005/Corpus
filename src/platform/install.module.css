@@ -11,10 +11,11 @@
 }
 .card {
   margin: 1rem 0;
-  border-radius: var(--large);
+  border-radius: var(--medium);
+  box-shadow: var(--shadow);
   align-items: flex-start;
   flex-direction: column;
-  padding: clamp(1rem, 4vw, 2rem);
+  padding: 1.1rem;
 }
 .card p,
 .card h2 {

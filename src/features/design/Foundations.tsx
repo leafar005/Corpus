@@ -28,8 +28,8 @@ export function Foundations() {
     </Section>
     <Section title="Tipografía">
       <div className={styles.specimen}>
-        <span>Syne</span><p className={styles.hero}>Bienvenido,<br /><strong>jugador</strong></p>
-        <div className={styles.typeScale}><span>Cuerpo</span><small>Etiqueta</small><span>0123456789</span></div>
+        <span>Syne · Títulos</span><p className={styles.hero}>Bienvenido,<br /><strong>jugador</strong></p>
+        <div className={styles.typeScale}><span>Cuerpo · Sistema</span><small>Etiqueta</small><span>0123456789</span></div>
       </div>
     </Section>
     <Section title="Radios y formas"><div className={styles.shapes}>

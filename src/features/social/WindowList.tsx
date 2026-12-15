@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { windowOffset } from '../../ui/windowOffset'
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual'
 import s from './social.module.css'
 
@@ -28,6 +29,7 @@ function LongList<T>({ items, id, estimate, children, focusId }: Props<T>) {
   const linked = focusId ? items.findIndex((item) => id(item) === focusId) : -1
   const active = focused ? items.findIndex((item) => id(item) === focused) : -1
   const rows = useWindowVirtualizer({
+    observeElementOffset: windowOffset,
     count: items.length,
     estimateSize: () => estimate,
     getItemKey: (i) => id(items[i]!),

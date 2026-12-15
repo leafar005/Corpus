@@ -1,8 +1,18 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { windowOffset } from '../../ui/windowOffset'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { Link } from 'react-router'
 import { Art, useCatalogSettings, useCatalogTab } from './CatalogUI'
+import {
+  IconDeviceGamepad2,
+  IconHeartFilled,
+  IconPlayerPauseFilled,
+  IconX,
+  IconCheck,
+  IconTrophy,
+  IconBookmark,
+} from '@tabler/icons-react'
 import { statusLabels } from './model'
 import type { Game } from './model'
 import s from './catalog.module.css'
@@ -13,6 +23,15 @@ type Props = {
   onSelect?: (game: Game) => void
   caption?: (game: Game) => ReactNode
 }
+const states = {
+  Jugando: IconDeviceGamepad2,
+  Wishlist: IconHeartFilled,
+  'En pausa': IconPlayerPauseFilled,
+  Abandonado: IconX,
+  Terminado: IconCheck,
+  Platino: IconTrophy,
+  'Por jugar': IconBookmark,
+}
 // Scrolling changes the visible rows, but most cards stay in the same row.
 const GameCard = memo(function GameCard({
   game,
@@ -22,14 +41,28 @@ const GameCard = memo(function GameCard({
   onSelect,
 }: Omit<Props, 'list'> & { game: Game; tab: string }) {
   const badge = badges?.get(game.id)
+  const status = badge && (statusLabels[badge.status] || badge.status)
+  const State = status && Object.hasOwn(states, status) ? states[status as keyof typeof states] : undefined
   const contents = (
     <>
-      <Art src={game.cover} className={s.cover} />
+      <span className={s.frame}>
+        <Art src={game.cover} className={s.cover} placeholder={State} />
+        {game.cover && State && (
+          <span className={s.state} title={status} aria-hidden>
+            <State size={16} stroke={2.2} />
+          </span>
+        )}
+        {badge?.rating != null && badge.rating > 0 && (
+          <span className={s.rating} aria-hidden>
+            {badge.rating}
+          </span>
+        )}
+      </span>
       <strong>{game.title}</strong>
       {badge && (
-        <small>
-          {statusLabels[badge.status] || badge.status}
-          {badge.rating !== undefined && ' · ' + badge.rating + '/10'}
+        <small className={s.gameStatus}>
+          {status}
+          {badge.rating !== undefined && <span className="srOnly">{' · ' + badge.rating + '/10'}</span>}
         </small>
       )}
       {caption?.(game)}
@@ -68,11 +101,18 @@ export function GameGrid({ list, badges, onSelect, caption }: Props) {
   const columns = geometry.width >= 700 ? Math.max(4, Math.floor(geometry.width / 155)) : mobile
   const virtual = list.length >= 35
   const windowRows = useWindowVirtualizer({
+    observeElementOffset: windowOffset,
     count: virtual ? Math.ceil(list.length / columns) : 0,
     estimateSize: () => (geometry.width / columns) * 1.4 + 66,
     scrollMargin: geometry.top,
     overscan: 3,
   })
+  useLayoutEffect(() => {
+    // A row that crosses the top of the viewport must not move the restored
+    // position when its caption is measured. Only compensate rows above it.
+    windowRows.shouldAdjustScrollPositionOnItemSizeChange = (row, _, instance) =>
+      row.end <= (instance.scrollOffset ?? 0) && instance.scrollDirection !== 'backward'
+  }, [windowRows])
   const card = (game: Game) => (
     <GameCard key={game.id} game={game} tab={tab} badges={badges} caption={caption} onSelect={onSelect} />
   )

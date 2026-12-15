@@ -1,65 +1,129 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { IconCalendarEvent, IconClockHour4, IconHeart, IconMessage2, IconTicket } from '@tabler/icons-react'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
 import { useAccount } from '../account/AccountLayout'
-import { Bundles, Read, remaining, useCatalogSettings, useClock, useRead } from './CatalogUI'
-import { GameGrid } from './GameGrid'
-import { anticipated, globalReviews, playing } from './homeRepository'
-import { gameId, object, str } from './model'
-import s from './catalog.module.css'
+import { Art, Bundles, printedDate, Read, remaining, useCatalogSettings, useClock, useRead } from './CatalogUI'
+import { Hero } from './Showcase'
+import { anticipated, globalReviews } from './homeRepository'
+import { gameId, httpUrl, object, str } from './model'
+import s from './home.module.css'
 
-const assets = import.meta.glob<string>('../../../assets/guest_showcase/*.jpg', { eager:true, import:'default', query:'?url' })
-const slides = ['01','02','03'].flatMap(index => ['cyberpunk','rdr2','eldenring','tlou2','ghostoftsushima','deathstranding','godofwar'].map(name =>
-  assets['../../../assets/guest_showcase/' + name + index + '.jpg'])).filter((url): url is string => Boolean(url))
-type Slide = { image:string; title:string; url:string; link:string }
-function Showcase({ list, eyebrow }: { list:Slide[]; eyebrow:string }) {
-  const [index,setIndex] = useState(0)
-  const [paused,setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-  useEffect(() => {
-    if (paused || list.length < 2) return
-    const timer = setInterval(()=>{ if (!document.hidden) setIndex(i=>(i+1)%list.length) },7000)
-    return ()=>clearInterval(timer)
-  },[paused,list.length])
-  const slide = list[index % list.length]
-  if (!slide) return null
-  return <section className={s.hero} aria-label="Destacados">
-    {slide.image && <img src={slide.image} alt="" />}
-    <span>{eyebrow}</span><h2>{slide.title}</h2><div className={s.row}><Link to={slide.url}>{slide.link}</Link></div>
-    {list.length > 1 && <div className={s.row}><button onClick={()=>setIndex(i=>(i-1+list.length)%list.length)} aria-label="Imagen anterior">←</button>
-      <button onClick={()=>setPaused(v=>!v)}>{paused ? 'Reanudar' : 'Pausar'}</button>
-      <button onClick={()=>setIndex(i=>(i+1)%list.length)} aria-label="Imagen siguiente">→</button></div>}
-  </section>
+const icons = {
+  bundles_ending_soon: IconTicket,
+  stash_activity: IconMessage2,
+  wishlist_anticipated: IconHeart,
+  anticipated_games: IconCalendarEvent,
 }
-function Hero({ owner }: { owner?:string }) {
-  const query = useRead('playing',[owner],signal=>playing(owner!,signal), Boolean(owner))
-  if (!owner) return <Showcase eyebrow="Corpus" list={slides.map(image=>({image,title:'Comienza a registrar tus juegos ahora.',url:'/cuenta/entrar',link:'Iniciar sesión'}))} />
-  return <Read query={query}>{({name,list})=>list.length
-    ? <Showcase eyebrow={(name ? name + ' · ' : '') + 'Jugando actualmente'} list={list.map(game=>({image:game.backdrop,title:game.title,url:'/inicio/'+game.id,link:'Ver ficha'}))} />
-    : <section className={s.box}><h2>{name ? 'Hola, ' + name : 'Tu actividad'}</h2><p>No tienes juegos en curso.</p><Link to="/buscar">Explorar juegos</Link></section>}</Read>
-}
-function Releases({ owner, full }: { owner?:string; full:boolean }) {
-  const query = useRead('anticipated',[owner],signal=>anticipated(signal,owner))
+
+function Releases({ owner, full }: { owner?: string; full: boolean }) {
+  const query = useRead('anticipated', [owner], (signal) => anticipated(signal, owner))
   const now = useClock()
-  return <Read query={query}>{list=>list.length ? <GameGrid list={list} caption={g=><small>{remaining(g.releaseAt,full,now)}</small>} /> : <p>No hay lanzamientos próximos.</p>}</Read>
+  return (
+    <Read query={query}>
+      {(list) =>
+        list.length ? (
+          <div className={s.releases}>
+            {list.map((g) => (
+              <Link key={g.id} to={'/inicio/' + g.id}>
+                {(g.art[0] || g.cover) && (
+                  <img
+                    loading="lazy"
+                    src={g.art[0] || g.cover}
+                    alt=""
+                    onError={(e) => {
+                      e.currentTarget.hidden = true
+                    }}
+                  />
+                )}
+                <strong>{g.title}</strong>
+                <time dateTime={g.releaseAt}>{printedDate(g.releaseAt)}</time>
+                {g.releaseAt && (
+                  <span>
+                    <IconClockHour4 size={17} aria-hidden />
+                    {remaining(g.releaseAt, full, now)}
+                  </span>
+                )}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p>No hay lanzamientos próximos.</p>
+        )
+      }
+    </Read>
+  )
 }
+
 function Activity() {
-  const query = useRead('global-reviews',[],globalReviews)
-  return <Read query={query}>{list=>list.length ? <ul className={s.notes}>{list.map(row=><li key={String(row.id)}><strong>{str(row.stash_user_display_name)}</strong>
-    {gameId(row.game_id) && <Link to={'/inicio/'+row.game_id}>{str(object(row.games).title) || 'Ver juego'}</Link>}
-    {row.rating != null && <span>{String(row.rating)}/10</span>}<p className={s.copy}>{str(row.comment)}</p></li>)}</ul> : <p>No hay reseñas recientes.</p>}</Read>
+  const query = useRead('global-reviews', [], globalReviews)
+  return (
+    <Read query={query}>
+      {(list) =>
+        list.length ? (
+          <ul className={s.notes}>
+            {list.map((row) => {
+              const game = object(row.games)
+              const id = gameId(row.game_id)
+              return (
+                <li key={String(row.id)}>
+                  {httpUrl(game.cover_url) && <Art src={httpUrl(game.cover_url)} />}
+                  <div>
+                    <div className={s.author}>
+                      <strong>{str(row.stash_user_display_name)}</strong>
+                      {row.rating != null && <span>{String(row.rating)}/10</span>}
+                    </div>
+                    {id && <Link to={'/inicio/' + id}>{str(game.title) || 'Ver juego'}</Link>}
+                    <p>{str(row.comment)}</p>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p>No hay reseñas recientes.</p>
+        )
+      }
+    </Read>
+  )
 }
+
 export function Home() {
-  const {user, preferences} = useAccount()
+  const { user, preferences } = useAccount()
   const settings = useCatalogSettings()
-  const order = normalizedOrder(settings.home_sections_order,defaults.home_sections_order).filter(key=>!settings.home_sections_hidden.includes(key))
+  const order = normalizedOrder(settings.home_sections_order, defaults.home_sections_order).filter(
+    (key) => !settings.home_sections_hidden.includes(key),
+  )
   if (!preferences.record && !preferences.issue) return <p role="status">Cargando Inicio…</p>
-  return <div className={s.stack}><h1>Inicio</h1>{order.map(key=>{
-    if (key === 'hero') return <Hero key={key} owner={user?.id} />
-    if (!user && ['stash_activity','wishlist_anticipated'].includes(key)) return null
-    return <section className={s.section} key={key}><h2>{sectionLabels[key]}</h2>
-      {key === 'bundles_ending_soon' ? <Bundles days={settings.home_bundles_ending_soon_days} />
-        : key === 'stash_activity' ? <Activity />
-        : <Releases owner={key === 'wishlist_anticipated' ? user?.id : undefined}
-          full={(key === 'wishlist_anticipated' ? settings.wishlist_countdown_style : settings.anticipated_countdown_style) === 'full'} />}</section>
-  })}</div>
+  return (
+    <div data-home className={s.home}>
+      <h1 className="srOnly">Inicio</h1>
+      {order.map((key) => {
+        if (key === 'hero') return <Hero key={key} owner={user?.id} />
+        if (!user && ['stash_activity', 'wishlist_anticipated'].includes(key)) return null
+        const Icon = icons[key as keyof typeof icons]
+        return (
+          <section className={s.section} key={key}>
+            <h2>
+              <Icon size={23} stroke={1.9} aria-hidden />
+              {sectionLabels[key]}
+            </h2>
+            {key === 'bundles_ending_soon' ? (
+              <Bundles days={settings.home_bundles_ending_soon_days} />
+            ) : key === 'stash_activity' ? (
+              <Activity />
+            ) : (
+              <Releases
+                owner={key === 'wishlist_anticipated' ? user?.id : undefined}
+                full={
+                  (key === 'wishlist_anticipated'
+                    ? settings.wishlist_countdown_style
+                    : settings.anticipated_countdown_style) === 'full'
+                }
+              />
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
 }

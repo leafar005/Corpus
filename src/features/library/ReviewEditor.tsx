@@ -280,7 +280,9 @@ function Manage({ game, owner, close, start }: { game: Game; owner: string; clos
         </div>
       </div>
     )
-  const initial = start && query.data?.find((row) => row.id === start)
+  const initial = start === 'actual'
+    ? query.data?.find(row => statusOf(row.status) === 'playing')
+    : start && query.data?.find(row => row.id === start)
   if (initial) return <Form game={game} owner={owner} previous={initial} close={close} />
   return (
     <Read query={query}>

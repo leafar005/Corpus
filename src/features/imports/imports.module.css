@@ -30,7 +30,8 @@
 .item {
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: var(--large);
+  border-radius: var(--medium);
+  box-shadow: var(--shadow);
   padding: clamp(1rem, 3vw, 1.5rem);
   min-width: 0;
 }
@@ -55,6 +56,15 @@
 }
 .page input[type='file']::file-selector-button {
   min-height: 44px;
+  padding-inline: 1rem;
+  margin-inline-end: .75rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--tint);
+  border-radius: var(--small);
+  border: 0;
+  cursor: pointer;
 }
 .page input[type='range'] {
   accent-color: var(--accent-ink);

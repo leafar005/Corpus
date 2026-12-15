@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { IconMessageCircle } from '@tabler/icons-react'
+import { IconStarFilled, IconMessageCircle } from '@tabler/icons-react'
 import { printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { parseGame, statusLabels, str, httpUrl } from '../catalog/model'
 import { effectiveRating } from '../library/reviewModel'
@@ -51,7 +51,10 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
                 {review && (
                   <div className={s.row}>
                     {score != null && (
-                      <strong>{score.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10</strong>
+                      <strong className={s.rating}>
+                        <IconStarFilled size={16} aria-hidden />{' '}
+                        {score.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10
+                      </strong>
                     )}
                     <Link to={tab + '/resena/' + review.id}>Ver reseña</Link>
                   </div>
@@ -83,7 +86,7 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
         )
       })}
       {!detail && (
-        <div className={s.row}>
+        <div className={s.row + ' ' + s.reactions}>
           <Like owner={owner} target={{ postId: post.id }} stats={first.stats} />
           <Link className={s.threadLink} to={path}>
             <IconMessageCircle size={20} aria-hidden /> {grouped ? 'Ver grupo' : 'Comentarios'} ·{' '}

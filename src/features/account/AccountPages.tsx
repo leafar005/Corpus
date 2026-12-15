@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { configured } from '../../data/backend'
+import { IconDeviceGamepad2, IconLogin, IconUser, IconUsers } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from './AccountLayout'
 import { register, requestPassword, signIn, signOut, updateAccount } from './auth'
@@ -47,10 +48,14 @@ export function PrivateEntry() {
   const { user } = useAccount()
   if (user) return <Navigate replace to="/cuenta" />
   const tab = corpusTabs.find(tab => tab.path === pathname)
-  return <><h1>{tab?.label ?? 'Acceso a Corpus'}</h1><section className={styles.card}>
+  const Icon = pathname === '/actividad' ? IconUsers : pathname === '/mis-juegos' ? IconDeviceGamepad2 : IconUser
+  return <section className={styles.empty}>
+    <Icon size={64} stroke={1.5} aria-hidden />
+    <h1>{tab?.label ?? 'Acceso a Corpus'}</h1>
     <p>Inicia sesión con tu cuenta de Corpus para acceder a esta sección.</p>
-    <Link to="/cuenta/entrar">Iniciar sesión</Link><Link to="/cuenta">Continuar como invitado</Link>
-  </section></>
+    <Link className={styles.login} to="/cuenta/entrar"><IconLogin size={19} aria-hidden />Iniciar sesión</Link>
+    <Link to="/cuenta">Continuar como invitado</Link>
+  </section>
 }
 
 function Form({ path }: { path: FormPath }) {
@@ -89,7 +94,7 @@ function Form({ path }: { path: FormPath }) {
       form.reset()
     } catch (error) { setIssue(message(error)) } finally { setBusy(false) }
   }
-  return <><h1>{forms[path]}</h1><form className={styles.card} onSubmit={submit}>
+  return <div className={styles.auth}><h1>{forms[path]}</h1><form className={styles.card} onSubmit={submit}>
     {signup && <label>Nombre de usuario<input name="username" autoComplete="username" required /></label>}
     {!reset && <label>Correo electrónico<input name="email" type="email" autoComplete={emailChange || signup ? 'email' : 'username'} required /></label>}
     {(signup || login || reset) && <label>{reset ? 'Nueva contraseña' : 'Contraseña'}
@@ -101,7 +106,7 @@ function Form({ path }: { path: FormPath }) {
     {login && <><Link to="/cuenta/recuperar">He olvidado mi contraseña</Link><Link to="/cuenta/registro">Crear cuenta</Link></>}
     {(signup || path === '/cuenta/recuperar') && <Link to="/cuenta/entrar">Iniciar sesión</Link>}
     <Link to="/cuenta">{user ? 'Volver a mi cuenta' : 'Continuar como invitado'}</Link>
-  </form></>
+  </form></div>
 }
 export function AccountForm() {
   const { pathname } = useLocation()

@@ -1,19 +1,105 @@
-.header { padding: env(safe-area-inset-top) max(1rem,env(safe-area-inset-right)) 0 max(1rem,env(safe-area-inset-left)); background: var(--surface); border-bottom: 1px solid var(--edge) }
-.header > div, .header nav, .brand, .links, .row { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
-.header > div { max-width: 68rem; min-height: 4.5rem; justify-content: space-between; margin: auto }
-.header a { padding-block: .65rem }
-.brand { gap: .55rem; font-size: 1.55rem; font-weight: 800; text-decoration: none; color: var(--ink) }
-.brand img { border-radius: .5rem }
-.header a[aria-current] { font-weight: 700 }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
 .main { max-width: 48rem; margin: auto; padding: 2rem max(1.15rem,env(safe-area-inset-right)) max(3rem,env(safe-area-inset-bottom)) max(1.15rem,env(safe-area-inset-left)) }
-.main h1 { font-size: clamp(2.1rem, 6vw, 3.4rem); letter-spacing: -.05em; margin-bottom: 1.25rem }
-.card { display: grid; gap: 1rem; margin-block: 1rem; padding: clamp(1rem,4vw,2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large) }
+.main h1 { font-size: clamp(1.7rem, 3.5vw, 2.25rem); letter-spacing: -.04em; margin: 0 0 .8rem }
+.card { display: grid; gap: 1rem; margin-block: 1rem; padding: clamp(1rem,4vw,2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--shadow) }
 .card > button, .card > a { justify-self: start }
 .card label { display: grid; gap: .35rem; font-weight: 600 }
 .card label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: .5rem }
-.row { padding-block: .5rem; gap: .5rem }
-.row > label { flex: 1 1 12rem }
-.row button { min-width: 44px; min-height: 44px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--small) }
+.row { gap: .35rem; flex-wrap: nowrap }
+.row > label { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.row button { min-width: 44px; min-height: 44px; background: var(--control); border: 0; border-radius: var(--small) }
 .main [role="alert"] { color: var(--error) }
-.main[data-product="true"] { max-width: 74rem; padding-top: 0 }
-.main[data-product="true"] > :last-child { padding-top: 1.5rem }
+.main[data-product="true"] { max-width: none; padding: 0 }
+.main[data-product="true"] h1 { margin-bottom: 0 }
+.main > [role="status"] { color: var(--muted); font-size: .92rem }
+.main > .notice[role="status"] {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: .75rem var(--left);
+  margin-bottom: 1rem;
+  background: var(--tint);
+  border-radius: var(--medium);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.main[data-product="true"] > .notice[role="status"] { margin: 0; border-radius: 0 }
+.preferences, .links {
+  background: var(--surface);
+  border-radius: var(--medium);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  margin-block: 1.4rem;
+  overflow-wrap: anywhere;
+}
+.preferences > *, .links a {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  min-height: 3.65rem;
+  padding: .5rem 1.1rem;
+}
+.preferences > * + *, .links a + a { border-top: 1px solid var(--edge) }
+.preferences h2 { font-size: 1.18rem; letter-spacing: -.02em }
+.preferences h2 svg, .links a > svg:first-child { color: var(--accent-ink) }
+.preferences > p { font-size: .9rem; color: var(--muted); min-height: 2.8rem }
+.preferences > label { justify-content: space-between; cursor: pointer }
+.preferences > label, .row label { font-size: .96rem; font-weight: 500 }
+.preferences select { flex: 0 1 auto; background-color: var(--control); box-shadow: none; border-color: transparent; padding-inline: .62rem; font-size: .93rem; min-width: 5rem }
+.accent { display: flex; align-items: center; gap: .6rem }
+.accent::before { content: ''; width: 1rem; height: 1rem; flex: none; border-radius: 50%; background: var(--seed) }
+.row label { display: flex; align-items: center; gap: .7rem; cursor: pointer; min-height: 44px }
+.row button:disabled { background: transparent; opacity: .35 }
+.row button:not(:disabled):hover { background: var(--tint) }
+.preferences > label > input[type="checkbox"] {
+  order: 1;
+  appearance: none;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  width: 46px;
+  height: 26px;
+  background: color-mix(in srgb, var(--ink) 35%, var(--surface));
+  padding: 3px;
+  border-radius: 2rem;
+  border: 0;
+  transition: background-color .15s;
+}
+.preferences > label > input[type="checkbox"]::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+  transition: transform .15s;
+}
+.preferences > label > input:checked { background: var(--action) }
+.preferences > label > input:checked::before { transform: translateX(20px) }
+@media (forced-colors: active) {
+  .preferences > label > input[type="checkbox"] { appearance: auto }
+  .preferences > label > input[type="checkbox"]::before { display: none }
+}
+.links a { font-weight: 550; color: var(--ink); text-decoration: none }
+.links a:hover { background: var(--control); text-decoration: none }
+.links a > svg:last-child { margin-left: auto; color: var(--muted) }
+.empty, .auth { margin: clamp(2rem,8vh,6rem) auto; max-width: 26rem; text-align: center }
+.empty { display: grid; justify-items: center; gap: 1.1rem }
+.empty > svg { color: var(--accent-ink) }
+.empty p { color: var(--muted); max-width: 35ch }
+.login { display: inline-flex; gap: .55rem; align-items: center; padding: .7rem 1.4rem; border-radius: 99px; font-weight: 650; color: white; background: var(--action); text-decoration: none }
+.auth label { text-align: left }
+.auth button { justify-self: stretch }
+.auth a { justify-self: center; font-size: .94rem }
+.auth input { width: 100%; min-width: 0 }
+@media (max-width: 520px) {
+  .main:not([data-product="true"]) { padding-inline: var(--left) var(--right); padding-top: 1.3rem }
+  .auth { margin-top: 1.3rem }
+  .row button { min-width: 38px }
+  .preferences > *, .links a { padding-inline: .85rem }
+  .preferences > label { flex-wrap: wrap }
+  .preferences select { max-width: 100%; margin-left: auto }
+  .preferences > label:has(input) { flex-wrap: nowrap }
+}

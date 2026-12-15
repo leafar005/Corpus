@@ -2,7 +2,7 @@ import { WindowList } from './WindowList'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { IconBell, IconUsers } from '@tabler/icons-react'
+import { IconBell, IconUsers, IconRefresh } from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
@@ -57,7 +57,7 @@ function Timeline({ owner }: { owner: string }) {
       <div className={s.row}>
         <h1>Actividad</h1>
         <Button variant="outline" disabled={feed.isFetching} onClick={() => void feed.refetch()}>
-          Actualizar
+          <IconRefresh size={18} aria-hidden /> Actualizar
         </Button>
       </div>
       <nav className={s.row} aria-label="Comunidad">

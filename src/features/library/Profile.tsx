@@ -1,3 +1,4 @@
+import { IconEdit } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -7,6 +8,7 @@ import { Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { httpUrl, names, number, parseGame, str, statusLabels } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
+import { SectionNav } from '../../ui/SectionNav'
 import { library, reviews, readProfile, friends } from './data'
 import { completionTypes, effectiveRating, journalDate, statusOf, subratings } from './reviewModel'
 import { LibraryGrid } from './Library'
@@ -132,7 +134,7 @@ export function Profile({ target }: { target?: string }) {
         const progress = levelProgress(xp)
         return (
           <article className={s.page}>
-            <header className={s.profile}>
+            <header className={s.profile} data-banner={Boolean(httpUrl(person.banner_url))}>
               {httpUrl(person.banner_url) && <img className={s.banner} src={httpUrl(person.banner_url)} alt="" />}
               <div className={s.identity}>
                 {httpUrl(person.avatar_url) ? (
@@ -165,22 +167,25 @@ export function Profile({ target }: { target?: string }) {
               {!mine && <ProfileActions id={owner} />}
               {mine && (
                 <div className={s.edit}>
-                  <Button onClick={() => setEdit(true)}>Editar perfil</Button>
+                  <Button variant="outline" onClick={() => setEdit(true)}>
+                    <IconEdit size={18} aria-hidden />
+                    Editar perfil
+                  </Button>
                 </div>
               )}
             </header>
-            <nav className={s.tabs} aria-label="Secciones del perfil">
+            <SectionNav label="Secciones del perfil" current={view}>
               {Object.entries(sections).map(([v, label]) => (
                 <Link key={v} to={'?vista=' + v} aria-current={view === v ? 'page' : undefined}>
                   {label}
                 </Link>
               ))}
-            </nav>
+            </SectionNav>
             {view === 'resumen' && (
               <>
                 <Read query={lib}>
                   {(list) => (
-                    <p>
+                    <p className={s.counts}>
                       {list.length} {list.length === 1 ? 'juego' : 'juegos'} en la biblioteca ·{' '}
                       {list.filter((row) => statusOf(row.status) === 'playing').length} en curso
                     </p>

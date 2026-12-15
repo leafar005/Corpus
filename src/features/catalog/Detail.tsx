@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { useAccount } from '../account/AccountLayout'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
+import { SectionNav } from '../../ui/SectionNav'
 import { Art, printedDate, Read, useCatalogSettings, useCatalogTab, useRead } from './CatalogUI'
 import { GameGrid } from './GameGrid'
 import { catalogRow, igdb } from './api'
@@ -102,7 +103,7 @@ function Sheet({ game }: { game:Game }) {
   const selected = params.get('vista') ?? ''
   const view = Object.hasOwn(sections,selected) ? selected : 'informacion'
   useEffect(()=>{ document.title = game.title+' · Corpus' },[game.title])
-  const backdrop = game.art[0] || game.screens[0]
+  const backdrop = game.art[0] || game.screens[0] || game.cover
   function panel(id: string) {
     const next = new URLSearchParams(params)
     if (id === 'informacion') next.delete('vista'); else next.set('vista',id)
@@ -113,10 +114,15 @@ function Sheet({ game }: { game:Game }) {
     <p>{filterOptions.game_type.find(([id])=>id===game.category)?.[1]}{game.release && ' · '+printedDate(game.release)}</p><h1>{game.title}</h1>
     <div className={s.row}>{game.developer.name && <span>Estudio · <GroupLink item={game.developer} kind="estudio" /></span>}
     {game.publisher.name && <span>Distribuidora · <GroupLink item={game.publisher} kind="editor" /></span>}</div>
-    <Link to={'/buscar/seleccionar?pestana='+encodeURIComponent(tab)+'&origen='+game.id}>Seleccionar otro juego</Link>
+    <div className={s.detailActions}>
     <Suspense fallback={null}><ReviewEditor game={game}/></Suspense>
-  </div></div><nav className={s.switcher} aria-label="Secciones de la ficha">{Object.entries(sections).map(([id,label])=><Link key={id}
-    aria-current={id===view ? 'page':undefined} preventScrollReset to={panel(id)}>{label}</Link>)}</nav>
+    <Link to={'/buscar/seleccionar?pestana='+encodeURIComponent(tab)+'&origen='+game.id}>Seleccionar otro juego</Link>
+    </div>
+  </div></div>
+    <SectionNav className={s.switcher} current={view} label="Secciones de la ficha">
+      {Object.entries(sections).map(([id,label])=><Link key={id}
+        aria-current={id===view ? 'page':undefined} preventScrollReset to={panel(id)}>{label}</Link>)}
+    </SectionNav>
     {view==='informacion' ? <DetailInfo game={game} /> : view==='medios' ? <Media game={game} /> : view==='enlaces' ? <Links game={game} />
       : view==='relacionados' ? <Related game={game} /> : <Community game={game} />}</article>
 }

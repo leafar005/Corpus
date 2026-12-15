@@ -7,6 +7,10 @@ import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
 import { useQuery } from '@tanstack/react-query'
 import { catalogKey } from './api'
+import { IconClockHour4, IconDeviceGamepad2, IconTicket } from '@tabler/icons-react'
+import humble from '../../../assets/images/humble_logo.png'
+import fanatical from '../../../assets/images/fanatical_logo.png'
+import { bundleGame, httpUrl } from './model'
 import { activeBundles } from './homeRepository'
 import s from './catalog.module.css'
 
@@ -21,10 +25,17 @@ export function Read<T>({ query, children }: { query: Result<T>; children: (valu
   if (query.isError) return <div className={s.feedback}><p role="alert">No se pudo cargar esta sección.</p><Button variant="outline" onClick={() => query.refetch()}>Reintentar</Button></div>
   return <p role="status" className={s.muted}>Cargando…</p>
 }
-export function Art({ src, alt = '', lazy = true, className }: { src: string; alt?: string; lazy?: boolean; className?: string }) {
+type ArtProps = {
+  src: string
+  alt?: string
+  lazy?: boolean
+  className?: string
+  placeholder?: typeof IconDeviceGamepad2
+}
+export function Art({ src, alt = '', lazy = true, className, placeholder: Placeholder = IconDeviceGamepad2 }: ArtProps) {
   const [failed, setFailed] = useState('')
   return src && failed !== src ? <img src={src} alt={alt} loading={lazy ? 'lazy' : 'eager'} decoding="async" className={className} onError={() => setFailed(src)} />
-    : <span className={s.noArt + ' ' + (className ?? '')}>Imagen no disponible</span>
+    : <span className={s.noArt + ' ' + (className ?? '')} aria-hidden={!alt}><Placeholder aria-hidden size={30} />{alt && <span>{alt}</span>}</span>
 }
 const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' })
 export function printedDate(value: string) { return Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value)) : '' }
@@ -52,8 +63,19 @@ export function Bundles({ days, offer }: { days?: number; offer?: string | null 
       return <Navigate replace to={tab + '/bundle/' + encodeURIComponent(matches[0].id)} />
     const current = matches.length ? matches : active
     return <>{offer && !matches.length && <p role="status">La oferta del aviso ya no está disponible.</p>}
-    {current.length ? <ul className={s.bundles}>{current.map(b => <li key={b.id}><Link to={tab + '/bundle/' + encodeURIComponent(b.id)}>
-      <small>{b.store}</small><strong>{b.title}</strong>{b.end && <span>Termina el {printedDate(b.end)}</span>}
-    </Link></li>)}</ul> : <p>No hay ofertas activas en este periodo.</p>}</>
+    {current.length ? <ul className={s.bundles}>{current.map(b => {
+      const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
+      const covers = [...new Set(b.tiers.flatMap(t => t.items.map(row => bundleGame(row)?.cover || httpUrl(row.cover_url))).filter(Boolean))].slice(0, 3)
+      return <li key={b.id}><Link to={tab + '/bundle/' + encodeURIComponent(b.id)}>
+        <span className={s.offerInfo}>
+          <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
+          <strong>{b.title}</strong>
+          {b.end && <time dateTime={b.end}><IconClockHour4 size={15} aria-hidden />Termina el {printedDate(b.end)}</time>}
+        </span>
+        {covers.length > 0 && <span className={s.montage}>
+          {covers.map(src => <Art src={src} key={src} />)}
+        </span>}
+      </Link></li>
+    })}</ul> : <p>No hay ofertas activas en este periodo.</p>}</>
   }}</Read>
 }

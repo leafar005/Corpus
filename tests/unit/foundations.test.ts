@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundleDestination, corpusTabs, tabForPath } from '../../src/app/navigation'
-import { parseAppearance } from '../../src/features/design/appearance'
+import { actionColor, parseAppearance } from '../../src/features/design/appearance'
 
 describe('rutas públicas de Corpus', () => {
   it.each(corpusTabs)('reconoce la raíz y los detalles de $label', tab => {
@@ -22,4 +22,10 @@ describe('preferencias de la guía', () => {
   it('conserva los campos válidos aunque otro campo sea antiguo', () => {
     expect(parseAppearance('{"mode":"dark","accent":"rosa","columns":"6"}')).toEqual({ mode: 'dark', accent: 'rosa', columns: 3 })
   })
+})
+
+it('ajusta el fondo de las acciones con acentos claros y conserva el matiz violeta', () => {
+  expect(actionColor('#ffffff')).toBe('rgb(115 115 115)')
+  expect(actionColor('#000000')).toBe('rgb(0 0 0)')
+  expect(actionColor('#7c4dff')).toBe('rgb(112 69 230)')
 })

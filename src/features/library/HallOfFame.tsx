@@ -1,3 +1,4 @@
+import { IconPlus, IconTrophy, IconEdit } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -27,7 +28,9 @@ export function HallOfFame({ owner }: { owner: string }) {
   const action = useLibraryAction(owner)
   return (
     <section className={s.group}>
-      <h2>Salón de la Fama</h2>
+      <h2 className={s.fameHeading}>
+        <IconTrophy size={22} aria-hidden /> Salón de la Fama
+      </h2>
       <Read query={query}>
         {(list) => (
           <div className={s.fame}>
@@ -36,18 +39,22 @@ export function HallOfFame({ owner }: { owner: string }) {
               const g = parseGame(row?.games)
               return (
                 <div className={s.card} key={i}>
-                  <strong>Puesto {i}</strong>
+                  <strong className={s.place}>Puesto {i}</strong>
                   {g ? (
                     <Link to={tab + '/' + g.id}>
                       <Art src={g.cover} />
                       {g.title}
                     </Link>
                   ) : (
-                    <span>Vacío</span>
+                    <span className={s.vacant}>
+                      <IconTrophy size={32} stroke={1.4} aria-hidden />
+                      Vacío
+                    </span>
                   )}
                   {mine && (
                     <Button variant="outline" aria-label={'Editar puesto ' + i} onClick={() => setSlot(i)}>
-                      Editar
+                      {g ? <IconEdit size={17} aria-hidden /> : <IconPlus size={17} aria-hidden />}
+                      {g ? 'Editar' : 'Añadir'}
                     </Button>
                   )}
                 </div>

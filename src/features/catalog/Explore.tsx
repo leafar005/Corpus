@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
 import { tabForPath } from '../../app/navigation'
 import { useAccount } from '../account/AccountLayout'
@@ -21,8 +22,9 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
   const input = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const q = params.get('q') ?? ''
-  useEffect(() => {
-    if (input.current) input.current.value = q
+  // Restore history before the first paint so it cannot overwrite a quick search.
+  useLayoutEffect(() => {
+    if (input.current && input.current.value !== q) input.current.value = q
     return () => clearTimeout(timer.current)
   }, [q, params])
   function apply(form: HTMLFormElement) {
@@ -42,11 +44,11 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
     if (next.toString() !== params.toString()) update(next)
   }
   return <form className={s.form} role="search" onSubmit={event => { event.preventDefault(); apply(event.currentTarget) }}>
-    <div className={s.row}><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
+    <div className={s.search}><IconSearch size={20} aria-hidden /><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
       onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form), 450) }} />
       <Button type="submit">Buscar</Button></div>
-    <details className={s.box}><summary>Filtros y orden{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
-      <div key={params.toString()}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
+    <details className={s.filters}><summary title="Filtros y orden" aria-label="Filtros y orden"><IconAdjustmentsHorizontal size={20} aria-hidden /><span>Filtros y orden</span>{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
+      <div key={params.toString()} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
         {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
         <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
       {values.filters.map(({key,ids}) => <fieldset key={key}><legend>{filterLabels[key]}</legend><div className={s.checks}>

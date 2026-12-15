@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useOutletContext } from 'react-router'
 import { IconAdjustmentsHorizontal, IconCircleDot, IconClick, IconForms, IconLayoutGrid, IconLayoutNavbar, IconPalette, IconBell } from '@tabler/icons-react'
 import { guideSections } from './sections'
-import { accents, modes, parseAppearance } from './appearance'
+import { accents, actionColor, modes, parseAppearance } from './appearance'
 import type { Appearance, Mode } from './appearance'
 import styles from '../../app/layout.module.css'
 
@@ -24,11 +24,13 @@ export function Guide() {
     const root = document.documentElement
     root.dataset.theme = appearance.mode
     root.style.setProperty('--seed', accents[appearance.accent])
+    root.style.setProperty('--action', actionColor(accents[appearance.accent]))
     root.style.setProperty('--columns', String(appearance.columns))
     try { localStorage.setItem(storageKey, JSON.stringify(appearance)) } catch { /* Modo privado o cuota agotada. */ }
     return () => {
       delete root.dataset.theme
       root.style.removeProperty('--seed')
+      root.style.removeProperty('--action')
       root.style.removeProperty('--columns')
     }
   }, [appearance])

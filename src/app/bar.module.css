@@ -1,0 +1,55 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-top: env(safe-area-inset-top);
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--edge);
+}
+.inner, .tools { display: flex; align-items: center }
+.inner {
+  max-width: var(--page);
+  padding-inline: var(--left) var(--right);
+  min-height: 64px;
+  margin-inline: auto;
+  justify-content: space-between;
+  gap: .5rem;
+}
+/* The original single-color wordmark supplies both the lettering and the accented C. */
+.brand {
+  flex: 0 0 auto;
+  width: 144px;
+  height: 60px;
+  display: grid;
+  align-items: center;
+  border-radius: var(--small);
+  margin-left: -5px;
+}
+.brand::before {
+  content: '';
+  aspect-ratio: 581 / 242;
+  background: linear-gradient(90deg, var(--seed) 17.4%, var(--ink) 17.4%);
+  -webkit-mask: url('../../assets/images/logo_full/logo_full_light.png') center / contain no-repeat;
+  mask: url('../../assets/images/logo_full/logo_full_light.png') center / contain no-repeat;
+}
+.tools a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+  border-radius: 50%;
+}
+.tools a:hover { background: var(--control); color: var(--ink) }
+.tools a[aria-current] { background: var(--tint); color: var(--accent-ink) }
+.tools svg { width: 21px; height: 21px; stroke-width: 1.8 }
+.tools a:last-child svg { width: 26px; height: 26px }
+@media (max-width: 979px) {
+  .inner { min-height: 56px }
+  .brand { width: 108px; height: 48px }
+}
+@media (max-width: 799px) {
+  .bar { position: relative; z-index: auto }
+  .tools { margin-inline-end: -.45rem }
+}
+@media (forced-colors: active) { .brand::before { background: CanvasText; forced-color-adjust: none } }

@@ -164,7 +164,9 @@ test('bundles históricos, niveles, tienda, fechas y elementos sin identificador
 test('cuenta simulada, juegos en curso, wishlist, badges, backfill y frescura de Stash',async ({page,context})=>{
   const {state,account} = await catalogFixture(context,true)
   await page.goto('/inicio')
-  await expect(page.getByText('Ana · Jugando actualmente')).toBeVisible()
+  await expect(page.getByText('Bienvenido, Ana')).toBeVisible()
+  await expect(page.getByText('Jugando actualmente', {exact:true})).toBeVisible()
+  await expect(page.getByRole('link',{name:'Editar reseña'})).toHaveAttribute('href','/inicio/41?editar=actual')
   await expect(page.getByText('Juego en pausa')).toHaveCount(0)
   await expect(page.getByRole('region',{name:'Destacados'}).getByRole('heading')).toHaveText('Horizonte II')
   await expect(page.getByText('Reseña de Stash')).toBeVisible()
@@ -208,5 +210,25 @@ test('pantallas de catálogo accesibles en vista estrecha',async ({page,context}
     const {violations} = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()
     expect(violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([])
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})
+
+test('la barra reúne las cinco pestañas en escritorio y mantiene el destacado junto a la cabecera en móvil', async ({page,context}) => {
+  await catalogFixture(context)
+  await page.goto('/inicio')
+  const hero = page.getByRole('region',{name:'Destacados'})
+  const tabs = page.getByRole('navigation',{name:'Pestañas de Corpus'})
+  await expect(hero).toBeVisible()
+  await expect(tabs.getByRole('link')).toHaveCount(5)
+  await expect(page.getByRole('link',{name:'Diseño',exact:true})).toBeVisible()
+  for (const width of [1280,800,390,320]) {
+    await page.setViewportSize({width,height:844})
+    await page.evaluate(()=>window.scrollTo(0,0))
+    const [bar,featured,nav] = await Promise.all([page.locator('header').first().boundingBox(),hero.boundingBox(),tabs.boundingBox()])
+    expect(bar!.height).toBeLessThan(80)
+    expect(Math.abs(featured!.y - bar!.y - bar!.height)).toBeLessThan(2)
+    if (width >= 800) expect(nav!.y + nav!.height).toBeLessThanOrEqual(bar!.y + bar!.height)
+    else expect(nav!.y).toBeGreaterThan(730)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })

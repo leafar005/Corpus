@@ -1,5 +1,13 @@
+import {
+  IconAdjustmentsHorizontal,
+  IconBooks,
+  IconDeviceGamepad2,
+  IconLibrary,
+  IconLayoutGrid,
+} from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { SectionNav } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
 import { PrivateEntry } from '../account/AccountPages'
 import { Read, useRead } from '../catalog/CatalogUI'
@@ -12,6 +20,13 @@ import { Shelf } from './Shelf'
 import { Groups } from './Groups'
 import { statuses, statusOf, completionTypes } from './reviewModel'
 import s from './library.module.css'
+
+const views = [
+  ['activos', 'En curso y por jugar', IconDeviceGamepad2],
+  ['biblioteca', 'Mi biblioteca', IconLibrary],
+  ['estanteria', 'Estantería', IconBooks],
+  ['colecciones', 'Colecciones', IconLayoutGrid],
+] as const
 
 const filters = {
   platforms: 'Plataforma',
@@ -118,69 +133,79 @@ export function LibraryGrid({ list, owner, active = false }: { list: Row[]; owne
   )
   return (
     <div className={s.group}>
-      <div className={s.fields}>
-        <label>
-          Filtrar por título
-          <input type="search" value={needle} onChange={(e) => setNeedle(e.target.value)} />
-        </label>
-        <label>
-          Estado
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">Todos</option>
-            {(active ? ['playing', 'to_play'] : statuses).map((k) => (
-              <option value={k} key={k}>
-                {statusLabels[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Ordenar
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            {Object.entries(orders).map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> Invertir orden
-        </label>
-      </div>
-      <details>
-        <summary>Más filtros</summary>
+      <div className={s.filters}>
         <div className={s.fields}>
-          {options.map(
-            ({ key, items }) =>
-              items.length > 0 && (
-                <fieldset key={key}>
-                  <legend>{filters[key]}</legend>
-                  {items.map((item) => (
-                    <label key={item}>
-                      <input
-                        type="checkbox"
-                        checked={selected[key]?.includes(item) ?? false}
-                        onChange={(e) =>
-                          setSelected({
-                            ...selected,
-                            [key]: e.target.checked
-                              ? [...(selected[key] ?? []), item]
-                              : selected[key]?.filter((v) => v !== item),
-                          })
-                        }
-                      />
-                      {item}
-                    </label>
-                  ))}
-                </fieldset>
-              ),
-          )}
+          <label>
+            <span className="srOnly">Filtrar por título</span>
+            <input
+              type="search"
+              placeholder="Filtrar por título"
+              value={needle}
+              onChange={(e) => setNeedle(e.target.value)}
+            />
+          </label>
+          <label>
+            Estado
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Todos</option>
+              {(active ? ['playing', 'to_play'] : statuses).map((k) => (
+                <option value={k} key={k}>
+                  {statusLabels[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Ordenar
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              {Object.entries(orders).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> Invertir
+            orden
+          </label>
         </div>
-        <button type="button" onClick={() => setSelected({})}>
-          Limpiar filtros adicionales
-        </button>
-      </details>
+        <details>
+          <summary>
+            <IconAdjustmentsHorizontal size={18} aria-hidden /> Más filtros
+          </summary>
+          <div className={s.fields}>
+            {options.map(
+              ({ key, items }) =>
+                items.length > 0 && (
+                  <fieldset key={key}>
+                    <legend>{filters[key]}</legend>
+                    {items.map((item) => (
+                      <label key={item}>
+                        <input
+                          type="checkbox"
+                          checked={selected[key]?.includes(item) ?? false}
+                          onChange={(e) =>
+                            setSelected({
+                              ...selected,
+                              [key]: e.target.checked
+                                ? [...(selected[key] ?? []), item]
+                                : selected[key]?.filter((v) => v !== item),
+                            })
+                          }
+                        />
+                        {item}
+                      </label>
+                    ))}
+                  </fieldset>
+                ),
+            )}
+          </div>
+          <button type="button" onClick={() => setSelected({})}>
+            Limpiar filtros adicionales
+          </button>
+        </details>
+      </div>
       {status === 'completed' ? <Read query={history}>{() => results}</Read> : results}
     </div>
   )
@@ -200,18 +225,14 @@ export function Library() {
   return (
     <div className={s.page}>
       <h1>Mis juegos</h1>
-      <nav aria-label="Secciones de Mis juegos" className={s.tabs}>
-        {Object.entries({
-          activos: 'En curso y por jugar',
-          biblioteca: 'Mi biblioteca',
-          estanteria: 'Estantería',
-          colecciones: 'Colecciones',
-        }).map(([k, label]) => (
+      <SectionNav label="Secciones de Mis juegos" current={view}>
+        {views.map(([k, label, Icon]) => (
           <Link key={k} to={'?vista=' + k} aria-current={view === k ? 'page' : undefined}>
+            <Icon size={18} aria-hidden />
             {label}
           </Link>
         ))}
-      </nav>
+      </SectionNav>
       {view === 'estanteria' ? (
         <Shelf owner={user.id} />
       ) : view === 'colecciones' ? (

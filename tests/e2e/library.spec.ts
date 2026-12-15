@@ -358,3 +358,37 @@ test('perfil, formulario y estantería accesibles a 320 píxeles', async ({ cont
   await expect(page.getByLabel('Luis')).toBeVisible()
   await accessible(page)
 })
+
+test('el acceso a editar desde Inicio recupera la reseña en curso y respeta el historial', async ({ context, page }) => {
+  const state = await libraryFixture(context)
+  state.tables.reviews!.push({
+    id: '00000000-0000-4000-8000-000000000075', game_id: 41, user_id: first,
+    status: 'playing', created_at: '2025-01-03', comment: 'Partida actual',
+  })
+  await page.goto('/inicio/41?editar=actual')
+  const modal = page.getByRole('dialog')
+  await expect(modal.getByLabel('Comentario')).toHaveValue('Partida actual')
+  await modal.getByRole('button', {name:'Cancelar', exact:true}).click()
+  await closed(page)
+  await expect(page).toHaveURL(/\/inicio\/41$/)
+  expect(state.tables.reviews![0]!.comment).toBe('Partida actual')
+})
+
+test('la sección enlazada sigue a la vista al estrechar la pantalla sin desplazamiento vertical', async ({ context, page }) => {
+  await libraryFixture(context)
+  for (const [path, title] of [
+    ['/mis-juegos?vista=colecciones', 'Colecciones'],
+    ['/perfil?vista=logros', 'Logros'],
+    ['/buscar/41?vista=comunidad', 'Comunidad'],
+  ] as const) {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(path)
+    const current = page.locator('nav[data-segments] a[aria-current="page"]')
+    await expect(current).toHaveText(title)
+    for (const width of [320, 1280, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(current).toBeInViewport({ ratio: 0.99 })
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    }
+  }
+})

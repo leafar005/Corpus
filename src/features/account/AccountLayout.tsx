@@ -2,8 +2,11 @@ import { observePush, retireSignedOutDevice } from '../../platform/push'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Link, NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
+import { Outlet, useLocation, useOutletContext } from 'react-router'
 import { configured, getBackend } from '../../data/backend'
+import { actionColor, accents } from '../design/appearance'
+import { Button } from '../../ui/Primitives'
+import { AppBar } from '../../app/AppBar'
 import { tabForPath } from '../../app/navigation'
 import { useSettings } from './useSettings'
 import {refreshLibrary} from '../library/cache'
@@ -43,11 +46,14 @@ function AccountScope({ user }: { user: User | null }) {
     if (!values) return
     const root = document.documentElement
     root.dataset.theme = values.theme_mode
-    if (values.theme_color !== null) root.style.setProperty('--seed', '#' + (values.theme_color & 0xffffff).toString(16).padStart(6, '0'))
+    const seed = values.theme_color === null ? accents.violeta : '#' + (values.theme_color & 0xffffff).toString(16).padStart(6, '0')
+    root.style.setProperty('--seed', seed)
+    root.style.setProperty('--action', actionColor(seed))
     root.style.setProperty('--columns', String(values.mobile_grid_columns))
     return () => {
       delete root.dataset.theme
       root.style.removeProperty('--seed')
+      root.style.removeProperty('--action')
       root.style.removeProperty('--columns')
     }
   }, [values])
@@ -80,12 +86,9 @@ function AccountScope({ user }: { user: User | null }) {
   }, [id])
   return <QueryClientProvider client={queries}>
     <SocialSync owner={id} />
-    <header className={styles.header}><div>
-      <Link to="/inicio" className={styles.brand}><img src="/icons/Icon-192.png" width="32" height="32" alt="" />Corpus</Link>
-      <nav aria-label="Cuenta y ajustes"><NavLink to="/cuenta" end>Cuenta</NavLink><NavLink to="/ajustes">Ajustes</NavLink><Link to="/design">Diseño</Link></nav>
-    </div></header>
+    {!tabForPath(pathname) && <AppBar />}
     <main id="contenido" tabIndex={-1} className={styles.main} data-product={Boolean(tabForPath(pathname))}>
-      {notice && <div role="status">{notice} <button type="button" onClick={()=>notify('')}>Cerrar aviso</button></div>}
+      {notice && <div className={styles.notice} role="status">{notice} <Button variant="outline" onClick={()=>notify('')}>Cerrar aviso</Button></div>}
       <Outlet context={{ user, preferences, online,notify } satisfies Account} />
     </main>
   </QueryClientProvider>

@@ -34,7 +34,7 @@ export function DetailInfo({ game }: { game:Game }) {
   const settings = useCatalogSettings()
   const order = normalizedOrder(settings.info_tab_order,defaults.info_tab_order).filter(key=>!settings.info_tab_hidden.includes(key))
   const tags = [...game.genres,...game.themes,...game.modes,...game.perspectives]
-  return <div className={s.stack}>{order.map(key=>{
+  return <div className={s.info}>{order.map(key=>{
     let content
     switch (key) {
       case 'franchise': content = (game.collections.length || game.franchises.length) ? <div className={s.row}>
@@ -48,6 +48,6 @@ export function DetailInfo({ game }: { game:Game }) {
       case 'hltb': content = game.id>0 && <Time game={game} auth={auth} source={settings.time_source_pref} />; break
       case 'stash_stats': content = auth && game.id>0 && <Stats id={game.id} />; break
     }
-    return content ? <section key={key} className={s.section}><h2>{sectionLabels[key]}</h2>{content}</section> : null
+    return content ? <section key={key} className={s.section} data-field={key}><h2>{sectionLabels[key]}</h2>{content}</section> : null
   })}</div>
 }
