@@ -1,3 +1,5 @@
+@import './startup.css';
+
 @font-face {
   font-family: Syne;
   src: url('../../assets/fonts/Syne/Syne-VariableFont_wght.ttf') format('truetype');

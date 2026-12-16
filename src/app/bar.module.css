@@ -13,7 +13,6 @@
   justify-content: space-between;
   gap: clamp(1rem, 3vw, 3rem);
 }
-/* The original single-color wordmark supplies both the lettering and the accented C. */
 .brand {
   flex: 0 0 auto;
   width: 144px;
@@ -23,21 +22,12 @@
   border-radius: var(--small);
   margin-left: -5px;
 }
-.brand::before {
-  content: '';
-  aspect-ratio: 581 / 242;
-  background: linear-gradient(90deg, var(--seed) 17.4%, var(--ink) 17.4%);
-  -webkit-mask: url('../../assets/images/logo_full/logo_full_light.png') center / contain no-repeat;
-  mask: url('../../assets/images/logo_full/logo_full_light.png') center / contain no-repeat;
-}
 @media (max-width: 979px) {
   .inner { min-height: 56px }
   .brand { width: 108px; height: 48px }
 }
 @media (max-width: 799px) {
   .bar { position: relative; z-index: auto; box-shadow:none; background:none }
-.inner { min-height:0; padding:0 }
-.brand {display:none}
-
+  .inner { min-height: 0; padding: 0 }
+  .brand { display: none }
 }
-@media (forced-colors: active) { .brand::before { background: CanvasText; forced-color-adjust: none } }

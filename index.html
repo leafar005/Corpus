@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#1c1c20" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f6f5f4" media="(prefers-color-scheme: light)" />
     <link rel="icon" href="/src/favicon.png" />
+    <link rel="preload" href="/assets/images/logo_full/logo_full_light.png" as="image" />
+    <link rel="stylesheet" href="/src/ui/tokens.css" />
     <link rel="apple-touch-icon" href="/icons/Icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="Corpus" />
@@ -14,7 +16,13 @@
     <title>Corpus</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="startup">
+        <span class="wordmark" role="img" aria-label="Corpus"></span>
+        <p role="status">Cargando Corpus…</p>
+        <a class="startup-retry" href="">Reintentar</a>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

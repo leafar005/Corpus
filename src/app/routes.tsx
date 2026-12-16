@@ -5,6 +5,7 @@ import { bundleDestination, tabForPath } from './navigation'
 import type { TabPath } from './navigation'
 import { bundleRoute, catalogRoutes, gameRoute, profileChildren } from '../features/catalog/routes'
 import { guideSections } from '../features/design/sections'
+import { Startup } from './Startup'
 
 function Shell() {
   return <>
@@ -37,11 +38,8 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
   const enabled = Object.keys(features).filter((key): key is TabPath => tabForPath(key) === key)
   return [{
     element: <Shell />,
-    HydrateFallback: () => <main className="missing"><p role="status">Cargando Corpus…</p></main>,
-    errorElement: <main id="contenido" tabIndex={-1} className="missing"><h1>No se pudo cargar la pantalla</h1>
-      <p>Comprueba la conexión e inténtalo de nuevo.</p>
-      <button type="button" onClick={() => window.location.reload()}>Reintentar</button>
-    </main>,
+    HydrateFallback: Startup,
+    errorElement: <Startup failed />,
     children: [
       { index: true, element: <PreserveLocationRedirect path={features['/inicio'] ? '/inicio' : '/cuenta'} /> },
       { path: 'auth/confirmar', loader: async () => {

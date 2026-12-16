@@ -1,0 +1,96 @@
+.wordmark::before {
+  content: '';
+  display: block;
+  aspect-ratio: 581 / 242;
+  background: linear-gradient(90deg, var(--seed) 17.4%, var(--ink) 17.4%);
+  -webkit-mask: url('../../assets/images/logo_full/logo_full_light.png') center / contain no-repeat;
+  mask: url('../../assets/images/logo_full/logo_full_light.png') center / contain no-repeat;
+}
+
+.startup {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(1.5rem, env(safe-area-inset-top)) var(--right) max(1.5rem, env(safe-area-inset-bottom)) var(--left);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: radial-gradient(ellipse 32rem 25rem at 50% 44%, color-mix(in srgb, var(--seed) 9%, transparent), transparent);
+  background-color: var(--bg);
+}
+.startup .wordmark {
+  width: min(100%, clamp(13rem, 26vw, 17rem));
+  margin-bottom: .55rem;
+}
+.startup p {
+  color: var(--muted);
+  font-size: .94rem;
+  text-wrap: balance;
+}
+.startup [role="status"] {
+  width: min(100%, clamp(11rem, 21vw, 14rem));
+  position: relative;
+  padding-top: 1.15rem;
+  font-weight: 500;
+}
+.startup [role="status"]::before, .startup [role="status"]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 5px;
+  border-radius: 99px;
+}
+.startup [role="status"]::before {
+  width: 100%;
+  background: color-mix(in srgb, var(--seed) 16%, var(--edge));
+}
+.startup [role="status"]::after {
+  width: 40%;
+  background: var(--seed);
+  transform: translateX(75%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .startup [role="status"]::after {
+    animation: corpus-load 1.2s cubic-bezier(.45, 0, .55, 1) infinite alternate;
+  }
+}
+@keyframes corpus-load {
+  from { transform: translateX(0) }
+  to { transform: translateX(150%) }
+}
+.startup h1 {
+  font-size: clamp(1.25rem, 3vw, 1.6rem);
+  margin-bottom: .65rem;
+  text-wrap: balance;
+}
+.startup-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 1.35rem;
+  padding: .65rem 1.7rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--action);
+  color: white;
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: var(--shadow);
+}
+.startup-retry:hover { filter: brightness(1.08) }
+.startup-retry:active { transform: scale(.98) }
+/* Leave recovery available even if the entry script never loads. */
+.startup [role="status"] + .startup-retry {
+  visibility: hidden;
+  animation: corpus-retry .01s 12s forwards;
+}
+@keyframes corpus-retry {
+  to { visibility: visible }
+}
+@media (forced-colors: active) {
+  .wordmark::before, .startup [role="status"]::after { background: CanvasText; forced-color-adjust: none }
+  .startup-retry { border: 1px solid ButtonText }
+}

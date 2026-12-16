@@ -558,3 +558,11 @@ Se contrastaron `review_modal.dart`, `review_repository.dart` y la sincronizaci�
 En la repetición WebKit móvil registró 117 ms de vuelta y 34 ms de intervalo p95. Firefox registró 125 ms y 34,7 ms. Ambos motores superan el objetivo de 20 ms por fotograma. Las cifras corresponden a Playwright en este equipo.
 
 Las pruebas usaron datos simulados. No se modificaron cuentas, el backend, los recursos de Flutter ni la rama principal. Quedan pendientes las pruebas de la PWA instalada en iPhone y del cliente Capacitor en Android físico. Sin despliegue.
+
+## Arranque y recuperación de la sesión · 16 de diciembre de 2026
+
+El HTML inicial, el enrutador y la restauración de la sesión comparten la presentación de `src/app/Startup.tsx` y `src/ui/startup.css`. El logo de la barra superior se precarga también para el arranque sin conexión. Se usa el tema del sistema mientras se recuperan las preferencias. La barra indica actividad sin estimar un porcentaje y se queda quieta si se prefiere reducir el movimiento. No se añade tiempo mínimo de espera.
+
+La pantalla de error ofrece reintento inmediato en la misma ruta. Si el arranque se atasca, se ofrece reintentar a los 12 segundos, incluso si no ha llegado el JavaScript inicial. La aplicación continúa esperando la sesión y puede abrirse en cuanto termine.
+
+Pasaron TypeScript, lint, las 63 pruebas unitarias, la compilación y `verify:build`. La entrada pesa 113.114 bytes gzip y se precargan siete recursos. Las pruebas de cuenta, diseño y PWA con datos simulados pasaron 65 casos en Chromium, WebKit móvil y Firefox. Se omitieron las cuatro simulaciones de avisos exclusivas de Chromium en los otros motores. Se revisaron las capturas de carga y error a 320, 390 y 1.280 px en temas claro y oscuro.

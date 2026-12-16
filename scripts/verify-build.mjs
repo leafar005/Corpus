@@ -40,7 +40,7 @@ for (const file of files) {
   )
   if (worker.includes('"' + path + '"')) {
     assert.ok(
-      /^(?:index\.html|manifest\.webmanifest|icons\/Icon-192\.png|assets\/(?:index-[\w-]+\.(?:css|js)|favicon-[\w-]+\.png))$/.test(
+      /^(?:index\.html|manifest\.webmanifest|icons\/Icon-192\.png|assets\/(?:index-[\w-]+\.(?:css|js)|(?:favicon|logo_full_light)-[\w-]+\.png))$/.test(
         path,
       ),
     )
@@ -55,6 +55,7 @@ for (const file of files) {
   )
 }
 assert.ok(precache.includes('index.html') && precache.includes(main) && precache.length <= 8)
+assert.ok(precache.some((name) => name.startsWith('assets/logo_full_light-') && html.includes(name)))
 await mkdir('artifacts', { recursive: true })
 await writeFile('artifacts/web-SHA256SUMS.txt', sums.sort().join('\n') + '\n')
 console.log({ functions: entryPoints.length, files: files.length, entryGzipBytes: size, precache })

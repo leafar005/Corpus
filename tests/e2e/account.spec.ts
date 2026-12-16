@@ -229,6 +229,35 @@ test('recuperación PKCE, enlace caducado y cambio de contraseña', async ({ con
   expect(api.updates.at(-1)).toMatchObject({ password: 'clave-nueva' })
 })
 
+test('la recuperación de la sesión muestra el logo y respeta el movimiento reducido', async ({ context, page }) => {
+  await mockSupabase(context)
+  await page.addInitScript(session => {
+    localStorage.setItem('sb-supabase-auth-token', JSON.stringify(session))
+  }, sessionFor(first, true))
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/auth/v1/token?*', async route => {
+    await pending
+    await route.fallback()
+  })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' })
+  await page.goto('/cuenta')
+  const status = page.getByRole('status').filter({ hasText: 'Cargando la sesión' })
+  try {
+    await expect(status).toBeVisible()
+    await expect(page.getByRole('img', { name: 'Corpus' })).toBeVisible()
+    const motion = () => status.evaluate(node => getComputedStyle(node, '::after').animationName)
+    await expect.poll(motion).not.toBe('none')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(motion).toBe('none')
+    await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByText('ana@corpus.test', { exact: true })).toBeVisible()
+  await expect(status).toHaveCount(0)
+})
+
 test('actualización desde Flutter con token caducado y cambios pendientes', async ({ context, page }) => {
   const api = await mockSupabase(context)
   await page.addInitScript(session => {

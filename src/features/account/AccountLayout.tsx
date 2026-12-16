@@ -8,6 +8,7 @@ import { configured, getBackend } from '../../data/backend'
 import { actionColor, accents } from '../design/appearance'
 import { Button } from '../../ui/Primitives'
 import { AppBar } from '../../app/AppBar'
+import { Startup } from '../../app/Startup'
 import { tabForPath } from '../../app/navigation'
 import { useSettings } from './useSettings'
 import {refreshLibrary} from '../library/cache'
@@ -103,6 +104,6 @@ export function AccountLayout() {
     const { data } = getBackend().auth.onAuthStateChange((_event, session) => { setUser(session?.user ?? null) })
     return () => data.subscription.unsubscribe()
   }, [])
-  if (user === undefined) return <main className="missing"><p role="status">Cargando la sesión…</p></main>
+  if (user === undefined) return <Startup session />
   return <AccountScope key={user?.id ?? 'guest'} user={user} />
 }

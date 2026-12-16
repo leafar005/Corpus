@@ -101,6 +101,7 @@ export default defineConfig(({ mode }) => ({
             'assets/index-*.js',
             'assets/index-*.css',
             'assets/favicon-*.png',
+            'assets/logo_full_light-*.png',
           ],
           rollupFormat: 'iife',
         },

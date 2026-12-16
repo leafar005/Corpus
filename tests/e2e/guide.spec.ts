@@ -107,10 +107,25 @@ test('tema del sistema, selección de texto y manifest de instalación', async (
   }
 })
 
+test('el arranque ofrece reintento incluso si no llega el módulo principal', async ({ page }) => {
+  await page.route('**/assets/index-*.js', route => route.abort())
+  await page.goto('/design/botones')
+  await expect(page.getByRole('img', { name: 'Corpus' })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Cargando Corpus…')
+  const retry = page.getByText('Reintentar', { exact: true })
+  await expect(retry).toBeHidden()
+  await retry.evaluate(node => node.getAnimations().forEach(animation => animation.finish()))
+  await page.unroute('**/assets/index-*.js')
+  await retry.click()
+  await expect(page.getByRole('button', { name: 'Primario', exact: true })).toBeVisible()
+})
+
 test('recuperación de un módulo tras una interrupción de red', async ({ page }) => {
   await page.route('**/assets/Controls-*.js', route => route.abort())
   await page.goto('/design/botones')
   await expect(page.getByRole('heading', { name: 'No se pudo cargar la pantalla' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Corpus' })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveCount(0)
   await page.unroute('**/assets/Controls-*.js')
   await page.getByRole('button', { name: 'Reintentar' }).click()
   await expect(page.getByRole('button', { name: 'Primario', exact: true })).toBeVisible()

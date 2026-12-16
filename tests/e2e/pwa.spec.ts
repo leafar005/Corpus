@@ -42,6 +42,7 @@ test('Instalación de la PWA, caché pública acotada y reinicio sin conexión',
   expect(await ready(page)).toEqual(['/'])
   const start = await cachePaths(page)
   expect(start.some((url) => url.includes('index.html'))).toBe(true)
+  expect(start.some((url) => url.includes('/assets/logo_full_light-'))).toBe(true)
   expect(requests.some((url) => /\.(?:jpg|mp3|wav|webp)(?:$|\?)/.test(url))).toBe(false)
   expect(start.every((url) => !/\.(?:jpg|webp|mp3|wav)|splash|storage\/|auth\/|rest\//.test(url))).toBe(true)
   const resources = await page.evaluate(() =>

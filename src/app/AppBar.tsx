@@ -6,7 +6,7 @@ export function AppBar({ children }: { children?: ReactNode }) {
   return (
     <header className={s.bar}>
       <div className={s.inner}>
-        <Link className={s.brand} to="/inicio" aria-label="Corpus" />
+        <Link className={s.brand + ' wordmark'} to="/inicio" aria-label="Corpus" />
         {children}
 
       </div>
