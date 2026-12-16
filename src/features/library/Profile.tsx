@@ -1,3 +1,6 @@
+import { FeedSkeleton } from '../social/FeedSkeleton'
+import { ReviewToolbar } from './ReviewToolbar'
+import { ProfileSkeleton, ProfileFriendsSkeleton } from './ProfileSkeleton'
 import { Fragment } from 'react'
 import { StoryAvatar } from '../social/Stories'
 import { About, ProfileRows } from './ProfileOverview'
@@ -32,9 +35,13 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
     [limit, setLimit] = useState(30)
   const tab = useCatalogTab()
   const records = entries.filter((row) =>
-    diary ? ['playing', 'beaten', 'completed'].includes(statusOf(row.status) ?? '') : Boolean(str(row.comment)),
+    diary
+      ? ['playing', 'beaten', 'completed'].includes(statusOf(row.status) ?? '')
+      : Boolean(str(row.comment)),
   )
-  const years = [...new Set(records.map((row) => journalDate(row).slice(0, 4)).filter(Boolean))].sort().reverse()
+  const years = [...new Set(records.map((row) => journalDate(row).slice(0, 4)).filter(Boolean))]
+    .sort()
+    .reverse()
   const filtered = records.filter(
     (row) =>
       (!diary || journalDate(row).startsWith(year)) &&
@@ -84,7 +91,10 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
           <Fragment key={str(row.id)}>
             {diary && month && (!i || month !== journalDate(filtered[i - 1]!).slice(0, 7)) && (
               <h3 className={p.month}>
-                {new Date(month + '-01T12:00Z').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
+                {new Date(month + '-01T12:00Z').toLocaleDateString('es-ES', {
+                  month: 'long',
+                  year: 'numeric',
+                })}
               </h3>
             )}
             <article className={p.entry}>
@@ -176,17 +186,24 @@ export function Profile({ target }: { target?: string }) {
   if (!owner) return <PrivateEntry />
   if (!valid) return <h1>Perfil no disponible</h1>
   return (
-    <Read query={profile}>
+    <Read
+      query={profile}
+      pending={<ProfileSkeleton summary={view === 'resumen'} friends={view === 'amigos'} mine={mine} />}
+    >
       {(person) => {
         if (!person) return <h1>Perfil no disponible</h1>
         if (mine && requested === 'editar')
-          return <ProfileEdit owner={owner} profile={person} close={() => navigate(base, { replace: true })} />
+          return (
+            <ProfileEdit owner={owner} profile={person} close={() => navigate(base, { replace: true })} />
+          )
         const xp = Number(person.xp) || 0
         const progress = levelProgress(xp)
         return (
           <article className={s.page} data-bleed>
             <header className={p.hero}>
-              {httpUrl(person.banner_url) && <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />}
+              {httpUrl(person.banner_url) && (
+                <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />
+              )}
               <div className={p.actions}>
                 {mine && (
                   <>
@@ -250,16 +267,18 @@ export function Profile({ target }: { target?: string }) {
                 {view === 'resumen' && (
                   <>
                     <HallOfFame owner={owner} />
-                    <Read query={lib}>{(list) => <ProfileRows list={list} entries={history.data ?? []} />}</Read>
+                    <Read query={lib} shape="strip">
+                      {(list) => <ProfileRows list={list} entries={history.data ?? []} />}
+                    </Read>
                   </>
                 )}
                 {view === 'juegos' && (
-                  <Read query={lib}>
+                  <Read query={lib} shape="grid">
                     {(list) => <LibraryGrid key={status} list={list} owner={owner} initialStatus={status} />}
                   </Read>
                 )}
                 {(view === 'diario' || view === 'resenas') && (
-                  <Read query={entries}>
+                  <Read query={entries} shape="people">
                     {(list) => <Journal key={view} entries={list} diary={view === 'diario'} />}
                   </Read>
                 )}
@@ -268,7 +287,7 @@ export function Profile({ target }: { target?: string }) {
                   <section>
                     <h2>Amigos</h2>
                     {mine && <Link to={tab + '/amigos'}>Buscar amigos y gestionar solicitudes</Link>}
-                    <Read query={people}>
+                    <Read query={people} pending={<ProfileFriendsSkeleton />}>
                       {(list) =>
                         list.length ? (
                           <ul className={p.friends}>
@@ -343,62 +362,67 @@ export function ReviewPage() {
     },
     uuid.test(reviewId),
   )
-  if (!uuid.test(reviewId)) return <h1>Reseña no disponible</h1>
+  if (!uuid.test(reviewId))
+    return (
+      <>
+        <ReviewToolbar />
+        <h1>Reseña no disponible</h1>
+      </>
+    )
   return (
-    <Read query={query}>
-      {(row) => {
-        if (!row) return <h1>Reseña no disponible</h1>
-        const game = parseGame(row.games),
-          author = row.users as Row | null
-        return (
-          <article className={s.group + ' ' + p.review}>
-            <header>
-              <Person id={str(row.user_id)} person={author ?? {}} />
-              <time>{printedDate(localDay(str(row.created_at)))}</time>
-            </header>
-            <div className={p.reviewGame}>
-              {game && (
-                <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
-                  <Art src={game.cover} />
-                </Link>
-              )}
-              <div>
-                <strong>{reviewStatus(row)}</strong>
-                <h1>{game ? <Link to={tab + '/' + game.id}>{game.title}</Link> : 'Reseña'}</h1>
-                <ReviewSummary review={row} />
-              </div>
-            </div>
-            {str(row.comment) && <p>{str(row.comment)}</p>}
-            {Array.isArray(row.companions) && row.companions.length > 0 && (
-              <div className={s.row}>
-                En compañía de{' '}
-                {row.companions.map((friend) => (
-                  <Link key={friend.id} to={tab + '/' + friend.id}>
-                    {friend.display_name || friend.username}
+    <div className={s.group + ' ' + p.reader}>
+      <ReviewToolbar owner={user?.id} review={query.data} />
+      <Read query={query} pending={<FeedSkeleton detail />}>
+        {(row) => {
+          if (!row) return <h1>Reseña no disponible</h1>
+          const game = parseGame(row.games),
+            author = row.users as Row | null
+          return (
+            <article className={s.group + ' ' + p.review}>
+              <header>
+                <Person id={str(row.user_id)} person={author ?? {}} />
+                <time>{printedDate(localDay(str(row.created_at)))}</time>
+              </header>
+              <div className={p.reviewGame}>
+                {game && (
+                  <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
+                    <Art src={game.cover} />
                   </Link>
-                ))}
+                )}
+                <div>
+                  <strong>{reviewStatus(row)}</strong>
+                  <h1>{game ? <Link to={tab + '/' + game.id}>{game.title}</Link> : 'Reseña'}</h1>
+                  <ReviewSummary review={row} />
+                </div>
               </div>
-            )}
-            <div className={p.gallery}>
-              {Array.isArray(row.image_urls) &&
-                row.image_urls
-                  .map(httpUrl)
-                  .filter(Boolean)
-                  .map((url) => (
-                    <a key={url} href={url} target="_blank" rel="noreferrer">
-                      <img width="180" alt="Foto de la reseña" src={url} />
-                    </a>
+              {str(row.comment) && <p>{str(row.comment)}</p>}
+              {Array.isArray(row.companions) && row.companions.length > 0 && (
+                <div className={s.row}>
+                  En compañía de{' '}
+                  {row.companions.map((friend) => (
+                    <Link key={friend.id} to={tab + '/' + friend.id}>
+                      {friend.display_name || friend.username}
+                    </Link>
                   ))}
-            </div>
-            {game && (
-              <Link to={tab + '/' + game.id + (row.user_id === user?.id ? '?editar=' + reviewId : '')}>
-                {row.user_id === user?.id ? 'Editar esta reseña' : 'Ver ficha'}
-              </Link>
-            )}
-            {user && <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />}
-          </article>
-        )
-      }}
-    </Read>
+                </div>
+              )}
+              <div className={p.gallery}>
+                {Array.isArray(row.image_urls) &&
+                  row.image_urls
+                    .map(httpUrl)
+                    .filter(Boolean)
+                    .map((url) => (
+                      <a key={url} href={url} target="_blank" rel="noreferrer">
+                        <img width="180" alt="Foto de la reseña" src={url} />
+                      </a>
+                    ))}
+              </div>
+
+              {user && <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />}
+            </article>
+          )
+        }}
+      </Read>
+    </div>
   )
 }

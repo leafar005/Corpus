@@ -1,3 +1,5 @@
+import { CoverMarks } from '../catalog/CoverMarks'
+import { useCoverMarks } from '../catalog/useCoverMarks'
 import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -19,6 +21,7 @@ export function Groups({ owner }: { owner: string }) {
   const query = useRead('groups', [owner], (signal) => groups(owner, signal))
   const [params, update] = useSearchParams()
   const current = query.data?.find((group) => group.id === params.get('coleccion'))
+  const { badges, types } = useCoverMarks(Boolean(current && mine))
   const [form, setForm] = useState<Group | null>()
   const [newId, setNewId] = useState('')
   const [selection, setSelection] = useState<number[]>()
@@ -44,7 +47,7 @@ export function Groups({ owner }: { owner: string }) {
       <h2>{current?.name ?? 'Colecciones'}</h2>
       {current?.description && <p>{current.description}</p>}
       {action.issue && <p role="alert">{action.issue}</p>}
-      <Read query={query}>
+      <Read query={query} shape="offers">
         {(list) => {
           if (!current)
             return (
@@ -77,7 +80,9 @@ export function Groups({ owner }: { owner: string }) {
                                 game?.cover && all.findIndex((other) => other?.id === game.id) === index,
                             )
                             .slice(0, 3)
-                            .map((game) => game && <img key={game.id} src={game.cover} alt="" loading="lazy" />)}
+                            .map(
+                              (game) => game && <img key={game.id} src={game.cover} alt="" loading="lazy" />,
+                            )}
                         </div>
                         <button type="button" onClick={() => select(g.id)}>
                           {g.name} <IconChevronRight size={19} aria-hidden />
@@ -137,7 +142,7 @@ export function Groups({ owner }: { owner: string }) {
               )}
               {mine && selection && (
                 <Dialog title="Añadir juego" onCancel={() => setSelection(undefined)}>
-                  <Read query={choices}>
+                  <Read query={choices} shape="grid">
                     {(options) => (
                       <form
                         className={s.form}
@@ -155,7 +160,8 @@ export function Groups({ owner }: { owner: string }) {
                                       group_id: current.id,
                                       game_id: game,
                                       sort_order:
-                                        1 + Math.max(-1, ...current.items.map((item) => Number(item.sort_order))),
+                                        1 +
+                                        Math.max(-1, ...current.items.map((item) => Number(item.sort_order))),
                                     },
                                     { onConflict: 'group_id,game_id', ignoreDuplicates: true },
                                   )
@@ -195,10 +201,19 @@ export function Groups({ owner }: { owner: string }) {
                         aria-label={(current.ranked ? i + 1 + '. ' : '') + (game?.title || 'Ver juego')}
                       >
                         {game?.cover && (
-                          <img className={s.collectionGame} src={game.cover} loading="lazy" alt="" />
+                          <span className={s.collectionGame}>
+                            <img src={game.cover} loading="lazy" alt="" />
+                            <CoverMarks
+                              category={game.category}
+                              badge={badges?.get(game.id)}
+                              type={types?.get(game.id)}
+                            />
+                          </span>
                         )}
                         {current.ranked && i + 1 + '. '}
-                        <span data-cover-title={game?.cover ? '' : undefined}>{game?.title || 'Ver juego'}</span>
+                        <span data-cover-title={game?.cover ? '' : undefined}>
+                          {game?.title || 'Ver juego'}
+                        </span>
                       </Link>
                       {str(row.note) && <p>{str(row.note)}</p>}
                       {mine && (

@@ -1,3 +1,6 @@
+import { CoverMarks } from './CoverMarks'
+import { useCoverMarks } from './useCoverMarks'
+import { Skeleton } from '../../ui/Skeleton'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { Art, printedDate, Read, remaining, useCatalogTab, useClock, useRead } from './CatalogUI'
 import { loadBundle } from './homeRepository'
@@ -27,7 +30,7 @@ function LegacyItem({ title, cover, store }: { title: string; cover: string; sto
       <h1>{title || 'Juego sin título'}</h1>
       <Art className={s.legacyCover} src={cover} />
       {title && result.isPending ? (
-        <p role="status">Buscando la ficha…</p>
+        <Skeleton label="Buscando la ficha…" />
       ) : (
         <>
           <p>La tienda no incluyó el identificador de este juego.</p>
@@ -49,8 +52,9 @@ export function Bundle() {
   const tab = useCatalogTab()
   const query = useRead('bundle', [bundleId], (signal) => loadBundle(bundleId, signal))
   const now = useClock()
+  const { badges, types } = useCoverMarks()
   return (
-    <Read query={query}>
+    <Read query={query} shape="grid">
       {(bundle) => {
         if (!bundle)
           return (
@@ -106,7 +110,16 @@ export function Bundle() {
                       const cover = game?.cover || httpUrl(row.cover_url)
                       const content = (
                         <>
-                          <Art src={cover} className={s.cover} />
+                          <span className={s.frame}>
+                            <Art src={cover} className={s.cover} />
+                            {game && (
+                              <CoverMarks
+                                category={game.category}
+                                badge={badges?.get(game.id)}
+                                type={types?.get(game.id)}
+                              />
+                            )}
+                          </span>
                           <strong data-cover-title={cover ? '' : undefined}>{title}</strong>
                         </>
                       )

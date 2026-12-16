@@ -53,7 +53,7 @@ export function Shelf({ owner }: { owner: string }) {
         </Button>
         {mine && <Button onClick={() => setDialog('add')}>Añadir juegos a la estantería</Button>}
       </div>
-      <Read query={boxes}>
+      <Read query={boxes} shape="strip">
         {(list) =>
           list.length ? (
             <div className={s.shelf}>
@@ -147,7 +147,7 @@ export function Shelf({ owner }: { owner: string }) {
             }}
           >
             {dialog === 'add' ? (
-              <Read query={games}>
+              <Read query={games} shape="grid">
                 {(list) => (
                   <LibraryPicker
                     rows={list.filter((row) => Number(row.game_id) > 0)}

@@ -1,3 +1,5 @@
+import { ProfileSkeleton } from '../library/ProfileSkeleton'
+import { Bone, Skeleton } from '../../ui/Skeleton'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAccount } from '../account/AccountLayout'
@@ -13,7 +15,7 @@ import { filterOptions } from './filterOptions'
 import { bundleGame, gameId, httpUrl, localizedUrl, object, parseGame, statusLabels, str } from './model'
 import { loadBundle } from './homeRepository'
 import { lazy, Suspense } from 'react'
-import { localDay } from '../library/reviewModel'
+import { localDay, reviewStatus } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
 const ReviewEditor = lazy(async () => ({ default: (await import('../library/ReviewEditor')).ReviewEditor }))
 const PublicProfile = lazy(async () => ({ default: (await import('../library/Profile')).Profile }))
@@ -76,7 +78,12 @@ function Media({ game }: { game: Game }) {
           title={game.title + ' · ' + (active + 1) + ' / ' + gallery.length}
           onCancel={() => setActive(undefined)}
         >
-          <Art src={gallery[active] ?? ''} alt={'Imagen ' + (active + 1)} className={s.expanded} lazy={false} />
+          <Art
+            src={gallery[active] ?? ''}
+            alt={'Imagen ' + (active + 1)}
+            className={s.expanded}
+            lazy={false}
+          />
           <div className={s.row}>
             <Button variant="outline" disabled={!active} onClick={() => setActive(active - 1)}>
               Anterior
@@ -153,7 +160,7 @@ function Related({ game }: { game: Game }) {
     <section className={s.section}>
       <h2>Juegos relacionados</h2>
       {game.id > 0 ? (
-        <Read query={query}>
+        <Read query={query} shape="grid">
           {(list) =>
             list.length ? (
               [
@@ -244,35 +251,52 @@ function Community({ game }: { game: Game }) {
       {game.id > 0 && (
         <section className={s.section}>
           <h2>Comunidad Stash</h2>
-          <Read query={stash}>{(list) => <Reviews list={list} />}</Read>
+          <Read query={stash} shape="feed">
+            {(list) => <Reviews list={list} />}
+          </Read>
         </section>
       )}
     </div>
   )
 }
-function OwnReviews({ game }: { game: Game }) {
-  const owner = useAccount().user?.id
-  const tab = useCatalogTab()
-  const own = useRead(
-    'own-reviews',
-    [game.id, owner],
-    (signal) => ownReviews(game.id, owner!, signal),
-    Boolean(owner),
+function ReviewPreview() {
+  return (
+    <div className={d.mine} aria-hidden>
+      <Bone width="60%" height="1.1rem" />
+      <Bone width="85%" height=".85rem" />
+      <Bone height="1rem" />
+    </div>
   )
-
-  if (!owner || !own.data?.length) return null
+}
+function PeoplePreview() {
+  return (
+    <div aria-hidden>
+      {[1, 2].map((n) => (
+        <div key={n} className={d.previewPerson}>
+          <Bone width="2.4rem" height="2.4rem" round />
+          <div>
+            <Bone width="50%" height=".9rem" />
+            <Bone width="82%" height=".75rem" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+function OwnReviews({ list }: { list: Row[] }) {
+  const tab = useCatalogTab()
+  if (!list.length) return null
   return (
     <section className={d.owners}>
       <h2>
         <IconStarFilled size={17} aria-hidden /> Mis reseñas
       </h2>
       <ul>
-        {own.data.map((row) => {
+        {list.map((row) => {
           const content = (
             <>
               <strong>
-                {row.completion_type === '100_percent' ? 'Platino' : statusLabels[str(row.status)] || 'Partida'}{' '}
-                {row.rating != null && ' · ' + String(row.rating) + '/10'}
+                {reviewStatus(row) || 'Partida'} {row.rating != null && ' · ' + String(row.rating) + '/10'}
               </strong>
               <small>
                 {[str(row.platform), printedDate(localDay(str(row.created_at)))].filter(Boolean).join(' · ')}
@@ -311,7 +335,7 @@ function Owners({ game }: { game: Game }) {
       <h2>
         <IconUsers size={19} aria-hidden /> Quién lo tiene
       </h2>
-      <Read query={friends}>
+      <Read query={friends} pending={<PeoplePreview />}>
         {(list) =>
           list.length ? (
             <ul>
@@ -395,7 +419,12 @@ function Backdrop({ game }: { game: Game }) {
     </div>
   )
 }
-function Sheet({ game }: { game: Game }) {
+function useOwnReviews(id: number, owner?: string) {
+  return useRead('own-reviews', [id, owner], (signal) => ownReviews(id, owner!, signal), Boolean(owner))
+}
+function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews> }) {
+  const owner = useAccount().user?.id
+
   const [params] = useSearchParams()
   const tab = useCatalogTab()
   const selected = params.get('vista') ?? ''
@@ -419,12 +448,24 @@ function Sheet({ game }: { game: Game }) {
           <Art src={game.cover} lazy={false} />
         </Link>
         <div className={d.actions}>
-          <Suspense fallback={null}>
-            <ReviewEditor game={game} />
+          <Suspense fallback={<Skeleton shape="button" />}>
+            <ReviewEditor game={game} latest={own.data?.[0]} />
           </Suspense>
         </div>
         <div className={d.extras}>
-          <OwnReviews game={game} />
+          {owner && (
+            <Read
+              query={own}
+              pending={
+                <div className={d.owners}>
+                  <Bone width="72%" height="1.25rem" />
+                  <ReviewPreview />
+                </div>
+              }
+            >
+              {(list) => <OwnReviews list={list} />}
+            </Read>
+          )}
           <Owners game={game} />
         </div>
       </aside>
@@ -483,6 +524,7 @@ function Sheet({ game }: { game: Game }) {
 function LoadGame({ id }: { id: number }) {
   const owner = useAccount().user?.id
   const [params] = useSearchParams()
+  const own = useOwnReviews(id, owner)
   const bundleId = params.get('bundle')
   const stored = useRead('game-record', [id], (signal) => catalogRow(id, signal))
   const bundle = useRead(
@@ -511,8 +553,60 @@ function LoadGame({ id }: { id: number }) {
     (signal) => backfill(enriched!, stored.data!, signal),
     Boolean(owner && enriched && stored.data),
   )
-  if (stored.isPending || (id > 0 && remote.isPending) || (id < 0 && bundleId && !stored.data && bundle.isPending))
-    return <p role="status">Cargando ficha…</p>
+  if (
+    stored.isPending ||
+    (id > 0 && remote.isPending) ||
+    (id < 0 && bundleId && !stored.data && bundle.isPending)
+  )
+    return (
+      <div className={s.stack}>
+        <div className={d.sheet} data-bleed data-skeleton="detail" role="status" aria-busy="true">
+          <span className="srOnly">Cargando ficha…</span>
+          <div className={d.scenery} />
+          <div className={d.side}>
+            <div className={d.cover} data-poster>
+              <Bone />
+            </div>
+            <div className={d.actions}>
+              <Bone height="44px" />
+            </div>
+            {owner && (
+              <div className={d.extras}>
+                {(own.isPending || !!own.data?.length) && (
+                  <div className={d.owners}>
+                    <Bone width="72%" height="1.25rem" />
+                    {Array.from({ length: Math.min(3, own.data?.length ?? 1) }, (_, i) => (
+                      <ReviewPreview key={i} />
+                    ))}
+                  </div>
+                )}
+                <div className={d.owners}>
+                  <Bone width="86%" height="1.25rem" />
+                  <PeoplePreview />
+                </div>
+              </div>
+            )}
+          </div>
+          <div className={d.head}>
+            <Bone width="6rem" height="2.15rem" />
+            <Bone width="65%" />
+            <Bone width="48%" />
+            <Bone width="75%" />
+          </div>
+          <div className={d.panels}>
+            <Bone width="min(100%, 30rem)" height="3rem" />
+            <div className={s.info}>
+              {[1, 2, 3, 4].map((n) => (
+                <section key={n} className={s.section}>
+                  <Bone width="43%" height="1.2rem" />
+                  <Bone width="64%" height="2.1rem" />
+                </section>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
   const game =
     stored.data || remote.data
       ? parseGame({
@@ -541,7 +635,7 @@ function LoadGame({ id }: { id: number }) {
         </div>
       )}
       {game ? (
-        <Sheet game={game} />
+        <Sheet game={game} own={own} />
       ) : (
         <div>
           <h1>{failed ? 'Ficha pendiente de cargar' : 'Juego no disponible'}</h1>
@@ -555,7 +649,7 @@ export function Detail() {
   const { id } = useParams()
   if (id && uuid.test(id))
     return (
-      <Suspense fallback={<p role="status">Cargando perfil…</p>}>
+      <Suspense fallback={<ProfileSkeleton mine={false} />}>
         <PublicProfile key={id} target={id} />
       </Suspense>
     )

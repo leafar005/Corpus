@@ -3,6 +3,7 @@ import {
   reviewPayload,
   statuses,
   statusOf,
+  reviewStatus,
   journalDate,
   completionByGame,
 } from '../../src/features/library/reviewModel'
@@ -35,6 +36,12 @@ const input = {
 }
 const now = new Date('2025-03-08T12:00:00Z')
 describe('Partidas y biblioteca', () => {
+  it('solo muestra un subestado si corresponde al estado de la partida', () => {
+    expect(reviewStatus({ status: 'playing', completion_type: 'on_hold' })).toBe('En pausa')
+    expect(reviewStatus({ status: 'beaten', completion_type: '100_percent' })).toBe('Platino')
+    expect(reviewStatus({ status: 'playing', completion_type: '100_percent' })).toBe('Jugando')
+    expect(reviewStatus({ status: 'wishlist', completion_type: 'on_hold' })).toBe('Wishlist')
+  })
   it('normaliza los estados de Flutter y respeta sus campos', () => {
     expect(
       ['quiero', 'backlog', 'in progress', 'finished', 'platino', 'dropped', 'paused'].map(statusOf),

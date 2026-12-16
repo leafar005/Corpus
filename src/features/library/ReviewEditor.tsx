@@ -1,3 +1,4 @@
+import { statusIcons } from '../catalog/CoverMarks'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -13,7 +14,7 @@ import { StartReview, StatePicker, Ratings, Photos } from './ReviewFields'
 import r from './review.module.css'
 import { IconPencil, IconPlus, IconCalendar } from '@tabler/icons-react'
 import { platforms } from './platforms'
-import { completionTypes, statusOf, localDay, dateLimit, reviewStatus } from './reviewModel'
+import { completionTypes, displayStatus, statusOf, localDay, dateLimit, reviewStatus } from './reviewModel'
 import type { Status } from './reviewModel'
 import s from './library.module.css'
 
@@ -38,7 +39,7 @@ function Companions({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <Read query={people}>
+      <Read query={people} shape="lines">
         {(list) => {
           if (!list.length) return <p>No hay amistades disponibles.</p>
           const picked = list.filter((f) => partners.includes(f.id))
@@ -56,7 +57,9 @@ function Companions({
                     checked={partners.includes(friend.id)}
                     onChange={(e) =>
                       setPartners(
-                        e.target.checked ? [...partners, friend.id] : partners.filter((id) => id !== friend.id),
+                        e.target.checked
+                          ? [...partners, friend.id]
+                          : partners.filter((id) => id !== friend.id),
                       )
                     }
                   />{' '}
@@ -106,7 +109,9 @@ export function Form({
     ),
   ]
   const [replay, setReplay] = useState(Boolean(previous?.is_replay))
-  const [images, setImages] = useState<string[]>(Array.isArray(previous?.image_urls) ? previous.image_urls : [])
+  const [images, setImages] = useState<string[]>(
+    Array.isArray(previous?.image_urls) ? previous.image_urls : [],
+  )
   const [files, setFiles] = useState<File[]>([])
   const [scores, setScores] = useState<Row>({ ...previous })
   const [partners, setPartners] = useState<string[]>(
@@ -304,8 +309,20 @@ export function Form({
   )
 }
 
-function Manage({ game, owner, close, start }: { game: Game; owner: string; close: () => void; start?: string }) {
-  const query = useRead('library-game-reviews', [owner, game.id], (signal) => gameReviews(owner, game.id, signal))
+function Manage({
+  game,
+  owner,
+  close,
+  start,
+}: {
+  game: Game
+  owner: string
+  close: () => void
+  start?: string
+}) {
+  const query = useRead('library-game-reviews', [owner, game.id], (signal) =>
+    gameReviews(owner, game.id, signal),
+  )
   // Puede haber una entrada importada sin ninguna reseña.
   const entry = useRead(
     'library-entry',
@@ -351,7 +368,10 @@ function Manage({ game, owner, close, start }: { game: Game; owner: string; clos
             variant="danger"
             disabled={action.busy}
             onClick={() =>
-              void action.run(() => removeReview(owner, game.id, deleting === 'all' ? undefined : deleting), close)
+              void action.run(
+                () => removeReview(owner, game.id, deleting === 'all' ? undefined : deleting),
+                close,
+              )
             }
           >
             Confirmar eliminación
@@ -409,7 +429,7 @@ function Manage({ game, owner, close, start }: { game: Game; owner: string; clos
     </Read>
   )
 }
-export function ReviewEditor({ game }: { game: Game }) {
+export function ReviewEditor({ game, latest }: { game: Game; latest?: Row }) {
   const { user } = useAccount()
   const [params, update] = useSearchParams()
   const start = params.get('editar') ?? undefined
@@ -424,10 +444,20 @@ export function ReviewEditor({ game }: { game: Game }) {
   }
   if (!user) return <Link to="/cuenta/entrar">Iniciar sesión para registrar el juego</Link>
   if (game.id < 0) return null
+  const code = displayStatus(latest?.status, latest?.completion_type)
+  const StatusIcon = code ? statusIcons[code] : IconPencil
+  const label = latest ? reviewStatus(latest) : ''
   return (
     <div>
-      <Button onClick={() => setOpen(true)}>
-        <IconPencil size={18} aria-hidden /> Registrar o editar partida
+      <Button
+        onClick={() => setOpen(true)}
+        className={r.manage}
+        data-state={code}
+        title="Registrar o editar partida"
+        aria-label={label ? label + ' · Registrar o editar partida' : undefined}
+      >
+        <StatusIcon size={18} aria-hidden /> {label || 'Registrar o editar partida'}
+        {label && <IconPencil size={16} aria-hidden />}
       </Button>
       {(open || start) && (
         <Dialog title={game.title + ' · Mi biblioteca'} onCancel={close}>

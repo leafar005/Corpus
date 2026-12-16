@@ -43,7 +43,7 @@
   color: var(--ink);
   background-color: var(--bg);
 }
-:root[data-theme="dark"] {
+:root[data-theme="dark"], :root[data-theme="black"] {
   color-scheme: dark;
   --bg: #1c1c20; --surface: #2a2a2f; --ink: #faf9fc; --muted: #c1c0c8; --edge: #ffffff19;
   --tint: color-mix(in srgb, var(--seed) 21%, var(--surface));
@@ -56,6 +56,9 @@
     --tint: color-mix(in srgb, var(--seed) 21%, var(--surface));
     --error: #ff8290; --accent-ink: color-mix(in srgb, var(--seed) 45%, white);
   }
+}
+:root[data-theme="black"] {
+  --bg: #000; --surface: #111113; --control: #202023; --edge: #ffffff20;
 }
 * { box-sizing: border-box }
 /* Avoid shifting the page when focus moves to the sticky app bar. */

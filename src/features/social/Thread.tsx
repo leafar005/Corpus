@@ -202,7 +202,7 @@ export function Thread({ owner, target }: { owner: string; target: Target }) {
   )
   return (
     <section className={s.panel + ' ' + s.thread}>
-      {postId ? <Read query={query}>{({ stats, items }) => body(items, stats)}</Read> : body([])}
+      {postId ? <Read query={query} shape="people">{({ stats, items }) => body(items, stats)}</Read> : body([])}
     </section>
   )
 }

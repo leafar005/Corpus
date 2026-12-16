@@ -80,3 +80,10 @@
 }
 .tabIcon { display: inline-flex; position: relative }
 .badge { position: absolute; top: -.5rem; left: 70%; font-size: .68rem; min-width: 1rem; text-align:center; border-radius:1rem; padding-inline:.2rem; background:#c52647; color:white; box-shadow:0 0 0 2px var(--surface) }
+.tabContent[data-settings="true"] { max-width: 48rem; padding-top: max(1rem,env(safe-area-inset-top)) }
+.back {
+  display: inline-flex; gap: .55rem; align-items: center; padding: .6rem 1rem .6rem .8rem;
+  min-height: 44px; margin-bottom: 1rem; border-radius: 99px; font-size: .94rem;
+  color: var(--ink); background: var(--control); text-decoration: none; font-weight: 600;
+}
+.back:hover { background: var(--tint) }

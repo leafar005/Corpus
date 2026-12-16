@@ -1,0 +1,117 @@
+.marks,
+.category {
+  position: absolute;
+  background: #19181df2;
+  color: #fff;
+  border: 1px solid #fff3;
+  border-radius: 99px;
+  line-height: 1.1;
+  font-family: system-ui, sans-serif;
+  letter-spacing: 0;
+}
+.marks {
+  right: 5%;
+  top: 4%;
+  display: grid;
+  justify-items: center;
+  font-size: 0.79rem;
+  font-weight: 750;
+}
+.marks > * {
+  display: grid;
+  place-items: center;
+  height: 1.68rem;
+  width: 1.68rem;
+  border-radius: 50%;
+}
+.marks b {
+  color: #18171c;
+  background: color-mix(in srgb, var(--seed) 11%, white);
+  font-weight: 750;
+}
+.marks > * + * {
+  height: 1.4rem;
+}
+.marks > * + :last-child {
+  margin-bottom: 0.14rem;
+}
+.marks [data-extra='on_hold'] {
+  color: #ffb042;
+}
+.marks [data-extra='endless'] {
+  color: #51d8c6;
+}
+.marks [data-extra='story'] {
+  color: color-mix(in srgb, var(--seed) 53%, white);
+}
+.marks [data-extra='story_extras'] {
+  color: #ce88ff;
+}
+.marks [data-extra='100_percent'] {
+  color: #ffd644;
+}
+.category {
+  left: 5%;
+  bottom: 4%;
+  max-width: 90%;
+  font-size: clamp(0.61rem, 1.4vw, 0.73rem);
+  font-weight: 650;
+  padding: 0.36em 0.58em;
+  color: #dedce6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+}
+.category:is([data-type='1'], [data-type='2'], [data-type='4']) {
+  color: #ee92ff;
+}
+.category:is([data-type='3'], [data-type='13']) {
+  color: #ffbb61;
+}
+.category[data-type='8'] {
+  color: #ffe568;
+}
+.category[data-type='9'] {
+  color: #64ffda;
+}
+.category[data-type='10'] {
+  color: #ff84ad;
+}
+.category[data-type='11'] {
+  color: #b2ff59;
+}
+.category[data-type='14'] {
+  color: #64ffff;
+}
+@media (max-width: 440px) {
+  .marks > * {
+    width: 1.55rem;
+    height: 1.55rem;
+  }
+  .marks > * + * {
+    height: 1.22rem;
+  }
+  .marks {
+    font-size: 0.73rem;
+  }
+}
+@media (max-width: 380px) {
+  .marks > * {
+    width: 1.34rem;
+    height: 1.34rem;
+  }
+  .marks > * + * {
+    height: 1.1rem;
+  }
+  .marks svg {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
+  .marks {
+    font-size: 0.68rem;
+  }
+  .category {
+    font-size: 0.58rem;
+  }
+}

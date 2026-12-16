@@ -8,7 +8,7 @@ const icon = 'public/icons/Icon-192.png'
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const closed = (page: Page) => expect(page.getByRole('dialog')).toHaveCount(0)
 async function manage(page: Page) {
-  await click(page, 'Registrar o editar partida')
+  await page.getByRole('button', { name: /Registrar o editar partida/ }).click()
 }
 async function accessible(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -98,7 +98,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
     await visitor.mouse.click(rect.x + 10, rect.y + rect.height / 2)
     await expect(visitor).toHaveURL(/\/resena\//)
     await expect(visitor.getByText('Texto editado')).toBeVisible()
-    await expect(visitor.getByRole('link', { name: 'Editar esta reseña' })).toHaveCount(0)
+    await expect(visitor.getByRole('link', { name: 'Editar reseña' })).toHaveCount(0)
     await expect(visitor.getByAltText('Foto de la reseña')).toBeVisible()
     await expect(visitor.getByRole('link', { name: 'Luis', exact: true })).toBeVisible()
   } finally {
@@ -219,6 +219,7 @@ test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ cont
   await page.getByRole('link', { name: /Nivel .*XP/ }).click()
   await expect(page).toHaveURL(/\/perfil\/logros$/)
   await expect(page.getByRole('heading', { name: 'Progresión y logros' })).toBeVisible()
+  await expect(page.locator('[data-saga="final_fantasy"] > svg')).toBeVisible()
   await page.getByRole('link', { name: 'Final Fantasy', exact: true }).click()
   await expect(page.getByText(/Desbloqueado 2024-06-02/)).toBeVisible()
   await expect(page.getByText('Progreso · 1 / 1')).toBeVisible()

@@ -167,6 +167,7 @@
   overflow-x: auto;
   gap: 0.6rem;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 0.35rem;
   padding: 0.35rem;
 }
 .story {
@@ -466,23 +467,6 @@
 .ring:hover {
   box-shadow: 0 0 0 3px var(--tint);
 }
-.viewer progress {
-  width: 100%;
-  height: 0.42rem;
-  accent-color: var(--seed);
-}
-.viewer > .row {
-  justify-content: space-between;
-}
-.viewer .post {
-  box-shadow: none;
-  background: var(--bg);
-  border: none;
-}
-dialog:has(.viewer) {
-  width: 34rem;
-  max-width: calc(100% - 1rem);
-}
 .comment .row time {
   margin-left: auto;
   font-size: 0.81rem;
@@ -702,5 +686,84 @@ dialog:has(.viewer) {
   .thread > .row > button {
     padding-inline: 0.4rem;
     font-size: 0.81rem;
+  }
+}
+.pendingStory {
+  height: 1.38rem;
+  display: grid;
+  place-items: center;
+}
+.strip[data-skeleton] {
+  overflow: clip;
+  scroll-snap-type: none;
+}
+.strip[data-skeleton] .story {
+  cursor: default;
+}
+:is([data-skeleton='feed'], [data-skeleton='post']) .post time {
+  margin-left: auto;
+}
+:is([data-skeleton='feed'], [data-skeleton='post']) .post .cover {
+  display: block;
+}
+:is([data-skeleton='feed'], [data-skeleton='post']) .post .reactions {
+  justify-content: space-between;
+}
+.reader {
+  width: min(100%, 55rem);
+  margin-inline: auto;
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.post[data-detail='true'],
+.post[data-detail='true'] .game,
+.post[data-detail='true'] .status,
+.panel.thread {
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.post[data-detail='true'] .game {
+  gap: clamp(0.8rem, 2vw, 1.5rem);
+}
+.post[data-detail='true'] .text {
+  font-size: 1.07rem;
+  line-height: 1.7;
+}
+.panel.thread {
+  border-top: 1px solid var(--edge);
+  padding-block: 1.2rem;
+}
+.thread .comment:not([data-linked='true']) {
+  background: none;
+  border-radius: 0;
+  border-top: 1px solid var(--edge);
+  padding-inline: 0;
+}
+.thread .comment[data-reply='true'] {
+  padding-inline-start: 0.85rem;
+}
+.strip[data-skeleton] .avatar {
+  background: transparent;
+}
+.pendingMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+@media (max-width: 360px) {
+  [data-skeleton] .post .row time {
+    width: 100%;
+    min-height: 1.15rem;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
   }
 }

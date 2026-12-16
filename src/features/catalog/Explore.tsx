@@ -1,3 +1,4 @@
+import { Skeleton } from '../../ui/Skeleton'
 import { Choices } from './FilterChoices'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -5,11 +6,9 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
 import { tabForPath } from '../../app/navigation'
-import { useAccount } from '../account/AccountLayout'
-import { Bundles, Read, useRead } from './CatalogUI'
+import { Bundles, Read } from './CatalogUI'
 import { GameGrid } from './GameGrid'
 import { catalogKey, igdb } from './api'
-import { userBadges } from './homeRepository'
 import { filterLabels, filterOptions } from './filterOptions'
 import { catalogFilters, filterKeys, listQuery, pageSize, sorts } from './queries'
 import type { Group, GroupKind } from './queries'
@@ -85,8 +84,6 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
   const group: Group | undefined = kind && Object.hasOwn(groupNames,kind) && id && id > 0 ? {kind:kind as GroupKind,id} : undefined
   const destination = selector ? tabForPath(params.get('pestana') ?? '/buscar') ?? '/buscar' : undefined
   const filters = catalogFilters(params, group)
-  const { user } = useAccount()
-  const badges = useRead('badges',[user?.id],signal=>userBadges(user!.id,signal), Boolean(user))
   const query = useInfiniteQuery({ queryKey: catalogKey('search',filters,group), initialPageParam:0,
     enabled: !kind || Boolean(group),
     queryFn: async ({ pageParam, signal }) => {
@@ -110,9 +107,10 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
     {selector && <Link to={destination + (gameId(params.get('origen')) ? '/' + gameId(params.get('origen')) : '')}>Cancelar selección</Link>}
     <SearchForm params={params} group={group} update={update} />
     {popular && <section className={s.section}><h2>Bundles activos</h2><Bundles offer={params.get('oferta')} /></section>}
-    <section className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query}>{data => {
+    <section className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query} shape="grid">{data => {
       const list = [...new Map(data.pages.flatMap(p=>p.list).map(g=>[g.id,g])).values()]
-      return <>{list.length ? <GameGrid list={list} badges={badges.data} onSelect={onSelect} /> : <p>No se encontraron juegos.</p>}
+      return <>{list.length ? <GameGrid list={list} onSelect={onSelect} /> : <p>No se encontraron juegos.</p>}
+        {query.isFetchingNextPage && <Skeleton shape="strip" />}
         {query.isFetchNextPageError && <p role="alert">No se pudo cargar la siguiente página.</p>}
         {query.hasNextPage && <div ref={more}><Button variant="outline" disabled={query.isFetchingNextPage} onClick={()=>void query.fetchNextPage({ cancelRefetch:false })}>
           {query.isFetchingNextPage ? 'Cargando…' : query.isFetchNextPageError ? 'Reintentar página' : 'Cargar más'}</Button></div>}</>

@@ -1,18 +1,13 @@
+import { desktopColumns } from '../../ui/gridColumns'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { windowOffset } from '../../ui/windowOffset'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { Link } from 'react-router'
 import { Art, useCatalogSettings, useCatalogTab } from './CatalogUI'
-import {
-  IconDeviceGamepad2,
-  IconHeartFilled,
-  IconPlayerPauseFilled,
-  IconX,
-  IconCheck,
-  IconTrophy,
-  IconBookmark,
-} from '@tabler/icons-react'
+import { useCoverMarks } from './useCoverMarks'
+import { CoverMarks, statusIcons } from './CoverMarks'
+import { statusOf } from '../library/reviewModel'
 import { statusLabels } from './model'
 import type { Game } from './model'
 import s from './catalog.module.css'
@@ -20,42 +15,34 @@ import s from './catalog.module.css'
 type Props = {
   list: Game[]
   badges?: Map<number, { status: string; rating?: number }>
+  types?: Map<number, string>
   onSelect?: (game: Game) => void
   caption?: (game: Game) => ReactNode
-}
-const states = {
-  Jugando: IconDeviceGamepad2,
-  Wishlist: IconHeartFilled,
-  'En pausa': IconPlayerPauseFilled,
-  Abandonado: IconX,
-  Terminado: IconCheck,
-  Platino: IconTrophy,
-  'Por jugar': IconBookmark,
 }
 // Scrolling changes the visible rows, but most cards stay in the same row.
 const GameCard = memo(function GameCard({
   game,
   tab,
   badges,
+  types,
   caption,
   onSelect,
 }: Omit<Props, 'list'> & { game: Game; tab: string }) {
   const badge = badges?.get(game.id)
   const status = badge && (statusLabels[badge.status] || badge.status)
-  const State = status && Object.hasOwn(states, status) ? states[status as keyof typeof states] : undefined
+  const type = types?.get(game.id)
+  // Use the status as the empty cover itself, without drawing a second gamepad.
+  const placeholder = !game.cover && !badge?.rating && (!type || type === 'none') && statusOf(badge?.status)
   const contents = (
     <>
       <span className={s.frame}>
-        <Art src={game.cover} className={s.cover} placeholder={State} />
-        {game.cover && State && (
-          <span className={s.state} title={status} aria-hidden>
-            <State size={16} stroke={2.2} />
-          </span>
-        )}
-        {badge?.rating != null && badge.rating > 0 && (
-          <span className={s.rating} aria-hidden>
-            {badge.rating}
-          </span>
+        <Art
+          src={game.cover}
+          className={s.cover}
+          placeholder={placeholder ? statusIcons[placeholder] : undefined}
+        />
+        {(!placeholder || !!game.category) && (
+          <CoverMarks category={game.category} badge={placeholder ? undefined : badge} type={type} />
         )}
       </span>
       <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
@@ -89,7 +76,8 @@ const GameCard = memo(function GameCard({
   )
 })
 
-export function GameGrid({ list, badges, onSelect, caption }: Props) {
+export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
+  const personal = useCoverMarks(!badges)
   const tab = useCatalogTab()
   const mobile = useCatalogSettings().mobile_grid_columns
   const root = useRef<HTMLDivElement>(null)
@@ -100,7 +88,9 @@ export function GameGrid({ list, badges, onSelect, caption }: Props) {
     const measure = () => {
       const bounds = el.getBoundingClientRect()
       const top = Math.round(window.scrollY + bounds.top)
-      setGeometry((old) => (old.width === bounds.width && old.top === top ? old : { width: bounds.width, top }))
+      setGeometry((old) =>
+        old.width === bounds.width && old.top === top ? old : { width: bounds.width, top },
+      )
     }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
@@ -108,7 +98,7 @@ export function GameGrid({ list, badges, onSelect, caption }: Props) {
     measure()
     return () => observer.disconnect()
   }, [])
-  const columns = geometry.width >= 700 ? Math.max(4, Math.floor(geometry.width / 155)) : mobile
+  const columns = desktopColumns(geometry.width) ?? mobile
   const virtual = list.length >= 35
   const windowRows = useWindowVirtualizer({
     observeElementOffset: windowOffset,
@@ -124,7 +114,15 @@ export function GameGrid({ list, badges, onSelect, caption }: Props) {
       row.end <= (instance.scrollOffset ?? 0) && instance.scrollDirection !== 'backward'
   }, [windowRows])
   const card = (game: Game) => (
-    <GameCard key={game.id} game={game} tab={tab} badges={badges} caption={caption} onSelect={onSelect} />
+    <GameCard
+      key={game.id}
+      game={game}
+      tab={tab}
+      badges={badges ?? personal.badges}
+      types={types ?? personal.types}
+      caption={caption}
+      onSelect={onSelect}
+    />
   )
   return (
     <div ref={root} style={{ '--grid-count': columns } as CSSProperties}>

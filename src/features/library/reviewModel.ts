@@ -59,8 +59,15 @@ function checkDate(value: string, min: string, max: string) {
   )
     throw new Error('Fecha fuera de rango.')
 }
+export function displayStatus(status: unknown, completion: unknown): Status | undefined {
+  const code = statusOf(status)
+  if (code === 'beaten' && completion === '100_percent') return 'completed'
+  if (code === 'playing' && completion === 'on_hold') return 'on_hold'
+  return code
+}
 export function reviewStatus(row: Row) {
-  return row.completion_type === '100_percent' ? 'Platino' : statusLabels[str(row.status)]
+  const code = displayStatus(row.status, row.completion_type)
+  return code && statusLabels[code]
 }
 // Coincide con COALESCE(played_until, created_at) de la biblioteca.
 // En caso de empate se respeta el orden de la consulta, incluso si el tipo está vacío.

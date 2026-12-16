@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Link, Outlet, useLocation, useOutletContext } from 'react-router'
-import { IconUsers, IconDeviceGamepad2, IconHome, IconCompass, IconUser } from '@tabler/icons-react'
-import { corpusTabs, tabForPath } from './navigation'
+import { IconArrowLeft, IconUsers, IconDeviceGamepad2, IconHome, IconCompass, IconUser } from '@tabler/icons-react'
+import { corpusTabs, inSettings, tabForPath } from './navigation'
 import type { useAccount } from '../features/account/AccountLayout'
 import type { TabPath } from './navigation'
 import { useCounts } from '../features/social/sync'
@@ -21,6 +21,8 @@ export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
   const { activity, notices, requests } = useCounts(account.user?.id)
   const floating = account.preferences.record?.values.floating_mobile_nav ?? true
   const { pathname, search, hash } = useLocation()
+  const settings = inSettings(pathname)
+  const rootSettings = /^\/ajustes\/?$/.test(pathname) && !new URLSearchParams(search).has('seccion')
   const active = tabForPath(pathname)
   const lastLocation = useRef(new Map<TabPath, string>())
   useLayoutEffect(() => {
@@ -59,7 +61,13 @@ export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
             })}
         </nav>
       </AppBar>
-      <div className={styles.tabContent}>
+      <div className={styles.tabContent} data-settings={settings}>
+        {settings && (
+          <Link className={styles.back} to={rootSettings ? '/perfil' : '/ajustes'}>
+            <IconArrowLeft size={20} aria-hidden />
+            {rootSettings ? 'Volver al perfil' : 'Volver a ajustes'}
+          </Link>
+        )}
         <Outlet context={account} />
       </div>
     </>

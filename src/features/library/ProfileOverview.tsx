@@ -1,3 +1,4 @@
+import { CoverMarks } from '../catalog/CoverMarks'
 import { Link } from 'react-router'
 import {
   IconCheck,
@@ -6,7 +7,6 @@ import {
   IconBookmarkFilled,
   IconHeartFilled,
   IconArrowRight,
-  IconStarFilled,
 } from '@tabler/icons-react'
 import { Art, useCatalogTab } from '../catalog/CatalogUI'
 import { PlatformLogo } from '../catalog/FilterChoices'
@@ -127,14 +127,11 @@ export function ProfileRows({ list, entries }: { list: Row[]; entries: Row[] }) 
             <div className={p.strip}>
               {items.slice(0, 15).map(({ game, row }) => (
                 <Link key={game.id} to={tab + '/' + game.id} title={game.title}>
-                  <Art src={game.cover} />
+                  <span className={p.frame}>
+                    <Art src={game.cover} />
+                    <CoverMarks category={game.category} type={completion.get(game.id)} badge={{ status: String(row.status), rating: number(row.rating) }} />
+                  </span>
                   <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
-                  {!!number(row.rating) && (
-                    <small>
-                      <IconStarFilled size={12} aria-hidden />
-                      {number(row.rating)}
-                    </small>
-                  )}
                 </Link>
               ))}
             </div>

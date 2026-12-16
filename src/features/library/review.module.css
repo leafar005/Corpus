@@ -381,3 +381,28 @@ dialog:has(.manage) {
   top: 0;
   z-index: 1;
 }
+.manage[data-state] {
+  gap: 0.6rem;
+  font-weight: 700;
+}
+.manage[data-state='playing'] {
+  background: #2364c9;
+}
+.manage[data-state='to_play'] {
+  background: #197247;
+}
+.manage[data-state='abandoned'] {
+  background: #b2263e;
+}
+.manage[data-state='beaten'] {
+  background: #e8c456;
+  color: #242012;
+}
+.manage[data-state='completed'] {
+  background: #ffcd42;
+  color: #282003;
+}
+.manage[data-state='on_hold'] {
+  background: #ffb456;
+  color: #2a1c0c;
+}

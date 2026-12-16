@@ -5,8 +5,8 @@ export function canViewDesign(email?: string) {
 }
 
 // The remote settings table has no field for this display preference.
-export function useCoverTitles(owner: string) {
-  const key = 'corpus.coverTitles.' + owner
+export function useLocalToggle(owner: string, setting: 'coverTitles' | 'pureBlack') {
+  const key = 'corpus.' + setting + '.' + owner
   const [visible, setVisible] = useState(() => {
     try {
       return localStorage.getItem(key) === '1'
@@ -15,17 +15,14 @@ export function useCoverTitles(owner: string) {
     }
   })
   useLayoutEffect(() => {
-    const root = document.documentElement
-    root.dataset.coverTitles = String(visible)
     const sync = (e: StorageEvent) => {
       if (e.key === key) setVisible(e.newValue === '1')
     }
     window.addEventListener('storage', sync)
     return () => {
-      delete root.dataset.coverTitles
       window.removeEventListener('storage', sync)
     }
-  }, [visible, key])
+  }, [key])
   function toggle(value: boolean) {
     setVisible(value)
     try {

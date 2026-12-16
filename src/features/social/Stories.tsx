@@ -1,3 +1,4 @@
+import { StorySkeleton } from './FeedSkeleton'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -9,7 +10,7 @@ import { httpUrl } from '../catalog/model'
 import { friends } from '../library/data'
 import { stories, viewSlide } from './activity'
 import { nameOf, type Post } from './model'
-import { PostCard } from './PostCard'
+import { StorySlide } from './StorySlide'
 import s from './social.module.css'
 
 function Viewer({
@@ -50,36 +51,24 @@ function Viewer({
         setFailed(true)
       })
   }, [client, owner, slide, hidden, seen])
-  const last = index === slides.length - 1
-  useEffect(() => {
-    if (paused || hidden) return
-    const timer = setTimeout(() => {
-      if (last) close()
-      else setIndex(index + 1)
-    }, 10000)
-    return () => clearTimeout(timer)
-  }, [index, last, paused, hidden, close])
+  const group = slides.filter((item) => item.items[0]?.user_id === slide.items[0]?.user_id)
+  const position = group.indexOf(slide)
   return (
-    <Dialog title={'Historia ' + (index + 1) + ' de ' + slides.length} onCancel={close}>
-      <div className={s.stack + ' ' + s.viewer}>
-        <progress aria-label="Historias" max={slides.length} value={index + 1} />
-        <div className={s.row}>
-          <Button variant="ghost" onClick={() => setPaused(!paused)}>
-            {paused ? 'Reanudar' : 'Pausar'}
-          </Button>
-          <Button variant="ghost" onClick={close}>
-            Cerrar
-          </Button>
-        </div>
-        <PostCard key={slide.id} post={slide} owner={owner} />
-        {failed && <p role="alert">No se pudo guardar una vista.</p>}
-        <div className={s.row}>
-          <Button variant="outline" disabled={!index} onClick={() => setIndex(index - 1)}>
-            Anterior
-          </Button>
-          <Button onClick={() => (last ? close() : setIndex(index + 1))}>{last ? 'Terminar' : 'Siguiente'}</Button>
-        </div>
-      </div>
+    <Dialog title={'Historia ' + (position + 1) + ' de ' + group.length} onCancel={close}>
+      <StorySlide
+        key={slide.id}
+        post={slide}
+        owner={owner}
+        position={position}
+        total={group.length}
+        hidden={hidden}
+        failed={failed}
+        paused={paused}
+        toggle={() => setPaused(!paused)}
+        previous={index > 0 ? () => setIndex(index - 1) : undefined}
+        next={index < slides.length - 1 ? () => setIndex(index + 1) : undefined}
+        close={close}
+      />
     </Dialog>
   )
 }
@@ -131,7 +120,9 @@ export function StoryAvatar({
         ) : (
           <Dialog title={'Historia de ' + name} onCancel={close}>
             <div className={s.stack}>
-              <Read query={query}>{() => <p>Sin historias en los últimos 7 días.</p>}</Read>
+              <Read query={query} shape="stories">
+                {() => <p>Sin historias en los últimos 7 días.</p>}
+              </Read>
               {owner !== target && (
                 <Link to={'/actividad/' + target} onClick={close}>
                   Ver perfil
@@ -151,7 +142,7 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
   const [viewer, setViewer] = useState<{ order: string[]; start: number }>()
   const close = useCallback(() => setViewer(undefined), [])
   return (
-    <Read query={query}>
+    <Read query={query} pending={<StorySkeleton />}>
       {({ posts, viewed }) => {
         const ordered = people
           .map((person) => {
@@ -219,7 +210,15 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
 export function Stories({ owner }: { owner: string }) {
   const people = useRead('friend-list', [owner], (signal) => friends(owner, signal))
   return (
-    <Read query={people}>
+    <Read
+      query={people}
+      pending={
+        <section className={s.stack}>
+          <h2>Historias</h2>
+          <StorySkeleton />
+        </section>
+      }
+    >
       {(list) =>
         list.length ? (
           <section className={s.stack}>

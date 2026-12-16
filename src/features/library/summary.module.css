@@ -90,3 +90,9 @@
     font-size: 1.28rem;
   }
 }
+.data[data-detail='true'] span {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  margin-right: 0.45rem;
+}

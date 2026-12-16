@@ -19,3 +19,6 @@ export function bundleDestination(pathname: string) {
   const suffix = pathname.slice('/bundles'.length).replace(/^\/+|\/+$/g, '')
   return suffix ? '/buscar/bundle/' + suffix : '/buscar'
 }
+export function inSettings(pathname: string) {
+  return pathname === '/informacion' || /^\/ajustes(?:\/|$)/.test(pathname)
+}

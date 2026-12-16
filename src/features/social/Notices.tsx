@@ -101,7 +101,7 @@ export function Inbox() {
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
-      <Read query={query}>
+      <Read query={query} shape="people">
         {(data) => {
           const list = [...new Map(data.pages.flatMap((p) => p.items).map((item) => [item.id, item])).values()]
           return (

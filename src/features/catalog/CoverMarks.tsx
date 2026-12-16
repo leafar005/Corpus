@@ -1,0 +1,76 @@
+import {
+  IconBookmarkFilled,
+  IconClock,
+  IconDeviceGamepad2,
+  IconX,
+  IconCircleCheck,
+  IconTrophyFilled,
+  IconBook,
+  IconPuzzleFilled,
+  IconInfinity,
+  IconPlayerPauseFilled,
+} from '@tabler/icons-react'
+import { completionTypes, statusOf } from '../library/reviewModel'
+import { filterOptions } from './filterOptions'
+import { statusLabels } from './model'
+import s from './marks.module.css'
+
+export const statusIcons = {
+  playing: IconDeviceGamepad2,
+  wishlist: IconBookmarkFilled,
+  to_play: IconClock,
+  abandoned: IconX,
+  beaten: IconCircleCheck,
+  completed: IconTrophyFilled,
+  on_hold: IconPlayerPauseFilled,
+}
+const subIcons = {
+  story: IconBook,
+  story_extras: IconPuzzleFilled,
+  endless: IconInfinity,
+  on_hold: IconPlayerPauseFilled,
+  '100_percent': IconTrophyFilled,
+}
+export type Badge = { status: string; rating?: number }
+export function CoverMarks({ category, badge, type }: { category?: number; badge?: Badge; type?: string }) {
+  const code = statusOf(badge?.status)
+  const rating = badge?.rating
+  const State = code && !['beaten', 'completed', 'on_hold'].includes(code) ? statusIcons[code] : undefined
+  const sub =
+    code === 'completed'
+      ? '100_percent'
+      : code === 'on_hold'
+        ? 'on_hold'
+        : code === 'playing' && ['on_hold', 'endless'].includes(type ?? '')
+          ? type
+          : code === 'beaten' && ['story', 'story_extras', '100_percent'].includes(type ?? '')
+            ? type
+            : undefined
+  const Extra = sub && subIcons[sub as keyof typeof subIcons]
+  const label = category && filterOptions.game_type.find(([n]) => n === category)?.[1]
+  const score = rating && rating > 0 ? Number(rating.toFixed(1)) : undefined
+  return (
+    <>
+      {Boolean(label) && (
+        <span className={s.category} data-type={category} aria-hidden>
+          {label}
+        </span>
+      )}
+      {(score || State || Extra) && (
+        <span className={s.marks} aria-hidden>
+          {score && <b title={score + '/10'}>{score}</b>}
+          {State && code && (
+            <span title={statusLabels[code]}>
+              <State size={15} stroke={2.25} />
+            </span>
+          )}
+          {Extra && sub && (
+            <span data-extra={sub} title={completionTypes[sub]}>
+              <Extra size={16} stroke={2.4} />
+            </span>
+          )}
+        </span>
+      )}
+    </>
+  )
+}

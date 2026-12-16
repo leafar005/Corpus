@@ -1,3 +1,4 @@
+import { Bone } from '../../ui/Skeleton'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { IconChevronRight, IconCompass, IconEdit, IconLogin } from '@tabler/icons-react'
@@ -41,6 +42,11 @@ function Showcase({ library }: { library?: Playing }) {
     document.addEventListener('visibilitychange', update)
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
+  useEffect(() => {
+    if (library || paused || hidden || focused || count < 2) return
+    const timer = setInterval(() => setIndex((i) => (i + 1) % count), 10000)
+    return () => clearInterval(timer)
+  }, [library, paused, hidden, focused, count])
   const move = (delta: number) => setIndex((position + delta + count) % count)
   function navigate(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'ArrowRight') move(1)
@@ -56,7 +62,7 @@ function Showcase({ library }: { library?: Playing }) {
     >
       <Scene image={image} />
       {next && <img className={s.preload} src={next} alt="" fetchPriority="low" />}
-      {count > 1 && (
+      {library && count > 1 && (
         <>
           <div
             className={s.progress}
@@ -171,7 +177,9 @@ function Scene({ image }: { image?: string }) {
   const source = image && failed !== image ? image : undefined
   return (
     <>
-      {source && shown && shown !== source && <img src={shown} key={shown} alt="" className={s.scene} data-prev />}
+      {source && shown && shown !== source && (
+        <img src={shown} key={shown} alt="" className={s.scene} data-prev />
+      )}
       {source && (
         <img
           key={source}
@@ -201,9 +209,28 @@ export function Hero({ owner }: { owner?: string }) {
   if (!owner) return <Showcase />
   if (query.isPending)
     return (
-      <section className={s.hero}>
-        <div className={s.inner} role="status">
-          Cargando tus juegos…
+      <section className={s.hero} data-skeleton="hero" role="status" aria-busy="true">
+        <span className="srOnly">Cargando tus juegos…</span>
+        <div className={s.progress} aria-hidden />
+        <div className={s.inner} aria-hidden>
+          <div className={s.lead}>
+            <div className={s.welcome}>
+              <Bone width="70%" height="1.15em" />
+            </div>
+            <div className={s.now}>
+              <Bone width="9.5rem" height="1.5em" />
+            </div>
+            <div className={s.name}>
+              <Bone width="92%" height="1.12em" />
+            </div>
+            <div className={s.actions}>
+              <Bone width="10rem" height="46px" />
+              <Bone width="7rem" height="46px" />
+            </div>
+          </div>
+          <div className={s.poster} data-poster>
+            <Bone />
+          </div>
         </div>
       </section>
     )

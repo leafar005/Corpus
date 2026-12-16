@@ -38,7 +38,6 @@ function Workspace({ owner }: { owner: string }) {
   } = useImport(owner)
   return (
     <div className={s.page}>
-      <Link to="/ajustes">Volver a ajustes</Link>
       <h1 tabIndex={-1} ref={heading}>
         Importar juegos
       </h1>

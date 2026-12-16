@@ -566,3 +566,19 @@ El HTML inicial, el enrutador y la restauración de la sesión comparten la pres
 La pantalla de error ofrece reintento inmediato en la misma ruta. Si el arranque se atasca, se ofrece reintentar a los 12 segundos, incluso si no ha llegado el JavaScript inicial. La aplicación continúa esperando la sesión y puede abrirse en cuanto termine.
 
 Pasaron TypeScript, lint, las 63 pruebas unitarias, la compilación y `verify:build`. La entrada pesa 113.114 bytes gzip y se precargan siete recursos. Las pruebas de cuenta, diseño y PWA con datos simulados pasaron 65 casos en Chromium, WebKit móvil y Firefox. Se omitieron las cuatro simulaciones de avisos exclusivas de Chromium en los otros motores. Se revisaron las capturas de carga y error a 320, 390 y 1.280 px en temas claro y oscuro.
+
+## Carga de pantallas, historias, reseñas y logros · 16 de diciembre de 2026
+
+- `src/ui/Skeleton.tsx` y los componentes de catálogo, biblioteca y comunidad reservan espacio durante la primera carga. Los mosaicos comparten el cálculo de columnas con las carátulas. Inicio y la ficha usan la disposición de la vista final. Se mantienen los datos visibles durante las actualizaciones en segundo plano.
+- Inicio de invitado conserva la rotación automática sin controles de historias. Ajustes mantiene las pestañas principales y ofrece una flecha para volver. El tema de sistema conserva el gris oscuro. «Negro puro» guarda la variante por cuenta en el dispositivo y sincroniza `dark` con el esquema actual.
+- `CoverMarks` reúne nota, estado, subestado y categoría siguiendo las reglas de las tarjetas de Flutter. La ficha consulta las reseñas propias en paralelo con el catálogo y usa el estado de la última por fecha de creación, con desempate por identificador.
+- El visor de historias muestra la carátula sobre un fondo difuminado. Admite toque, deslizamiento, teclado, pausa, reacciones y comentarios. Se detiene al escribir y empieza en pausa con movimiento reducido.
+- Las páginas de publicación y de reseña comparten navegación y acciones de autor. La confirmación de borrado usa la operación existente para una sola reseña.
+- El perfil incorpora el degradado del banner. Al pasar el ratón, la portada se eleva 3 px junto con la nota y los indicadores. Se conserva el foco de teclado y se respeta la preferencia de movimiento reducido. Los trofeos distinguen las 42 sagas y estudios del catálogo con emblemas y colores. El metal refleja el avance en los hitos.
+- `tests/e2e/polish.spec.ts` compara las posiciones antes y después de resolver las consultas y comprueba la elevación de las carátulas, la navegación, el tema, los gestos y el borrado. Se amplían las pruebas de la biblioteca y las reglas de los subestados.
+
+TypeScript, lint, las 64 pruebas unitarias, compilación y `verify:build` correctos. La entrada pesa 113.374 bytes gzip y la PWA precarga siete recursos. La suite completa pasó 230 casos y omitió las cuatro simulaciones de avisos exclusivas de Chromium en los otros motores. Tras los ajustes finales de navegación, tamaño y elevación de las carátulas, pasaron los 21 casos específicos en Chromium, WebKit móvil y Firefox.
+
+La prueba de desplazamiento de 1.201 juegos registró intervalos p95 de 16,7 ms en Chromium, 44 ms en WebKit móvil y 41,7 ms en Firefox. Estos dos últimos superan el objetivo de 20 ms en este equipo.
+
+La galería local `artifacts/Corpus-pulido.html` incluye 56 capturas con datos de prueba en móvil y escritorio. Los tamaños de los textos y la cantidad de elementos dependen de cada cuenta. Sin cambios en Supabase ni en Flutter. Quedan pendientes las pruebas de la PWA instalada en iPhone y del cliente Capacitor en Android físico.

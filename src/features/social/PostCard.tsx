@@ -1,3 +1,4 @@
+import { ReviewToolbar } from '../library/ReviewToolbar'
 import { Link } from 'react-router'
 import { IconMessageCircle } from '@tabler/icons-react'
 import { printedDate, useCatalogTab } from '../catalog/CatalogUI'
@@ -31,9 +32,14 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
         const achievement = event.action_type === 'achievement'
         return (
           <div key={event.id} className={s.stack}>
+            {detail && grouped && review && <ReviewToolbar owner={owner} review={review} groupItem />}
             <div className={s.game}>
               {game?.cover && (
-                <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title} className={s.cover}>
+                <Link
+                  to={tab + '/' + game.id}
+                  aria-label={'Abrir ficha de ' + game.title}
+                  className={s.cover}
+                >
                   <img loading="lazy" src={game.cover} alt="" />
                 </Link>
               )}
@@ -57,13 +63,8 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
                 {review && (
                   <>
                     <ReviewSummary review={review} detail={detail} />
-                    {(detail || post.id.startsWith('activity/')) && (
-                      <div className={s.row}>
-                        <Link to={tab + '/resena/' + review.id}>Ver reseña</Link>
-                        {detail && event.user_id === owner && game && game.id > 0 && (
-                          <Link to={tab + '/' + game.id + '?editar=' + review.id}>Editar reseña</Link>
-                        )}
-                      </div>
+                    {!detail && post.id.startsWith('activity/') && (
+                      <Link to={tab + '/resena/' + review.id}>Ver reseña</Link>
                     )}
                   </>
                 )}

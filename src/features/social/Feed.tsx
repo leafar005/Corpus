@@ -1,3 +1,5 @@
+import { ReviewToolbar } from '../library/ReviewToolbar'
+import { FeedSkeleton } from './FeedSkeleton'
 import { PullRefresh } from './PullRefresh'
 import { WindowList } from './WindowList'
 import { useEffect, useMemo, useState } from 'react'
@@ -59,7 +61,11 @@ function Timeline({ owner }: { owner: string }) {
       <div className={s.top}>
         <h1>Actividad</h1>
         <nav className={s.row} aria-label="Comunidad">
-          <Link to="/actividad/amigos" title="Amigos" aria-label={requests ? 'Amigos · ' + requests : 'Amigos'}>
+          <Link
+            to="/actividad/amigos"
+            title="Amigos"
+            aria-label={requests ? 'Amigos · ' + requests : 'Amigos'}
+          >
             <IconUsers size={20} aria-hidden /> <span>Amigos</span>
             {requests ? ' · ' + requests : ''}
           </Link>
@@ -77,7 +83,7 @@ function Timeline({ owner }: { owner: string }) {
       <Stories owner={owner} />
       <section className={s.stack}>
         <h2>Última actividad</h2>
-        <Read query={feed}>
+        <Read query={feed} pending={<FeedSkeleton />}>
           {() => (
             <>
               {!posts.length && (
@@ -90,7 +96,11 @@ function Timeline({ owner }: { owner: string }) {
               </WindowList>
               {feed.isError && <p role="alert">No se pudo actualizar la actividad.</p>}
               {feed.hasNextPage && (
-                <Button disabled={feed.isFetching} variant="outline" onClick={() => void feed.fetchNextPage()}>
+                <Button
+                  disabled={feed.isFetching}
+                  variant="outline"
+                  onClick={() => void feed.fetchNextPage()}
+                >
                   Mostrar más actividad
                 </Button>
               )}
@@ -110,15 +120,24 @@ export function PostPage() {
   const { postId = '' } = useParams()
   const query = useRead('post', [postId], (signal) => postById(postId, signal), !!user && uuid.test(postId))
   if (!user) return <PrivateEntry />
-  if (!uuid.test(postId)) return <h1>Publicación no disponible</h1>
+  if (!uuid.test(postId))
+    return (
+      <>
+        <ReviewToolbar />
+        <h1>Publicación no disponible</h1>
+      </>
+    )
   return (
-    <div className={s.page}>
-      <Link to="/actividad">Actividad</Link>
-      <Read query={query}>
+    <div className={s.page + ' ' + s.reader}>
+      <ReviewToolbar
+        owner={user.id}
+        review={query.data?.items.length === 1 ? query.data.items[0]?.review : undefined}
+      />
+      <Read query={query} pending={<FeedSkeleton detail />}>
         {(post) =>
           post ? (
             <>
-              <h1>Publicación</h1>
+              <h1 className={s.hidden}>Publicación</h1>
               <PostCard post={post} detail owner={user.id} />
               <Thread key={postId} owner={user.id} target={{ postId }} />
             </>

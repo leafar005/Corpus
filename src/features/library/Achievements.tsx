@@ -1,6 +1,6 @@
+import { SagaTrophy, sagaStyle } from './SagaTrophy'
 import a from './awards.module.css'
 import {
-  IconAward,
   IconTrophy,
   IconLock,
   IconCheck,
@@ -74,7 +74,9 @@ function SagaCatalog({ slug }: { slug: string }) {
         )
       }
       if (config?.collectionId)
-        conditions.push('(collection = ' + config.collectionId + ' | collections = (' + config.collectionId + '))')
+        conditions.push(
+          '(collection = ' + config.collectionId + ' | collections = (' + config.collectionId + '))',
+        )
       for (const id of [config?.franchiseId, config?.franchiseId2].filter(Boolean))
         conditions.push('(franchise = ' + id + ' | franchises = (' + id + '))')
       const result = await igdb(
@@ -200,13 +202,13 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
     Boolean(data.data && lib.data && journal.data),
   )
   return (
-    <Read query={data}>
+    <Read query={data} shape="offers">
       {({ definitions, unlocked }) => (
-        <Read query={lib}>
+        <Read query={lib} shape="offers">
           {() => (
-            <Read query={journal}>
+            <Read query={journal} shape="offers">
               {() => (
-                <Read query={progress}>
+                <Read query={progress} shape="offers">
                   {(counts) => {
                     const grouped = new Map<string, Row[]>()
                     for (const award of definitions) {
@@ -252,7 +254,11 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                               />
                             </label>
                             <label>
-                              <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />{' '}
+                              <input
+                                type="checkbox"
+                                checked={only}
+                                onChange={(e) => setOnly(e.target.checked)}
+                              />{' '}
                               Solo desbloqueados
                             </label>
                           </div>
@@ -261,17 +267,21 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                           {[...grouped]
                             .sort(
                               (x, y) =>
-                                order(x) - order(y) || Number(x[1][0]?.xp_reward) - Number(y[1][0]?.xp_reward),
+                                order(x) - order(y) ||
+                                Number(x[1][0]?.xp_reward) - Number(y[1][0]?.xp_reward),
                             )
                             .filter(([slug, list]) =>
                               key
                                 ? key === slug
                                 : (!only || list.some((it) => unlocked.has(str(it.id)))) &&
-                                  list.some((it) => str(it.name).toLowerCase().includes(search.toLowerCase())),
+                                  list.some((it) =>
+                                    str(it.name).toLowerCase().includes(search.toLowerCase()),
+                                  ),
                             )
                             .map(([slug, list]) => {
                               const milestones = [...list].sort((a, b) => milestone(a) - milestone(b))
                               const matched = new Set(counts.get(slug))
+                              const earned = milestones.filter((it) => unlocked.has(str(it.id))).length
                               const next =
                                 milestones.find((it) => !unlocked.has(str(it.id))) ??
                                 milestones[milestones.length - 1]!
@@ -280,16 +290,11 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                                   className={s.card + ' ' + a.award}
                                   data-detail={!!key}
                                   key={slug}
-                                  data-earned={milestones.some((it) => unlocked.has(str(it.id)))}
+                                  style={sagaStyle(slug)}
+                                  data-earned={earned > 0}
                                 >
                                   <div className={a.top}>
-                                    <div className={a.medal}>
-                                      {milestones.some((it) => unlocked.has(str(it.id))) ? (
-                                        <IconTrophy size={34} aria-hidden />
-                                      ) : (
-                                        <IconAward size={34} aria-hidden />
-                                      )}
-                                    </div>
+                                    <SagaTrophy slug={slug} earned={earned} total={milestones.length} />
                                     <b>+{String(next.xp_reward)} XP</b>
                                   </div>
                                   {!key && (
@@ -301,9 +306,8 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                                   )}
                                   <p>{str(next.description)}</p>
                                   <span className={a.rarity}>
-                                    {rarityLabels[str(next.rarity)] || str(next.rarity) || 'Logro'} ·{' '}
-                                    {milestones.filter((it) => unlocked.has(str(it.id))).length} /{' '}
-                                    {milestones.length} {milestones.length === 1 ? 'hito' : 'hitos'}
+                                    {rarityLabels[str(next.rarity)] || str(next.rarity) || 'Logro'} · {earned}{' '}
+                                    / {milestones.length} {milestones.length === 1 ? 'hito' : 'hitos'}
                                   </span>
                                   {(sagaCatalog[slug] ||
                                     milestones.length > 1 ||
@@ -375,7 +379,11 @@ export function Achievements() {
       </Link>
       <h1>Progresión y logros</h1>
       {!achievementId && <Level owner={owner} />}
-      <AwardList owner={owner} selected={achievementId} base={tab + (userId ? '/' + userId : '') + '/logros'} />
+      <AwardList
+        owner={owner}
+        selected={achievementId}
+        base={tab + (userId ? '/' + userId : '') + '/logros'}
+      />
     </div>
   )
 }

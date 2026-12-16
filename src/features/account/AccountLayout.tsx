@@ -1,4 +1,4 @@
-import { useCoverTitles } from './display'
+import { useLocalToggle } from './display'
 import { observePush, retireSignedOutDevice } from '../../platform/push'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
@@ -9,13 +9,13 @@ import { actionColor, accents } from '../design/appearance'
 import { Button } from '../../ui/Primitives'
 import { AppBar } from '../../app/AppBar'
 import { Startup } from '../../app/Startup'
-import { tabForPath } from '../../app/navigation'
+import { tabForPath, inSettings } from '../../app/navigation'
 import { useSettings } from './useSettings'
 import {refreshLibrary} from '../library/cache'
 import { SocialSync } from '../social/sync'
 import styles from './account.module.css'
 
-type Account = { titles: ReturnType<typeof useCoverTitles>; user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
+type Account = { black: ReturnType<typeof useLocalToggle>; titles: ReturnType<typeof useLocalToggle>; user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
 export function useAccount() { return useOutletContext<Account>() }
 function AccountScope({ user }: { user: User | null }) {
   const id = user?.id
@@ -37,7 +37,12 @@ function AccountScope({ user }: { user: User | null }) {
   })
   const [online, setOnline] = useState<Set<string>>(new Set())
   const [notice,notify]=useState('')
-  const titles = useCoverTitles(id ?? 'guest')
+  const titles = useLocalToggle(id ?? 'guest', 'coverTitles')
+  const black = useLocalToggle(id ?? 'guest', 'pureBlack')
+  useLayoutEffect(() => {
+    document.documentElement.dataset.coverTitles = String(titles.visible)
+    return () => { delete document.documentElement.dataset.coverTitles }
+  }, [titles.visible])
   const preferences = useSettings(id ?? 'guest')
   const values = preferences.record?.values
   const { pathname } = useLocation()
@@ -48,7 +53,7 @@ function AccountScope({ user }: { user: User | null }) {
   useLayoutEffect(() => {
     if (!values) return
     const root = document.documentElement
-    root.dataset.theme = values.theme_mode
+    root.dataset.theme = values.theme_mode === 'dark' && black.visible ? 'black' : values.theme_mode
     const seed = values.theme_color === null ? accents.violeta : '#' + (values.theme_color & 0xffffff).toString(16).padStart(6, '0')
     root.style.setProperty('--seed', seed)
     root.style.setProperty('--action', actionColor(seed))
@@ -59,7 +64,7 @@ function AccountScope({ user }: { user: User | null }) {
       root.style.removeProperty('--action')
       root.style.removeProperty('--columns')
     }
-  }, [values])
+  }, [values, black.visible])
   useEffect(() => () => { queries.clear() }, [queries])
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
@@ -87,12 +92,13 @@ function AccountScope({ user }: { user: User | null }) {
     })
     return () => { active = false; if (subscription) void getBackend().removeChannel(subscription) }
   }, [id])
+  const withTabs = Boolean(tabForPath(pathname)) || inSettings(pathname)
   return <QueryClientProvider client={queries}>
     <SocialSync owner={id} />
-    {!tabForPath(pathname) && <AppBar />}
-    <main id="contenido" tabIndex={-1} className={styles.main} data-product={Boolean(tabForPath(pathname))}>
+    {!withTabs && <AppBar />}
+    <main id="contenido" tabIndex={-1} className={styles.main} data-product={withTabs}>
       {notice && <div className={styles.notice} role="status">{notice} <Button variant="outline" onClick={()=>notify('')}>Cerrar aviso</Button></div>}
-      <Outlet context={{ titles, user, preferences, online,notify } satisfies Account} />
+      <Outlet context={{ black, titles, user, preferences, online,notify } satisfies Account} />
     </main>
   </QueryClientProvider>
 }

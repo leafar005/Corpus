@@ -280,8 +280,14 @@
   outline-offset: 1px;
   box-shadow: 0 3px 14px #eba80b52;
 }
-.fame .card a:hover img {
-  filter: brightness(1.13);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .fame .card a,
+  .fame .place {
+    transition: translate 0.18s ease-out;
+  }
+  .fame .card:has(a):hover :is(a, .place) {
+    translate: 0 -3px;
+  }
 }
 .fame .place {
   position: absolute;
@@ -449,7 +455,7 @@
   }
 }
 .collage img,
-.collectionGame {
+.collectionGame img {
   display: block;
   width: 100%;
   aspect-ratio: 3/4;
@@ -458,6 +464,8 @@
   outline: 2px solid var(--surface);
 }
 .collectionGame {
+  display:block;
+  position:relative;
   width: min(100%, 10rem);
   margin: 0 auto 0.5rem;
 }
@@ -563,3 +571,4 @@
   display: block;
   width: 100%;
 }
+.fameHeading > i { margin-inline:auto }

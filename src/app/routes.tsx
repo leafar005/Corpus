@@ -59,16 +59,18 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
           { lazy: async () => {
             const { TabLayout } = await import('./TabLayout')
             return { element: <TabLayout enabled={enabled} /> }
-          }, children: enabled.map(path => ({ path: path.slice(1), children: features[path] })) },
+          }, children: [
+            ...enabled.map(path => ({ path: path.slice(1), children: features[path] })),
+            { path: 'ajustes/integraciones', lazy: async () => ({ Component: (await import('../features/imports/Imports')).Imports }) },
+            { path: 'ajustes/notificaciones', lazy: async () => ({ Component: (await import('../features/social/Notices')).NotificationSettings }) },
+            { path: 'ajustes', lazy: async () => ({ Component: (await import('../features/account/Settings')).Settings }) },
+            { path: 'informacion', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).Info }) },
+          ] },
           { path: 'cuenta', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountHome }) },
           ...['entrar', 'registro', 'recuperar', 'contrasena', 'correo'].map(form => ({
             path: 'cuenta/' + form, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountForm }),
           })),
           { path: 'cuenta/enlace-invalido', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).InvalidLink }) },
-          { path: 'ajustes/integraciones', lazy: async () => ({ Component: (await import('../features/imports/Imports')).Imports }) },
-          { path: 'ajustes/notificaciones', lazy: async () => ({ Component: (await import('../features/social/Notices')).NotificationSettings }) },
-          { path: 'ajustes', lazy: async () => ({ Component: (await import('../features/account/Settings')).Settings }) },
-          { path: 'informacion', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).Info }) },
         ],
       },
       {

@@ -1,0 +1,35 @@
+.tools,
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.confirm {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.tools > a,
+.tools > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.tools > a {
+  margin-left: auto;
+}
+.tools > button:hover,
+.tools > a:hover {
+  background: var(--control);
+}
+.tools > button.remove {
+  color: var(--error);
+}
+.tools > button.remove:hover {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}

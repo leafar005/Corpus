@@ -18,10 +18,18 @@ export function SectionNav({ label, current, className, children }: Props) {
         strip.scrollLeft += item.left - bounds.left + (item.width - bounds.width) / 2
       }
     }
+    // The active link can resize while the font loads. Observe its container
+    // and measure once more after the text settles, outside the resize cycle.
     const observer = new ResizeObserver(reveal)
     observer.observe(strip)
-    observer.observe(link)
-    return () => observer.disconnect()
+    let active = true
+    void document.fonts.ready.then(() => {
+      if (active) reveal()
+    })
+    return () => {
+      active = false
+      observer.disconnect()
+    }
   }, [current])
 
   return (

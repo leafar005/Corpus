@@ -144,12 +144,13 @@ test('en curso, por jugar y wishlist mantienen las columnas de la biblioteca', a
   await expect(page.getByLabel('Estado', { exact: true })).toHaveValue('wishlist')
   await expect(page.locator('a[href="/perfil/452"]')).toBeVisible()
 })
-test('las barras de Inicio avanzan y se conserva la imagen anterior durante el fundido', async ({
+test('Inicio de invitado cambia de fondo automáticamente sin controles y conserva el fundido', async ({
   context,
   page,
 }) => {
   await catalogFixture(context)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
   await page.goto('/inicio')
   const hero = page.getByRole('region', { name: 'Destacados' })
   const picture = hero.locator('img[fetchpriority=high]')
@@ -164,8 +165,9 @@ test('las barras de Inicio avanzan y se conserva la imagen anterior durante el f
     return el.getBoundingClientRect().x - before
   })
   expect(shift).toBeGreaterThan(1)
-  await hero.locator('[data-phase=active]').evaluate((el) => el.getAnimations()[0]!.finish())
-  await expect(hero.getByRole('img', { name: /Destacado 2 de/ })).toBeVisible()
+  await expect(hero.getByRole('button')).toHaveCount(0)
+  await expect(hero.locator('[data-phase]')).toHaveCount(0)
+  await page.clock.fastForward(10000)
   await expect(picture).not.toHaveAttribute('src', old!)
   await expect(hero.locator('img[data-prev]')).toHaveCount(0)
 })

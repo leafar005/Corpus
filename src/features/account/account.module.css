@@ -104,7 +104,6 @@
   .preferences > label:has(input) { flex-wrap: nowrap }
 }
 .settings { display:inline-flex; align-items:center; gap:.45rem; padding:.65rem 1rem; text-decoration:none; border-radius:var(--medium); background:var(--control); color:var(--ink); font-weight:600 }
-.back{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;text-decoration:none;font-weight:600;margin-bottom:.6rem}
 .links small{display:block;color:var(--muted);font-size:.87rem;font-weight:400;margin-top:.18rem}
 .links a{gap:1rem}
 .links a:first-child{border-radius:var(--medium) var(--medium) 0 0}

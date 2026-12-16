@@ -1,8 +1,18 @@
+import { Bone } from '../../ui/Skeleton'
 import { Link } from 'react-router'
 import { IconCalendarEvent, IconClockHour4, IconHeart, IconMessage2, IconTicket } from '@tabler/icons-react'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
 import { useAccount } from '../account/AccountLayout'
-import { Art, Bundles, printedDate, Read, remaining, useCatalogSettings, useClock, useRead } from './CatalogUI'
+import {
+  Art,
+  Bundles,
+  printedDate,
+  Read,
+  remaining,
+  useCatalogSettings,
+  useClock,
+  useRead,
+} from './CatalogUI'
 import { Hero } from './Showcase'
 import { anticipated, globalReviews } from './homeRepository'
 import { gameId, httpUrl, object, str } from './model'
@@ -19,7 +29,26 @@ function Releases({ owner, full }: { owner?: string; full: boolean }) {
   const query = useRead('anticipated', [owner], (signal) => anticipated(signal, owner))
   const now = useClock()
   return (
-    <Read query={query}>
+    <Read
+      query={query}
+      pending={
+        <div
+          className={s.releases}
+          role="status"
+          data-skeleton="releases"
+          aria-busy="true"
+          aria-label="Cargando lanzamientos"
+        >
+          {[1, 2].map((n) => (
+            <div key={n}>
+              <Bone width="64%" height="1.5rem" />
+              <Bone width="43%" height=".95rem" />
+              <Bone width="53%" height=".95rem" />
+            </div>
+          ))}
+        </div>
+      }
+    >
       {(list) =>
         list.length ? (
           <div className={s.releases}>
@@ -71,7 +100,26 @@ function fadeEdges(el: HTMLUListElement) {
 function Activity() {
   const query = useRead('global-reviews', [], globalReviews)
   return (
-    <Read query={query}>
+    <Read
+      query={query}
+      pending={
+        <div role="status" aria-label="Cargando actividad" aria-busy="true" data-skeleton="notes">
+          <ul className={s.notes} aria-hidden>
+            {[1, 2, 3, 4].map((n) => (
+              <li key={n}>
+                <Bone width="4rem" height="5.33rem" />
+                <div>
+                  <Bone width="45%" height="1rem" />
+                  <Bone width="74%" height="1rem" />
+                  <Bone height="1rem" />
+                  <Bone width="60%" height="1rem" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      }
+    >
       {(list) =>
         list.length ? (
           <ul ref={(el) => (el ? fadeEdges(el) : undefined)} className={s.notes}>

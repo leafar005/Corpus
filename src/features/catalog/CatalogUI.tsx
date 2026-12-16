@@ -1,3 +1,4 @@
+import { Bone, Skeleton, type Shape } from '../../ui/Skeleton'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
@@ -20,10 +21,10 @@ export function useRead<T>(name: string, args: readonly unknown[], read: (signal
   return useQuery({ queryKey: catalogKey(name, ...args), queryFn: ({ signal }) => read(signal), enabled })
 }
 type Result<T> = { data: T | undefined; isError: boolean; refetch: () => unknown }
-export function Read<T>({ query, children }: { query: Result<T>; children: (value: T) => ReactNode }) {
+export function Read<T>({ query, children, shape, pending }: { pending?: ReactNode; shape?: Shape; query: Result<T>; children: (value: T) => ReactNode }) {
   if (query.data !== undefined) return <>{children(query.data)}</>
   if (query.isError) return <div className={s.feedback}><p role="alert">No se pudo cargar esta sección.</p><Button variant="outline" onClick={() => query.refetch()}>Reintentar</Button></div>
-  return <p role="status" className={s.muted}>Cargando…</p>
+  return pending ?? <Skeleton shape={shape} />
 }
 type ArtProps = {
   src: string
@@ -34,7 +35,7 @@ type ArtProps = {
 }
 export function Art({ src, alt = '', lazy = true, className, placeholder: Placeholder = IconDeviceGamepad2 }: ArtProps) {
   const [failed, setFailed] = useState('')
-  return src && failed !== src ? <img src={src} alt={alt} loading={lazy ? 'lazy' : 'eager'} decoding="async" className={className} onError={() => setFailed(src)} />
+  return src && failed !== src ? <img key={src} src={src} alt={alt} data-art onLoad={(event) => {event.currentTarget.dataset.ready = 'true'}} loading={lazy ? 'lazy' : 'eager'} decoding="async" className={className} onError={() => setFailed(src)} />
     : <span className={s.noArt + ' ' + (className ?? '')} aria-hidden={!alt}><Placeholder aria-hidden size={30} />{alt && <span>{alt}</span>}</span>
 }
 const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' })
@@ -56,7 +57,14 @@ export function Bundles({ days, offer }: { days?: number; offer?: string | null 
   const tab = useCatalogTab()
   const query = useRead('bundles', [days], signal => activeBundles(signal, days))
   const now = useClock()
-  return <Read query={query}>{list => {
+  return <Read query={query} pending={
+    <div role="status" aria-busy="true" aria-label="Cargando ofertas" data-skeleton="bundles">
+      <ul className={s.bundles} aria-hidden>{[1,2].map(n=><li key={n}>
+        <div className={s.offerInfo}><Bone width="45%" height=".9rem"/><Bone width="91%" height="1.25rem"/><Bone width="62%" height=".8rem"/></div>
+        <div className={s.montage}><Bone /></div>
+      </li>)}</ul>
+    </div>
+  }>{list => {
     const active = list.filter(b => !b.end || Date.parse(b.end) > now)
     const matches = offer ? active.filter(b => b.title.trim() === offer) : []
     if (matches.length === 1 && matches[0])

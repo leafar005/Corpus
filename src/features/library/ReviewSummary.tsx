@@ -18,7 +18,7 @@ export function ReviewSummary({ review, detail = true }: { review: Row; detail?:
   const parts = Object.entries(subratings).filter(([key]) => (number(review[key]) ?? 0) >= 1)
   return (
     <>
-      <div className={s.data}>
+      <div className={s.data} data-detail={detail}>
         {rating != null && (
           <strong>
             <IconStarFilled size={20} aria-hidden />
@@ -38,7 +38,7 @@ export function ReviewSummary({ review, detail = true }: { review: Row; detail?:
             {String(review.play_time_hours)} h
           </span>
         )}
-        {type && type !== 'none' && type !== '100_percent' && (
+        {type && !['none','100_percent','on_hold'].includes(type) && (
           <span>
             <IconCheck size={16} aria-hidden />
             {completionTypes[type] ?? type}

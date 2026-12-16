@@ -1,10 +1,10 @@
+import { Skeleton } from '../../ui/Skeleton'
 import { Capacitor } from '@capacitor/core'
 import { AccountPanel } from './AccountPages'
 import { canViewDesign } from './display'
 import { Install } from '../../platform/Install'
 import {
   IconHome,
-  IconArrowLeft,
   IconUserCircle,
   IconDeviceMobile,
   IconBell,
@@ -90,7 +90,7 @@ const colorValue = (hex: string) => Number.parseInt('ff' + hex.slice(1), 16)
 const categories = [
   ['cuenta', 'Mi cuenta', 'Sesión, correo y contraseña', IconUserCircle],
   ['apariencia', 'Apariencia', 'Tema, color, carátulas y navegación', IconPalette],
-  ['inicio', 'Inicio', 'Contenido y orden de las secciones', IconHome],
+  ['inicio', 'Pantalla de inicio', 'Contenido y orden de las secciones', IconHome],
   ['ficha', 'Ficha de juego', 'Información visible y orden de los bloques', IconLayoutGrid],
   ['juegos', 'Juegos y tiendas', 'Duración, enlaces y cuentas atrás', IconDeviceGamepad2],
   ['instalar', 'Instalar Corpus', 'Acceso desde este dispositivo', IconDeviceMobile],
@@ -102,15 +102,12 @@ export function Settings() {
   const {
     user,
     titles,
+    black,
     preferences: { record, syncing, issue, change, retry },
   } = useAccount()
   const values = record?.values
   return (
     <>
-      <Link className={styles.back} to={current ? '/ajustes' : '/perfil'}>
-        <IconArrowLeft size={18} aria-hidden />
-        {current ? 'Volver a ajustes' : 'Volver al perfil'}
-      </Link>
       <h1>{current === 'instalar' ? 'Instalación' : (category?.[1] ?? 'Preferencias')}</h1>
       {issue && (
         <div role="alert">
@@ -120,7 +117,7 @@ export function Settings() {
           </Button>
         </div>
       )}
-      {!values && !issue && <p role="status">Cargando preferencias…</p>}
+      {!values && !issue && <Skeleton label="Cargando preferencias…" />}
       {values && (
         <>
           <p role="status">
@@ -189,16 +186,24 @@ export function Settings() {
               <label>
                 Tema
                 <select
-                  value={values.theme_mode}
-                  onChange={(e) => void change({ theme_mode: e.target.value as Values['theme_mode'] })}
+                  value={black.visible && values.theme_mode === 'dark' ? 'black' : values.theme_mode}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    black.toggle(value === 'black')
+                    void change({ theme_mode: value === 'black' ? 'dark' : value as Values['theme_mode'] })
+                  }}
                 >
                   {Object.entries(modes).map(([key, label]) => (
                     <option key={key} value={key}>
                       {label}
                     </option>
                   ))}
+                  <option value="black">Negro puro</option>
                 </select>
               </label>
+              {user && black.visible && values.theme_mode === 'dark' && (
+                <p>Negro puro se guarda en este dispositivo. Los demás dispositivos reciben el tema oscuro.</p>
+              )}
               <label>
                 <span className={styles.accent}>Color de acento</span>
                 <select

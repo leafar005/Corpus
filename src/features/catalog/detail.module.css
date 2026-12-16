@@ -366,3 +366,47 @@
   background: #ff6874;
   color: #151618;
 }
+.sheet[data-skeleton] .scenery {
+  background: var(--control);
+}
+.sheet[data-skeleton] .cover i {
+  background: color-mix(in srgb, var(--surface) 80%, var(--ink));
+}
+
+.previewPerson {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+.previewPerson > div {
+  display: grid;
+  gap: 0.45rem;
+}
+.owners .mine[aria-hidden] {
+  margin-block: 0.5rem 0;
+  gap: 0.6rem;
+  min-height: 6rem;
+}
+.sheet[data-skeleton] .head > i:nth-child(2) {
+  height: clamp(1.84rem, 4.1vw, 3.67rem);
+}
+.sheet[data-skeleton] .head > i:nth-child(3),
+.sheet[data-skeleton] .head > i:last-child {
+  height: 1.4rem;
+}
+@media (max-width: 799px) {
+  .sheet[data-skeleton] .head > i:nth-child(2) {
+    height: clamp(1.45rem, 5.4vw, 2.16rem);
+  }
+  .sheet[data-skeleton] .head > i:nth-child(3) {
+    height: 1.2rem;
+  }
+  .sheet[data-skeleton] .head > i:last-child {
+    height: 2.75rem;
+  }
+  .owners .mine[aria-hidden] {
+    min-height: 6.8rem;
+  }
+}

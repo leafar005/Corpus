@@ -1,3 +1,4 @@
+import { Bone, Skeleton } from '../../ui/Skeleton'
 import { Choices } from '../catalog/FilterChoices'
 import { IconSearch } from '@tabler/icons-react'
 import catalog from '../catalog/catalog.module.css'
@@ -63,11 +64,16 @@ function buildIndex(list: Row[], active: boolean) {
       : []
   })
   const badges = new Map(
-    data.map(({ game, row, code }) => [game.id, { status: code || str(row.status), rating: number(row.rating) }]),
+    data.map(({ game, row, code }) => [
+      game.id,
+      { status: code || str(row.status), rating: number(row.rating) },
+    ]),
   )
   const options = keys.map((key) => ({
     key,
-    items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) => a.localeCompare(b, 'es')),
+    items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) =>
+      a.localeCompare(b, 'es'),
+    ),
   }))
   return { data, badges, options }
 }
@@ -104,17 +110,15 @@ export function LibraryGrid({
     'completions',
     [owner],
     (signal) => completions(owner, signal),
-    active ||
-      status === 'completed' ||
-      status === 'beaten' ||
-      list.some((row) => statusOf(row.status) === 'beaten'),
+    list.some((row) => ['playing', 'beaten'].includes(statusOf(row.status) ?? '')),
   )
   const completion = completionByGame(history.data ?? [])
   const { data, badges: initialBadges, options } = libraryIndex(list, active)
   const badges = new Map(initialBadges)
   for (const [id, type] of completion) {
     const badge = badges.get(id)
-    if (badge?.status === 'beaten' && type === '100_percent') badges.set(id, { ...badge, status: 'completed' })
+    if (badge?.status === 'beaten' && type === '100_percent')
+      badges.set(id, { ...badge, status: 'completed' })
   }
   const text = needle.trim().toLowerCase()
   const filtered = data.filter(({ game, row, code }) => {
@@ -135,7 +139,9 @@ export function LibraryGrid({
   if (sort === 'name') filtered.sort((a, b) => a.game.title.localeCompare(b.game.title, 'es'))
   if (sort === 'rating') filtered.sort((a, b) => Number(b.row.rating ?? 0) - Number(a.row.rating ?? 0))
   if (sort === 'critic')
-    filtered.sort((a, b) => Number(b.game.raw.metacritic_score ?? 0) - Number(a.game.raw.metacritic_score ?? 0))
+    filtered.sort(
+      (a, b) => Number(b.game.raw.metacritic_score ?? 0) - Number(a.game.raw.metacritic_score ?? 0),
+    )
   if (sort === 'release') filtered.sort((a, b) => b.game.release.localeCompare(a.game.release))
   if (sort === 'played')
     filtered.sort((a, b) => str(b.row.last_played_at).localeCompare(str(a.row.last_played_at)))
@@ -162,7 +168,7 @@ export function LibraryGrid({
                   {key === 'playing' ? 'En curso' : statusLabels[key]} <small>{group.length}</small>
                 </h2>
                 {group.length ? (
-                  <GameGrid list={group} badges={badges} caption={caption} />
+                  <GameGrid list={group} badges={badges} types={completion} caption={caption} />
                 ) : (
                   <p>Aún no hay juegos en esta sección.</p>
                 )}
@@ -170,7 +176,7 @@ export function LibraryGrid({
             )
           })
       ) : games.length ? (
-        <GameGrid list={games} badges={badges} caption={caption} />
+        <GameGrid list={games} badges={badges} types={completion} caption={caption} />
       ) : (
         <p>No hay juegos con estos filtros.</p>
       )}
@@ -216,8 +222,8 @@ export function LibraryGrid({
                 </select>
               </label>
               <label>
-                <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} /> Invertir
-                orden
+                <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} />{' '}
+                Invertir orden
               </label>
             </div>
             {options.map(
@@ -259,7 +265,13 @@ export function LibraryGrid({
           </Button>
         </details>
       </div>
-      {status === 'completed' ? <Read query={history}>{() => results}</Read> : results}
+      {status === 'completed' ? (
+        <Read query={history} shape="grid">
+          {() => results}
+        </Read>
+      ) : (
+        results
+      )}
     </div>
   )
 }
@@ -291,7 +303,25 @@ export function Library() {
       ) : view === 'colecciones' ? (
         <Groups owner={user.id} />
       ) : (
-        <Read query={query}>
+        <Read
+          query={query}
+          pending={
+            <div className={s.group}>
+              <div className={catalog.form} aria-hidden>
+                <div className={catalog.search}>
+                  <Bone height="45px" />
+                  <Bone height="45px" />
+                </div>
+                <div className={catalog.filters}>
+                  <Bone height="46px" />
+                </div>
+              </div>
+              <Bone width="5.1rem" height="1.5rem" />
+              {view === 'activos' && <Bone width="7rem" height="1.4rem" />}
+              <Skeleton shape="grid" label="Cargando biblioteca…" />
+            </div>
+          }
+        >
           {(list) => <LibraryGrid owner={user.id} key={view} list={list} active={view === 'activos'} />}
         </Read>
       )}

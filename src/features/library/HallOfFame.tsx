@@ -1,3 +1,4 @@
+import { FiveCovers } from './ProfileSkeleton'
 import { IconStarFilled, IconPlus, IconTrophy, IconEdit } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -29,7 +30,7 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
   return (
     <section className={s.group}>
       <h2 className={s.fameHeading}>Hall of Fame</h2>
-      <Read query={query}>
+      <Read query={query} pending={<FiveCovers />}>
         {(list) => (
           <div className={s.fame}>
             {[1, 2, 3, 4, 5].map((i) => {
@@ -61,7 +62,7 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
       </Read>
       {slot && (
         <Dialog title={'Puesto ' + slot} onCancel={() => setSlot(undefined)}>
-          <Read query={lib}>
+          <Read query={lib} shape="grid">
             {(list) => (
               <form
                 className={s.form}

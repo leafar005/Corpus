@@ -5,6 +5,7 @@
   gap: clamp(2rem, 7vw, 7.8rem);
   padding: clamp(0.8rem, 2.4vw, 2rem);
   min-height: clamp(16rem, 24vw, 25rem);
+  padding-bottom: clamp(2.6rem, 4vw, 4rem);
   align-content: space-between;
   color: white;
 }
@@ -27,7 +28,9 @@
 }
 .hero:before {
   content: '';
-  background: linear-gradient(0deg, #101018ef 0%, #10101887 48%, transparent 99%);
+  background:
+    linear-gradient(to top, var(--bg), transparent clamp(3.2rem, 5vw, 5.5rem)),
+    linear-gradient(0deg, #090912ee 0%, #0c0c14b8 32%, #0c0c1440 73%, #0606144d);
   z-index: -1;
 }
 .actions,
@@ -38,8 +41,7 @@
 .identity a,
 .tags,
 .tags span,
-.entry strong,
-.strip small {
+.entry strong {
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -88,7 +90,8 @@
 .avatar {
   display: grid;
   place-items: center;
-  width: clamp(4rem, 14vw, 7.5rem);
+  --avatar-size: clamp(4rem, 14vw, 7.5rem);
+  width: var(--avatar-size);
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: 50%;
@@ -96,11 +99,10 @@
   background: var(--tint);
   color: var(--accent-ink);
 }
-.identity a.level {
+.identity .level {
   display: grid;
   min-width: min(100%, 16rem);
   margin-left: auto;
-  display: grid;
   gap: 0.4rem;
   width: min(100%, 18rem);
 }
@@ -257,6 +259,7 @@
   grid-auto-flow: column;
   overflow-x: auto;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: 0.2rem;
   gap: 0.85rem;
   grid-auto-columns: clamp(6.7rem, 16%, 10rem);
   padding: 0.35rem 0.2rem 0.7rem;
@@ -273,7 +276,8 @@
   overflow-wrap: anywhere;
 }
 .strip img,
-.strip a > span,
+.strip a > .frame,
+.frame > span:first-child,
 .entry img,
 .entry a > span {
   display: block;
@@ -282,18 +286,22 @@
   width: 100%;
   border-radius: var(--small);
 }
-.strip small {
-  position: absolute;
-  top: 0.35rem;
-  right: 0.35rem;
-  border-radius: 99px;
-  color: #ffdc81;
-  background: #161521e6;
-  font-weight: 700;
-  padding: 0.2rem 0.45rem;
+.frame {
+  position: relative;
 }
-.strip a:hover img {
-  box-shadow: 0 0 0 2px var(--seed);
+.strip a:focus-visible {
+  outline-offset: 0;
+  border-radius: var(--small);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .frame,
+  .entry > a > :first-child {
+    transition: transform 0.18s ease-out;
+  }
+  .strip a:hover .frame,
+  .entry > a:hover > :first-child {
+    transform: translateY(-3px);
+  }
 }
 .entry {
   display: flex;
@@ -335,7 +343,7 @@
   .aside {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   }
-  .identity a.level {
+  .identity .level {
     margin: 0;
     width: 100%;
   }
@@ -421,6 +429,10 @@
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
+.reader {
+  width: min(100%, 55rem);
+  margin-inline: auto;
+}
 .review {
   overflow-wrap: anywhere;
 }
@@ -439,9 +451,6 @@
   display: flex;
   align-items: center;
   gap: clamp(0.7rem, 2vw, 2rem);
-  padding: clamp(0.8rem, 2vw, 1.8rem);
-  border-radius: var(--large);
-  background: linear-gradient(115deg, var(--tint), var(--surface));
 }
 .reviewGame > a {
   flex: none;
@@ -672,4 +681,74 @@
   min-width: 0;
   height: 0.55rem;
   accent-color: var(--seed);
+}
+.frame {
+  aspect-ratio: 3/4;
+}
+.pendingName {
+  display: grid;
+  gap: 0.68rem;
+  min-width: 0;
+  align-content: center;
+  min-height: 5.1rem;
+}
+[data-skeleton] .identity .avatar {
+  display: block;
+  flex: none;
+  width: calc(var(--avatar-size) + 10px);
+  height: calc(var(--avatar-size) + 10px);
+  border: 2px solid #fff3;
+  padding: 3px;
+  background: #fff1;
+}
+[data-skeleton] .identity .level {
+  height: 3.8rem;
+  align-content: space-between;
+}
+[data-skeleton] .hero::after {
+  background: var(--control);
+}
+[data-skeleton] .totals > div {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  padding: 0.65rem 0;
+}
+[data-skeleton] .actions {
+  display: flex;
+}
+@media (max-width: 949px) {
+  [data-skeleton] .identity .level {
+    min-width: 0;
+  }
+}
+.pendingNav {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.3rem;
+  width: min(100%, 37rem);
+  overflow: hidden;
+  background: var(--control);
+  border-radius: var(--medium);
+}
+.pendingNav i {
+  flex: none;
+}
+[data-skeleton] .aside .graph {
+  align-items: end;
+}
+[data-skeleton] .aside .graph i {
+  background: var(--control);
+}
+[data-skeleton] .body section > .heading {
+  min-height: 44px;
+}
+[data-skeleton] .strip {
+  overflow: hidden;
+}
+[data-skeleton] .strip > i {
+  aspect-ratio: 3/4;
+}
+[data-skeleton] .friends .heading {
+  justify-content: start;
 }

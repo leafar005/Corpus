@@ -1,3 +1,4 @@
+import { Bone } from '../../ui/Skeleton'
 import { StoryAvatar } from './Stories'
 import { WindowList } from './WindowList'
 import { useState } from 'react'
@@ -164,7 +165,41 @@ export function ProfileActions({ id }: { id: string }) {
   const owner = useAccount().user?.id ?? ''
   const links = useRelationships(owner)
   if (!owner || owner === id) return null
-  return <Read query={links}>{(pairs) => <Actions owner={owner} id={id} pair={pairs.get(id)} />}</Read>
+  return (
+    <Read query={links} shape="button">
+      {(pairs) => <Actions owner={owner} id={id} pair={pairs.get(id)} />}
+    </Read>
+  )
+}
+function PendingFriends({ tabs = false }: { tabs?: boolean }) {
+  return (
+    <div
+      className={s.page}
+      data-skeleton="friends"
+      role="status"
+      aria-busy="true"
+      aria-label="Cargando amigos"
+    >
+      {tabs && (
+        <div className={s.row} aria-hidden>
+          {[1, 2, 3].map((i) => (
+            <Bone key={i} width="7rem" height="44px" />
+          ))}
+        </div>
+      )}
+      {[1, 2, 3, 4].map((i) => (
+        <div key={i} className={s.panel} aria-hidden>
+          <div className={s.row}>
+            <div className={s.person}>
+              <Bone width="3.2rem" height="3.2rem" round />
+              <Bone width="min(27vw,12rem)" height="1.1rem" />
+            </div>
+            <Bone width="min(37vw,10rem)" height="44px" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 export function Friends() {
   const owner = useAccount().user?.id ?? ''
@@ -181,7 +216,12 @@ export function Friends() {
         pair.status === 'pending' && (view === 'recibidas' ? pair.addressee_id : pair.requester_id) === owner,
     )
     .map(([id]) => id)
-  const accepted = useRead('friend-list', [owner], (signal) => friends(owner, signal), !!owner && view === 'lista')
+  const accepted = useRead(
+    'friend-list',
+    [owner],
+    (signal) => friends(owner, signal),
+    !!owner && view === 'lista',
+  )
   const pending = useRead(
     'pending-users',
     [ids],
@@ -239,12 +279,14 @@ export function Friends() {
           Buscar
         </Button>
       </form>
-      <Read query={links}>
+      <Read query={links} pending={<PendingFriends tabs />}>
         {(pairs) => {
           const received = [...pairs.values()].filter(
             (p) => p.status === 'pending' && p.addressee_id === owner,
           ).length
-          const sent = [...pairs.values()].filter((p) => p.status === 'pending' && p.requester_id === owner).length
+          const sent = [...pairs.values()].filter(
+            (p) => p.status === 'pending' && p.requester_id === owner,
+          ).length
           return (
             <>
               <nav aria-label="Amistades" className={s.row}>
@@ -261,7 +303,10 @@ export function Friends() {
               {view === 'buscar' && !query ? (
                 <p>Escribe un nombre de usuario.</p>
               ) : (
-                <Read<Row[]> query={view === 'buscar' ? search : view === 'lista' ? accepted : pending}>
+                <Read<Row[]>
+                  pending={<PendingFriends />}
+                  query={view === 'buscar' ? search : view === 'lista' ? accepted : pending}
+                >
                   {(list) => (
                     <>
                       {!list.length && (
