@@ -197,7 +197,7 @@
 .aside progress::-webkit-progress-value {
   background: var(--seed);
 }
-@media (max-width: 949px) {
+@container workspace (max-width: 949px) {
   .layout .aside {
     display: contents;
   }
@@ -334,12 +334,12 @@
 .month:first-letter {
   text-transform: uppercase;
 }
-@media (min-width: 950px) {
+@container workspace (min-width: 950px) {
   .layout:has(.aside) {
     grid-template-columns: minmax(14rem, 23%) minmax(0, 1fr);
   }
 }
-@media (max-width: 949px) {
+@container workspace (max-width: 949px) {
   .aside {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   }
@@ -348,7 +348,7 @@
     width: 100%;
   }
 }
-@media (max-width: 560px) {
+@container workspace (max-width: 560px) {
   .entry {
     flex-wrap: wrap;
     gap: 0.65rem;
@@ -717,7 +717,7 @@
 [data-skeleton] .actions {
   display: flex;
 }
-@media (max-width: 949px) {
+@container workspace (max-width: 949px) {
   [data-skeleton] .identity .level {
     min-width: 0;
   }

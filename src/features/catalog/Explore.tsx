@@ -1,7 +1,7 @@
 import { Skeleton } from '../../ui/Skeleton'
 import { Choices } from './FilterChoices'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
@@ -66,8 +66,35 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
   </form>
 }
 
+// The bundle strip above the grid can change height after the router has scrolled to the anchor.
+function useExploreAnchor() {
+  const { hash, key } = useLocation()
+  const navigation = useNavigationType()
+  useEffect(() => {
+    if (navigation !== 'PUSH' || (hash !== '#populares' && hash !== '#bundles')) return
+    const target = document.getElementById(hash.slice(1))
+    const bundles = document.getElementById('bundles')
+    if (!target || !bundles) return
+    const controller = new AbortController()
+    const observer = new ResizeObserver(() => {
+      target.scrollIntoView({ block: 'start' })
+      if (!bundles.querySelector('[data-skeleton]') && !target.querySelector('[data-skeleton="grid"]')) stop()
+    })
+    function stop() {
+      observer.disconnect()
+      controller.abort()
+    }
+    observer.observe(bundles)
+    observer.observe(target)
+    for (const name of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
+      window.addEventListener(name, stop, { signal: controller.signal, passive: true })
+    return stop
+  }, [hash, key, navigation])
+}
+
 const groupNames: Record<GroupKind,string> = { coleccion:'Colección', franquicia:'Franquicia', estudio:'Estudio', editor:'Distribuidora' }
 export function Explore() {
+  useExploreAnchor()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -106,8 +133,8 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
   return <div className={s.stack}><h1>{title}</h1>
     {selector && <Link to={destination + (gameId(params.get('origen')) ? '/' + gameId(params.get('origen')) : '')}>Cancelar selección</Link>}
     <SearchForm params={params} group={group} update={update} />
-    {popular && <section className={s.section}><h2>Bundles activos</h2><Bundles offer={params.get('oferta')} /></section>}
-    <section className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query} shape="grid">{data => {
+    {popular && <section id="bundles" className={s.section}><h2>Bundles activos</h2><Bundles offer={params.get('oferta')} /></section>}
+    <section id={popular ? 'populares' : undefined} className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query} shape="grid">{data => {
       const list = [...new Map(data.pages.flatMap(p=>p.list).map(g=>[g.id,g])).values()]
       return <>{list.length ? <GameGrid list={list} onSelect={onSelect} /> : <p>No se encontraron juegos.</p>}
         {query.isFetchingNextPage && <Skeleton shape="strip" />}

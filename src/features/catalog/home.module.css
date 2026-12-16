@@ -415,7 +415,7 @@
   font-size: 0.88rem;
   color: var(--muted);
 }
-@media (max-width: 699px) {
+@container workspace (max-width: 699px) {
   .hero::after {
     background:
       linear-gradient(120deg, #0b0a15d6, #14142052 85%), linear-gradient(0deg, #0e0b1df5 0%, #100d1e26 72%);
@@ -488,7 +488,7 @@
   aspect-ratio: 3/4;
   border-radius: inherit;
 }
-@media (max-width: 699px) {
+@container workspace (max-width: 699px) {
   .hero[data-skeleton] .name i {
     min-height: 1.16em;
   }

@@ -5,10 +5,19 @@ type Props = { label: string; current: string; className?: string; children: Rea
 
 export function SectionNav({ label, current, className, children }: Props) {
   const ref = useRef<HTMLElement>(null)
+  const previous = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     const strip = ref.current
-    const link = strip?.querySelector('[aria-current="page"]')
+    const link = strip?.querySelector<HTMLElement>('[aria-current="page"]')
     if (!strip || !link) return
+
+    // Animate the selection behind the links, leaving the labels and hit areas still.
+    const from = previous.current
+    previous.current = link
+    if (from && from !== link && strip.contains(from) && link.offsetWidth) {
+      link.style.setProperty('--from-x', from.offsetLeft - link.offsetLeft + 'px')
+      link.style.setProperty('--from-scale', String(from.offsetWidth / link.offsetWidth))
+    }
 
     // Keep deep links visible without scrolling the whole page on tab restoration.
     const reveal = () => {
@@ -29,6 +38,8 @@ export function SectionNav({ label, current, className, children }: Props) {
     return () => {
       active = false
       observer.disconnect()
+      link.style.removeProperty('--from-x')
+      link.style.removeProperty('--from-scale')
     }
   }, [current])
 

@@ -93,13 +93,14 @@ function AccountScope({ user }: { user: User | null }) {
     return () => { active = false; if (subscription) void getBackend().removeChannel(subscription) }
   }, [id])
   const withTabs = Boolean(tabForPath(pathname)) || inSettings(pathname)
+  const Container = withTabs ? 'div' : 'main'
   return <QueryClientProvider client={queries}>
     <SocialSync owner={id} />
     {!withTabs && <AppBar />}
-    <main id="contenido" tabIndex={-1} className={styles.main} data-product={withTabs}>
+    <Container id={withTabs ? undefined : 'contenido'} tabIndex={withTabs ? undefined : -1} className={styles.main} data-product={withTabs}>
       {notice && <div className={styles.notice} role="status">{notice} <Button variant="outline" onClick={()=>notify('')}>Cerrar aviso</Button></div>}
       <Outlet context={{ black, titles, user, preferences, online,notify } satisfies Account} />
-    </main>
+    </Container>
   </QueryClientProvider>
 }
 

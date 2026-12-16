@@ -12,7 +12,7 @@ function Shell() {
     <a className="skip" href="#contenido">Saltar al contenido</a>
     <SystemNotice />
     <Outlet />
-    <ScrollRestoration getKey={location => location.pathname + location.search} />
+    <ScrollRestoration getKey={location => location.pathname + location.search + location.hash} />
   </>
 }
 

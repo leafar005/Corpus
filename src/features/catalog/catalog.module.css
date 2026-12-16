@@ -13,6 +13,7 @@
 }
 .section {
   gap: 0.9rem;
+  scroll-margin-top: 1.5rem;
 }
 .section h2 {
   letter-spacing: -0.035em;
@@ -347,7 +348,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 840px) {
+@container workspace (max-width: 840px) {
   .bundles {
     grid-auto-columns: min(94%, 31rem);
     gap: 0.75rem;
@@ -362,7 +363,7 @@
     margin-left: -2rem;
   }
 }
-@media (max-width: 600px) {
+@container workspace (max-width: 600px) {
   .grid {
     gap: 1rem 0.6rem;
   }
@@ -506,7 +507,7 @@ img[data-art]:not([data-ready]) {
   inset: 0 0 auto auto;
   width: 10.9rem;
 }
-@media (max-width: 600px) {
+@container workspace (max-width: 600px) {
   .filters > i {
     width: 3.1rem;
   }

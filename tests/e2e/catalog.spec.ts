@@ -221,8 +221,9 @@ test('pantallas de catálogo accesibles en vista estrecha',async ({page,context}
   }
 })
 
-test('la barra reúne las cinco pestañas en escritorio y mantiene el destacado junto a la cabecera en móvil', async ({page,context}) => {
+test('las cinco pestañas pasan del lateral al pie sin quitar altura al destacado', async ({page,context}) => {
   await catalogFixture(context)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/inicio')
   const hero = page.getByRole('region',{name:'Destacados'})
   const tabs = page.getByRole('navigation',{name:'Pestañas de Corpus'})
@@ -232,11 +233,19 @@ test('la barra reúne las cinco pestañas en escritorio y mantiene el destacado 
   for (const width of [1280,800,390,320]) {
     await page.setViewportSize({width,height:844})
     await page.evaluate(()=>window.scrollTo(0,0))
-    const [bar,featured,nav] = await Promise.all([page.locator('header').first().boundingBox(),hero.boundingBox(),tabs.boundingBox()])
-    expect(bar!.height).toBeLessThan(80)
-    expect(Math.abs(featured!.y - bar!.y - bar!.height)).toBeLessThan(2)
-    if (width >= 800) expect(nav!.y + nav!.height).toBeLessThanOrEqual(bar!.y + bar!.height)
-    else expect(nav!.y).toBeGreaterThan(730)
+    const sidebar = page.getByRole('complementary', {name:'Barra lateral'})
+    await expect(sidebar).toHaveCount(width >= 800 ? 1 : 0)
+    const [featured,nav] = await Promise.all([hero.boundingBox(),tabs.boundingBox()])
+    expect(featured!.y).toBeCloseTo(0)
+    if (width >= 800) {
+      expect(nav!.x).toBe(0)
+      expect(nav!.width).toBeLessThan(width / 4)
+      expect(featured!.x).toBeCloseTo(nav!.width)
+      expect(featured!.width + featured!.x).toBeCloseTo(width, 0)
+    } else {
+      expect(nav!.y).toBeGreaterThan(730)
+      expect(featured!.x).toBe(0)
+    }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })

@@ -582,3 +582,13 @@ TypeScript, lint, las 64 pruebas unitarias, compilación y `verify:build` correc
 La prueba de desplazamiento de 1.201 juegos registró intervalos p95 de 16,7 ms en Chromium, 44 ms en WebKit móvil y 41,7 ms en Firefox. Estos dos últimos superan el objetivo de 20 ms en este equipo.
 
 La galería local `artifacts/Corpus-pulido.html` incluye 56 capturas con datos de prueba en móvil y escritorio. Los tamaños de los textos y la cantidad de elementos dependen de cada cuenta. Sin cambios en Supabase ni en Flutter. Quedan pendientes las pruebas de la PWA instalada en iPhone y del cliente Capacitor en Android físico.
+
+## Barra lateral y accesos directos · 16 de diciembre de 2026
+
+- `src/app/TabLayout.tsx` comparte destinos, historial por pestaña y contadores entre la barra inferior de móvil y la nueva barra lateral de escritorio. `Sidebar.tsx` abre por defecto la versión compacta entre 800 y 1.099 px y la completa desde 1.100 px. La elección manual se guarda en `corpus.sidebar` en el navegador.
+- La barra lateral permite plegar grupos, previsualizar atajos al pasar el puntero por los iconos y navegar con el teclado. Ajustes se mantiene al pie. Los destinos privados solo se despliegan con sesión iniciada. «Saltar al contenido» pasa al panel principal.
+- Explorar incorpora enlaces a bundles y juegos populares. Actividad da acceso a amigos y notificaciones. Mis juegos enlaza sus cuatro vistas. Perfil incluye Logros, Diario, Reseñas y Amigos.
+- Inicio, catálogo, perfil y fichas se ajustan al espacio disponible a la derecha del menú mediante consultas de contenedor. Se conserva un ancho de lectura limitado en formularios y reseñas. `SectionNav.tsx` anima la selección entre pestañas internas en escritorio. Las transiciones respetan la preferencia del sistema de reducir movimiento.
+- Se actualizó `tests/e2e/catalog.spec.ts` y se añadió `tests/e2e/sidebar.spec.ts`. Pasaron TypeScript, lint, las 64 pruebas unitarias, compilación y `verify:build`. La entrada pesa 113.406 bytes gzip y la PWA precarga siete recursos. La suite general pasó 242 casos en Chromium, WebKit móvil y Firefox, con cuatro simulaciones de avisos exclusivas de Chromium omitidas en los otros motores. Tras ajustar la ruta del puntero, el salto al contenido y las pruebas de accesibilidad con axe, pasaron los 27 casos específicos de la última verificación.
+
+La grabación local `artifacts/Corpus-lateral.webm` muestra el cambio de tamaño, las transiciones y la navegación directa a Logros con datos simulados. Sin cambios en Supabase ni en Flutter. Las pruebas en iPhone y Android físicos siguen pendientes.

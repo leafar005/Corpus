@@ -61,8 +61,7 @@
   --bg: #000; --surface: #111113; --control: #202023; --edge: #ffffff20;
 }
 * { box-sizing: border-box }
-/* Avoid shifting the page when focus moves to the sticky app bar. */
-@media (min-width: 800px) { main :focus-visible:not(header *) { scroll-margin-block-start: 5rem } }
+@media (min-width: 800px) { main[data-product="false"] :focus-visible { scroll-margin-block-start: 5rem } }
 @media (max-width: 799px) { main :focus-visible:not(header *) { scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom)) } }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
 a { color: var(--accent-ink); text-underline-offset: .22em }
@@ -102,6 +101,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 }
 /* Compact view switchers shared by game sheets, the library and profiles. */
 nav[data-segments] {
+  position: relative;
+  isolation: isolate;
   display: flex;
   min-width: 0;
   max-width: 100%;
@@ -132,7 +133,24 @@ nav[data-segments] a {
 }
 nav[data-segments] a:hover { color: var(--ink); background: var(--edge) }
 nav[data-segments] a:focus-visible { outline-offset: -3px }
-nav[data-segments] a[aria-current] { color: var(--ink); background: var(--surface); box-shadow: var(--shadow); font-weight: 650 }
+nav[data-segments] a[aria-current] { position: relative; color: var(--ink); font-weight: 650 }
+nav[data-segments] a[aria-current]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform-origin: left center;
+}
+@media (min-width: 800px) and (prefers-reduced-motion: no-preference) {
+  nav[data-segments] a { transition: color .18s, background-color .18s }
+  nav[data-segments] a[aria-current]::before { animation: slide-selection .24s cubic-bezier(.22,.76,.2,1) }
+}
+@keyframes slide-selection {
+  from { transform: translateX(var(--from-x, 0px)) scaleX(var(--from-scale, 1)) }
+}
 @media (max-width: 600px) {
   nav[data-segments] { width: 100% }
   nav[data-segments] a { flex-grow: 1; padding-inline: .8rem; min-height: 44px }

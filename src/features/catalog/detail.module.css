@@ -186,7 +186,7 @@
   background: var(--action);
   color: white;
 }
-@media (max-width: 799px) {
+@container workspace (max-width: 799px) {
   .sheet {
     grid-template-columns: 31% minmax(0, 1fr);
     grid-template-rows: auto;
@@ -396,7 +396,7 @@
 .sheet[data-skeleton] .head > i:last-child {
   height: 1.4rem;
 }
-@media (max-width: 799px) {
+@container workspace (max-width: 799px) {
   .sheet[data-skeleton] .head > i:nth-child(2) {
     height: clamp(1.45rem, 5.4vw, 2.16rem);
   }
