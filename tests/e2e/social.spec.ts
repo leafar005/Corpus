@@ -3,7 +3,16 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { test, expect } from './browser'
 import { first, second } from '../fixtures/supabase'
-import { socialFixture, socialState, historical, current, review, comment, now, earlier } from '../fixtures/social'
+import {
+  socialFixture,
+  socialState,
+  historical,
+  current,
+  review,
+  comment,
+  now,
+  earlier,
+} from '../fixtures/social'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 async function accessible(page: Page) {
@@ -14,7 +23,10 @@ async function accessible(page: Page) {
     ),
   ).toEqual([])
 }
-test('actividad, historias agrupadas, co-op y lectura al volver a primer plano', async ({ page, context }) => {
+test('actividad, historias agrupadas, co-op y lectura al volver a primer plano', async ({
+  page,
+  context,
+}) => {
   const state = await socialFixture(context)
   await page.goto('/actividad')
   await expect(page.getByText('Partida en equipo')).toBeVisible()
@@ -152,12 +164,13 @@ test('paginación estable de avisos y preferencias de la cuenta', async ({ page,
       metadata: { comment_snippet: 'Otro aviso ' + i },
     })
   await page.goto('/actividad/notificaciones')
-  await expect(page.getByText('Sin leer')).toHaveCount(30)
+  await expect(page.getByText('Nueva', { exact: true })).toHaveCount(30)
+  expect(state.tables.notifications!.every((item) => !!item.read_at)).toBe(true)
   await button(page, 'Mostrar más avisos').click()
-  await expect(page.getByText('Sin leer')).toHaveCount(31)
-  await button(page, 'Marcar como leída').first().click()
-  await expect(page.getByText('Sin leer')).toHaveCount(30)
-  await button(page, 'Marcar todas como leídas').click()
+  await expect(page.getByText('Nueva', { exact: true })).toHaveCount(31)
+  await page.reload()
+  await expect(button(page, 'Abrir').first()).toBeVisible()
+  await expect(page.getByText('Nueva', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Sin leer')).toHaveCount(0)
   await page.getByRole('link', { name: 'Preferencias de avisos' }).click()
   await expect(page.getByRole('checkbox')).toHaveCount(7)
@@ -170,7 +183,10 @@ test('paginación estable de avisos y preferencias de la cuenta', async ({ page,
   await expect(page.getByRole('status')).toContainText('Aviso de prueba')
   await accessible(page)
 })
-test('el cursor usa filas originales y recompone grupos en el límite de página', async ({ page, context }) => {
+test('el cursor usa filas originales y recompone grupos en el límite de página', async ({
+  page,
+  context,
+}) => {
   const state = await socialFixture(context)
   for (let i = 0; i < 28; i++)
     state.tables.activity_feed!.push({
@@ -188,7 +204,10 @@ test('el cursor usa filas originales y recompone grupos en el límite de página
   await expect(button(page, 'Mostrar más actividad')).toHaveCount(0)
   expect(state.tables.activity_feed![1]!.created_at).toBe(earlier)
 })
-test('reseña sin publicación se resuelve en lectura y se crea solo al interactuar', async ({ page, context }) => {
+test('reseña sin publicación se resuelve en lectura y se crea solo al interactuar', async ({
+  page,
+  context,
+}) => {
   const state = await socialFixture(context)
   const id = randomUUID()
   state.tables.reviews!.push({ ...state.tables.reviews![0], id })
@@ -237,7 +256,10 @@ test('un nuevo aviso llega con la bandeja abierta y destaca el comentario en un 
   expect(await page.getByRole('article').count()).toBeLessThan(40)
   await expect(page.getByText('Hilo del grupo')).toBeVisible()
 })
-test('listas largas de actividad y avisos mantienen un número acotado de elementos', async ({ page, context }) => {
+test('listas largas de actividad y avisos mantienen un número acotado de elementos', async ({
+  page,
+  context,
+}) => {
   const state = await socialFixture(context)
   for (let i = 0; i < 90; i++) {
     state.tables.activity_feed!.push({
@@ -249,7 +271,11 @@ test('listas largas de actividad y avisos mantienen un número acotado de elemen
       action_type: 'status_change',
       metadata: { status: 'playing' },
     })
-    state.tables.notifications!.push({ ...state.tables.notifications![0], id: randomUUID(), created_at: earlier })
+    state.tables.notifications!.push({
+      ...state.tables.notifications![0],
+      id: randomUUID(),
+      created_at: earlier,
+    })
   }
   await page.goto('/actividad')
   await button(page, 'Mostrar más actividad').click()
@@ -288,7 +314,10 @@ test('los enlaces internos de amigos y avisos conservan la pestaña de origen', 
   await button(page, 'Abrir').click()
   await expect(page).toHaveURL('/buscar/post/' + historical + '?comentario=' + comment)
   await expect(page.locator('#comment-' + comment)).toBeFocused()
-  await expect(page.getByRole('link', { name: 'Explorar', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Explorar', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
 })
 
 test('una actividad sin juego admite un perfil incompleto', async ({ context, page }) => {
@@ -310,7 +339,10 @@ test('una actividad sin juego admite un perfil incompleto', async ({ context, pa
   await expect(page.getByText('Perfil no disponible')).toBeVisible()
   expect(state.calls).not.toContain('user_games')
 })
-test('pulsar el texto abre el post y la portada y el título conservan la ficha', async ({ page, context }) => {
+test('pulsar el texto abre el post y la portada y el título conservan la ficha', async ({
+  page,
+  context,
+}) => {
   const state = socialState()
   state.tables.games![0]!.cover_url = 'https://images.igdb.com/game.jpg'
   Object.assign(state.tables.reviews![0]!, { rating_gameplay: 9, rating: 7 })

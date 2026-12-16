@@ -1,20 +1,27 @@
 import { ProfileSkeleton } from '../library/ProfileSkeleton'
 import { Bone, Skeleton } from '../../ui/Skeleton'
-import { useEffect, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAccount } from '../account/AccountLayout'
 import { Button } from '../../ui/Primitives'
-import { Dialog } from '../../ui/Dialog'
+import { ReviewToolbar } from '../library/ReviewToolbar'
+import { Gallery } from '../../ui/Gallery'
 import { SectionNav } from '../../ui/SectionNav'
 import { Art, printedDate, Read, useCatalogSettings, useCatalogTab, useRead } from './CatalogUI'
 import { GameGrid } from './GameGrid'
 import { catalogRow, igdb } from './api'
-import { backfill, friendsWithGame, ownReviews, related, stashReviews } from './detailRepository'
+import {
+  backfill,
+  friendReview,
+  friendsWithGame,
+  ownReviews,
+  related,
+  stashReviews,
+} from './detailRepository'
 import { DetailInfo, GroupLink } from './DetailInfo'
 import { filterOptions } from './filterOptions'
 import { bundleGame, gameId, httpUrl, localizedUrl, object, parseGame, statusLabels, str } from './model'
 import { loadBundle } from './homeRepository'
-import { lazy, Suspense } from 'react'
 import { localDay, reviewStatus } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
 const ReviewEditor = lazy(async () => ({ default: (await import('../library/ReviewEditor')).ReviewEditor }))
@@ -26,7 +33,6 @@ import d from './detail.module.css'
 import { IconStarFilled, IconArrowUpRight, IconCalendarEvent, IconUsers } from '@tabler/icons-react'
 
 function Media({ game }: { game: Game }) {
-  const [active, setActive] = useState<number>()
   const [mode, setMode] = useState('Todo')
   const gallery =
     mode === 'Capturas'
@@ -56,16 +62,7 @@ function Media({ game }: { game: Game }) {
       )}
       {!gallery.length && !game.videos.length && <p>No hay medios disponibles.</p>}
       <div className={s.gallery}>
-        {gallery.map((url, i) => (
-          <button
-            key={url + i}
-            type="button"
-            aria-label={'Ampliar imagen ' + (i + 1)}
-            onClick={() => setActive(i)}
-          >
-            <Art src={url} alt={'Imagen ' + (i + 1) + ' de ' + game.title} />
-          </button>
-        ))}
+        <Gallery urls={gallery} title={game.title} />
       </div>
       {(mode === 'Todo' || mode === 'Tráilers') &&
         game.videos.map((id, i) => (
@@ -73,32 +70,6 @@ function Media({ game }: { game: Game }) {
             Ver vídeo {i + 1} en YouTube
           </a>
         ))}
-      {active !== undefined && (
-        <Dialog
-          title={game.title + ' · ' + (active + 1) + ' / ' + gallery.length}
-          onCancel={() => setActive(undefined)}
-        >
-          <Art
-            src={gallery[active] ?? ''}
-            alt={'Imagen ' + (active + 1)}
-            className={s.expanded}
-            lazy={false}
-          />
-          <div className={s.row}>
-            <Button variant="outline" disabled={!active} onClick={() => setActive(active - 1)}>
-              Anterior
-            </Button>
-            <Button
-              variant="outline"
-              disabled={active + 1 === gallery.length}
-              onClick={() => setActive(active + 1)}
-            >
-              Siguiente
-            </Button>
-            <Button onClick={() => setActive(undefined)}>Cerrar</Button>
-          </div>
-        </Dialog>
-      )}
     </section>
   )
 }
@@ -217,12 +188,7 @@ function Reviews({ list }: { list: Row[] }) {
           )}
           {Array.isArray(row.image_urls) && (
             <div className={s.gallery}>
-              {row.image_urls
-                .map(httpUrl)
-                .filter(Boolean)
-                .map((url) => (
-                  <Art key={url} src={url} alt="Imagen de la reseña" />
-                ))}
+              <Gallery urls={row.image_urls.map(httpUrl).filter(Boolean)} title="Imagen de la reseña" />
             </div>
           )}
         </li>
@@ -283,7 +249,8 @@ function PeoplePreview() {
     </div>
   )
 }
-function OwnReviews({ list }: { list: Row[] }) {
+function OwnReviews({ list, game }: { list: Row[]; game: number }) {
+  const owner = useAccount().user?.id
   const tab = useCatalogTab()
   if (!list.length) return null
   return (
@@ -305,7 +272,7 @@ function OwnReviews({ list }: { list: Row[] }) {
             </>
           )
           return (
-            <li key={String(row.id)}>
+            <li key={String(row.id)} className={d.entry}>
               {uuid.test(str(row.id)) ? (
                 <Link className={d.mine} to={tab + '/resena/' + row.id}>
                   {content}
@@ -313,6 +280,7 @@ function OwnReviews({ list }: { list: Row[] }) {
               ) : (
                 <div className={d.mine}>{content}</div>
               )}
+              <ReviewToolbar owner={owner} review={{ ...row, game_id: game, user_id: owner }} inline />
             </li>
           )
         })}
@@ -323,6 +291,20 @@ function OwnReviews({ list }: { list: Row[] }) {
 function Owners({ game }: { game: Game }) {
   const owner = useAccount().user?.id
   const tab = useCatalogTab()
+  const navigate = useNavigate()
+  const [selected, select] = useState('')
+  const review = useRead(
+    'friend-review',
+    [game.id, selected, owner],
+    (signal) => friendReview(game.id, selected, signal),
+    !!selected && !!owner,
+  )
+  const reviewId = review.data
+  useEffect(() => {
+    if (selected && reviewId && uuid.test(reviewId)) {
+      void navigate(tab + '/resena/' + reviewId)
+    }
+  }, [selected, reviewId, navigate, tab])
   const friends = useRead(
     'friends-game',
     [game.id, owner],
@@ -335,6 +317,14 @@ function Owners({ game }: { game: Game }) {
       <h2>
         <IconUsers size={19} aria-hidden /> Quién lo tiene
       </h2>
+      {selected &&
+        (review.isError ? (
+          <p role="alert">No se pudo cargar la actividad.</p>
+        ) : (
+          <p role="status">
+            {reviewId === null ? 'Este estado no tiene una reseña asociada.' : 'Buscando reseña…'}
+          </p>
+        ))}
       <Read query={friends} pending={<PeoplePreview />}>
         {(list) =>
           list.length ? (
@@ -346,7 +336,13 @@ function Owners({ game }: { game: Game }) {
                 return (
                   <li key={str(profile.id)}>
                     {uuid.test(str(profile.id)) ? (
-                      <Link to={tab + '/' + profile.id}>
+                      <button
+                        type="button"
+                        className={d.friend}
+                        onClick={() =>
+                          selected === profile.id ? void review.refetch() : select(str(profile.id))
+                        }
+                      >
                         {avatar ? (
                           <img src={avatar} alt="" width="34" height="34" loading="lazy" />
                         ) : (
@@ -359,7 +355,7 @@ function Owners({ game }: { game: Game }) {
                             {row.rating != null && ' · ' + String(row.rating) + '/10'}
                           </small>
                         </span>
-                      </Link>
+                      </button>
                     ) : (
                       name + ' · ' + (statusLabels[str(row.status)] || str(row.status))
                     )}
@@ -463,7 +459,7 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
                 </div>
               }
             >
-              {(list) => <OwnReviews list={list} />}
+              {(list) => <OwnReviews list={list} game={game.id} />}
             </Read>
           )}
           <Owners game={game} />

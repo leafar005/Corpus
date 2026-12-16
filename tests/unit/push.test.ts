@@ -15,6 +15,7 @@ const mock = vi.hoisted(() => {
   pushTokens.delete.mockReturnValue(pushTokens)
   return {
     account,
+    diagnostic: vi.fn(),
     pushTokens,
     unregisterNative: vi.fn(),
     nativeToken: vi.fn(async () => 'original'),
@@ -31,6 +32,7 @@ vi.mock('../../src/data/backend', () => ({
     auth: { getSession: async () => ({ data: { session: { user: mock.account } } }) },
     functions: { invoke: mock.invoke },
     from: (table: string) => {
+      if (table === 'client_error_log') return { insert: mock.diagnostic }
       expect(table).toBe('push_tokens')
       return mock.pushTokens
     },
@@ -111,6 +113,29 @@ it('Android retira el alta pendiente si cambia la cuenta antes de acabar la migr
     await vi.waitFor(() => expect(mock.unregisterNative).toHaveBeenCalledOnce())
     expect(mock.nativePermission).not.toHaveBeenCalled()
     expect(mock.pushTokens.upsert).not.toHaveBeenCalled()
+  } finally {
+    stop()
+  }
+})
+
+it('diagnostica el fallo al registrar un dispositivo sin exponer el token', async () => {
+  mock.pendingPush.mockResolvedValue('alice')
+  mock.pushTokens.upsert.mockReturnValueOnce({
+    throwOnError: async () => {
+      throw { code: '42501', message: 'registro confidencial de original' }
+    },
+  })
+  const stop = observePush('alice')
+  try {
+    await vi.waitFor(() =>
+      expect(mock.diagnostic).toHaveBeenCalledWith({
+        user_id: 'alice',
+        source: 'saveFcmToken',
+        platform: 'android',
+        message: 'push_tokens.upsert 42501',
+      }),
+    )
+    expect(deviceToken('alice')).toBeUndefined()
   } finally {
     stop()
   }

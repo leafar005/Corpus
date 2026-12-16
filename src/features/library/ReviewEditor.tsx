@@ -90,6 +90,7 @@ export function Form({
   previous?: Row
   close: () => void
 }) {
+  const { unlock } = useAccount()
   const [draftError, setDraftError] = useState('')
   const [previous] = useState(initial)
   const [id] = useState(() => str(previous?.id) || crypto.randomUUID())
@@ -156,7 +157,11 @@ export function Form({
           }
           return
         }
-        void action.run(() => saveReview(owner, game, draft, id, files, previous), close)
+        void action.run(async () => {
+          const result = await saveReview(owner, game, draft, id, files, previous)
+          if (result.awards.length) unlock(result.awards)
+          return result.message
+        }, close)
       }}
     >
       <StatePicker
@@ -439,7 +444,7 @@ export function ReviewEditor({ game, latest }: { game: Game; latest?: Row }) {
     if (start) {
       const next = new URLSearchParams(params)
       next.delete('editar')
-      update(next, { replace: true })
+      update(next, { replace: true, preventScrollReset: true })
     }
   }
   if (!user) return <Link to="/cuenta/entrar">Iniciar sesión para registrar el juego</Link>

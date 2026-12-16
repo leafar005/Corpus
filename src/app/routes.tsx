@@ -21,6 +21,18 @@ function PreserveLocationRedirect({ path }: { path: string }) {
   return <Navigate replace to={{ pathname: path, search: location.search, hash: location.hash }} />
 }
 
+function Start({ enabled }: { enabled: TabPath[] }) {
+  const { search, hash } = useLocation()
+  let path: string = enabled.includes('/inicio') ? '/inicio' : '/cuenta'
+  if (!search && !hash && matchMedia('(min-width: 800px)').matches) {
+    try {
+      const last = localStorage.getItem('corpus.lastTab')
+      path = enabled.find((tab) => tab === last) ?? path
+    } catch { /* Storage is optional. */ }
+  }
+  return <PreserveLocationRedirect path={path} />
+}
+
 function LegacyBundle() {
   const location = useLocation()
   return <PreserveLocationRedirect path={bundleDestination(location.pathname)} />
@@ -41,7 +53,7 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
     HydrateFallback: Startup,
     errorElement: <Startup failed />,
     children: [
-      { index: true, element: <PreserveLocationRedirect path={features['/inicio'] ? '/inicio' : '/cuenta'} /> },
+      { index: true, element: <Start enabled={enabled} /> },
       { path: 'auth/confirmar', loader: async () => {
         try {
           const { completeEmailLink } = await import('../features/account/auth')

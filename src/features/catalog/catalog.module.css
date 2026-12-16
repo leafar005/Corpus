@@ -336,13 +336,6 @@
   border: 0;
   border-radius: var(--medium);
 }
-.expanded {
-  display: block;
-  width: 100%;
-  max-height: 65vh;
-  object-fit: contain;
-  margin-block: 1rem;
-}
 .copy {
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -461,9 +454,6 @@
   .bundleGrid {
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   }
-}
-dialog:has(.expanded) {
-  max-width: min(76rem, 96vw);
 }
 .ends {
   white-space: nowrap;

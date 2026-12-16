@@ -245,7 +245,7 @@
   .owners svg {
     flex: none;
   }
-  .owners a {
+  .owners .friend {
     gap: 0.4rem;
   }
   .owners {
@@ -257,12 +257,33 @@
     grid-row: 1;
   }
 }
-.owners a {
+.owners .friend {
+  width: 100%;
+  text-align: left;
+  padding: 0.35rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--medium);
   display: flex;
   align-items: center;
   gap: 0.7rem;
   font-weight: 650;
   color: var(--ink);
+}
+.friend:hover {
+  background: var(--tint);
+}
+.entry {
+  background: var(--surface);
+  border-radius: var(--medium);
+  box-shadow: var(--shadow);
+}
+.entry > div:not(.mine):last-child {
+  padding: 0 0.4rem 0.2rem;
+  margin-top: -0.25rem;
+}
+.entry a.mine {
+  box-shadow: none;
 }
 .owners img,
 .owners b {

@@ -30,9 +30,13 @@ export async function mockSupabase(context: BrowserContext) {
     confirmRegistration: true, delayNextRead: undefined as Promise<void> | undefined,
   }
   await context.routeWebSocket(/^wss:\/\/supabase\.corpus\.test\//, socket => {
-    let listener: Change | undefined
-    const leave=()=>{if(listener)state.listeners.delete(listener)}
-    socket.onClose(leave)
+    const channels = new Map<string, Change>()
+    function leave(topic: string) {
+      const current = channels.get(topic)
+      if (current) state.listeners.delete(current)
+      channels.delete(topic)
+    }
+    socket.onClose(() => channels.forEach((_, topic) => leave(topic)))
     socket.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw))
       if (event === 'phx_join') state.joins++
@@ -40,17 +44,23 @@ export async function mockSupabase(context: BrowserContext) {
       if (event === 'presence' && payload.event === 'track') state.presence.push(payload.payload.user_id)
       const bindings = payload?.config?.postgres_changes?.map((b: {table:string}, i:number)=>({...b,id:i+1}))
       if(event==='phx_join'&&bindings?.length){
-        state.socialJoins++
-        leave()
-        listener=(table,type,row)=>{
-          const binding=bindings.find((b:{table:string})=>b.table===table)
+        if (topic.includes('social-')) state.socialJoins++
+        leave(topic)
+        const listener: Change = (table,type,row)=>{
+          const binding=bindings.find((b:{table:string;filter?:string})=>{
+            if (b.table !== table) return false
+            if (b.filter?.startsWith('id=eq.')) return row.id === b.filter.slice(6)
+            if (b.filter?.startsWith('id=in.(')) return b.filter.slice(7, -1).split(',').includes(String(row.id))
+            return true
+          })
           if(binding)socket.send(JSON.stringify([join,null,topic,'postgres_changes',{ids:[binding.id],data:{
             table,schema:'public',type,commit_timestamp:new Date().toISOString(),columns:[],record:row,old_record:row,
           }}]))
         }
+        channels.set(topic, listener)
         state.listeners.add(listener)
       }
-      if(event==='phx_leave'&&topic.includes('social-'))leave()
+      if(event==='phx_leave')leave(topic)
       socket.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response: bindings?.length?{postgres_changes:bindings}:{} }]))
       if (event === 'presence' && payload.event === 'track') {
         socket.send(JSON.stringify([join, null, topic, 'presence_state', { test: { metas: [{ phx_ref: 'test', user_id: payload.payload.user_id }] } }]))

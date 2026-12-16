@@ -213,6 +213,10 @@ export function StorySlide({
             {!group && type && !['none', '100_percent', 'on_hold'].includes(type) && (
               <span>{completionTypes[type] || type}</span>
             )}
+            {!group && Number(review?.play_time_hours) > 0 && (
+              <span>{Number(review?.play_time_hours)} h</span>
+            )}
+            {!group && !!review?.is_replay && <span>Rejugada {Number(review.replay_number) || ''}</span>}
             {!group && score != null && (
               <span>
                 <IconStarFilled size={17} />

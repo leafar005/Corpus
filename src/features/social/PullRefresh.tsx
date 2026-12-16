@@ -4,13 +4,19 @@ import { IconArrowDown, IconRefresh } from '@tabler/icons-react'
 import { refresh } from './sync'
 import s from './social.module.css'
 
-export function PullRefresh() {
+const sections = {
+  '/inicio': ['playing', 'playing-scenes', 'global-reviews', 'anticipated', 'bundles'],
+  '/buscar': ['search', 'bundles', 'library', 'completions'],
+  '/mis-juegos': ['library', 'completions', 'groups', 'shelf', 'shelf-platforms'],
+  amigos: ['friend-list', 'pending-users', 'people-search', 'requests', 'relationships'],
+}
+export function PullRefresh({ section }: { section?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
   const [pending, setPending] = useState(false)
   const [distance, setDistance] = useState(0)
   useEffect(() => {
-    const root = ref.current?.parentElement
+    const root = ref.current?.closest<HTMLElement>('#contenido') ?? ref.current?.parentElement
     if (!root || pending) return
     let origin: Touch | undefined
     let delta = 0
@@ -37,7 +43,14 @@ export function PullRefresh() {
     function end() {
       if (delta >= 64) {
         setPending(true)
-        void refresh(client, 'feed', 'friends', 'notices').finally(() => setPending(false))
+        const names = sections[section as keyof typeof sections]
+        const task = names
+          ? client.invalidateQueries({
+              queryKey: ['catalog'],
+              predicate: (query) => names.includes(String(query.queryKey[1])),
+            })
+          : refresh(client, 'feed', 'friends', 'notices')
+        void task.finally(() => setPending(false))
       }
       reset()
     }
@@ -51,9 +64,15 @@ export function PullRefresh() {
       root.removeEventListener('touchcancel', reset)
       root.removeEventListener('touchend', end)
     }
-  }, [client, pending])
+  }, [client, pending, section])
   return (
-    <div ref={ref} className={s.pull} role="status" style={{ height: pending ? 48 : distance }}>
+    <div
+      ref={ref}
+      className={s.pull}
+      data-refresh=""
+      role="status"
+      style={{ height: pending ? 48 : distance }}
+    >
       {pending ? (
         <>
           <IconRefresh aria-hidden /> Actualizando…

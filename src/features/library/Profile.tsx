@@ -1,12 +1,15 @@
+import { Playing, usePlayingSync } from './Playing'
+import { PlatformLogo } from '../catalog/FilterChoices'
+import { IconHeart, IconMessageCircle, IconRepeat } from '@tabler/icons-react'
+import { Gallery } from '../../ui/Gallery'
 import { FeedSkeleton } from '../social/FeedSkeleton'
 import { ReviewToolbar } from './ReviewToolbar'
 import { ProfileSkeleton, ProfileFriendsSkeleton } from './ProfileSkeleton'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { StoryAvatar } from '../social/Stories'
 import { About, ProfileRows } from './ProfileOverview'
 import p from './profile.module.css'
 import { IconDots, IconEdit, IconSettings, IconUsers, IconStarFilled } from '@tabler/icons-react'
-import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
@@ -47,6 +50,26 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
       (!diary || journalDate(row).startsWith(year)) &&
       parseGame(row.games)?.title.toLowerCase().includes(needle.toLowerCase()),
   )
+  const ids = filtered
+    .slice(0, limit)
+    .map((row) => str(row.id))
+    .filter((id) => uuid.test(id))
+  const counts = useRead(
+    'review-counts',
+    [ids],
+    async (signal) => {
+      const result = new Map<string, { likes_count: number; comments_count: number }>()
+      for (let i = 0; i < ids.length; i += 75) {
+        const { data } = await getBackend()
+          .rpc('get_review_post_stats', { p_review_ids: ids.slice(i, i + 75) })
+          .abortSignal(signal)
+          .throwOnError()
+        data.forEach((row) => result.set(row.review_id, row))
+      }
+      return result
+    },
+    !diary && ids.length > 0,
+  )
   if (diary) filtered.sort((a, b) => journalDate(b).localeCompare(journalDate(a)))
   return (
     <section className={s.group}>
@@ -85,6 +108,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
       {filtered.slice(0, limit).map((row, i) => {
         const game = parseGame(row.games)
         const rating = effectiveRating(row)
+        const stats = counts.data?.get(str(row.id))
         const date = diary ? journalDate(row) : localDay(str(row.created_at))
         const month = date.slice(0, 7)
         return (
@@ -117,6 +141,26 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
                   <Link to={tab + '/resena/' + row.id}>{game?.title ?? 'Ver reseña'}</Link>
                 </h3>
                 {str(row.comment) && <p>{str(row.comment)}</p>}
+                {diary && (
+                  <small className={p.details}>
+                    {str(row.platform) && (
+                      <>
+                        <PlatformLogo name={str(row.platform)} /> {str(row.platform)}
+                      </>
+                    )}
+                    {!!row.is_replay && (
+                      <>
+                        <IconRepeat size={16} aria-hidden /> Rejugada {Number(row.replay_number) || ''}
+                      </>
+                    )}
+                  </small>
+                )}
+                {!diary && counts.data && (
+                  <small className={p.details}>
+                    <IconHeart size={16} aria-label="Me gusta" /> {stats?.likes_count ?? 0}
+                    <IconMessageCircle size={16} aria-label="Comentarios" /> {stats?.comments_count ?? 0}
+                  </small>
+                )}
               </div>
               {rating != null && (
                 <strong>
@@ -162,6 +206,7 @@ export function Profile({ target }: { target?: string }) {
   const navigate = useNavigate()
   const base = tab + (target ? '/' + target : '')
   const valid = Boolean(owner && uuid.test(owner))
+  usePlayingSync(owner && valid && user ? [owner] : [])
   const profile = useRead('profile', [owner], (signal) => readProfile(owner!, mine, signal), valid)
   const lib = useRead(
     'library',
@@ -247,10 +292,19 @@ export function Profile({ target }: { target?: string }) {
               </div>
             </header>
             {!mine && <ProfileActions id={owner} />}
-            {person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>}
+            {person.currently_playing_appid ? (
+              <Playing app={person.currently_playing_appid} name={person.currently_playing_name} />
+            ) : (
+              person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>
+            )}
             <div className={p.layout}>
               {view === 'resumen' && (
-                <About bio={str(person.bio)} platforms={names(person.platforms)} list={lib.data ?? []} />
+                <About
+                  history={history.data}
+                  bio={str(person.bio)}
+                  platforms={names(person.platforms)}
+                  list={lib.data ?? []}
+                />
               )}
               <div className={p.body}>
                 <SectionNav label="Secciones del perfil" current={view}>
@@ -407,15 +461,9 @@ export function ReviewPage() {
                 </div>
               )}
               <div className={p.gallery}>
-                {Array.isArray(row.image_urls) &&
-                  row.image_urls
-                    .map(httpUrl)
-                    .filter(Boolean)
-                    .map((url) => (
-                      <a key={url} href={url} target="_blank" rel="noreferrer">
-                        <img width="180" alt="Foto de la reseña" src={url} />
-                      </a>
-                    ))}
+                {Array.isArray(row.image_urls) && (
+                  <Gallery urls={row.image_urls.map(httpUrl).filter(Boolean)} title="Foto de la reseña" />
+                )}
               </div>
 
               {user && <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />}

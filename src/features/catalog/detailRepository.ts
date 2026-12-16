@@ -52,7 +52,11 @@ export async function related(game: Game, signal: AbortSignal) {
   if (listed.length) conditions.push('(id = (' + [...new Set(listed)].join(',') + '))')
   return games(
     await igdb(
-      'fields ' + cardFields + '; where ' + conditions.join(' | ') + '; sort first_release_date asc; limit 100;',
+      'fields ' +
+        cardFields +
+        '; where ' +
+        conditions.join(' | ') +
+        '; sort first_release_date asc; limit 100;',
       signal,
     ),
   )
@@ -67,7 +71,10 @@ export async function meta(game: Game, auth: boolean, signal: AbortSignal) {
     critic_review_count: number(raw.metacritic_critic_count),
     user_rating_count: number(raw.metacritic_user_rating_count),
   }
-  if (!auth || (cached.metascore != null && cached.user_score != null && recent(raw.metacritic_updated_at, 720)))
+  if (
+    !auth ||
+    (cached.metascore != null && cached.user_score != null && recent(raw.metacritic_updated_at, 720))
+  )
     return cached as Row
   try {
     const fresh = object(
@@ -123,11 +130,17 @@ export async function timeToBeat(game: Game, source: string, auth: boolean, sign
       return { source: 'Duración de', values: [cached.main, cached.main_extra, cached.completionist] }
     }
   }
-  const [ttb] = await igdb('fields *; where game_id = ' + game.id + '; limit 1;', signal, 'game_time_to_beats')
+  const [ttb] = await igdb(
+    'fields *; where game_id = ' + game.id + '; limit 1;',
+    signal,
+    'game_time_to_beats',
+  )
   return ttb
     ? {
         source: 'IGDB',
-        values: [ttb.hastily, ttb.normally, ttb.completely].map((v) => (typeof v === 'number' ? v / 3600 : null)),
+        values: [ttb.hastily, ttb.normally, ttb.completely].map((v) =>
+          typeof v === 'number' ? v / 3600 : null,
+        ),
       }
     : null
 }
@@ -189,6 +202,35 @@ export async function friendsWithGame(id: number, owner: string, signal: AbortSi
     .abortSignal(signal)
     .throwOnError()
   return rows(data).filter((row) => row.status !== 'wishlist' && row.status !== 'abandoned')
+}
+export async function friendReview(game: number, friend: string, signal: AbortSignal) {
+  const db = getBackend()
+  const { data } = await db
+    .from('activity_feed')
+    .select('action_type,review_id,metadata')
+    .eq('user_id', friend)
+    .eq('game_id', game)
+    .order('created_at', { ascending: false })
+    .limit(10)
+    .abortSignal(signal)
+    .throwOnError()
+  const events = rows(data)
+  const best =
+    events.find(
+      (e) =>
+        e.action_type === 'reviewed' || object(e.metadata).rating != null || str(object(e.metadata).content),
+    ) ?? events[0]
+  if (!best) return null
+  const id = str(best.review_id) || str(object(best.metadata).review_id)
+  let query = db.from('reviews').select('id').eq('user_id', friend).eq('game_id', game)
+  if (id) query = query.eq('id', id)
+  const result = await query
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .abortSignal(signal)
+    .maybeSingle()
+    .throwOnError()
+  return result.data?.id ?? null
 }
 export async function stashStats(id: number, signal: AbortSignal) {
   const read = () =>

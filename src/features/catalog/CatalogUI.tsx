@@ -1,3 +1,4 @@
+import { Carousel } from '../../ui/Carousel'
 import { Bone, Skeleton, type Shape } from '../../ui/Skeleton'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
@@ -71,7 +72,7 @@ export function Bundles({ days, offer }: { days?: number; offer?: string | null 
       return <Navigate replace to={tab + '/bundle/' + encodeURIComponent(matches[0].id)} />
     const current = matches.length ? matches : active
     return <>{offer && !matches.length && <p role="status">La oferta del aviso ya no está disponible.</p>}
-    {current.length ? <ul className={s.bundles}>{current.map(b => {
+    {current.length ? <Carousel label="Ofertas" className={s.bundles}>{current.map(b => {
       const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
       const covers = b.tiers.flatMap(t=>t.items.map(bundleGame)).filter(g=>g!==null).filter(g=>g.cover)
       const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,3)
@@ -85,6 +86,6 @@ export function Bundles({ days, offer }: { days?: number; offer?: string | null 
       {unique.length>0 && <span className={s.montage}>
         {unique.map(g=><Link aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></Link>)}
       </span>}</li>
-    })}</ul> : <p>No hay ofertas activas en este periodo.</p>}</>
+    })}</Carousel> : <p>No hay ofertas activas en este periodo.</p>}</>
   }}</Read>
 }

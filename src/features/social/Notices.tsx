@@ -1,6 +1,7 @@
 import { PushSettings } from '../../platform/PushSettings'
 import { WindowList } from './WindowList'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { allPages, assertOwner } from '../library/data'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -63,10 +64,36 @@ export function Inbox() {
   const query = useInfiniteQuery({
     queryKey: catalogKey('notices', owner),
     enabled: !!owner,
+    refetchOnMount: 'always',
     initialPageParam: null as Cursor | null,
     queryFn: ({ signal, pageParam }) => notices(owner, pageParam, signal),
     getNextPageParam: (page) => page.next,
   })
+  const [highlighted, highlight] = useState(new Set<string>())
+  const entered = useRef(false)
+  useEffect(() => {
+    if (!owner || entered.current || !query.isFetchedAfterMount || !query.data || query.isError) return
+    entered.current = true
+    if (!query.hasNextPage && !query.data.pages.some((page) => page.items.some((item) => !item.read_at)))
+      return
+    void run(async () => {
+      // Capture IDs beyond page one before the server clears the global count.
+      const ids = await allPages((a, b) =>
+        getBackend()
+          .from('notifications')
+          .select('id')
+          .eq('recipient_id', owner)
+          .is('read_at', null)
+          .order('id')
+          .range(a, b),
+      )
+      if (!ids.length) return
+      await assertOwner(owner)
+      highlight(new Set(ids.map((row) => str(row.id))))
+      await getBackend().rpc('mark_all_notifications_read').throwOnError()
+      await navigator.clearAppBadge?.().catch(() => undefined)
+    })
+  }, [owner, query.data, query.isFetchedAfterMount, query.isError, query.hasNextPage, run])
   if (!owner) return <PrivateEntry />
   function read(item: Item, path?: string) {
     if (item.read_at) {
@@ -88,36 +115,41 @@ export function Inbox() {
       <div className={s.row}>
         <Link to={tab}>Volver</Link>
         <Link to="/ajustes/notificaciones">Preferencias de avisos</Link>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              await getBackend().rpc('mark_all_notifications_read').throwOnError()
-            })
-          }
-        >
-          Marcar todas como leídas
-        </Button>
+        {query.data?.pages.some((page) => page.items.some((item) => !item.read_at)) && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await getBackend().rpc('mark_all_notifications_read').throwOnError()
+              })
+            }
+          >
+            Marcar todas como leídas
+          </Button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       <Read query={query} shape="people">
         {(data) => {
-          const list = [...new Map(data.pages.flatMap((p) => p.items).map((item) => [item.id, item])).values()]
+          const list = [
+            ...new Map(data.pages.flatMap((p) => p.items).map((item) => [item.id, item])).values(),
+          ]
           return (
             <>
               {!list.length && <p>No hay notificaciones.</p>}
               <WindowList items={list} id={(item) => item.id} estimate={195}>
                 {(item) => {
                   const name = nameOf(item.users ?? {})
+                  const fresh = highlighted.has(item.id)
                   const path = destination(item, tab)
                   const avatar = httpUrl(item.users?.avatar_url)
                   return (
-                    <article className={s.panel} key={item.id} data-linked={!item.read_at}>
+                    <article className={s.panel} key={item.id} data-linked={fresh || !item.read_at}>
                       <div className={s.row}>
                         {avatar && <img className={s.avatar} alt="" src={avatar} />}
                         <time dateTime={item.created_at}>{printedDate(item.created_at)}</time>
-                        {!item.read_at && <strong>Sin leer</strong>}
+                        {!item.read_at ? <strong>Sin leer</strong> : fresh && <strong>Nueva</strong>}
                       </div>
                       <p>
                         <strong>{name}</strong> {description(item)}.
@@ -143,7 +175,11 @@ export function Inbox() {
               </WindowList>
               {query.isError && <p role="alert">No se pudo actualizar la bandeja.</p>}
               {query.hasNextPage && (
-                <Button disabled={query.isFetching} variant="outline" onClick={() => void query.fetchNextPage()}>
+                <Button
+                  disabled={query.isFetching}
+                  variant="outline"
+                  onClick={() => void query.fetchNextPage()}
+                >
                   Mostrar más avisos
                 </Button>
               )}

@@ -42,7 +42,7 @@
 .person,
 .game,
 .check,
-.threadLink,
+.commentLink,
 .file {
   display: flex;
   gap: 0.65rem;
@@ -233,13 +233,13 @@
   padding-top: 0.55rem;
   margin-top: 0.3rem;
 }
-.threadLink {
+.commentLink {
   color: var(--muted);
   text-decoration: none;
   font-weight: 600;
   font-size: 0.91rem;
 }
-.threadLink:hover {
+.commentLink:hover {
   color: var(--accent-ink);
 }
 .page nav[aria-label='Comunidad'] a {
@@ -313,6 +313,17 @@
     padding: 0.45rem 0.65rem;
   }
 }
+.story {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.story small {
+  display: block;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
 .virtual {
   position: absolute;
   inset: 0 0 auto;
@@ -334,8 +345,11 @@
   white-space: nowrap;
   gap: 0.4rem;
 }
+html:has([data-refresh]) {
+  overscroll-behavior-y: contain;
+}
 .pull {
-  position: absolute;
+  position: fixed;
   inset: 0 0 auto;
   display: flex;
   align-items: center;
@@ -343,7 +357,7 @@
   gap: 0.6rem;
   background: var(--bg);
   overflow: hidden;
-  z-index: 1;
+  z-index: 4;
   color: var(--accent-ink);
   font-weight: 600;
 }
@@ -381,7 +395,7 @@
   overflow-x: auto;
   scroll-snap-type: x proximity;
 }
-.photos a {
+.photos button {
   flex: none;
   width: min(73%, 18rem);
   scroll-snap-align: start;
@@ -513,6 +527,11 @@
 .post:has(.threadLink) :is(a:not(.threadLink), button, .photos) {
   position: relative;
   z-index: 2;
+}
+.post .threadLink {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 .post .threadLink:after {
   content: '';

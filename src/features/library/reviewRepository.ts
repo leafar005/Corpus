@@ -58,8 +58,12 @@ async function achievementNotice(owner: string, before?: string[]) {
   const after = await achievementIds(owner)
   const added = after?.filter((id) => !before.includes(id))
   if (!added?.length) return
-  const { data } = await getBackend().from('achievements').select('name').in('id', added)
-  if (data?.length) return 'Logros desbloqueados · ' + data.map((row) => row.name).join(', ')
+  const { data } = await getBackend()
+    .from('achievements')
+    .select('id,name,xp_reward')
+    .in('id', added)
+    .order('xp_reward')
+  return data ?? []
 }
 function sameReview(saved: Row, payload: Row) {
   return Object.entries(payload).every(([key, value]) => {
@@ -68,7 +72,14 @@ function sameReview(saved: Row, payload: Row) {
     return JSON.stringify(saved[key]) === JSON.stringify(value)
   })
 }
-export async function saveReview(owner: string, game: Game, draft: Row, id: string, files: File[], previous?: Row) {
+export async function saveReview(
+  owner: string,
+  game: Game,
+  draft: Row,
+  id: string,
+  files: File[],
+  previous?: Row,
+) {
   const db = getBackend()
   const payload = reviewPayload(owner, game.id, draft, previous)
   await assertOwner(owner)
@@ -94,7 +105,9 @@ export async function saveReview(owner: string, game: Game, draft: Row, id: stri
         .single()
         .throwOnError()
       if (!sameReview(current, previous))
-        throw new Error('Esta reseña ha cambiado en otra sesión. Vuelve a abrirla para editar la versión actual.')
+        throw new Error(
+          'Esta reseña ha cambiado en otra sesión. Vuelve a abrirla para editar la versión actual.',
+        )
       let update = db.from('reviews').update(payload).eq('id', id).eq('user_id', owner).eq('game_id', game.id)
       if (previous.updated_at) update = update.eq('updated_at', str(previous.updated_at))
       await update.select('id').single().throwOnError()
@@ -106,7 +119,12 @@ export async function saveReview(owner: string, game: Game, draft: Row, id: stri
         .single()
         .throwOnError()
   } catch (error) {
-    const saved = await db.from('reviews').select(reviewFields).eq('id', id).eq('user_id', owner).maybeSingle()
+    const saved = await db
+      .from('reviews')
+      .select(reviewFields)
+      .eq('id', id)
+      .eq('user_id', owner)
+      .maybeSingle()
     if (saved.error) throw error
     const row = saved.data
     const persistedImages = imageList(row?.image_urls)
@@ -118,11 +136,11 @@ export async function saveReview(owner: string, game: Game, draft: Row, id: stri
     if (!row || !sameReview(row, payload)) throw error
   }
   const removed = imageList(previous?.image_urls).filter((url) => !payload.image_urls.includes(url))
-  const messages = await Promise.all([
+  const [message, awards] = await Promise.all([
     cleanAfterSave(owner, 'user_uploads', removed),
     achievementNotice(owner, unlocked),
   ])
-  return messages.filter(Boolean).join(' · ')
+  return { message, awards: awards ?? [] }
 }
 export async function removeReview(owner: string, gameId: number, reviewId?: string) {
   await assertOwner(owner)

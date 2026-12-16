@@ -1,3 +1,4 @@
+import { Gallery } from '../../ui/Gallery'
 import { ReviewToolbar } from '../library/ReviewToolbar'
 import { Link } from 'react-router'
 import { IconMessageCircle } from '@tabler/icons-react'
@@ -73,14 +74,11 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
             {str(review?.comment) && <p className={s.text}>{str(review?.comment)}</p>}
             {Array.isArray(review?.image_urls) && (
               <div className={s.photos}>
-                {review.image_urls
-                  .map(httpUrl)
-                  .filter(Boolean)
-                  .map((url) => (
-                    <a key={url} href={url} target="_blank" rel="noreferrer">
-                      <img loading="lazy" src={url} className={s.photo} alt="Foto de la reseña" />
-                    </a>
-                  ))}
+                <Gallery
+                  urls={review.image_urls.map(httpUrl).filter(Boolean)}
+                  photo={s.photo}
+                  title="Foto de la reseña"
+                />
               </div>
             )}
             {!!event.partners?.length && (
@@ -95,13 +93,16 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
         )
       })}
       {!detail && !post.id.startsWith('activity/') && (
-        <div className={s.row + ' ' + s.reactions}>
-          <Like owner={owner} target={{ postId: post.id }} stats={first.stats} />
-          <Link className={s.threadLink} to={path}>
-            <IconMessageCircle size={20} aria-hidden /> {grouped ? 'Ver grupo' : 'Comentarios'} ·{' '}
-            {first.stats?.comments_count ?? 0}
-          </Link>
-        </div>
+        <>
+          <Link className={s.threadLink} to={path} tabIndex={-1} aria-label="Abrir publicación" />
+          <div className={s.row + ' ' + s.reactions}>
+            <Like owner={owner} target={{ postId: post.id }} stats={first.stats} />
+            <Link className={s.commentLink} to={path} state={{ compose: !grouped }}>
+              <IconMessageCircle size={20} aria-hidden /> {grouped ? 'Ver grupo' : 'Comentarios'} ·{' '}
+              {first.stats?.comments_count ?? 0}
+            </Link>
+          </div>
+        </>
       )}
       {post.previous
         .filter((id) => !id.startsWith('activity/'))

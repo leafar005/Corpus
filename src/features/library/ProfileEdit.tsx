@@ -1,3 +1,4 @@
+import { FavoritePlatforms } from './FavoritePlatforms'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -76,7 +77,9 @@ function ImageField({
                 max={field === 'zoom' ? 3 : 1}
                 step=".01"
                 value={choice.crop[field]}
-                onChange={(e) => change({ ...choice, crop: { ...choice.crop, [field]: Number(e.target.value) } })}
+                onChange={(e) =>
+                  change({ ...choice, crop: { ...choice.crop, [field]: Number(e.target.value) } })
+                }
               />
             </label>
           ))}
@@ -191,10 +194,7 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
           Biografía
           <textarea maxLength={150} name="bio" defaultValue={str(profile.bio)} />
         </label>
-        <label>
-          Plataformas (separadas por comas)
-          <input name="platforms" defaultValue={names(profile.platforms).join(', ')} />
-        </label>
+        <FavoritePlatforms initial={names(profile.platforms)} />
         {action.issue && <p role="alert">{action.issue}</p>}
         <Button type="submit" disabled={action.busy}>
           Guardar perfil

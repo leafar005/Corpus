@@ -255,6 +255,8 @@
   min-height: 44px;
 }
 .strip {
+  list-style: none;
+  margin: 0;
   display: grid;
   grid-auto-flow: column;
   overflow-x: auto;
@@ -278,7 +280,7 @@
 .strip img,
 .strip a > .frame,
 .frame > span:first-child,
-.entry img,
+.entry > a img,
 .entry a > span {
   display: block;
   aspect-ratio: 3/4;
@@ -328,7 +330,7 @@
   margin-left: auto;
   white-space: nowrap;
 }
-.entry svg {
+.entry strong svg {
   color: #e89b12;
 }
 .month:first-letter {
@@ -751,4 +753,32 @@
 }
 [data-skeleton] .friends .heading {
   justify-content: start;
+}
+.steam,
+.entry .details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+}
+.steam {
+  justify-self: center;
+  padding: 0.55rem 0.9rem;
+  color: var(--accent-ink);
+  border: none;
+  text-decoration: none;
+  background: var(--tint);
+  border-radius: 2rem;
+  font-weight: 650;
+}
+.entry .details {
+  margin-top: 0.35rem;
+  color: var(--muted);
+}
+.entry .details:empty {
+  display: none;
+}
+.gallery button {
+  flex-shrink: 0;
 }

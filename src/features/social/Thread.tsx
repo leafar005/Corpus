@@ -1,9 +1,16 @@
+import { Gallery } from '../../ui/Gallery'
 import { WindowList } from './WindowList'
-import { useCallback, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { localDay } from '../library/reviewModel'
-import { IconArrowBackUp, IconTrash, IconMessageCircle, IconHeart, IconHeartFilled } from '@tabler/icons-react'
+import {
+  IconArrowBackUp,
+  IconTrash,
+  IconMessageCircle,
+  IconHeart,
+  IconHeartFilled,
+} from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -100,11 +107,7 @@ function Comments({
                   {game.cover && <img alt="" src={game.cover} />}Juego citado · {game.title}
                 </Link>
               )}
-              {url && (
-                <a href={url} target="_blank" rel="noreferrer">
-                  <img loading="lazy" src={url} alt="Foto del comentario" className={s.photo} />
-                </a>
-              )}
+              {url && <Gallery urls={[url]} photo={s.photo} title="Foto del comentario" />}
               <div className={s.row}>
                 <Button variant="ghost" onClick={() => answer({ id: key, username: str(person.username) })}>
                   <IconArrowBackUp size={18} aria-hidden /> Responder
@@ -174,6 +177,11 @@ export function Thread({ owner, target }: { owner: string; target: Target }) {
       return { stats: stats.get(postId), items }
     },
   })
+  const location = useLocation()
+  const ready = !!query.data || !postId
+  useEffect(() => {
+    if (ready && location.state?.compose && !location.search) input.current?.focus()
+  }, [ready, location])
   const body = (list: Row[], stats?: Stats) => (
     <>
       <div className={s.row}>
@@ -202,11 +210,25 @@ export function Thread({ owner, target }: { owner: string; target: Target }) {
   )
   return (
     <section className={s.panel + ' ' + s.thread}>
-      {postId ? <Read query={query} shape="people">{({ stats, items }) => body(items, stats)}</Read> : body([])}
+      {postId ? (
+        <Read query={query} shape="people">
+          {({ stats, items }) => body(items, stats)}
+        </Read>
+      ) : (
+        body([])
+      )}
     </section>
   )
 }
-export function ReviewThread({ owner, reviewId, status }: { owner: string; reviewId: string; status: string }) {
+export function ReviewThread({
+  owner,
+  reviewId,
+  status,
+}: {
+  owner: string
+  reviewId: string
+  status: string
+}) {
   const current = useRead('review-post', [reviewId, status], async (signal) => {
     const { data } = await getBackend()
       .rpc('current_post_for_review', { p_review_id: reviewId })

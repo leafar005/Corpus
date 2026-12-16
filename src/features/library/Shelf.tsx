@@ -6,11 +6,11 @@ import { parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { useAccount } from '../account/AccountLayout'
-import { library, useLibraryAction } from './data'
-import { changeBox, putBoxes, shelf } from './collections'
+import { useLibraryAction } from './data'
+import { changeBox, shelf } from './collections'
 import { IconPencil } from '@tabler/icons-react'
 import { PlatformLogo } from '../catalog/FilterChoices'
-import { LibraryPicker } from './LibraryPicker'
+import { ShelfPicker } from './ShelfPicker'
 import { caseSize, platforms } from './platforms'
 import s from './library.module.css'
 
@@ -34,15 +34,12 @@ export function Shelf({ owner }: { owner: string }) {
   const tab = useCatalogTab()
   const boxes = useRead('shelf', [owner], (signal) => shelf(owner, signal))
   const [dialog, setDialog] = useState<Row | 'add'>()
-  const [selected, setSelected] = useState<number[]>([])
   const [remove, setRemove] = useState(false)
   const [covers, setCovers] = useState(false)
-  const games = useRead('library', [owner], (signal) => library(owner, signal), dialog === 'add')
   const action = useLibraryAction(owner)
   const close = () => {
     setDialog(undefined)
     setRemove(false)
-    setSelected([])
   }
   return (
     <section className={s.group}>
@@ -121,11 +118,13 @@ export function Shelf({ owner }: { owner: string }) {
           )
         }
       </Read>
-      {dialog && (
-        <Dialog
-          title={dialog === 'add' ? 'Añadir juegos' : (parseGame(dialog.games)?.title ?? 'Edición')}
-          onCancel={close}
-        >
+      {dialog === 'add' && (
+        <Dialog title="Añadir juegos" onCancel={close}>
+          <Read query={boxes}>{(list) => <ShelfPicker owner={owner} boxes={list} close={close} />}</Read>
+        </Dialog>
+      )}
+      {dialog && dialog !== 'add' && (
+        <Dialog title={parseGame(dialog.games)?.title ?? 'Edición'} onCancel={close}>
           <form
             className={s.form}
             onSubmit={(event) => {
@@ -133,43 +132,27 @@ export function Shelf({ owner }: { owner: string }) {
               const platform = String(new FormData(event.currentTarget).get('platform') ?? '')
               void action.run(
                 () =>
-                  dialog === 'add'
-                    ? putBoxes(owner, selected, platform)
-                    : changeBox(
-                        owner,
-                        Number(dialog.game_id),
-                        str(dialog.platform_name),
-                        remove ? null : platform,
-                        boxes.data ?? [],
-                      ),
+                  changeBox(
+                    owner,
+                    Number(dialog.game_id),
+                    str(dialog.platform_name),
+                    remove ? null : platform,
+                    boxes.data ?? [],
+                  ),
                 close,
               )
             }}
           >
-            {dialog === 'add' ? (
-              <Read query={games} shape="grid">
-                {(list) => (
-                  <LibraryPicker
-                    rows={list.filter((row) => Number(row.game_id) > 0)}
-                    multiple
-                    selected={selected}
-                    onChange={setSelected}
-                  />
-                )}
-              </Read>
-            ) : (
-              <Link to={tab + '/' + dialog.game_id}>Ver ficha</Link>
-            )}
+            <Link to={tab + '/' + dialog.game_id}>Ver ficha</Link>
             {mine && (
               <>
-                {!remove && <Platform initial={dialog === 'add' ? undefined : str(dialog.platform_name)} />}
-                {dialog !== 'add' && (
-                  <label>
-                    <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />{' '}
-                    Retirar esta edición
-                  </label>
-                )}
-                <Button type="submit" disabled={action.busy || (dialog === 'add' && !selected.length)}>
+                {!remove && <Platform initial={str(dialog.platform_name)} />}
+
+                <label>
+                  <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />{' '}
+                  Retirar esta edición
+                </label>
+                <Button type="submit" disabled={action.busy}>
                   {remove ? 'Confirmar retirada' : 'Guardar estantería'}
                 </Button>
               </>

@@ -1,3 +1,4 @@
+import { moveItem } from './moveItem'
 import { getBackend } from '../../data/backend'
 import { number, rows, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
@@ -14,12 +15,14 @@ export const shelf = (owner: string, signal: AbortSignal) =>
       .range(a, b)
       .abortSignal(signal),
   )
-export async function putBoxes(owner: string, ids: number[], platform: string) {
-  if (!platform || !ids.length) throw new Error('Selecciona un juego y una plataforma.')
+export async function putBoxes(owner: string, ids: number[], editions: string[]) {
+  if (!editions.length || !ids.length) throw new Error('Selecciona un juego y una plataforma.')
   await getBackend()
     .from('user_game_platforms')
     .upsert(
-      [...new Set(ids)].map((id) => ({ user_id: owner, game_id: id, platform_name: platform })),
+      [...new Set(ids)].flatMap((id) =>
+        editions.map((platform_name) => ({ user_id: owner, game_id: id, platform_name })),
+      ),
       { onConflict: 'user_id,game_id,platform_name', ignoreDuplicates: true },
     )
     .throwOnError()
@@ -112,15 +115,20 @@ export async function storeGroup(
 }
 export async function changeGroupItem(owner: string, group: string, act: () => PromiseLike<unknown>) {
   await assertOwner(owner)
-  await getBackend().from('game_groups').select('id').eq('id', group).eq('user_id', owner).single().throwOnError()
+  await getBackend()
+    .from('game_groups')
+    .select('id')
+    .eq('id', group)
+    .eq('user_id', owner)
+    .single()
+    .throwOnError()
   await act()
 }
-// Una sola sentencia conserva los dos puestos incluso si se interrumpe la conexión.
+// Una sola sentencia conserva el orden incluso si se interrumpe la conexión.
 export async function reorderGroups(owner: string, list: Group[], index: number, direction: number) {
-  const ordered = [...list]
   const target = index + direction
-  if (!ordered[index] || !ordered[target]) return
-  ;[ordered[index], ordered[target]] = [ordered[target]!, ordered[index]!]
+  if (!list[index] || !list[target] || !direction) return
+  const ordered = moveItem(list, index, target)
   const updates = ordered.flatMap((g, i) =>
     g.order === i ? [] : [{ id: g.id, user_id: owner, name: g.name, sort_order: i }],
   )
@@ -138,7 +146,8 @@ export async function reorderGroups(owner: string, list: Group[], index: number,
   if (
     list.some(
       (g) =>
-        existing.has(g.id) && (existing.get(g.id)?.name !== g.name || existing.get(g.id)?.sort_order !== g.order),
+        existing.has(g.id) &&
+        (existing.get(g.id)?.name !== g.name || existing.get(g.id)?.sort_order !== g.order),
     ) ||
     data.length !== updates.length
   ) {
@@ -147,13 +156,14 @@ export async function reorderGroups(owner: string, list: Group[], index: number,
   await db.from('game_groups').upsert(updates, { onConflict: 'id' }).throwOnError()
 }
 export async function reorderItems(owner: string, group: Group, index: number, direction: number) {
-  const ordered = [...group.items]
   const target = index + direction
-  if (!ordered[index] || !ordered[target]) return
-  ;[ordered[index], ordered[target]] = [ordered[target]!, ordered[index]!]
+  if (!group.items[index] || !group.items[target] || !direction) return
+  const ordered = moveItem(group.items, index, target)
   await changeGroupItem(owner, group.id, async () => {
     const updates = ordered.flatMap((g, i) =>
-      g.sort_order === i ? [] : [{ id: str(g.id), group_id: group.id, game_id: Number(g.game_id), sort_order: i }],
+      g.sort_order === i
+        ? []
+        : [{ id: str(g.id), group_id: group.id, game_id: Number(g.game_id), sort_order: i }],
     )
     const db = getBackend()
     const { data } = await db

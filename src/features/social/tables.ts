@@ -35,7 +35,9 @@ export const options = {
 export type Preferences = Record<keyof typeof options, boolean>
 type PrefRow = Preferences & { user_id: string; updated_at: string }
 type PushToken = {user_id:string; token:string; platform:string}
+type PushDiagnostic = { user_id: string; source: 'saveFcmToken'; message: string; platform: 'android' | 'web' }
 export type SocialTables = {
+  client_error_log: Table<PushDiagnostic, PushDiagnostic>
   push_tokens: Table<PushToken,PushToken,PushToken>
   feed_posts: Table<Cursor & { user_id: string; status: string | null; review_id: string | null }>
   friendships: Table<Pair, Pair, { status: 'accepted' }>

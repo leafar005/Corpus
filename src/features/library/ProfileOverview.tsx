@@ -1,3 +1,4 @@
+import { Carousel } from '../../ui/Carousel'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { Link } from 'react-router'
 import {
@@ -15,13 +16,29 @@ import { libraryIndex } from './Library'
 import { completionByGame } from './reviewModel'
 import p from './profile.module.css'
 
-export function About({ bio, platforms, list }: { bio: string; platforms: string[]; list: Row[] }) {
+export function About({
+  bio,
+  platforms,
+  list,
+  history,
+}: {
+  history?: Row[]
+  bio: string
+  platforms: string[]
+  list: Row[]
+}) {
   const genres = new Map<string, number>()
   const ratings = Array<number>(10).fill(0)
   const { data } = libraryIndex(list, false)
-  for (const { game, row } of data) {
+  for (const { game } of data) {
     for (const genre of game.genres) genres.set(genre, (genres.get(genre) ?? 0) + 1)
+  }
+  const seen = new Set<number>()
+  for (const row of history ?? list) {
+    const id = Number(row.game_id)
+    if (seen.has(id)) continue
     const rating = number(row.rating)
+    if (rating != null) seen.add(id)
     if (rating && rating >= 1 && rating <= 10) ratings[Math.round(rating) - 1]!++
   }
   const top = [...genres].sort((a, b) => b[1] - a[1]).slice(0, 5)
@@ -124,17 +141,23 @@ export function ProfileRows({ list, entries }: { list: Row[]; entries: Row[] }) 
                 Ver todo <IconArrowRight size={17} aria-hidden />
               </Link>
             </div>
-            <div className={p.strip}>
+            <Carousel className={p.strip} label={title}>
               {items.slice(0, 15).map(({ game, row }) => (
-                <Link key={game.id} to={tab + '/' + game.id} title={game.title}>
-                  <span className={p.frame}>
-                    <Art src={game.cover} />
-                    <CoverMarks category={game.category} type={completion.get(game.id)} badge={{ status: String(row.status), rating: number(row.rating) }} />
-                  </span>
-                  <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
-                </Link>
+                <li key={game.id}>
+                  <Link to={tab + '/' + game.id} title={game.title}>
+                    <span className={p.frame}>
+                      <Art src={game.cover} />
+                      <CoverMarks
+                        category={game.category}
+                        type={completion.get(game.id)}
+                        badge={{ status: String(row.status), rating: number(row.rating) }}
+                      />
+                    </span>
+                    <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </Carousel>
           </section>
         ))}
     </>

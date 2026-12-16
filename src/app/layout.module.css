@@ -97,3 +97,13 @@
   color: var(--ink); background: var(--control); text-decoration: none; font-weight: 600;
 }
 .back:hover { background: var(--tint) }
+@media (max-width:799px) {
+  .tabNav[data-floating=true] a > span:last-child { overflow: hidden; max-height: 2.5rem }
+  .tabNav[data-compact] { max-width: 21rem; padding: .12rem }
+  .tabNav[data-compact] a { gap: 0 }
+  .tabNav[data-compact] a > span:last-child { opacity: 0; max-height: 0 }
+}
+@media (max-width:799px) and (prefers-reduced-motion:no-preference) {
+  .tabNav { transition: max-width .2s, padding .2s }
+  .tabNav a > span:last-child { transition: max-height .2s, opacity .15s }
+}

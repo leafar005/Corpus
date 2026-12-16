@@ -1,6 +1,14 @@
+import { PullRefresh } from '../features/social/PullRefresh'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Outlet, useLocation, useOutletContext } from 'react-router'
-import { IconArrowLeft, IconUsers, IconDeviceGamepad2, IconHome, IconCompass, IconUser } from '@tabler/icons-react'
+import {
+  IconArrowLeft,
+  IconUsers,
+  IconDeviceGamepad2,
+  IconHome,
+  IconCompass,
+  IconUser,
+} from '@tabler/icons-react'
 import { corpusTabs, inSettings, tabForPath } from './navigation'
 import type { useAccount } from '../features/account/AccountLayout'
 import type { TabPath } from './navigation'
@@ -18,7 +26,7 @@ const icons = {
 
 const desktop = matchMedia('(min-width: 800px)')
 const wide = matchMedia('(min-width: 1100px)')
-const mode = () => wide.matches ? 'wide' : desktop.matches ? 'compact' : 'mobile'
+const mode = () => (wide.matches ? 'wide' : desktop.matches ? 'compact' : 'mobile')
 
 function subscribe(onChange: () => void) {
   desktop.addEventListener('change', onChange)
@@ -58,39 +66,70 @@ export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
   const settings = inSettings(pathname)
   const rootSettings = /^\/ajustes\/?$/.test(pathname) && !new URLSearchParams(search).has('seccion')
   const active = tabForPath(pathname)
+  const refresh = pathname.endsWith('/amigos')
+    ? 'amigos'
+    : ['/inicio', '/buscar', '/mis-juegos'].includes(pathname)
+      ? pathname
+      : undefined
+  const nav = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (screen !== 'mobile' && active) {
+      try {
+        localStorage.setItem('corpus.lastTab', active)
+      } catch {
+        /* Optional preference */
+      }
+    }
+    const element = nav.current
+    if (!element || !floating || pathname !== active) return
+    let y = window.scrollY
+    function scroll() {
+      const next = Math.max(0, window.scrollY)
+      if (next > 80 && Math.abs(y - next) < 12) return
+      element?.toggleAttribute('data-compact', next > 80 && next > y)
+      y = next
+    }
+    window.addEventListener('scroll', scroll, { passive: true })
+    return () => {
+      element.removeAttribute('data-compact')
+      window.removeEventListener('scroll', scroll)
+    }
+  }, [screen, active, floating, pathname, search])
   const lastLocation = useRef(new Map<TabPath, string>())
   useLayoutEffect(() => {
     if (active) lastLocation.current.set(active, pathname + search + hash)
   }, [active, pathname, search, hash])
 
-  const tabs = corpusTabs.filter((tab) => enabled.includes(tab.path)).map(({ path, label }) => {
-    const Icon = icons[path]
-    const total = path === '/actividad' ? activity + notices : path === '/perfil' ? requests : 0
-    return {
-      path,
-      label,
-      active: active === path,
-      to: active === path ? path : (lastLocation.current.get(path) ?? path),
-      onClick: () => {
-        if (pathname === path) window.scrollTo(0, 0)
-      },
-      icon: (
-        <span className={styles.tabIcon}>
-          <Icon size={21} stroke={1.85} aria-hidden />
-          {total > 0 && (
-            <span className={styles.badge} role="img" aria-label={total + ' pendientes'}>
-              {total > 99 ? '99+' : total}
-            </span>
-          )}
-        </span>
-      ),
-    }
-  })
+  const tabs = corpusTabs
+    .filter((tab) => enabled.includes(tab.path))
+    .map(({ path, label }) => {
+      const Icon = icons[path]
+      const total = path === '/actividad' ? activity + notices : path === '/perfil' ? requests : 0
+      return {
+        path,
+        label,
+        active: active === path,
+        to: active === path ? path : (lastLocation.current.get(path) ?? path),
+        onClick: () => {
+          if (pathname === path) window.scrollTo(0, 0)
+        },
+        icon: (
+          <span className={styles.tabIcon}>
+            <Icon size={21} stroke={1.85} aria-hidden />
+            {total > 0 && (
+              <span className={styles.badge} role="img" aria-label={total + ' pendientes'}>
+                {total > 99 ? '99+' : total}
+              </span>
+            )}
+          </span>
+        ),
+      }
+    })
 
   return (
     <div className={styles.shell}>
       {screen === 'mobile' ? (
-        <nav aria-label="Pestañas de Corpus" className={styles.tabNav} data-floating={floating}>
+        <nav ref={nav} aria-label="Pestañas de Corpus" className={styles.tabNav} data-floating={floating}>
           {tabs.map(({ path, label, active, icon, to, onClick }) => (
             <Link key={path} to={to} aria-current={active ? 'page' : undefined} onClick={onClick}>
               {icon}
@@ -99,9 +138,16 @@ export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
           ))}
         </nav>
       ) : (
-        <Sidebar tabs={tabs} signed={!!account.user} settings={settings} expanded={expanded} toggle={toggle} />
+        <Sidebar
+          tabs={tabs}
+          signed={!!account.user}
+          settings={settings}
+          expanded={expanded}
+          toggle={toggle}
+        />
       )}
       <main id="contenido" tabIndex={-1} className={styles.stage}>
+        {refresh && <PullRefresh key={refresh} section={refresh} />}
         <div className={styles.tabContent} data-settings={settings}>
           {settings && (
             <Link className={styles.back} to={rootSettings ? '/perfil' : '/ajustes'}>

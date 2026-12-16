@@ -51,7 +51,10 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   state.unlockNext = true
   await click(page, 'Guardar reseña')
   await closed(page)
-  await expect(page.getByText('Logros desbloqueados · Primera partida')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Logro desbloqueado.*Primera partida/ })).toHaveAttribute(
+    'href',
+    '/perfil/logros/first_run',
+  )
   const review = state.tables.reviews![0]!
   expect(state.tables.reviews).toHaveLength(1)
   expect(review).toMatchObject({
@@ -280,13 +283,14 @@ for (const legacy of [false, true])
   )
 test('estantería por edición y selección en lote', async ({ context, page }) => {
   const state = await libraryFixture(context)
-  state.tables.user_games!.push({ user_id: first, game_id: 41, status: 'playing' })
+  state.tables.user_games!.push({ user_id: first, game_id: 41, status: 'completed' })
   await page.goto('/mis-juegos?vista=estanteria')
   for (const platform of ['PS2', 'PS3']) {
     await click(page, 'Añadir juegos a la estantería')
+    await page.getByRole('combobox', { name: 'Plataforma' }).selectOption(platform)
+    await page.getByLabel('Solo juegos compatibles').uncheck()
     await page.getByRole('checkbox', { name: 'Horizonte II' }).check()
     if (platform === 'PS2') await page.getByLabel('Final Fantasy VII').check()
-    await page.getByRole('combobox', { name: 'Plataforma' }).selectOption(platform)
     await click(page, 'Guardar estantería')
     await closed(page)
   }

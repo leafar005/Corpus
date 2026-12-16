@@ -1,3 +1,4 @@
+import { Carousel } from '../../ui/Carousel'
 import { Bone } from '../../ui/Skeleton'
 import { Link } from 'react-router'
 import { IconCalendarEvent, IconClockHour4, IconHeart, IconMessage2, IconTicket } from '@tabler/icons-react'
@@ -83,20 +84,6 @@ function Releases({ owner, full }: { owner?: string; full: boolean }) {
   )
 }
 
-function fadeEdges(el: HTMLUListElement) {
-  function update() {
-    el.toggleAttribute('data-start', el.scrollLeft > 2)
-    el.toggleAttribute('data-end', el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
-  }
-  const observer = new ResizeObserver(update)
-  observer.observe(el)
-  el.addEventListener('scroll', update)
-  return () => {
-    observer.disconnect()
-    el.removeEventListener('scroll', update)
-  }
-}
-
 function Activity() {
   const query = useRead('global-reviews', [], globalReviews)
   return (
@@ -122,7 +109,7 @@ function Activity() {
     >
       {(list) =>
         list.length ? (
-          <ul ref={(el) => (el ? fadeEdges(el) : undefined)} className={s.notes}>
+          <Carousel label="Actividad de Stash" className={s.notes}>
             {list.map((row) => {
               const game = object(row.games)
               const id = gameId(row.game_id)
@@ -144,7 +131,7 @@ function Activity() {
                 </li>
               )
             })}
-          </ul>
+          </Carousel>
         ) : (
           <p>No hay reseñas recientes.</p>
         )

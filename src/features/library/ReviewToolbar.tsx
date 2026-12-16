@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { IconArrowLeft, IconEdit, IconTrash } from '@tabler/icons-react'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
@@ -14,10 +14,12 @@ export function ReviewToolbar({
   owner,
   review,
   groupItem = false,
+  inline = false,
 }: {
   owner?: string
   review?: Row | null
   groupItem?: boolean
+  inline?: boolean
 }) {
   const navigate = useNavigate()
   const tab = useCatalogTab()
@@ -26,15 +28,15 @@ export function ReviewToolbar({
   const game = Number(review?.game_id)
   const editable =
     owner && owner === review?.user_id && uuid.test(id) && Number.isSafeInteger(game) && game > 0
-  if (groupItem && !editable) return null
+  if ((groupItem || inline) && !editable) return null
   return (
     <div className={s.tools}>
-      {!groupItem && (
+      {!groupItem && !inline && (
         <button type="button" aria-label="Volver" title="Volver" onClick={back}>
           <IconArrowLeft aria-hidden />
         </button>
       )}
-      {editable && <Actions owner={owner} id={id} game={game} afterDelete={back} />}
+      {editable && <Actions owner={owner} id={id} game={game} afterDelete={inline ? undefined : back} />}
     </div>
   )
 }
@@ -48,9 +50,12 @@ function Actions({
   owner: string
   id: string
   game: number
-  afterDelete: () => void
+  afterDelete?: () => void
 }) {
   const tab = useCatalogTab()
+  const [params] = useSearchParams()
+  const edit = new URLSearchParams(params)
+  edit.set('editar', id)
   const action = useLibraryAction(owner)
   const [confirm, setConfirm] = useState(false)
   const cancel = () => {
@@ -58,7 +63,13 @@ function Actions({
   }
   return (
     <>
-      <Link aria-label="Editar reseña" title="Editar reseña" to={tab + '/' + game + '?editar=' + id}>
+      <Link
+        aria-label="Editar reseña"
+        title="Editar reseña"
+        replace={!afterDelete}
+        preventScrollReset
+        to={afterDelete ? tab + '/' + game + '?editar=' + id : '?' + edit}
+      >
         <IconEdit size={21} aria-hidden />
       </Link>
       <button
@@ -81,7 +92,7 @@ function Actions({
             <Button
               variant="danger"
               disabled={action.busy}
-              onClick={() => void action.run(() => removeReview(owner, game, id), afterDelete)}
+              onClick={() => void action.run(() => removeReview(owner, game, id), afterDelete ?? cancel)}
             >
               Confirmar eliminación
             </Button>

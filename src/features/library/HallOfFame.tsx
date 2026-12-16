@@ -12,6 +12,7 @@ import { card, library, useLibraryAction } from './data'
 import { completed } from './profileModel'
 import s from './library.module.css'
 export function HallOfFame({ owner, editing = false }: { owner: string; editing?: boolean }) {
+  const [search, setSearch] = useState('')
   const [slot, setSlot] = useState<number>()
   const mine = useAccount().user?.id === owner
   const tab = useCatalogTab()
@@ -50,7 +51,14 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
                     </span>
                   )}
                   {mine && editing && (
-                    <Button variant="outline" aria-label={'Editar puesto ' + i} onClick={() => setSlot(i)}>
+                    <Button
+                      variant="outline"
+                      aria-label={'Editar puesto ' + i}
+                      onClick={() => {
+                        setSearch('')
+                        setSlot(i)
+                      }}
+                    >
                       {g ? <IconEdit size={17} aria-hidden /> : <IconPlus size={17} aria-hidden />}
                     </Button>
                   )}
@@ -86,6 +94,17 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
                 }}
               >
                 <label>
+                  Buscar por título
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault()
+                    }}
+                  />
+                </label>
+                <label>
                   Juego terminado
                   <select
                     name="game"
@@ -95,6 +114,11 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
                     {list
                       .filter((row) => completed(row.status))
                       .map((row) => parseGame(row.games))
+                      .filter(
+                        (g) =>
+                          g?.title.toLowerCase().includes(search.trim().toLowerCase()) ||
+                          g?.id === query.data?.find((r) => r.pin_order === slot)?.game_id,
+                      )
                       .map(
                         (g) =>
                           g && (

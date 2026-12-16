@@ -1,0 +1,37 @@
+.carousel {
+  position: relative;
+  min-width: 0;
+}
+.carousel > button {
+  display: none;
+}
+@media (min-width: 800px) and (hover: hover) {
+  .carousel > button {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 42px;
+    height: 42px;
+    color: var(--ink);
+    background: var(--surface);
+    box-shadow: var(--float);
+    border-radius: 50%;
+    border: 1px solid var(--edge);
+    z-index: 2;
+  }
+  .carousel > button:first-of-type {
+    left: -1rem;
+  }
+  .carousel > button:last-of-type {
+    right: -1rem;
+  }
+  .carousel > button:hover {
+    color: var(--accent-ink);
+    background: var(--control);
+  }
+  .carousel > button:disabled {
+    visibility: hidden;
+  }
+}

@@ -1,6 +1,7 @@
+import { usePlayingSync } from '../library/Playing'
 import { StorySkeleton } from './FeedSkeleton'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -13,6 +14,36 @@ import { nameOf, type Post } from './model'
 import { StorySlide } from './StorySlide'
 import s from './social.module.css'
 
+function useStoryPress() {
+  const navigate = useNavigate()
+  const timer = useRef<number | undefined>(undefined)
+  const start = useRef({ x: 0, y: 0 })
+  const held = useRef(false)
+  const cancel = useCallback(() => clearTimeout(timer.current), [])
+  useEffect(() => cancel, [cancel])
+  return (target: string, open: () => void) => ({
+    onPointerDown(e: React.PointerEvent) {
+      cancel()
+      held.current = false
+      if (e.button !== 0) return
+      start.current = { x: e.clientX, y: e.clientY }
+      timer.current = window.setTimeout(() => {
+        held.current = true
+        void navigate('/actividad/' + target)
+      }, 520)
+    },
+    onPointerMove(e: React.PointerEvent) {
+      if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel()
+    },
+    onPointerLeave: cancel,
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onClick(e: React.MouseEvent) {
+      if (!held.current || e.detail === 0) open()
+    },
+  })
+}
 function Viewer({
   owner,
   slides,
@@ -85,6 +116,7 @@ export function StoryAvatar({
   lazy?: boolean
   strip?: boolean
 }) {
+  const press = useStoryPress()
   const owner = useAccount().user?.id
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
@@ -104,7 +136,7 @@ export function StoryAvatar({
         className={strip ? s.story : s.ring}
         data-new={unseen >= 0}
         aria-label={'Historia de ' + name}
-        onClick={() => setOpen(true)}
+        {...(strip ? press(target, () => setOpen(true)) : { onClick: () => setOpen(true) })}
       >
         {children}
       </button>
@@ -138,6 +170,8 @@ export function StoryAvatar({
 function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<typeof friends>> }) {
   const { online } = useAccount()
   const ids = people.map((p) => p.id)
+  usePlayingSync(ids, owner)
+  const press = useStoryPress()
   const query = useRead('stories', [owner, ids], (signal) => stories(owner, ids, signal))
   const [viewer, setViewer] = useState<{ order: string[]; start: number }>()
   const close = useCallback(() => setViewer(undefined), [])
@@ -172,7 +206,13 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
                       <span className={s.avatar}>{name.slice(0, 1)}</span>
                     )}
                     <span>{name}</span>
-                    {online.has(person.id) && <small>En línea</small>}
+                    {person.currently_playing_name ? (
+                      <small title={person.currently_playing_name}>
+                        Jugando · {person.currently_playing_name}
+                      </small>
+                    ) : (
+                      online.has(person.id) && <small>En línea</small>
+                    )}
                   </>
                 )
                 return list.length ? (
@@ -182,12 +222,12 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
                     data-new={unseen >= 0}
                     key={person.id}
                     aria-label={'Historia de ' + name + (unseen >= 0 ? ' sin ver' : ' vista')}
-                    onClick={() =>
+                    {...press(person.id, () =>
                       setViewer({
                         order: slides.map((p) => p.id),
                         start: slides.indexOf(list[Math.max(0, unseen)]!),
-                      })
-                    }
+                      }),
+                    )}
                   >
                     {body}
                   </button>

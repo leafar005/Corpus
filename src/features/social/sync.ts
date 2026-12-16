@@ -18,14 +18,26 @@ const scopes = {
     'post',
   ],
   notices: ['notices', 'notice-count'],
-  feed: ['activity-count', 'activity', 'stories', 'post', 'review-page', 'review-post'],
-  threads: ['comments', 'activity', 'post', 'stories', 'review-post'],
+  feed: [
+    'friend-review',
+    'review-counts',
+    'activity-count',
+    'activity',
+    'stories',
+    'post',
+    'review-page',
+    'review-post',
+  ],
+  threads: ['review-counts', 'comments', 'activity', 'post', 'stories', 'review-post'],
   settings: ['notification-settings'],
 }
 type Scope = keyof typeof scopes
 export function refresh(client: QueryClient, ...names: Scope[]) {
   const keys = new Set(names.flatMap((name) => scopes[name]))
-  return client.invalidateQueries({ queryKey: ['catalog'], predicate: (q) => keys.has(String(q.queryKey[1])) })
+  return client.invalidateQueries({
+    queryKey: ['catalog'],
+    predicate: (q) => keys.has(String(q.queryKey[1])),
+  })
 }
 export function SocialSync({ owner }: { owner: string | undefined }) {
   const client = useQueryClient()
@@ -47,19 +59,27 @@ export function SocialSync({ owner }: { owner: string | undefined }) {
         }, 120)
     }
     function resume() {
-      if (document.visibilityState === 'visible') schedule('friends', 'feed', 'notices', 'threads', 'settings')
+      if (document.visibilityState === 'visible')
+        schedule('friends', 'feed', 'notices', 'threads', 'settings')
     }
     queueMicrotask(() => {
       if (!active) return
       subscription = getBackend()
         .channel('social-' + owner)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_feed' }, () => schedule('feed'))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_feed' }, () =>
+          schedule('feed'),
+        )
         .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, () => schedule('feed'))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, ({ new: next, old }) => {
-          const row: Partial<{ requester_id: string; addressee_id: string }> = 'requester_id' in next ? next : old
-          if (!('requester_id' in row) || row.requester_id === owner || row.addressee_id === owner)
-            schedule('friends', 'notices')
-        })
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'friendships' },
+          ({ new: next, old }) => {
+            const row: Partial<{ requester_id: string; addressee_id: string }> =
+              'requester_id' in next ? next : old
+            if (!('requester_id' in row) || row.requester_id === owner || row.addressee_id === owner)
+              schedule('friends', 'notices')
+          },
+        )
         .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, ({ eventType }) => {
           schedule('notices')
           if (eventType !== 'UPDATE') schedule('threads')
@@ -90,7 +110,10 @@ export function useCounts(owner?: string) {
     'activity-count',
     [owner],
     async (signal) => {
-      const { data } = await getBackend().rpc('get_unread_activity_summary').abortSignal(signal).throwOnError()
+      const { data } = await getBackend()
+        .rpc('get_unread_activity_summary')
+        .abortSignal(signal)
+        .throwOnError()
       return Number(data[0]?.unread_count) || 0
     },
     !!owner,
@@ -99,7 +122,10 @@ export function useCounts(owner?: string) {
     'notice-count',
     [owner],
     async (signal) => {
-      const { data } = await getBackend().rpc('get_unread_notifications_count').abortSignal(signal).throwOnError()
+      const { data } = await getBackend()
+        .rpc('get_unread_notifications_count')
+        .abortSignal(signal)
+        .throwOnError()
       return Number(data) || 0
     },
     !!owner,

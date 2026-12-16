@@ -13,6 +13,8 @@ const dependent = new Set([
   'library-entry',
   'groups',
   'shelf',
+  'shelf-platforms',
+  'review-counts',
   'fame',
   'awards',
   'review-page',

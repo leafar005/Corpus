@@ -22,6 +22,8 @@ import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { readProfile, library, reviews } from './data'
 import { levelProgress, finishedGames, milestone, uuid } from './profileModel'
+import { slugOf } from './Unlock'
+export { slugOf }
 import { sagaGame, sagaCatalog } from './sagas'
 import { calculateProgress } from './sagaProgress'
 import s from './library.module.css'
@@ -33,7 +35,6 @@ const rarityLabels: Record<string, string> = {
   epic: 'Épico',
   legendary: 'Legendario',
 }
-export const slugOf = (id: string) => id.replace(/_(\d+|all)$/, '')
 async function awards(owner: string, signal: AbortSignal) {
   const db = getBackend()
   const [definitions, unlocked] = await Promise.all([
@@ -56,7 +57,7 @@ async function awards(owner: string, signal: AbortSignal) {
     unlocked: new Map(unlocked.data.map((a) => [a.achievement_id, a.unlocked_at])),
   }
 }
-function SagaCatalog({ slug }: { slug: string }) {
+function SagaCatalog({ slug, completed }: { slug: string; completed: ReadonlySet<number> }) {
   const config = sagaCatalog[slug]
   const query = useInfiniteQuery({
     queryKey: catalogKey('saga-catalog', slug),
@@ -121,7 +122,9 @@ function SagaCatalog({ slug }: { slug: string }) {
           )
           return (
             <>
-              <GameGrid list={list} />
+              <GameGrid
+                list={list.sort((a, b) => Number(completed.has(b.id)) - Number(completed.has(a.id)))}
+              />
               {!list.length && <p>No hay juegos asociados.</p>}
               {query.hasNextPage && (
                 <Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
@@ -346,7 +349,7 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                                       ) : (
                                         <p>Todavía no hay juegos completados de esta saga.</p>
                                       )}
-                                      <SagaCatalog slug={slug} />
+                                      <SagaCatalog slug={slug} completed={matched} />
                                     </>
                                   )}
                                 </article>

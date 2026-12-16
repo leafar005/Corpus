@@ -55,7 +55,28 @@ async function register(owner: string, rotated?: string) {
   const token = rotated ?? web?.token ?? (await (await import('./android')).nativeToken())
   if (!token || !(await ownerMatches(owner))) throw new Error('Comprueba tu sesión.')
   const record = { user_id: owner, token, platform: android ? 'android' : 'web' }
-  await getBackend().from('push_tokens').upsert(record, { onConflict: 'token' }).throwOnError()
+  try {
+    await getBackend().from('push_tokens').upsert(record, { onConflict: 'token' }).throwOnError()
+  } catch (error) {
+    // Never log a token, provider response, URL or the raw error message.
+    try {
+      if (await ownerMatches(owner)) {
+        const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+        const reason = /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code) ? code : 'unknown'
+        await getBackend()
+          .from('client_error_log')
+          .insert({
+            user_id: owner,
+            source: 'saveFcmToken',
+            platform: android ? 'android' : 'web',
+            message: 'push_tokens.upsert ' + reason,
+          })
+      }
+    } catch {
+      /* The original failure is still actionable if diagnostics are unavailable. */
+    }
+    throw error
+  }
   if (!(await ownerMatches(owner))) return
   localStorage.setItem(key, JSON.stringify({ owner, token }))
   changed()
@@ -182,7 +203,10 @@ export function observePush(owner: string) {
   }
   const rotate = (e: Event) => {
     const token = (e as CustomEvent).detail
-    if (android && typeof token === 'string' && token) void serialize(() => register(owner, token)).catch(() => {})
+    if (android && typeof token === 'string' && token)
+      void serialize(() => register(owner, token)).catch(() =>
+        window.dispatchEvent(new Event('corpus:push-error')),
+      )
   }
   renew()
   window.addEventListener('corpus:token', rotate)

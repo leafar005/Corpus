@@ -80,7 +80,7 @@ export const completions = (owner: string, signal: AbortSignal) =>
   allPages((a, b) =>
     getBackend()
       .from('reviews')
-      .select('game_id,completion_type,played_until,created_at')
+      .select('game_id,rating,completion_type,played_until,created_at')
       .eq('user_id', owner)
       .order('created_at', { ascending: false })
       .order('id', { ascending: false })

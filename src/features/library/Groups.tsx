@@ -1,3 +1,4 @@
+import { DragHandle } from './DragHandle'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { useCoverMarks } from '../catalog/useCoverMarks'
 import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown } from '@tabler/icons-react'
@@ -71,7 +72,7 @@ export function Groups({ owner }: { owner: string }) {
                       (g.items.find((item) => item.game_id === g.cover) ?? g.items[0])?.games,
                     )
                     return (
-                      <li key={g.id} className={s.card}>
+                      <li key={g.id} data-order={i} className={s.card}>
                         <div className={s.collage}>
                           <IconStack2 aria-hidden size={48} />
                           {[cover, ...g.items.map((item) => parseGame(item.games))]
@@ -94,6 +95,14 @@ export function Groups({ owner }: { owner: string }) {
                         </small>
                         {mine && (
                           <div className={s.row}>
+                            {list.length > 1 && (
+                              <DragHandle
+                                label={g.name}
+                                index={i}
+                                disabled={action.busy}
+                                move={(to) => void action.run(() => reorderGroups(owner, list, i, to - i))}
+                              />
+                            )}
                             <Button
                               variant="outline"
                               aria-label={'Subir ' + g.name}
@@ -172,9 +181,9 @@ export function Groups({ owner }: { owner: string }) {
                         }}
                       >
                         <LibraryPicker
-                          rows={options.filter(
-                            (row) => !current.items.some((item) => item.game_id === row.game_id),
-                          )}
+                          catalog={options
+                            .filter((row) => !current.items.some((item) => item.game_id === row.game_id))
+                            .flatMap((row) => parseGame(row.games) ?? [])}
                           selected={selection}
                           onChange={setSelection}
                         />
@@ -195,7 +204,7 @@ export function Groups({ owner }: { owner: string }) {
                   const game = parseGame(row.games)
                   const itemId = str(row.id)
                   return (
-                    <li key={itemId} className={s.card}>
+                    <li key={itemId} data-order={i} className={s.card}>
                       <Link
                         to={tab + '/' + row.game_id}
                         aria-label={(current.ranked ? i + 1 + '. ' : '') + (game?.title || 'Ver juego')}
@@ -218,6 +227,14 @@ export function Groups({ owner }: { owner: string }) {
                       {str(row.note) && <p>{str(row.note)}</p>}
                       {mine && (
                         <div className={s.row}>
+                          {current.items.length > 1 && (
+                            <DragHandle
+                              label={game?.title || 'juego'}
+                              index={i}
+                              disabled={action.busy}
+                              move={(to) => void action.run(() => reorderItems(owner, current, i, to - i))}
+                            />
+                          )}
                           <Button
                             variant="outline"
                             disabled={action.busy || i === 0}

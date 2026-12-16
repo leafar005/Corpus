@@ -1,0 +1,76 @@
+.thumb {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: 100%;
+  cursor: zoom-in;
+  border-radius: var(--small);
+}
+.thumb img {
+  display: block;
+  max-width: 100%;
+}
+html:has(.viewer[open]) {
+  overflow: hidden;
+}
+.viewer[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  border: none;
+  background: #070709;
+  color: #fff;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.viewer header,
+.viewer footer {
+  display: flex;
+  padding: 0.5rem;
+  gap: 0.35rem;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.viewer header {
+  justify-content: space-between;
+  padding-inline: 1rem;
+}
+.viewer button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 2rem;
+  background: #ffffff19;
+  border: none;
+  color: white;
+}
+.viewer button:hover {
+  background: #ffffff30;
+}
+.viewer button:disabled {
+  opacity: 0.36;
+}
+.frame {
+  touch-action: none;
+  overflow: hidden;
+  user-select: none;
+  cursor: zoom-in;
+}
+.frame[data-zoomed='true'] {
+  cursor: grab;
+}
+.frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}

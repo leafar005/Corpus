@@ -592,3 +592,21 @@ La galería local `artifacts/Corpus-pulido.html` incluye 56 capturas con datos d
 - Se actualizó `tests/e2e/catalog.spec.ts` y se añadió `tests/e2e/sidebar.spec.ts`. Pasaron TypeScript, lint, las 64 pruebas unitarias, compilación y `verify:build`. La entrada pesa 113.406 bytes gzip y la PWA precarga siete recursos. La suite general pasó 242 casos en Chromium, WebKit móvil y Firefox, con cuatro simulaciones de avisos exclusivas de Chromium omitidas en los otros motores. Tras ajustar la ruta del puntero, el salto al contenido y las pruebas de accesibilidad con axe, pasaron los 27 casos específicos de la última verificación.
 
 La grabación local `artifacts/Corpus-lateral.webm` muestra el cambio de tamaño, las transiciones y la navegación directa a Logros con datos simulados. Sin cambios en Supabase ni en Flutter. Las pruebas en iPhone y Android físicos siguen pendientes.
+
+## Fase 9 · Paridad funcional e interacciones · 16 de diciembre de 2026
+
+Se conservan el gráfico de géneros por número de juegos y las colecciones abiertas a toda la biblioteca. Solo la estantería limita las altas a terminados y platinados.
+
+- En `src/features/catalog/`, «Quién lo tiene» busca entre las diez actividades más recientes del amigo para ese juego y abre la reseña asociada o explica su ausencia. «Mis reseñas» permite editar y eliminar con confirmación sin abandonar la ficha. `src/ui/Gallery.tsx` comparte visor a pantalla completa con zoom de hasta 4×, desplazamiento, gestos y teclado entre fichas, reseñas, publicaciones y comentarios.
+- En `src/features/library/`, la estantería permite añadir varias ediciones por juego o varios juegos por plataforma. Filtra por compatibilidad y propiedad, sugiere la última plataforma de reseña y Steam y permite seleccionar el resultado de la búsqueda. Las colecciones, sus juegos y las plataformas favoritas admiten reordenación mediante arrastre y teclado.
+- El perfil reacciona a cambios de Steam y resuelve la ficha por identificador de aplicación. El Hall of Fame permite buscar por título. El diario muestra plataforma y rejugada, las reseñas muestran las reacciones y el histograma usa la última nota registrada por juego. Cada logro nuevo tiene un aviso animado con acceso a su saga y el catálogo asociado prioriza los juegos completados.
+- En `src/features/social/`, la pulsación larga en historias abre el perfil. Se muestran las horas y rejugadas y el acceso a comentarios enfoca el editor. Al entrar en notificaciones se guardan los identificadores sin leer, incluidas las páginas posteriores, antes de marcar la bandeja como leída. Los avisos que llegan durante la visita siguen pendientes. `src/platform/push.ts` registra los errores de persistencia del token mediante un código limitado, sin incluir el token ni la respuesta del proveedor.
+- En `src/app/` y `src/ui/` se recuperan la última pestaña al abrir la raíz en escritorio, la compactación de la barra flotante al bajar y las flechas de carrusel. Inicio, Explorar, Mis juegos y Amigos comparten el gesto de actualización con Actividad.
+
+### Verificación local
+
+- Pasaron TypeScript, lint, 68 pruebas unitarias, compilación y `verify:build`. La entrada ocupa 113.605 bytes gzip y se precargan siete recursos.
+- La regresión de Chromium y WebKit móvil pasó 162 casos. Se omitieron en WebKit dos simulaciones de avisos exclusivas de Chromium. Los 14 recorridos de `tests/e2e/parity.spec.ts` pasaron en Chromium, WebKit móvil y Firefox. Firefox necesitó ejecutarse fuera del aislamiento porque falló al crear la página. Después del ajuste de accesibilidad del selector pasaron 12 comprobaciones de perfil, colecciones y estantería en Chromium y WebKit móvil.
+- Se amplió el simulador de Supabase para mantener suscripciones simultáneas. Las pruebas usaron datos simulados. No se modificaron cuentas, esquemas, Flutter ni el tráfico de producción.
+
+Quedan pendientes la entrega real de avisos, la comprobación de Steam en vivo, el rendimiento en dispositivos y las pruebas físicas de la PWA en iPhone y de Capacitor en Android, incluido el gesto de volver y la actualización desde la aplicación instalada.
