@@ -310,3 +310,26 @@ test('una actividad sin juego admite un perfil incompleto', async ({ context, pa
   await expect(page.getByText('Perfil no disponible')).toBeVisible()
   expect(state.calls).not.toContain('user_games')
 })
+test('pulsar el texto abre el post y la portada y el título conservan la ficha', async ({ page, context }) => {
+  const state = socialState()
+  state.tables.games![0]!.cover_url = 'https://images.igdb.com/game.jpg'
+  Object.assign(state.tables.reviews![0]!, { rating_gameplay: 9, rating: 7 })
+  await socialFixture(context, first, state)
+  await page.goto('/actividad')
+  const body = page.getByText('Partida en equipo', { exact: true })
+  const post = page.getByRole('article').filter({ has: body }).last()
+  await expect(post.getByRole('link', { name: 'Horizonte II', exact: true })).toHaveAttribute(
+    'href',
+    '/actividad/41',
+  )
+  await expect(post.getByRole('link', { name: 'Abrir ficha de Horizonte II' })).toHaveAttribute(
+    'href',
+    '/actividad/41',
+  )
+  await body.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const rect = (await body.boundingBox())!
+  await page.mouse.click(rect.x + 15, rect.y + rect.height / 2)
+  await expect(page).toHaveURL('/actividad/post/' + current)
+  await expect(page.getByRole('meter', { name: 'Jugabilidad' })).toHaveAttribute('value', '9')
+  await expect(page.getByLabel('Comentario', { exact: true })).toBeVisible()
+})

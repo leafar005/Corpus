@@ -20,6 +20,9 @@
   padding: clamp(1.25rem,3vw,2rem) var(--right) max(3rem,env(safe-area-inset-bottom)) var(--left);
 }
 .tabContent:has(> [data-home]) { max-width: none; padding-inline: 0; padding-top: 0 }
+.tabContent:has([data-bleed]) { max-width:none; padding:0 0 max(3rem,env(safe-area-inset-bottom)); container-type:inline-size }
+.tabContent:has([data-bleed]) > * { max-width:var(--page); margin-inline:auto; padding-inline:var(--left) var(--right) }
+@media(max-width:799px){.tabContent:has([data-bleed]){padding-bottom:calc(6.5rem + env(safe-area-inset-bottom))}}
 .tabNav { display: flex; align-items: stretch; gap: .2rem }
 .tabNav a {
   display: flex;

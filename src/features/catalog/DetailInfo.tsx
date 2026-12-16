@@ -6,7 +6,7 @@ import {
   IconChecks,
   IconMessageCircle,
 } from '@tabler/icons-react'
-import { PlatformLogo } from './FilterChoices'
+import { PlatformLogo, platformStyle } from './FilterChoices'
 import d from './detail.module.css'
 import { Link } from 'react-router'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
@@ -33,14 +33,36 @@ function Score({ game, auth }: { game: Game; auth: boolean }) {
     <Read query={query}>
       {(raw) => (
         <div className={s.row}>
-          {raw.metascore == null && raw.user_score == null ? (
-            <span>Sin puntuación disponible.</span>
-          ) : (
-            <>
-              {raw.metascore != null && <strong>Crítica · {String(raw.metascore)}/100</strong>}
-              {raw.user_score != null && <span>Usuarios · {String(raw.user_score)}/10</span>}
-            </>
-          )}
+          {(
+            [
+              ['Metascore', number(raw.metascore), 100, number(raw.critic_review_count)],
+              ['Usuarios', number(raw.user_score), 10, number(raw.user_rating_count)],
+            ] as const
+          ).map(([label, score, max, count]) => {
+            const fraction = score == null ? undefined : score / max
+            return (
+              <div key={label} className={d.score}>
+                <strong
+                  data-user={max === 10}
+                  data-grade={
+                    fraction == null ? 'none' : fraction >= 0.75 ? 'high' : fraction >= 0.5 ? 'mid' : 'low'
+                  }
+                >
+                  {score == null ? '—' : max === 10 ? score.toFixed(1) : score}
+                </strong>
+                <span>
+                  {label}
+                  <small>
+                    {score == null
+                      ? 'Sin nota'
+                      : count == null
+                        ? 'Sobre ' + max
+                        : count.toLocaleString('es-ES') + (max === 100 ? ' críticas' : ' valoraciones')}
+                  </small>
+                </span>
+              </div>
+            )
+          })}
           {httpUrl(raw.url) && (
             <a href={httpUrl(raw.url)} target="_blank" rel="noreferrer">
               Metacritic
@@ -151,7 +173,7 @@ export function DetailInfo({ game }: { game: Game }) {
             content = game.platforms.length > 0 && (
               <div className={d.chips}>
                 {game.platforms.map((platform) => (
-                  <span key={platform}>
+                  <span key={platform} style={platformStyle(platform)} data-platform>
                     <PlatformLogo name={platform} />
                     {platform}
                   </span>

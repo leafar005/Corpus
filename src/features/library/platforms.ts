@@ -55,7 +55,15 @@ export const platforms = [
     spine: 10,
     height: 125,
   },
-  { id: 'Xbox', label: 'Xbox (original)', short: 'Xbox', color: '#107C10', family: 'Xbox', spine: 14, height: 183 },
+  {
+    id: 'Xbox',
+    label: 'Xbox (original)',
+    short: 'Xbox',
+    color: '#107C10',
+    family: 'Xbox',
+    spine: 14,
+    height: 183,
+  },
   { id: 'Xbox 360', label: 'Xbox 360', short: '360', color: '#107C10', family: 'Xbox', spine: 14, height: 183 },
   {
     id: 'Xbox One',
@@ -195,7 +203,15 @@ export const platforms = [
     height: 118,
   },
   { id: 'PC', label: 'PC', short: 'PC', color: '#1565C0', family: 'PC y digital', spine: 14, height: 183 },
-  { id: 'Steam', label: 'Steam', short: 'Steam', color: '#171A21', family: 'PC y digital', spine: 14, height: 183 },
+  {
+    id: 'Steam',
+    label: 'Steam',
+    short: 'Steam',
+    color: '#171A21',
+    family: 'PC y digital',
+    spine: 14,
+    height: 183,
+  },
   {
     id: 'Epic Games',
     label: 'Epic Games Store',
@@ -234,8 +250,48 @@ export const platforms = [
     height: 183,
   },
   { id: 'Mac', label: 'Mac', short: 'Mac', color: '#424242', family: 'PC y digital', spine: 14, height: 183 },
-  { id: 'Linux', label: 'Linux', short: 'Linux', color: '#E65100', family: 'PC y digital', spine: 14, height: 183 },
+  {
+    id: 'Linux',
+    label: 'Linux',
+    short: 'Linux',
+    color: '#E65100',
+    family: 'PC y digital',
+    spine: 14,
+    height: 183,
+  },
   { id: 'Android', label: 'Android', short: 'Android', color: '#3DDC84', family: 'Móvil', spine: 8, height: 120 },
   { id: 'iOS', label: 'iOS / iPhone', short: 'iOS', color: '#424242', family: 'Móvil', spine: 8, height: 120 },
   { id: 'VR', label: 'Realidad virtual', short: 'VR', color: '#BDBDBD', family: 'Otras', spine: 14, height: 149 },
 ]
+// Exterior frente al tamaño del papel que usa el catálogo PAL de Flutter.
+// Los formatos menos habituales conservan las proporciones del catálogo.
+const frontSizes: Record<string, [number, number]> = {
+  PS1: [142, 125],
+  PSP: [110, 180],
+  'Game Boy Advance': [125, 125],
+  'Nintendo DS': [135, 120],
+  'Nintendo Switch': [105, 170],
+  'Nintendo Switch 2': [105, 170],
+}
+const spineLabels: Record<string, string> = {
+  'Nintendo Switch': 'NS',
+  'Nintendo Switch 2': 'NS2',
+  'Xbox One': 'XB1',
+  'Xbox Series': 'XS',
+  'Xbox 360': '360',
+  Steam: '',
+}
+export function caseSize(name: string) {
+  const system = platforms.find((p) => p.id === name)
+  const [width, height] = frontSizes[name] ?? [
+    135,
+    system?.height === 149 ? 175 : system?.height === 183 ? 190 : (system?.height ?? 190),
+  ]
+  const short = system?.short || name
+  return {
+    width,
+    height,
+    spine: system?.spine ?? 14,
+    label: spineLabels[name] ?? (short.length <= 4 ? short : ''),
+  }
+}

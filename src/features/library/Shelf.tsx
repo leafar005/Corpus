@@ -8,7 +8,10 @@ import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { useAccount } from '../account/AccountLayout'
 import { library, useLibraryAction } from './data'
 import { changeBox, putBoxes, shelf } from './collections'
-import { platforms } from './platforms'
+import { IconPencil } from '@tabler/icons-react'
+import { PlatformLogo } from '../catalog/FilterChoices'
+import { LibraryPicker } from './LibraryPicker'
+import { caseSize, platforms } from './platforms'
 import s from './library.module.css'
 
 function Platform({ initial }: { initial?: string }) {
@@ -31,9 +34,7 @@ export function Shelf({ owner }: { owner: string }) {
   const tab = useCatalogTab()
   const boxes = useRead('shelf', [owner], (signal) => shelf(owner, signal))
   const [dialog, setDialog] = useState<Row | 'add'>()
-  const [needle, setNeedle] = useState('')
   const [selected, setSelected] = useState<number[]>([])
-  const [limit, setLimit] = useState(50)
   const [remove, setRemove] = useState(false)
   const [covers, setCovers] = useState(false)
   const games = useRead('library', [owner], (signal) => library(owner, signal), dialog === 'add')
@@ -42,8 +43,6 @@ export function Shelf({ owner }: { owner: string }) {
     setDialog(undefined)
     setRemove(false)
     setSelected([])
-    setNeedle('')
-    setLimit(50)
   }
   return (
     <section className={s.group}>
@@ -63,19 +62,33 @@ export function Shelf({ owner }: { owner: string }) {
                 if (!g) return null
                 const p = platforms.find((opt) => opt.id === row.platform_name)
                 const title = g.title + ' · ' + str(row.platform_name)
-                const height = p?.height ?? 183
+                const system = str(row.platform_name)
+                const { width, height, spine, label } = caseSize(system)
+                const imprint = g.publisher.name || g.developer.name
+                const brand = (
+                  <>
+                    <PlatformLogo name={system} />
+                    {p?.short ?? system}
+                  </>
+                )
                 if (covers)
                   return (
                     <div
                       key={g.id + ':' + row.platform_name}
                       className={s.box}
-                      style={{ width: Math.min(155, height), backgroundColor: p?.color ?? '#424242' }}
+                      style={{
+                        width: width * 1.14,
+                        height: height * 1.14,
+                        backgroundColor: p?.color ?? '#424242',
+                      }}
                     >
                       <button type="button" aria-label={title} onClick={() => setDialog(row)}>
-                        {p?.short ?? str(row.platform_name)} · Editar
+                        {brand}
+                        <IconPencil size={14} aria-hidden />
                       </button>
-                      <Link to={tab + '/' + g.id} title={g.title}>
+                      <Link to={tab + '/' + g.id} title={g.title} aria-label={g.title}>
                         {g.cover && <img src={g.cover} alt="" loading="lazy" />}
+                        {imprint && <small>{imprint}</small>}
                         <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
                       </Link>
                     </div>
@@ -88,12 +101,17 @@ export function Shelf({ owner }: { owner: string }) {
                     aria-label={title}
                     onClick={() => setDialog(row)}
                     style={{
-                      height: height * 1.5,
-                      width: Math.max(26, (p?.spine ?? 14) * 1.9),
+                      height: height * 1.48,
+                      width: Math.max(26, spine * 1.9),
                       backgroundColor: p?.color ?? '#424242',
                     }}
                   >
-                    <span>{title}</span>
+                    <b>
+                      <PlatformLogo name={system} />
+                      {label}
+                    </b>
+                    <span>{g.title}</span>
+                    {g.cover && <img src={g.cover} alt="" loading="lazy" />}
                   </button>
                 )
               })}
@@ -129,55 +147,16 @@ export function Shelf({ owner }: { owner: string }) {
             }}
           >
             {dialog === 'add' ? (
-              <>
-                <label>
-                  Buscar en mi biblioteca
-                  <input
-                    value={needle}
-                    onChange={(e) => {
-                      setNeedle(e.target.value)
-                      setLimit(50)
-                    }}
+              <Read query={games}>
+                {(list) => (
+                  <LibraryPicker
+                    rows={list.filter((row) => Number(row.game_id) > 0)}
+                    multiple
+                    selected={selected}
+                    onChange={setSelected}
                   />
-                </label>
-                <Read query={games}>
-                  {(list) => {
-                    const matches = list
-                      .map((row) => parseGame(row.games))
-                      .filter((g) => g && g.id > 0 && g.title.toLowerCase().includes(needle.toLowerCase()))
-                    return (
-                      <fieldset>
-                        <legend>Juegos · {selected.length} seleccionados</legend>
-                        {matches.slice(0, limit).map(
-                          (g) =>
-                            g && (
-                              <label key={g.id}>
-                                <input
-                                  type="checkbox"
-                                  checked={selected.includes(g.id)}
-                                  onChange={(e) =>
-                                    setSelected(
-                                      e.target.checked
-                                        ? [...selected, g.id]
-                                        : selected.filter((id) => id !== g.id),
-                                    )
-                                  }
-                                />
-                                {g.title}
-                              </label>
-                            ),
-                        )}
-                        {!matches.length && <p>No hay juegos disponibles con ese título.</p>}
-                        {matches.length > limit && (
-                          <Button variant="outline" onClick={() => setLimit(limit + 50)}>
-                            Mostrar más
-                          </Button>
-                        )}
-                      </fieldset>
-                    )
-                  }}
-                </Read>
-              </>
+                )}
+              </Read>
             ) : (
               <Link to={tab + '/' + dialog.game_id}>Ver ficha</Link>
             )}

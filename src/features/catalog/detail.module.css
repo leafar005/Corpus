@@ -19,7 +19,9 @@
 .scenery {
   height: clamp(15rem, 25vw, 23rem);
   overflow: hidden;
-  border-radius: var(--large);
+  width: 100cqw;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: -1;
   background: linear-gradient(130deg, var(--seed), #28223d);
 }
@@ -217,15 +219,38 @@
     gap: 0.35rem;
   }
   .actions,
-  .owners,
   .panels {
     grid-column: 1/-1;
   }
   .actions {
     grid-row: 2;
   }
+  .extras {
+    grid-row: 3;
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+    gap: 0.75rem;
+  }
+  .panels ul.metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panels ul.metrics li:only-child,
+  .panels ul.metrics li:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .owners h2 {
+    font-size: 0.94rem;
+  }
+  .owners svg {
+    flex: none;
+  }
+  .owners a {
+    gap: 0.4rem;
+  }
   .owners {
-    grid-row: 4;
+    font-size: 0.86rem;
+    overflow-wrap: anywhere;
   }
   .head {
     grid-column: 2;
@@ -259,4 +284,85 @@
 .owners ul {
   max-height: 18rem;
   overflow: auto;
+}
+.scenery img + img {
+  opacity: 0;
+}
+.scenery img + img[data-ready] {
+  animation: reveal 1.25s ease both;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.extras:empty {
+  display: none;
+}
+.owners .mine {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  background: var(--surface);
+  border-radius: var(--medium);
+  text-decoration: none;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.owners a.mine:hover {
+  background: var(--tint);
+}
+.mine strong {
+  color: var(--accent-ink);
+}
+.mine span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 400;
+}
+.chips span[data-platform] {
+  background: color-mix(in srgb, var(--platform) 15%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--platform) 27%, var(--edge));
+}
+.score {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-right: 1rem;
+  font-weight: 600;
+}
+.score small {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+}
+.score strong {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  font: 800 1.38rem/1 system-ui;
+  background: var(--control);
+}
+.score [data-user='true'] {
+  border-radius: 50%;
+}
+.score [data-grade='high'] {
+  background: #00ce7a;
+  color: #101419;
+}
+.score [data-grade='mid'] {
+  background: #ffbd3f;
+  color: #151618;
+}
+.score [data-grade='low'] {
+  background: #ff6874;
+  color: #151618;
 }

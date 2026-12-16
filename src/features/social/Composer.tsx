@@ -1,5 +1,5 @@
 import { IconPhoto, IconSend, IconDeviceGamepad2 } from '@tabler/icons-react'
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { Read, useRead } from '../catalog/CatalogUI'
@@ -10,6 +10,15 @@ import { publish, type Target } from './interactions'
 import { useAction } from './sync'
 import s from './social.module.css'
 
+function Attachment({ file }: { file: File }) {
+  const image = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    const url = URL.createObjectURL(file)
+    if (image.current) image.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return <img ref={image} alt="Vista previa de la foto" className={s.attachment} />
+}
 function GamePicker({ select, close }: { select: (game: Game) => void; close: () => void }) {
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
@@ -102,7 +111,7 @@ export function Composer({
           </div>
         )}
         <label>
-          Comentario
+          <span className="srOnly">Comentario</span>
           <textarea
             ref={input}
             rows={3}
@@ -114,6 +123,7 @@ export function Composer({
         </label>
         {game && (
           <div className={s.row}>
+            {game.cover && <img className={s.attachment} src={game.cover} alt="" />}
             {game.title}
             <Button variant="ghost" onClick={() => setGame(null)}>
               Quitar juego
@@ -122,20 +132,28 @@ export function Composer({
         )}
         {photo && (
           <div className={s.row}>
+            <Attachment file={photo} />
             {photo.name}
             <Button variant="ghost" onClick={() => setPhoto(null)}>
               Quitar foto
             </Button>
           </div>
         )}
-        <div className={s.row}>
-          <Button disabled={busy} variant="outline" onClick={() => setPicker(true)}>
-            <IconDeviceGamepad2 size={18} aria-hidden /> Citar juego
+        <div className={s.row + ' ' + s.tools}>
+          <Button
+            disabled={busy}
+            variant="outline"
+            title="Citar juego"
+            aria-label="Citar juego"
+            onClick={() => setPicker(true)}
+          >
+            <IconDeviceGamepad2 size={18} aria-hidden /> <span>Citar juego</span>
           </Button>
-          <label className={s.file}>
-            <IconPhoto size={18} aria-hidden /> Adjuntar foto
+          <label className={s.file} title="Adjuntar foto">
+            <IconPhoto size={18} aria-hidden /> <span>Adjuntar foto</span>
             <input
               type="file"
+              aria-label="Adjuntar foto"
               disabled={busy}
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => {

@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
-import { Dialog } from '../../ui/Dialog'
-import { names, str } from '../catalog/model'
+import { IconCamera, IconArrowLeft } from '@tabler/icons-react'
+import { HallOfFame } from './HallOfFame'
+import p from './profile.module.css'
+import { names, str, httpUrl } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { assertOwner, useLibraryAction } from './data'
 import { cleanAfterSave, removeImages, uploadImages } from './media'
@@ -13,11 +15,13 @@ import s from './library.module.css'
 type Selection = { file: File; crop: Crop }
 function ImageField({
   label,
+  current,
   ratio,
   choice,
   change,
 }: {
   label: string
+  current: string
   ratio: number
   choice?: Selection
   change: (v?: Selection) => void
@@ -33,33 +37,36 @@ function ImageField({
     return () => URL.revokeObjectURL(src)
   }, [choice?.file])
   return (
-    <fieldset>
-      <legend>{label}</legend>
-      <input
-        aria-label={label}
-        type="file"
-        accept="image/*"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          change(file ? { file, crop: { ratio, x: 0.5, y: 0.5, zoom: 1 } } : undefined)
-        }}
-      />
+    <fieldset className={p.photo} data-round={ratio === 1}>
+      <legend className="srOnly">{label}</legend>
+      <label className={p.camera} title={'Cambiar ' + label}>
+        {choice && url ? (
+          <img
+            alt={'Vista previa de ' + label}
+            src={url}
+            style={{
+              objectPosition: choice.crop.x * 100 + '% ' + choice.crop.y * 100 + '%',
+              transform: 'scale(' + choice.crop.zoom + ')',
+              transformOrigin: choice.crop.x * 100 + '% ' + choice.crop.y * 100 + '%',
+            }}
+          />
+        ) : (
+          current && <img alt="" src={current} />
+        )}
+        <IconCamera size={24} aria-hidden />
+        <input
+          aria-label={label}
+          type="file"
+          accept="image/*"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            change(file ? { file, crop: { ratio, x: 0.5, y: 0.5, zoom: 1 } } : undefined)
+          }}
+        />
+      </label>
       {choice && (
-        <>
-          <div style={{ aspectRatio: ratio, overflow: 'hidden', maxWidth: '20rem' }}>
-            <img
-              alt={'Vista previa de ' + label}
-              src={url}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                objectPosition: choice.crop.x * 100 + '% ' + choice.crop.y * 100 + '%',
-                transform: 'scale(' + choice.crop.zoom + ')',
-                transformOrigin: choice.crop.x * 100 + '% ' + choice.crop.y * 100 + '%',
-              }}
-            />
-          </div>
+        <div className={p.crop}>
           {(['x', 'y', 'zoom'] as const).map((field, i) => (
             <label key={field}>
               {['Posición horizontal', 'Posición vertical', 'Ampliación'][i]}
@@ -73,7 +80,10 @@ function ImageField({
               />
             </label>
           ))}
-        </>
+          <Button variant="ghost" onClick={() => change()}>
+            Deshacer imagen
+          </Button>
+        </div>
       )}
     </fieldset>
   )
@@ -138,7 +148,28 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
     return outcomes.find(Boolean)
   }
   return (
-    <Dialog title="Editar perfil" onCancel={close}>
+    <article className={p.edit} data-bleed>
+      <header>
+        <Button variant="ghost" aria-label="Volver al perfil" onClick={close}>
+          <IconArrowLeft size={22} aria-hidden />
+        </Button>
+        <h1>Editar perfil</h1>
+      </header>
+      <ImageField
+        label="Banner"
+        current={httpUrl(profile.banner_url)}
+        ratio={3}
+        choice={banner}
+        change={setBanner}
+      />
+      <ImageField
+        label="Avatar"
+        current={httpUrl(profile.avatar_url)}
+        ratio={1}
+        choice={avatar}
+        change={setAvatar}
+      />
+      <HallOfFame owner={owner} editing />
       <form
         className={s.form}
         onSubmit={(e) => {
@@ -164,8 +195,6 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
           Plataformas (separadas por comas)
           <input name="platforms" defaultValue={names(profile.platforms).join(', ')} />
         </label>
-        <ImageField label="Avatar" ratio={1} choice={avatar} change={setAvatar} />
-        <ImageField label="Banner" ratio={3} choice={banner} change={setBanner} />
         {action.issue && <p role="alert">{action.issue}</p>}
         <Button type="submit" disabled={action.busy}>
           Guardar perfil
@@ -174,6 +203,6 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
           Cancelar
         </Button>
       </form>
-    </Dialog>
+    </article>
   )
 }

@@ -90,7 +90,8 @@ test('CSV, corrección de coincidencias, edición local y reimportación segura'
   expect(tables.reviews!.find((r) => r.game_id === 41)).toMatchObject({
     user_id: first,
     comment: 'Partida editada',
-    rating: 9,
+    rating: 8,
+    rating_gameplay: 9,
     play_time_hours: 10,
     created_at: expect.stringMatching(/^2025-01-03/),
   })

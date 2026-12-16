@@ -1,9 +1,18 @@
 import { Link } from 'react-router'
-import { IconArrowRight, IconStarFilled } from '@tabler/icons-react'
+import {
+  IconCheck,
+  IconTrophy,
+  IconPlayerPlayFilled,
+  IconBookmarkFilled,
+  IconHeartFilled,
+  IconArrowRight,
+  IconStarFilled,
+} from '@tabler/icons-react'
 import { Art, useCatalogTab } from '../catalog/CatalogUI'
 import { PlatformLogo } from '../catalog/FilterChoices'
 import { number, type Row } from '../catalog/model'
-import { completionByGame, libraryIndex } from './Library'
+import { libraryIndex } from './Library'
+import { completionByGame } from './reviewModel'
 import p from './profile.module.css'
 
 export function About({ bio, platforms, list }: { bio: string; platforms: string[]; list: Row[] }) {
@@ -83,7 +92,7 @@ export function ProfileRows({ list, entries }: { list: Row[]; entries: Row[] }) 
     title,
     to: '?vista=juegos&estado=' + key,
     items: data.filter(({ game, code, row }) =>
-      code === key
+      code === key || (key === 'beaten' && code === 'completed')
         ? key !== 'wishlist' || !row.is_steam_only
         : key === 'completed' && code === 'beaten' && completion.get(game.id) === '100_percent',
     ),
@@ -91,17 +100,20 @@ export function ProfileRows({ list, entries }: { list: Row[]; entries: Row[] }) 
   return (
     <>
       <div className={p.totals}>
-        {rows.map(({ key, title, to, items }) => (
-          <Link key={key} to={to}>
-            <b>{items.length}</b>
-            {title}
-          </Link>
-        ))}
+        {['beaten', 'completed', 'playing', 'to_play', 'wishlist'].map((key, i) => {
+          const { items, to, title } = rows.find((r) => r.key === key)!
+          const Icon = [IconCheck, IconTrophy, IconPlayerPlayFilled, IconBookmarkFilled, IconHeartFilled][i]!
+          return (
+            <Link key={key} to={to}>
+              <b>
+                <Icon aria-hidden size={21} />
+                {String(items.length).padStart(3, '0')}
+              </b>
+              {title}
+            </Link>
+          )
+        })}
       </div>
-      <Link className={p.all} to="?vista=juegos">
-        {list.length} {list.length === 1 ? 'juego' : 'juegos'} en la biblioteca ·{' '}
-        {rows.find((r) => r.key === 'playing')?.items.length} en curso <IconArrowRight size={17} aria-hidden />
-      </Link>
       {rows
         .filter((r) => r.items.length)
         .map(({ key, title, to, items }) => (

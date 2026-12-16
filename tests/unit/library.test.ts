@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { reviewPayload, statuses, statusOf, journalDate } from '../../src/features/library/reviewModel'
+import {
+  reviewPayload,
+  statuses,
+  statusOf,
+  journalDate,
+  completionByGame,
+} from '../../src/features/library/reviewModel'
 import {
   levelProgress,
   genreStats,
@@ -11,7 +17,7 @@ import { rankedDescription } from '../../src/features/library/collections'
 import { ownedPath } from '../../src/features/library/media'
 import { encoding, sourceRect } from '../../src/features/library/imageEncoding'
 import { matchesSaga, sagaGame } from '../../src/features/library/sagas'
-import { platforms } from '../../src/features/library/platforms'
+import { caseSize, platforms } from '../../src/features/library/platforms'
 import { parseGame } from '../../src/features/catalog/model'
 const input = {
   status: 'playing',
@@ -30,12 +36,20 @@ const input = {
 const now = new Date('2025-03-08T12:00:00Z')
 describe('Partidas y biblioteca', () => {
   it('normaliza los estados de Flutter y respeta sus campos', () => {
-    expect(['quiero', 'backlog', 'in progress', 'finished', 'platino', 'dropped', 'paused'].map(statusOf)).toEqual(
-      statuses,
-    )
-    for (const status of statuses) expect(reviewPayload('ana', 41, { ...input, status }).status).toBe(status)
+    expect(
+      ['quiero', 'backlog', 'in progress', 'finished', 'platino', 'dropped', 'paused'].map(statusOf),
+    ).toEqual(statuses)
+    for (const status of statuses)
+      expect(reviewPayload('ana', 41, { ...input, status }).status).toBe(
+        status === 'completed' ? 'beaten' : status,
+      )
+    expect(reviewPayload('ana', 41, { status: 'completed' })).toMatchObject({
+      status: 'beaten',
+      completion_type: '100_percent',
+    })
+    expect(reviewPayload('ana', 41, { status: 'playing', rating_gameplay: 9 }).rating).toBeNull()
     expect(reviewPayload('ana', 41, input)).toMatchObject({
-      rating: 8.5,
+      rating: 2,
       partner_ids: ['Luis'],
       is_replay: true,
       progress_percent: 80,
@@ -68,11 +82,34 @@ describe('Partidas y biblioteca', () => {
     expect(reviewPayload('ana', 41, input, { ...input, created_at: '2020-01-01' }, now)).not.toHaveProperty(
       'created_at',
     )
-    expect(reviewPayload('ana', 41, { ...input, status: 'beaten' }, input, now).created_at).toBe(now.toISOString())
+    expect(reviewPayload('ana', 41, { ...input, status: 'beaten' }, input, now).created_at).toBe(
+      now.toISOString(),
+    )
     expect(
       reviewPayload('ana', 41, { ...input, review_date: '2021-08-07' }, input, now).created_at?.slice(0, 10),
     ).toBe('2021-08-07')
+    const previous = { ...input, created_at: new Date(2023, 1, 7, 0, 15).toISOString() }
+    expect(journalDate(previous)).toBe('2023-02-07')
+    expect(
+      reviewPayload('ana', 41, { ...input, review_date: '2023-02-07' }, previous, now),
+    ).not.toHaveProperty('created_at')
+    expect(() => reviewPayload('ana', 41, { ...input, review_date: '2023-02-30' }, previous, now)).toThrow()
     expect(journalDate({ played_until: '2020', played_from: '2019', created_at: '2022' })).toBe('2020')
+  })
+  it('el diario prioriza la fecha efectiva y la biblioteca la última partida, aunque se registre antes', () => {
+    const newer = {
+      game_id: 1,
+      created_at: '2025-01-03',
+      played_until: '2024-12-01',
+      completion_type: 'story',
+    }
+    const earlier = { game_id: 1, created_at: '2024-12-12', completion_type: '100_percent' }
+    expect(journalDate({ ...newer, effective_date: '2024-12-08' })).toBe('2024-12-08')
+    expect(completionByGame([newer, earlier]).get(1)).toBe('100_percent')
+    expect(completionByGame([{ ...newer, played_until: null, completion_type: null }, earlier]).get(1)).toBe(
+      '',
+    )
+    expect(completionByGame([{ ...newer, played_until: earlier.created_at }, earlier]).get(1)).toBe('story')
   })
   it('valida notas, fechas, horas y límites', () => {
     for (const bad of [
@@ -100,7 +137,9 @@ describe('Partidas y biblioteca', () => {
     expect(
       matchesSaga(
         'final_fantasy',
-        sagaGame(parseGame({ ...row.games, title: 'Super Smash Bros. Ultimate', collection: 'Final Fantasy' })!),
+        sagaGame(
+          parseGame({ ...row.games, title: 'Super Smash Bros. Ultimate', collection: 'Final Fantasy' })!,
+        ),
       ),
     ).toBe(false)
     expect(histogram([row], [row, row])[8]).toBe(1)
@@ -119,7 +158,9 @@ describe('Partidas y biblioteca', () => {
       height: 200,
     })
     expect(sourceRect(3200, 1600)).toMatchObject({ width: 1600, height: 800 })
-    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'incorrecto.jpg', { type: 'image/jpeg' })
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'incorrecto.jpg', {
+      type: 'image/jpeg',
+    })
     expect((await encoding(file)).type).toBe('image/png')
     const jpeg = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'foto', { type: 'application/octet-stream' })
     expect((await encoding(jpeg)).type).toBe('image/jpeg')
@@ -128,6 +169,9 @@ describe('Partidas y biblioteca', () => {
     for (const prefix of ['[#ranked#]', '\u200B[ranked]'])
       expect(rankedDescription(prefix + '\nTexto')).toEqual({ isRanked: true, description: 'Texto' })
     expect(rankedDescription('Texto')).toEqual({ isRanked: false, description: 'Texto' })
+    expect(caseSize('Nintendo Switch')).toMatchObject({ width: 105, height: 170 })
+    expect(caseSize('PS5')).toMatchObject({ width: 135, height: 175 })
+    expect(caseSize('PS2')).toMatchObject({ width: 135, height: 190 })
     expect(platforms.find((p) => p.id === 'PS1')?.spine).toBe(24)
   })
   it('limita la limpieza al objeto público de su dueño y bucket', () => {

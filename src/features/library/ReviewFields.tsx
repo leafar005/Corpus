@@ -3,7 +3,6 @@ import {
   IconDeviceGamepad2,
   IconPlayerPause,
   IconChecks,
-  IconTrophy,
   IconX,
   IconBookmark,
   IconHeart,
@@ -14,13 +13,12 @@ import {
   IconBook,
 } from '@tabler/icons-react'
 import { number, statusLabels, type Row } from '../catalog/model'
-import { effectiveRating, statuses, subratings, type Status } from './reviewModel'
+import { reviewStatuses, subratings, type Status } from './reviewModel'
 import r from './review.module.css'
 
 const icons = {
   playing: IconDeviceGamepad2,
   beaten: IconChecks,
-  completed: IconTrophy,
   abandoned: IconX,
   wishlist: IconHeart,
   on_hold: IconPlayerPause,
@@ -29,7 +27,7 @@ const icons = {
 export function StartReview({ choose }: { choose: (s: Status) => void }) {
   return (
     <div className={r.quick}>
-      {statuses.map((status) => {
+      {reviewStatuses.map((status) => {
         const Icon = icons[status]
         return (
           <button type="button" key={status} onClick={() => choose(status)}>
@@ -46,7 +44,7 @@ export function StatePicker({ current, choose }: { current: Status; choose: (s: 
   return (
     <fieldset className={r.states}>
       <legend>Estado</legend>
-      {statuses.map((status) => {
+      {reviewStatuses.map((status) => {
         const Icon = icons[status]
         return (
           <label key={status}>
@@ -68,25 +66,17 @@ export function StatePicker({ current, choose }: { current: Status; choose: (s: 
 
 const scoreIcons = [IconStarFilled, IconDeviceGamepad2, IconBook, IconMusic, IconPhoto]
 export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => void }) {
-  const partial = Object.keys(subratings).some((k) => (number(scores[k]) ?? 0) >= 1)
-  const average = effectiveRating(scores)
   return (
     <section className={r.ratings}>
       <div className={r.heading}>
         <strong>Puntuación</strong>
-        <output>
-          <IconStarFilled size={17} aria-hidden />{' '}
-          {average?.toLocaleString('es-ES', { maximumFractionDigits: 2 }) ?? 'Sin nota'}
-          {average != null && ' / 10'}
-        </output>
       </div>
       {Object.entries({ rating: 'Nota global', ...subratings }).map(([key, label], i) => {
         const Icon = scoreIcons[i]!
-        const computed = i === 0 && partial
-        const value = computed ? Number(average?.toFixed(2)) : scores[key]
+        const value = scores[key]
         const update = (v: string) => change({ ...scores, [key]: v })
         return (
-          <div key={key} className={r.score}>
+          <div key={key} className={r.score} data-global={i === 0}>
             <label htmlFor={'value-' + key}>
               <Icon size={18} aria-hidden />
               {label}
@@ -97,7 +87,6 @@ export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => v
               min="0"
               max="10"
               step=".1"
-              disabled={computed}
               value={number(value) ?? 0}
               aria-valuetext={value ? String(value) + ' de 10' : 'Sin nota'}
               onChange={(e) => {
@@ -113,7 +102,6 @@ export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => v
               max="10"
               name={key}
               id={'value-' + key}
-              readOnly={computed}
               value={value == null ? '' : String(value)}
               placeholder="—"
               onChange={(e) => update(e.target.value)}
@@ -121,7 +109,7 @@ export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => v
           </div>
         )
       })}
-      <small>Al puntuar por apartados, la nota global se calcula con su media.</small>
+      <small>Puedes valorar cada apartado por separado.</small>
     </section>
   )
 }

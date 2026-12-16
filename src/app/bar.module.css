@@ -10,7 +10,7 @@
 .inner {
   padding-inline: max(1.15rem, env(safe-area-inset-left)) var(--right);
   min-height: 64px;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: clamp(1rem, 3vw, 3rem);
 }
 /* The original single-color wordmark supplies both the lettering and the accented C. */
@@ -35,7 +35,9 @@
   .brand { width: 108px; height: 48px }
 }
 @media (max-width: 799px) {
-  .bar { position: relative; z-index: auto }
+  .bar { position: relative; z-index: auto; box-shadow:none; background:none }
+.inner { min-height:0; padding:0 }
+.brand {display:none}
 
 }
 @media (forced-colors: active) { .brand::before { background: CanvasText; forced-color-adjust: none } }

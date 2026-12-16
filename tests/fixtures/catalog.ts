@@ -59,7 +59,7 @@ export async function catalogFixture(context: BrowserContext, signed = false) {
     if (path==='games') {
       const id = Number(params.get('igdb_id')?.slice(3))
       const checkedAt = state.staleScores ? '2020-01-01' : now
-      return ok(id===41 ? [{igdb_id:41,title:sample.name,summary:'Sinopsis guardada',cover_url:null,metacritic_score:86,metacritic_updated_at:checkedAt,
+      return ok(id===41 ? [{igdb_id:41,title:sample.name,summary:'Sinopsis guardada',cover_url:null,metacritic_score:86,metacritic_user_score:82,metacritic_updated_at:checkedAt,
         duracionde_time:{found:true,checked_at:checkedAt,main:14.5}}] : id===-81 ? [{igdb_id:-81,title:'Exclusivo de Steam',steam_app_id:81}] : [])
     }
     if (path==='users') return ok([{display_name:'Ana',username:'ana'}])

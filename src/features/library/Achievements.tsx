@@ -1,4 +1,12 @@
-import { IconAward } from '@tabler/icons-react'
+import a from './awards.module.css'
+import {
+  IconAward,
+  IconTrophy,
+  IconLock,
+  IconCheck,
+  IconChevronLeft,
+  IconRosetteDiscountCheck,
+} from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -12,12 +20,19 @@ import { cardFields, bucketNow, pageSize } from '../catalog/queries'
 import { games, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
-import { library, reviews } from './data'
-import { finishedGames, milestone, uuid } from './profileModel'
+import { readProfile, library, reviews } from './data'
+import { levelProgress, finishedGames, milestone, uuid } from './profileModel'
 import { sagaGame, sagaCatalog } from './sagas'
 import { calculateProgress } from './sagaProgress'
 import s from './library.module.css'
 
+const rarityLabels: Record<string, string> = {
+  common: 'Común',
+  uncommon: 'Poco común',
+  rare: 'Raro',
+  epic: 'Épico',
+  legendary: 'Legendario',
+}
 export const slugOf = (id: string) => id.replace(/_(\d+|all)$/, '')
 async function awards(owner: string, signal: AbortSignal) {
   const db = getBackend()
@@ -118,6 +133,52 @@ function SagaCatalog({ slug }: { slug: string }) {
     </section>
   )
 }
+function Level({ owner }: { owner: string }) {
+  const mine = useAccount().user?.id === owner
+  const query = useRead('profile', [owner], (signal) => readProfile(owner, mine, signal))
+  return (
+    <Read query={query}>
+      {(person) => {
+        if (!person) return null
+        const xp = Number(person.xp) || 0
+        const { level, current, required } = levelProgress(xp)
+        return (
+          <section className={a.level}>
+            <div className={a.badge}>
+              <IconTrophy size={36} aria-hidden />
+              <strong>{level}</strong>
+            </div>
+            <div>
+              <h2>Nivel {level}</h2>
+              <strong>{xp.toLocaleString('es-ES')} XP totales</strong>
+              <progress value={current} max={required} aria-label="Progreso de nivel" />
+              <small>
+                {current} / {required} XP · Faltan {required - current} XP para el nivel {level + 1}
+              </small>
+            </div>
+            <details>
+              <summary>¿Cómo ganar XP?</summary>
+              <dl>
+                {[
+                  ['Crear tu cuenta', '50 XP'],
+                  ['Añadir un juego a tu biblioteca', '5 XP'],
+                  ['Terminar un juego', '20 XP'],
+                  ['Escribir una reseña', '10 XP'],
+                  ['Desbloquear un logro', 'Según el logro'],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          </section>
+        )
+      }}
+    </Read>
+  )
+}
 export function AwardList({ owner, base, selected }: { owner: string; base: string; selected?: string }) {
   const data = useRead('awards', [owner], (signal) => awards(owner, signal))
   const lib = useRead('library', [owner], (signal) => library(owner, signal))
@@ -155,19 +216,40 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                       grouped.set(key, list)
                     }
                     const key = selected && slugOf(selected)
+                    const order = ([slug, items]: [string, Row[]]) => {
+                      const count = counts.get(slug)?.length ?? 0
+                      const max = Math.max(...items.map(milestone))
+                      if (count >= max || items.every((it) => unlocked.has(str(it.id)))) return 1
+                      return count || items.some((it) => unlocked.has(str(it.id))) ? 0 : 2
+                    }
                     if (key && !grouped.has(key)) return <p>Logro no disponible.</p>
                     return (
-                      <section className={s.group}>
+                      <section className={s.group + ' ' + a.section}>
                         <h2>{key ? str(grouped.get(key)?.[0]?.name) : 'Logros'}</h2>
-                        <p>
-                          {unlocked.size} de {definitions.length} hitos desbloqueados
-                        </p>
+                        {!key && (
+                          <div className={a.total}>
+                            <IconRosetteDiscountCheck aria-hidden />
+                            {unlocked.size} de {definitions.length}{' '}
+                            {definitions.length === 1 ? 'hito desbloqueado' : 'hitos desbloqueados'}
+                            <progress
+                              aria-label="Hitos desbloqueados"
+                              max={definitions.length || 1}
+                              value={unlocked.size}
+                            />
+                          </div>
+                        )}
                         {key ? (
                           <Link to={base}>Todos los logros</Link>
                         ) : (
-                          <div className={s.row}>
+                          <div className={a.search}>
                             <label>
-                              Buscar logro <input value={search} onChange={(e) => setSearch(e.target.value)} />
+                              Buscar logro{' '}
+                              <input
+                                type="search"
+                                placeholder="Nombre del logro"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                              />
                             </label>
                             <label>
                               <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} />{' '}
@@ -177,6 +259,10 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                         )}
                         <div className={key ? s.group : s.awards}>
                           {[...grouped]
+                            .sort(
+                              (x, y) =>
+                                order(x) - order(y) || Number(x[1][0]?.xp_reward) - Number(y[1][0]?.xp_reward),
+                            )
                             .filter(([slug, list]) =>
                               key
                                 ? key === slug
@@ -191,11 +277,21 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                                 milestones[milestones.length - 1]!
                               return (
                                 <article
-                                  className={s.card}
+                                  className={s.card + ' ' + a.award}
+                                  data-detail={!!key}
                                   key={slug}
                                   data-earned={milestones.some((it) => unlocked.has(str(it.id)))}
                                 >
-                                  <IconAward size={32} aria-hidden />
+                                  <div className={a.top}>
+                                    <div className={a.medal}>
+                                      {milestones.some((it) => unlocked.has(str(it.id))) ? (
+                                        <IconTrophy size={34} aria-hidden />
+                                      ) : (
+                                        <IconAward size={34} aria-hidden />
+                                      )}
+                                    </div>
+                                    <b>+{String(next.xp_reward)} XP</b>
+                                  </div>
                                   {!key && (
                                     <h3>
                                       <Link to={base + '/' + encodeURIComponent(slug)}>
@@ -204,8 +300,10 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                                     </h3>
                                   )}
                                   <p>{str(next.description)}</p>
-                                  <span>
-                                    {str(next.rarity)} · {String(next.xp_reward)} XP
+                                  <span className={a.rarity}>
+                                    {rarityLabels[str(next.rarity)] || str(next.rarity) || 'Logro'} ·{' '}
+                                    {milestones.filter((it) => unlocked.has(str(it.id))).length} /{' '}
+                                    {milestones.length} {milestones.length === 1 ? 'hito' : 'hitos'}
                                   </span>
                                   {(sagaCatalog[slug] ||
                                     milestones.length > 1 ||
@@ -218,13 +316,23 @@ export function AwardList({ owner, base, selected }: { owner: string; base: stri
                                   )}
                                   {key && (
                                     <>
-                                      <ul>
+                                      <h3>Progreso de la saga</h3>
+                                      <ul className={a.steps}>
                                         {milestones.map((it) => (
-                                          <li key={str(it.id)}>
-                                            {str(it.name)} ·{' '}
-                                            {unlocked.has(str(it.id))
-                                              ? 'Desbloqueado ' + unlocked.get(str(it.id))?.slice(0, 10)
-                                              : 'Pendiente'}
+                                          <li key={str(it.id)} data-earned={unlocked.has(str(it.id))}>
+                                            {unlocked.has(str(it.id)) ? (
+                                              <IconCheck aria-hidden />
+                                            ) : (
+                                              <IconLock size={19} aria-hidden />
+                                            )}
+                                            <div>
+                                              <strong>{str(it.name)}</strong>
+                                              <small>{str(it.description)}</small>
+                                              {unlocked.has(str(it.id))
+                                                ? 'Desbloqueado ' + unlocked.get(str(it.id))?.slice(0, 10)
+                                                : 'Pendiente'}
+                                            </div>
+                                            <b>+{String(it.xp_reward)} XP</b>
                                           </li>
                                         ))}
                                       </ul>
@@ -262,7 +370,11 @@ export function Achievements() {
   if (!uuid.test(owner)) return <h1>Perfil no disponible</h1>
   return (
     <div className={s.page}>
-      <h1>Logros de Corpus</h1>
+      <Link className={a.back} to={tab + (userId ? '/' + userId : '')}>
+        <IconChevronLeft size={18} aria-hidden /> Volver al perfil
+      </Link>
+      <h1>Progresión y logros</h1>
+      {!achievementId && <Level owner={owner} />}
       <AwardList owner={owner} selected={achievementId} base={tab + (userId ? '/' + userId : '') + '/logros'} />
     </div>
   )

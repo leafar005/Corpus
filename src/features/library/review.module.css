@@ -266,7 +266,7 @@ dialog:has(.editor) > h3 {
   }
   .editor .states {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .editor .states label {
     flex-direction: column;
@@ -275,9 +275,7 @@ dialog:has(.editor) > h3 {
     padding: 0.4rem 0.1rem;
     border-radius: 0.75rem;
   }
-  .editor .states label:nth-of-type(6) {
-    grid-column: span 2;
-  }
+
   .score {
     grid-template-columns: 1fr 4rem;
     gap: 0 0.6rem;
@@ -360,4 +358,26 @@ dialog:has(.manage) {
     padding: 0.35rem;
     font-size: 0.81rem;
   }
+}
+.editor .score[data-global='true'] {
+  background: var(--tint);
+  padding: 0.65rem 0.6rem;
+  border-radius: var(--medium);
+  margin: 0 0 0.85rem;
+}
+.editor .score[data-global='true'] label {
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--accent-ink);
+}
+.editor .score[data-global='true'] input[type='number'] {
+  font-size: 1.3rem;
+  font-weight: 750;
+  color: var(--accent-ink);
+}
+.partners input[type='search'] {
+  flex: 1 0 100%;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }

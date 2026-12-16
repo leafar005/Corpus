@@ -54,19 +54,37 @@ function Releases({ owner, full }: { owner?: string; full: boolean }) {
   )
 }
 
+function fadeEdges(el: HTMLUListElement) {
+  function update() {
+    el.toggleAttribute('data-start', el.scrollLeft > 2)
+    el.toggleAttribute('data-end', el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+  }
+  const observer = new ResizeObserver(update)
+  observer.observe(el)
+  el.addEventListener('scroll', update)
+  return () => {
+    observer.disconnect()
+    el.removeEventListener('scroll', update)
+  }
+}
+
 function Activity() {
   const query = useRead('global-reviews', [], globalReviews)
   return (
     <Read query={query}>
       {(list) =>
         list.length ? (
-          <ul className={s.notes}>
+          <ul ref={(el) => (el ? fadeEdges(el) : undefined)} className={s.notes}>
             {list.map((row) => {
               const game = object(row.games)
               const id = gameId(row.game_id)
               return (
                 <li key={String(row.id)}>
-                  {id && httpUrl(game.cover_url) && <Link to={'/inicio/'+id} aria-label={'Abrir ficha de '+str(game.title)}><Art src={httpUrl(game.cover_url)} /></Link>}
+                  {id && httpUrl(game.cover_url) && (
+                    <Link to={'/inicio/' + id} aria-label={'Abrir ficha de ' + str(game.title)}>
+                      <Art src={httpUrl(game.cover_url)} />
+                    </Link>
+                  )}
                   <div>
                     <div className={s.author}>
                       <strong>{str(row.stash_user_display_name)}</strong>

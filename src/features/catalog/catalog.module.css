@@ -208,6 +208,9 @@
   align-items: center;
 }
 .montage > * {
+  position: relative;
+  z-index: 0;
+  transition: transform 0.18s ease;
   width: clamp(3.4rem, 6vw, 5.3rem);
   aspect-ratio: 3/4;
   object-fit: cover;
@@ -294,6 +297,7 @@
   margin: 0;
 }
 .search select {
+  width: 9.25rem;
   min-width: 0;
   max-width: 42%;
   flex: none;
@@ -340,12 +344,6 @@
   background: var(--control);
   padding: 0.45rem 0.65rem;
   font-size: 0.89rem;
-}
-.info [data-field='metacritic'] strong {
-  border-radius: var(--small);
-  color: var(--accent-ink);
-  background: var(--tint);
-  padding: 0.4rem 0.65rem;
 }
 .gallery {
   display: grid;
@@ -475,8 +473,7 @@
 }
 .montage a:hover,
 .montage a:focus-visible {
-  z-index: 1;
-  position: relative;
+  transform: translateY(-0.35rem);
 }
 .caption:empty {
   display: none;

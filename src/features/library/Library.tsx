@@ -22,7 +22,7 @@ import type { Row, Game } from '../catalog/model'
 import { library, completions } from './data'
 import { Shelf } from './Shelf'
 import { Groups } from './Groups'
-import { statuses, statusOf, completionTypes } from './reviewModel'
+import { statuses, statusOf, completionTypes, completionByGame } from './reviewModel'
 import s from './library.module.css'
 
 const views = [
@@ -84,14 +84,6 @@ export function libraryIndex(list: Row[], active: boolean) {
   cache.set(list, index)
   return index
 }
-export function completionByGame(entries: Row[]) {
-  const completion = new Map<number, string>()
-  for (const entry of entries) {
-    const id = Number(entry.game_id)
-    if (entry.completion_type && !completion.has(id)) completion.set(id, str(entry.completion_type))
-  }
-  return completion
-}
 export function LibraryGrid({
   list,
   owner,
@@ -112,16 +104,30 @@ export function LibraryGrid({
     'completions',
     [owner],
     (signal) => completions(owner, signal),
-    active || status === 'completed',
+    active ||
+      status === 'completed' ||
+      status === 'beaten' ||
+      list.some((row) => statusOf(row.status) === 'beaten'),
   )
   const completion = completionByGame(history.data ?? [])
-  const { data, badges, options } = libraryIndex(list, active)
+  const { data, badges: initialBadges, options } = libraryIndex(list, active)
+  const badges = new Map(initialBadges)
+  for (const [id, type] of completion) {
+    const badge = badges.get(id)
+    if (badge?.status === 'beaten' && type === '100_percent') badges.set(id, { ...badge, status: 'completed' })
+  }
   const text = needle.trim().toLowerCase()
   const filtered = data.filter(({ game, row, code }) => {
     if (!game.title.toLowerCase().includes(text)) return false
     if ((status === 'wishlist' || (active && code === 'wishlist')) && row.is_steam_only) return false
     const platinum = code === 'beaten' && completion.get(game.id) === '100_percent'
-    if (status && code !== status && !(status === 'completed' && platinum)) return false
+    if (
+      status &&
+      code !== status &&
+      !(status === 'completed' && platinum) &&
+      !(status === 'beaten' && code === 'completed')
+    )
+      return false
     return keys.every(
       (key) => !selected[key]?.length || values(game, key).some((value) => selected[key]?.includes(value)),
     )
@@ -137,7 +143,7 @@ export function LibraryGrid({
   const games = filtered.map(({ game }) => game)
   function caption(game: Game) {
     const type = completion.get(game.id)
-    if (!type || type === 'none') return null
+    if (!type || type === 'none' || type === '100_percent') return null
     return <small>{completionTypes[type] ?? type}</small>
   }
   const results = (

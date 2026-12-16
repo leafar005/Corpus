@@ -31,7 +31,7 @@ function Showcase({ library }: { library?: Playing }) {
   const scenes = useRead('playing-scenes', [ids], (signal) => playingScenes(ids, signal), ids.length > 0)
   const sceneAt = (i: number) => {
     const item = library?.list[i]
-    return item ? scenes.data?.get(item.id) || item.cover : slides[i]
+    return item ? scenes.data?.get(item.id) : slides[i]
   }
   const image = sceneAt(position)
   const next = count > 1 ? sceneAt((position + 1) % count) : undefined
@@ -54,7 +54,7 @@ function Showcase({ library }: { library?: Playing }) {
       onFocus={(e) => setFocused(e.target.tagName === 'A')}
       onBlur={() => setFocused(false)}
     >
-      <Scene image={image} fallback={game?.cover} />
+      <Scene image={image} />
       {next && <img className={s.preload} src={next} alt="" fetchPriority="low" />}
       {count > 1 && (
         <>
@@ -165,13 +165,13 @@ function Showcase({ library }: { library?: Playing }) {
 }
 
 // The last decoded image stays underneath while the new scene fades in.
-function Scene({ image, fallback }: { image?: string; fallback?: string }) {
+function Scene({ image }: { image?: string }) {
   const [shown, setShown] = useState<string>()
   const [failed, setFailed] = useState<string>()
-  const source = image && failed !== image ? image : fallback
+  const source = image && failed !== image ? image : undefined
   return (
     <>
-      {shown && shown !== source && <img src={shown} key={shown} alt="" className={s.scene} data-prev />}
+      {source && shown && shown !== source && <img src={shown} key={shown} alt="" className={s.scene} data-prev />}
       {source && (
         <img
           key={source}

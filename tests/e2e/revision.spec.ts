@@ -19,13 +19,17 @@ test('el título se oculta en los mosaicos, se recuerda por usuario y la carátu
   await page.goto('/design')
   await expect(page).toHaveURL(/\/ajustes$/)
   await expect(page.getByRole('link', { name: 'Sistema de diseño' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Apariencia' }).click()
   await page.getByLabel('Títulos bajo las carátulas').check()
   await page.reload()
   await expect(page.getByLabel('Títulos bajo las carátulas')).toBeChecked()
   await page.goto('/buscar')
   await expect(cover.locator('strong')).toHaveCSS('clip-path', 'none')
-  await page.goto('/ajustes')
+  await page.goto('/ajustes?seccion=cuenta')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  await page.getByRole('link', { name: 'Volver a ajustes' }).click()
+  await page.getByRole('link', { name: 'Apariencia' }).click()
   await expect(page.getByLabel('Títulos bajo las carátulas')).not.toBeChecked()
 })
 
@@ -52,6 +56,7 @@ test('se puede entrar en la ficha desde Inicio mientras IGDB todavía prepara el
   })
   await page.goto('/inicio')
   try {
+    await expect(page.getByRole('region', { name: 'Destacados' }).locator(':scope > img')).toHaveCount(0)
     await expect(
       page.getByRole('region', { name: 'Destacados' }).getByRole('link', { name: 'Ver ficha' }),
     ).toHaveAttribute('href', '/inicio/41')
@@ -79,6 +84,7 @@ test('el perfil muestra historias propias y ajenas y distingue una historia de u
   await dialog.getByRole('button', { name: 'Cerrar' }).click()
   expect(state.tables.story_views).toHaveLength(0)
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click()
+  await page.getByRole('link', { name: 'Mi cuenta' }).click()
   await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible()
   await page.goto('/actividad/' + second)
   await page.getByRole('button', { name: 'Historia de Luis' }).click()
@@ -132,7 +138,7 @@ test('en curso, por jugar y wishlist mantienen las columnas de la biblioteca', a
   await page.getByRole('link', { name: 'Mi biblioteca' }).click()
   await expect.poll(columns).toBe(before)
   await page.goto('/perfil')
-  await expect(page.getByText('Puesto 5')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hall of Fame' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.getByRole('link', { name: /1 Wishlist/ }).click()
   await expect(page.getByLabel('Estado', { exact: true })).toHaveValue('wishlist')
@@ -202,4 +208,36 @@ test('un bundle antiguo puede resolver una carátula sin ID al pulsarla', async 
   await page.getByRole('link', { name: 'Horizonte II' }).click()
   await expect(page).toHaveURL(/\/buscar\/41$/)
   await expect(page.getByRole('heading', { name: 'Horizonte II' })).toBeVisible()
+})
+test('la ficha llega a los bordes, gira entre capturas y mantiene el resumen sobre las pestañas en móvil', async ({
+  page,
+  context,
+}) => {
+  await catalogFixture(context, true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/buscar/41')
+  const backdrop = page.locator('article[data-bleed] > div:first-child')
+  await expect(backdrop.locator('img')).toHaveAttribute('data-ready', 'true')
+  await expect(page.getByRole('link', { name: 'Corpus', exact: true })).toHaveCount(0)
+  const box = await backdrop.boundingBox()
+  expect(box?.x).toBeCloseTo(0)
+  expect(box?.y).toBeCloseTo(0)
+  expect(box?.width).toBeCloseTo(390, 0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const before = await backdrop.locator('img').getAttribute('src')
+  await page.clock.fastForward(9000)
+  await expect(backdrop.locator('img').last()).not.toHaveAttribute('src', before!)
+  await expect(backdrop.locator('img').last()).toHaveAttribute('data-ready', 'true')
+  const mine = page.getByRole('heading', { name: 'Mis reseñas' })
+  const who = page.getByRole('heading', { name: 'Quién lo tiene' })
+  await expect(mine).toBeVisible()
+  await expect(who).toBeVisible()
+  const y = (await mine.boundingBox())!.y
+  expect(y).toBeCloseTo((await who.boundingBox())!.y, 0)
+  expect(y).toBeGreaterThan(
+    (await page.getByRole('button', { name: 'Registrar o editar partida' }).boundingBox())!.y,
+  )
+  expect(y).toBeLessThan((await page.getByRole('link', { name: 'Información', exact: true }).boundingBox())!.y)
 })

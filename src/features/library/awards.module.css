@@ -1,0 +1,188 @@
+.level,
+.award {
+  border-radius: var(--large);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+}
+.level {
+  padding: clamp(1rem, 3vw, 2rem);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.2rem;
+  background: linear-gradient(125deg, var(--tint), var(--surface));
+}
+.badge,
+.medal {
+  width: clamp(4rem, 9vw, 6.6rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.2rem;
+  border-radius: 50%;
+  background: var(--action);
+  color: white;
+  box-shadow: inset 0 0 0 4px #ffffff38;
+}
+.badge strong {
+  font: 750 1.35rem var(--display);
+}
+.level progress,
+.total progress,
+.award progress {
+  display: block;
+  width: 100%;
+  height: 0.65rem;
+  overflow: hidden;
+  border: none;
+  border-radius: 1rem;
+  margin-block: 0.6rem;
+  accent-color: var(--seed);
+}
+.level progress::-webkit-progress-bar,
+.total progress::-webkit-progress-bar,
+.award progress::-webkit-progress-bar {
+  background: var(--control);
+}
+.level progress::-webkit-progress-value,
+.total progress::-webkit-progress-value,
+.award progress::-webkit-progress-value {
+  background: var(--action);
+  border-radius: 1rem;
+}
+.level details {
+  grid-column: 1/-1;
+}
+.level summary {
+  cursor: pointer;
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.level dl > div,
+.top,
+.search,
+.total,
+.back {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.level dl > div {
+  border-top: 1px solid var(--edge);
+  padding: 0.6rem 0;
+}
+.level dd {
+  font-weight: 650;
+  margin: 0;
+}
+.total,
+.back {
+  justify-content: flex-start;
+}
+.back {
+  width: fit-content;
+  text-decoration: none;
+}
+.total progress {
+  flex: 1;
+  min-width: 9rem;
+}
+.search label {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.search label:first-child {
+  flex: 1;
+}
+.search input[type='search'] {
+  flex: 1;
+  min-width: 8rem;
+}
+.award {
+  position: relative;
+  align-content: start;
+}
+.award h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.award h3 a:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--medium);
+}
+.award h3 a:hover:after {
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+.medal {
+  width: 3.75rem;
+  background: var(--surface);
+}
+.award[data-earned='true'] .medal {
+  background: #ffcf5f;
+}
+.award[data-earned='true'] .medal svg {
+  color: #603800;
+}
+.top b,
+.steps b {
+  background: var(--tint);
+  color: var(--accent-ink);
+  padding: 0.32rem 0.7rem;
+  border-radius: 2rem;
+  font-size: 0.86rem;
+}
+.rarity,
+.steps small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+.section .award[data-detail='true'] {
+  padding: clamp(0.85rem, 2.4vw, 2rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  background: linear-gradient(160deg, var(--tint), var(--surface) 17rem);
+}
+.award[data-detail='true'] .top {
+  justify-content: flex-start;
+  gap: 1.2rem;
+}
+.steps {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 0.5rem;
+  border-top: 1px solid var(--edge);
+}
+.steps svg {
+  color: var(--muted);
+}
+.steps [data-earned='true'] svg {
+  color: var(--accent-ink);
+}
+.steps small {
+  margin-block: 0.35rem;
+}
+@media (max-width: 480px) {
+  .steps li {
+    grid-template-columns: 1.6rem 1fr;
+  }
+  .steps b {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

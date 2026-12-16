@@ -13,6 +13,7 @@ import { filterOptions } from './filterOptions'
 import { bundleGame, gameId, httpUrl, localizedUrl, object, parseGame, statusLabels, str } from './model'
 import { loadBundle } from './homeRepository'
 import { lazy, Suspense } from 'react'
+import { localDay } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
 const ReviewEditor = lazy(async () => ({ default: (await import('../library/ReviewEditor')).ReviewEditor }))
 const PublicProfile = lazy(async () => ({ default: (await import('../library/Profile')).Profile }))
@@ -20,7 +21,7 @@ import type { Game, Row } from './model'
 import { detailFields } from './queries'
 import s from './catalog.module.css'
 import d from './detail.module.css'
-import { IconPhoto, IconArrowUpRight, IconCalendarEvent, IconUsers } from '@tabler/icons-react'
+import { IconStarFilled, IconArrowUpRight, IconCalendarEvent, IconUsers } from '@tabler/icons-react'
 
 function Media({ game }: { game: Game }) {
   const [active, setActive] = useState<number>()
@@ -232,12 +233,6 @@ function Community({ game }: { game: Game }) {
     (signal) => stashReviews(game.id, signal),
     Boolean(owner) && game.id > 0,
   )
-  const own = useRead(
-    'own-reviews',
-    [game.id, owner],
-    (signal) => ownReviews(game.id, owner!, signal),
-    Boolean(owner),
-  )
   if (!owner)
     return (
       <p>
@@ -252,11 +247,53 @@ function Community({ game }: { game: Game }) {
           <Read query={stash}>{(list) => <Reviews list={list} />}</Read>
         </section>
       )}
-      <section className={s.section}>
-        <h2>Mis reseñas</h2>
-        <Read query={own}>{(list) => <Reviews list={list} />}</Read>
-      </section>
     </div>
+  )
+}
+function OwnReviews({ game }: { game: Game }) {
+  const owner = useAccount().user?.id
+  const tab = useCatalogTab()
+  const own = useRead(
+    'own-reviews',
+    [game.id, owner],
+    (signal) => ownReviews(game.id, owner!, signal),
+    Boolean(owner),
+  )
+
+  if (!owner || !own.data?.length) return null
+  return (
+    <section className={d.owners}>
+      <h2>
+        <IconStarFilled size={17} aria-hidden /> Mis reseñas
+      </h2>
+      <ul>
+        {own.data.map((row) => {
+          const content = (
+            <>
+              <strong>
+                {row.completion_type === '100_percent' ? 'Platino' : statusLabels[str(row.status)] || 'Partida'}{' '}
+                {row.rating != null && ' · ' + String(row.rating) + '/10'}
+              </strong>
+              <small>
+                {[str(row.platform), printedDate(localDay(str(row.created_at)))].filter(Boolean).join(' · ')}
+              </small>
+              {str(row.comment) && <span>{str(row.comment)}</span>}
+            </>
+          )
+          return (
+            <li key={String(row.id)}>
+              {uuid.test(str(row.id)) ? (
+                <Link className={d.mine} to={tab + '/resena/' + row.id}>
+                  {content}
+                </Link>
+              ) : (
+                <div className={d.mine}>{content}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 function Owners({ game }: { game: Game }) {
@@ -321,6 +358,43 @@ const sections = {
   relacionados: 'Relacionados',
   comunidad: 'Comunidad',
 }
+function Backdrop({ game }: { game: Game }) {
+  const first = game.art[0] || game.screens[0] || game.cover
+  const [src, setSrc] = useState(first)
+  const [previous, setPrevious] = useState(first)
+  const screens = game.screens.join('\n')
+  useEffect(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    if (!screens) return
+    const timer = setInterval(() => {
+      if (document.hidden || motion.matches) return
+      const choices = screens.split('\n').filter((url) => url !== src)
+      const next = choices[Math.floor(Math.random() * choices.length)]
+      if (next) setSrc(next)
+    }, 8500)
+    return () => clearInterval(timer)
+  }, [screens, src])
+  return (
+    <div className={d.scenery}>
+      {previous && previous !== src && <img src={previous} key={previous} alt="" />}
+      {src && (
+        <img
+          src={src}
+          key={src}
+          alt=""
+          fetchPriority="high"
+          onLoad={(e) => {
+            e.currentTarget.dataset.ready = 'true'
+          }}
+          onAnimationEnd={() => setPrevious(src)}
+          onError={(e) => {
+            e.currentTarget.hidden = true
+          }}
+        />
+      )}
+    </div>
+  )
+}
 function Sheet({ game }: { game: Game }) {
   const [params] = useSearchParams()
   const tab = useCatalogTab()
@@ -329,7 +403,6 @@ function Sheet({ game }: { game: Game }) {
   useEffect(() => {
     document.title = game.title + ' · Corpus'
   }, [game.title])
-  const backdrop = game.art[0] || game.screens[0] || game.cover
   function panel(id: string) {
     const next = new URLSearchParams(params)
     if (id === 'informacion') next.delete('vista')
@@ -339,8 +412,8 @@ function Sheet({ game }: { game: Game }) {
   const original = game.parent || game.version
   const category = filterOptions.game_type.find(([id]) => id === game.category)?.[1]
   return (
-    <article className={d.sheet}>
-      <div className={d.scenery}>{backdrop && <img src={backdrop} alt="" fetchPriority="high" />}</div>
+    <article data-bleed className={d.sheet}>
+      <Backdrop game={game} />
       <aside className={d.side}>
         <Link to={panel('informacion')} aria-label={'Ficha de ' + game.title} className={d.cover}>
           <Art src={game.cover} lazy={false} />
@@ -349,11 +422,11 @@ function Sheet({ game }: { game: Game }) {
           <Suspense fallback={null}>
             <ReviewEditor game={game} />
           </Suspense>
-          <Link to={'/buscar/seleccionar?pestana=' + encodeURIComponent(tab) + '&origen=' + game.id}>
-            Seleccionar otro juego
-          </Link>
         </div>
-        <Owners game={game} />
+        <div className={d.extras}>
+          <OwnReviews game={game} />
+          <Owners game={game} />
+        </div>
       </aside>
       <header className={d.head}>
         <div className={d.badges}>
@@ -365,6 +438,12 @@ function Sheet({ game }: { game: Game }) {
           )}
         </div>
         <h1>{game.title}</h1>
+        {game.release && (
+          <div className={d.byline}>
+            <IconCalendarEvent size={17} aria-hidden />
+            {printedDate(game.release)}
+          </div>
+        )}
         <div className={d.byline}>
           {game.developer.name && (
             <span>
@@ -375,18 +454,6 @@ function Sheet({ game }: { game: Game }) {
             <span>
               Distribuidora · <GroupLink item={game.publisher} kind="editor" />
             </span>
-          )}
-          {game.release && (
-            <span>
-              <IconCalendarEvent size={17} aria-hidden />
-              {printedDate(game.release)}
-            </span>
-          )}
-          {!!(game.art.length + game.screens.length) && (
-            <Link to={panel('medios')}>
-              <IconPhoto size={17} aria-hidden />
-              Galería
-            </Link>
           )}
         </div>
       </header>

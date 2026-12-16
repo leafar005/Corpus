@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { platforms as systems } from '../library/platforms'
+import type { ReactNode, CSSProperties } from 'react'
 import { IconDeviceGamepad2 } from '@tabler/icons-react'
 import s from './filters.module.css'
 
@@ -34,6 +35,13 @@ function brand(name: string): [string, string] {
   if (/ios|android/i.test(name)) return ['Móvil', /android/i.test(name) ? 'android' : '']
   return ['Otras plataformas', /vr/i.test(name) ? 'vr' : '']
 }
+export function platformStyle(name: string) {
+  const key = name.toLowerCase()
+  const platform =
+    systems.find((p) => [p.id, p.label, p.short].some((n) => n.toLowerCase() === key)) ??
+    systems.find((p) => p.family === brand(name)[0] || (p.id === 'PC' && /windows|^pc\b/i.test(name)))
+  return { '--platform': platform?.color ?? 'var(--seed)' } as CSSProperties
+}
 export function PlatformLogo({ name }: { name: string }) {
   const [, file] = brand(name)
   const src = file && assets['../../../assets/images/' + file + '.png']
@@ -68,7 +76,11 @@ export function Choices({
           {group && <strong>{group}</strong>}
           <div className={s.choices}>
             {names.map((name) => (
-              <label key={name}>
+              <label
+                key={name}
+                data-platform={platforms || undefined}
+                style={platforms ? platformStyle(name) : undefined}
+              >
                 {input(name)}
                 {platforms && <PlatformLogo name={name} />}
                 {name}

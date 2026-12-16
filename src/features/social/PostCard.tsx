@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
-import { IconClockHour4, IconStarFilled, IconMessageCircle } from '@tabler/icons-react'
+import { IconMessageCircle } from '@tabler/icons-react'
 import { printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { parseGame, statusLabels, str, httpUrl } from '../catalog/model'
-import { effectiveRating } from '../library/reviewModel'
+import { ReviewSummary } from '../library/ReviewSummary'
+import { localDay, reviewStatus } from '../library/reviewModel'
 import { Person } from './Friends'
 import { Like } from './Thread'
 import { statusOfEvent, type Post } from './model'
@@ -17,7 +18,7 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
     <article className={s.panel + ' ' + s.post} data-detail={detail}>
       <div className={s.row}>
         <Person person={first.users ?? {}} id={first.user_id} />
-        <time dateTime={first.created_at}>{printedDate(first.created_at)}</time>
+        <time dateTime={first.created_at}>{printedDate(localDay(first.created_at))}</time>
       </div>
       {grouped && (
         <h2>
@@ -27,7 +28,6 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
       {post.items.map((event) => {
         const game = parseGame(event.games)
         const review = event.review
-        const score = review && effectiveRating(review)
         const achievement = event.action_type === 'achievement'
         return (
           <div key={event.id} className={s.stack}>
@@ -40,7 +40,9 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
               <div className={s.stack}>
                 {!grouped && (
                   <strong className={s.status}>
-                    {achievement ? 'Logro desbloqueado' : statusLabels[statusOfEvent(event)] || 'Reseña'}
+                    {achievement
+                      ? 'Logro desbloqueado'
+                      : (review && reviewStatus(review)) || statusLabels[statusOfEvent(event)] || 'Reseña'}
                   </strong>
                 )}
                 {game ? (
@@ -53,24 +55,17 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
                   </strong>
                 )}
                 {review && (
-                  <div className={s.row}>
-                    {score != null && (
-                      <strong className={s.rating}>
-                        <IconStarFilled size={16} aria-hidden />{' '}
-                        {score.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10
-                      </strong>
+                  <>
+                    <ReviewSummary review={review} detail={detail} />
+                    {(detail || post.id.startsWith('activity/')) && (
+                      <div className={s.row}>
+                        <Link to={tab + '/resena/' + review.id}>Ver reseña</Link>
+                        {detail && event.user_id === owner && game && game.id > 0 && (
+                          <Link to={tab + '/' + game.id + '?editar=' + review.id}>Editar reseña</Link>
+                        )}
+                      </div>
                     )}
-                    {review.play_time_hours != null && (
-                      <span>
-                        <IconClockHour4 size={17} aria-hidden /> {String(review.play_time_hours)} h
-                      </span>
-                    )}
-                    {str(review.platform) && <small>{str(review.platform)}</small>}
-                    <Link to={tab + '/resena/' + review.id}>Ver reseña</Link>
-                    {detail && event.user_id === owner && game && game.id > 0 && (
-                      <Link to={tab + '/' + game.id + '?editar=' + review.id}>Editar reseña</Link>
-                    )}
-                  </div>
+                  </>
                 )}
               </div>
             </div>

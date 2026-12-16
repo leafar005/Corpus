@@ -517,3 +517,44 @@ Se revisaron las 19 capturas de Flutter facilitadas por el propietario para recu
 La repetición dio 115 ms de vuelta y 49 ms de intervalo p95 en WebKit, y 152 ms y 33 ms en Firefox. Queda margen de mejora en el desplazamiento de ambos motores. Las mediciones proceden de Playwright en este equipo.
 
 Las verificaciones usaron datos simulados sin cambiar cuentas reales ni el backend. Falta validar en iPhone con la PWA instalada y en Android físico la interacción táctil, las áreas seguras y la fluidez. El código Flutter y los recursos originales siguen intactos. Sin despliegue ni cambios en `main`.
+
+## Tercera revisión visual tras la fase 8 · 16 de diciembre de 2026
+
+### Cambios del cliente
+
+- En `src/app/` la navegación de escritorio pasa a la derecha. En móvil se oculta la barra superior del logotipo y se conservan la navegación inferior y las áreas seguras. En `src/features/account/` Ajustes organiza las preferencias por pantallas con enlaces propios. Design sigue disponible para las cuentas de prueba.
+- En `src/features/catalog/` el fondo de Inicio espera en negro a las capturas, se desplaza más despacio y deja la tarjeta algo más abajo. El carrusel de Stash difumina cada borde si hay más contenido en esa dirección. Los filtros y las etiquetas usan tonos de las plataformas. Las portadas de los bundles se elevan sin cambiar el orden de superposición.
+- La ficha ocupa todo el ancho superior. El fondo alterna capturas cada 8,5 segundos si la página está visible y se permite el movimiento. La fecha tiene su propia fila. Debajo de la acción de registro aparecen las reseñas propias y los amigos que tienen el juego, en dos columnas en móvil. Las notas de crítica y usuarios de Metacritic se completan por separado a partir de la respuesta y la caché. Los valores ausentes se dejan sin rellenar.
+- En `src/features/social/` y `src/features/library/ReviewSummary.tsx` las tarjetas abren la publicación y mantienen separados los enlaces al perfil y al juego. La reseña muestra puntuación, desglose, datos de partida e imágenes. El hilo permite responder y adjuntar imágenes o juegos desde el editor compacto.
+- En `src/features/library/` el editor destaca la nota global independiente y ofrece un desplegable de plataformas y un buscador de compañeros. Platino se elige como tipo de partida terminada. Se mantiene la lectura de registros antiguos con estado `completed`.
+- `LibraryPicker.tsx` comparte el mosaico con búsqueda entre la estantería y las colecciones. Las portadas verticales de cada colección abren la colección completa. El detalle conserva las notas anteriores y sitúa la descripción bajo el título. Las cajas y los lomos usan los datos disponibles de IGDB, marcas y proporciones según el formato. Las [medidas de cajas](https://www.trevortylerlee.com/posts/39-video-game-case-dimensions/) y la [caja PAL de PlayStation](https://www.psxpaldb.com/case-types/full-jewel-pal/) sirven de referencia. El ancho mínimo del lomo es de 26 px para que el título sea legible.
+- El perfil recupera el banner a todo el ancho, el favorito central, los cinco contadores y la fila de platinos. La edición tiene pantalla propia. Ajustes está en la esquina superior derecha. El diario muestra el día a la izquierda. Se renovaron las tarjetas de amigos y se retiraron las pestañas de estadísticas y estantería del perfil. La barra de nivel abre Progresión y logros en `/perfil/logros`, con experiencia, hitos y juegos de cada saga. Los estilos de logros y reseñas se separaron en `awards.module.css` y `summary.module.css`.
+
+### Fechas de las reseñas
+
+Se contrastaron `review_modal.dart`, `review_repository.dart` y la sincronización de `user_games` antes de aplicar las reglas aprobadas por el propietario.
+
+- La fecha de publicación sitúa la reseña en Actividad. Se usa el momento de guardado para una partida nueva o un cambio de estado. Una edición normal conserva la fecha y hora originales. Volver al estado inicial antes de guardar recupera la fecha anterior.
+- La fecha manual prevalece. Si cambia el día se guarda el mediodía local en creación y modificación. Si se mantiene, se conserva la hora. Inicio y fin son días independientes y opcionales. Se rechaza un inicio posterior al fin y se limpian ambos campos en Wishlist y Por jugar.
+- El diario emplea la fecha efectiva del servidor, después el fin, el inicio o la creación. Si la columna opcional no existe se repite la consulta sin ella. Para elegir la última partida y el platino, el perfil y la biblioteca usan el fin o, si falta, la creación. Los empates se resuelven por creación e identificador, como en la sincronización de la base de datos.
+
+### Verificación local
+
+- Pasaron `npm run typecheck`, `npm run lint`, `npm run test:coverage`, `npm run build` y `npm run verify:build`. Se aprobaron las 63 pruebas unitarias. Las ocho de biblioteca también pasaron con `Europe/Paris` y `America/Los_Angeles`. La entrada de producción ocupa 113.048 bytes gzip y la PWA precarga seis recursos.
+- En la ejecución general de Playwright pasaron 205 casos en Chromium, WebKit móvil y Firefox. Se omitieron las cuatro simulaciones de avisos exclusivas de Chromium en los otros motores. Una comprobación de ancho en Firefox recibió 390,43 px para una vista de 390 px. Se ajustó la tolerancia a medio píxel y se añadió una comprobación de que la página no desborda horizontalmente.
+- Después del ajuste y de añadir la prueba del último platino y del diario sin columna opcional, se repitieron `library.spec.ts` y `revision.spec.ts` en los tres motores. Pasaron 69 de 69. El conjunto de las dos ejecuciones cubre 209 casos distintos aprobados y cuatro omitidos. La actualización de la PWA pasó tres veces en aislamiento y en la ejecución general tras esperar a que Preferencias estuviera lista.
+- La galería local `artifacts/Corpus-interfaz.html` permite revisar 30 pantallas en móvil y escritorio. Incluye referencias de Flutter y de la web anterior donde están disponibles. Queda fuera de Git porque contiene capturas facilitadas por el propietario.
+
+### Rendimiento y límites
+
+`npm run test:performance` completó los tres motores con una biblioteca de 1.201 juegos y una vista previa de importación de 1.000 coincidencias.
+
+| Motor | Mediana de vuelta a la biblioteca | Intervalo p95 entre fotogramas | Máximo de tarjetas montadas |
+|---|---:|---:|---:|
+| Chromium | 78 ms | 16,7 ms | 77 |
+| WebKit móvil | 118 ms | 35 ms | 33 |
+| Firefox | 124 ms | 34,7 ms | 77 |
+
+En la repetición WebKit móvil registró 117 ms de vuelta y 34 ms de intervalo p95. Firefox registró 125 ms y 34,7 ms. Ambos motores superan el objetivo de 20 ms por fotograma. Las cifras corresponden a Playwright en este equipo.
+
+Las pruebas usaron datos simulados. No se modificaron cuentas, el backend, los recursos de Flutter ni la rama principal. Quedan pendientes las pruebas de la PWA instalada en iPhone y del cliente Capacitor en Android físico. Sin despliegue.

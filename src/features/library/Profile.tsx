@@ -2,28 +2,27 @@ import { Fragment } from 'react'
 import { StoryAvatar } from '../social/Stories'
 import { About, ProfileRows } from './ProfileOverview'
 import p from './profile.module.css'
-import { IconEdit, IconSettings, IconTrophy, IconUsers, IconStarFilled } from '@tabler/icons-react'
+import { IconDots, IconEdit, IconSettings, IconUsers, IconStarFilled } from '@tabler/icons-react'
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { PrivateEntry } from '../account/AccountPages'
 import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
-import { httpUrl, names, number, parseGame, str, statusLabels } from '../catalog/model'
+import { httpUrl, names, parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { SectionNav } from '../../ui/SectionNav'
 import { completions, library, reviews, readProfile, friends } from './data'
-import { completionTypes, effectiveRating, journalDate, statusOf, subratings } from './reviewModel'
+import { localDay, reviewStatus, effectiveRating, journalDate, statusOf } from './reviewModel'
 import { LibraryGrid } from './Library'
 import { ProfileEdit } from './ProfileEdit'
-import { Stats } from './Stats'
+import { ReviewSummary } from './ReviewSummary'
 import { Groups } from './Groups'
-import { Shelf } from './Shelf'
 import { AwardList } from './Achievements'
 import { HallOfFame } from './HallOfFame'
 import { levelProgress, uuid } from './profileModel'
-import { ProfileActions } from '../social/Friends'
+import { Person, ProfileActions } from '../social/Friends'
 import { ReviewThread } from '../social/Thread'
 import s from './library.module.css'
 
@@ -79,7 +78,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
       {filtered.slice(0, limit).map((row, i) => {
         const game = parseGame(row.games)
         const rating = effectiveRating(row)
-        const date = diary ? journalDate(row) : str(row.created_at)
+        const date = diary ? journalDate(row) : localDay(str(row.created_at))
         const month = date.slice(0, 7)
         return (
           <Fragment key={str(row.id)}>
@@ -89,6 +88,11 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
               </h3>
             )}
             <article className={p.entry}>
+              {diary && date && (
+                <time dateTime={date} aria-label={printedDate(date)}>
+                  {date.slice(8, 10)}
+                </time>
+              )}
               {game && (
                 <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
                   <Art src={game.cover} />
@@ -96,7 +100,8 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
               )}
               <div>
                 <small>
-                  {printedDate(date)} · {statusLabels[str(row.status)]}
+                  {!diary && printedDate(date) + ' · '}
+                  {reviewStatus(row)}
                 </small>
                 <h3>
                   <Link to={tab + '/resena/' + row.id}>{game?.title ?? 'Ver reseña'}</Link>
@@ -117,6 +122,16 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
     </section>
   )
 }
+function FriendLevel({ xp }: { xp: number }) {
+  const { level, current, required } = levelProgress(xp)
+  return (
+    <div className={p.friendLevel}>
+      <strong>Nivel {level}</strong>
+      <progress aria-label={'Progreso del nivel ' + level} max={required} value={current} />
+      <span>{xp} XP</span>
+    </div>
+  )
+}
 export function Profile({ target }: { target?: string }) {
   const { user, online } = useAccount()
   const tab = useCatalogTab()
@@ -128,28 +143,27 @@ export function Profile({ target }: { target?: string }) {
     juegos: 'Juegos',
     resenas: 'Reseñas',
     diario: 'Diario',
-    estadisticas: 'Estadísticas',
-    estanteria: 'Estantería',
     colecciones: 'Colecciones',
     amigos: 'Amigos',
     logros: 'Logros',
   }
   const requested = params.get('vista') ?? ''
   const view = Object.hasOwn(sections, requested) ? requested : 'resumen'
-  const [edit, setEdit] = useState(false)
+  const navigate = useNavigate()
+  const base = tab + (target ? '/' + target : '')
   const valid = Boolean(owner && uuid.test(owner))
   const profile = useRead('profile', [owner], (signal) => readProfile(owner!, mine, signal), valid)
   const lib = useRead(
     'library',
     [owner],
     (signal) => library(owner!, signal),
-    valid && ['resumen', 'juegos', 'estadisticas'].includes(view),
+    valid && ['resumen', 'juegos'].includes(view),
   )
   const entries = useRead(
     'profile-reviews',
     [owner],
     (signal) => reviews(owner!, signal),
-    valid && ['diario', 'resenas', 'estadisticas'].includes(view),
+    valid && ['diario', 'resenas'].includes(view),
   )
   const history = useRead(
     'completions',
@@ -165,25 +179,24 @@ export function Profile({ target }: { target?: string }) {
     <Read query={profile}>
       {(person) => {
         if (!person) return <h1>Perfil no disponible</h1>
+        if (mine && requested === 'editar')
+          return <ProfileEdit owner={owner} profile={person} close={() => navigate(base, { replace: true })} />
         const xp = Number(person.xp) || 0
         const progress = levelProgress(xp)
         return (
-          <article className={s.page}>
+          <article className={s.page} data-bleed>
             <header className={p.hero}>
               {httpUrl(person.banner_url) && <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />}
               <div className={p.actions}>
                 {mine && (
-                  <Link to="/ajustes" aria-label="Ajustes" title="Ajustes">
-                    <IconSettings size={22} aria-hidden />
-                  </Link>
-                )}
-                <Link to="?vista=logros" aria-label="Ver logros" title="Ver logros">
-                  <IconTrophy size={22} aria-hidden />
-                </Link>
-                {mine && (
-                  <Button variant="outline" onClick={() => setEdit(true)}>
-                    <IconEdit size={18} aria-hidden /> Editar perfil
-                  </Button>
+                  <>
+                    <Button variant="outline" onClick={() => navigate('?vista=editar')}>
+                      <IconEdit size={18} aria-hidden /> Editar perfil
+                    </Button>
+                    <Link to="/ajustes" aria-label="Ajustes" title="Ajustes">
+                      <IconSettings size={22} aria-hidden />
+                    </Link>
+                  </>
                 )}
               </div>
               <div className={p.identity}>
@@ -207,13 +220,13 @@ export function Profile({ target }: { target?: string }) {
                     </Link>
                   )}
                 </div>
-                <div className={p.level}>
+                <Link className={p.level} to={base + '/logros'}>
                   <strong>
                     Nivel {progress.level} · {xp} XP
                   </strong>
                   <progress aria-label="Progreso de nivel" value={progress.current} max={progress.required} />
                   <small>{progress.required - progress.current} XP para el siguiente nivel</small>
-                </div>
+                </Link>
               </div>
             </header>
             {!mine && <ProfileActions id={owner} />}
@@ -225,7 +238,11 @@ export function Profile({ target }: { target?: string }) {
               <div className={p.body}>
                 <SectionNav label="Secciones del perfil" current={view}>
                   {Object.entries(sections).map(([v, label]) => (
-                    <Link key={v} to={'?vista=' + v} aria-current={view === v ? 'page' : undefined}>
+                    <Link
+                      key={v}
+                      to={v === 'logros' ? base + '/logros' : '?vista=' + v}
+                      aria-current={view === v ? 'page' : undefined}
+                    >
                       {label}
                     </Link>
                   ))}
@@ -246,12 +263,6 @@ export function Profile({ target }: { target?: string }) {
                     {(list) => <Journal key={view} entries={list} diary={view === 'diario'} />}
                   </Read>
                 )}
-                {view === 'estadisticas' && (
-                  <Read query={lib}>
-                    {(list) => <Read query={entries}>{(all) => <Stats list={list} entries={all} />}</Read>}
-                  </Read>
-                )}
-                {view === 'estanteria' && <Shelf owner={owner} />}
                 {view === 'colecciones' && <Groups owner={owner} />}
                 {view === 'amigos' && (
                   <section>
@@ -260,11 +271,23 @@ export function Profile({ target }: { target?: string }) {
                     <Read query={people}>
                       {(list) =>
                         list.length ? (
-                          <ul>
+                          <ul className={p.friends}>
                             {list.map((friend) => (
                               <li key={friend.id}>
-                                <Link to={tab + '/' + friend.id}>{friend.display_name || friend.username}</Link>
-                                <ProfileActions id={friend.id} />
+                                <Person person={friend} id={friend.id} story />
+                                {friend.id !== user?.id && user && (
+                                  <details>
+                                    <summary
+                                      aria-label={'Opciones de ' + (friend.display_name || friend.username)}
+                                    >
+                                      <IconDots size={20} aria-hidden />
+                                    </summary>
+                                    <div>
+                                      <ProfileActions id={friend.id} />
+                                    </div>
+                                  </details>
+                                )}
+                                <FriendLevel xp={Number(friend.xp) || 0} />
                               </li>
                             ))}
                           </ul>
@@ -280,7 +303,6 @@ export function Profile({ target }: { target?: string }) {
                 )}
               </div>
             </div>
-            {mine && edit && <ProfileEdit owner={owner} profile={person} close={() => setEdit(false)} />}
           </article>
         )
       }}
@@ -298,7 +320,12 @@ export function ReviewPage() {
       const { reviewFields, card } = await import('./data')
       const { data } = await getBackend()
         .from('reviews')
-        .select(reviewFields + ',games(' + card + '),users!reviews_user_id_users_fkey(id,username,display_name)')
+        .select(
+          reviewFields +
+            ',games(' +
+            card +
+            '),users!reviews_user_id_users_fkey(id,username,display_name,avatar_url)',
+        )
         .eq('id', reviewId)
         .abortSignal(signal)
         .maybeSingle()
@@ -324,37 +351,24 @@ export function ReviewPage() {
         const game = parseGame(row.games),
           author = row.users as Row | null
         return (
-          <article className={s.group}>
-            <h1>{game?.title ?? 'Reseña'}</h1>
-            <Link to={tab + '/' + row.user_id}>
-              {str(author?.display_name) || str(author?.username) || 'Ver perfil'}
-            </Link>
-            <p>
-              {printedDate(str(row.created_at))} · {statusLabels[str(row.status)]}
-            </p>
-            <p>{str(row.comment)}</p>
-            {effectiveRating(row) != null && (
-              <p>Nota · {effectiveRating(row)?.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10</p>
-            )}
-            <div className={s.row}>
-              {Object.entries(subratings).map(
-                ([field, label]) =>
-                  number(row[field]) != null && (
-                    <span key={field}>
-                      {label} · {String(row[field])}/10
-                    </span>
-                  ),
+          <article className={s.group + ' ' + p.review}>
+            <header>
+              <Person id={str(row.user_id)} person={author ?? {}} />
+              <time>{printedDate(localDay(str(row.created_at)))}</time>
+            </header>
+            <div className={p.reviewGame}>
+              {game && (
+                <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
+                  <Art src={game.cover} />
+                </Link>
               )}
+              <div>
+                <strong>{reviewStatus(row)}</strong>
+                <h1>{game ? <Link to={tab + '/' + game.id}>{game.title}</Link> : 'Reseña'}</h1>
+                <ReviewSummary review={row} />
+              </div>
             </div>
-            <div className={s.row}>
-              {str(row.platform) && <span>{str(row.platform)}</span>}
-              {number(row.play_time_hours) != null && <span>{String(row.play_time_hours)} h</span>}
-              {number(row.progress_percent) != null && <span>{String(row.progress_percent)} %</span>}
-              {str(row.completion_type) !== 'none' && <span>{completionTypes[str(row.completion_type)]}</span>}
-              {row.is_replay === true && <span>Rejugada {String(row.replay_number ?? 1)}</span>}
-              {str(row.played_from) && <span>Inicio · {printedDate(str(row.played_from))}</span>}
-              {str(row.played_until) && <span>Fin · {printedDate(str(row.played_until))}</span>}
-            </div>
+            {str(row.comment) && <p>{str(row.comment)}</p>}
             {Array.isArray(row.companions) && row.companions.length > 0 && (
               <div className={s.row}>
                 En compañía de{' '}
@@ -365,15 +379,17 @@ export function ReviewPage() {
                 ))}
               </div>
             )}
-            {Array.isArray(row.image_urls) &&
-              row.image_urls
-                .map(httpUrl)
-                .filter(Boolean)
-                .map((url) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer">
-                    <img width="180" alt="Foto de la reseña" src={url} />
-                  </a>
-                ))}
+            <div className={p.gallery}>
+              {Array.isArray(row.image_urls) &&
+                row.image_urls
+                  .map(httpUrl)
+                  .filter(Boolean)
+                  .map((url) => (
+                    <a key={url} href={url} target="_blank" rel="noreferrer">
+                      <img width="180" alt="Foto de la reseña" src={url} />
+                    </a>
+                  ))}
+            </div>
             {game && (
               <Link to={tab + '/' + game.id + (row.user_id === user?.id ? '?editar=' + reviewId : '')}>
                 {row.user_id === user?.id ? 'Editar esta reseña' : 'Ver ficha'}

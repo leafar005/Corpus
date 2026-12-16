@@ -2,7 +2,8 @@ import { WindowList } from './WindowList'
 import { useCallback, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { IconHeart, IconHeartFilled } from '@tabler/icons-react'
+import { localDay } from '../library/reviewModel'
+import { IconArrowBackUp, IconTrash, IconMessageCircle, IconHeart, IconHeartFilled } from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -85,7 +86,7 @@ function Comments({
             >
               <div className={s.row}>
                 <Person id={str(c.user_id)} person={person} />
-                <time dateTime={str(c.created_at)}>{printedDate(str(c.created_at))}</time>
+                <time dateTime={str(c.created_at)}>{printedDate(localDay(str(c.created_at)))}</time>
               </div>
               {str(c.content) && (
                 <p className={s.text}>
@@ -94,7 +95,11 @@ function Comments({
                     .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
                 </p>
               )}
-              {game && <Link to={tab + '/' + game.id}>Juego citado · {game.title}</Link>}
+              {game && (
+                <Link className={s.quoted} to={tab + '/' + game.id}>
+                  {game.cover && <img alt="" src={game.cover} />}Juego citado · {game.title}
+                </Link>
+              )}
               {url && (
                 <a href={url} target="_blank" rel="noreferrer">
                   <img loading="lazy" src={url} alt="Foto del comentario" className={s.photo} />
@@ -102,11 +107,11 @@ function Comments({
               )}
               <div className={s.row}>
                 <Button variant="ghost" onClick={() => answer({ id: key, username: str(person.username) })}>
-                  Responder
+                  <IconArrowBackUp size={18} aria-hidden /> Responder
                 </Button>
                 {c.user_id === owner && (
                   <Button variant="ghost" onClick={() => setConfirm(key)}>
-                    Borrar comentario
+                    <IconTrash size={16} aria-hidden /> Borrar comentario
                   </Button>
                 )}
               </div>
@@ -172,7 +177,9 @@ export function Thread({ owner, target }: { owner: string; target: Target }) {
   const body = (list: Row[], stats?: Stats) => (
     <>
       <div className={s.row}>
-        <h2>Comentarios · {list.length}</h2>
+        <h2>
+          <IconMessageCircle size={21} aria-hidden /> Comentarios · {list.length}
+        </h2>
         <Like target={target} stats={stats} owner={owner} />
       </div>
       <Comments
@@ -194,7 +201,7 @@ export function Thread({ owner, target }: { owner: string; target: Target }) {
     </>
   )
   return (
-    <section className={s.panel}>
+    <section className={s.panel + ' ' + s.thread}>
       {postId ? <Read query={query}>{({ stats, items }) => body(items, stats)}</Read> : body([])}
     </section>
   )

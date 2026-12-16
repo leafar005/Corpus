@@ -1,4 +1,4 @@
-import { IconPlus, IconTrophy, IconEdit } from '@tabler/icons-react'
+import { IconStarFilled, IconPlus, IconTrophy, IconEdit } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -10,7 +10,7 @@ import { Dialog } from '../../ui/Dialog'
 import { card, library, useLibraryAction } from './data'
 import { completed } from './profileModel'
 import s from './library.module.css'
-export function HallOfFame({ owner }: { owner: string }) {
+export function HallOfFame({ owner, editing = false }: { owner: string; editing?: boolean }) {
   const [slot, setSlot] = useState<number>()
   const mine = useAccount().user?.id === owner
   const tab = useCatalogTab()
@@ -28,9 +28,7 @@ export function HallOfFame({ owner }: { owner: string }) {
   const action = useLibraryAction(owner)
   return (
     <section className={s.group}>
-      <h2 className={s.fameHeading}>
-        <IconTrophy size={22} aria-hidden /> Salón de la Fama
-      </h2>
+      <h2 className={s.fameHeading}>Hall of Fame</h2>
       <Read query={query}>
         {(list) => (
           <div className={s.fame}>
@@ -39,7 +37,7 @@ export function HallOfFame({ owner }: { owner: string }) {
               const g = parseGame(row?.games)
               return (
                 <div className={s.card} key={i}>
-                  <strong className={s.place}>Puesto {i}</strong>
+                  {i === 3 && <IconStarFilled className={s.place} aria-label="Favorito" role="img" />}
                   {g ? (
                     <Link title={g.title} to={tab + '/' + g.id}>
                       <Art src={g.cover} />
@@ -48,13 +46,11 @@ export function HallOfFame({ owner }: { owner: string }) {
                   ) : (
                     <span className={s.vacant}>
                       <IconTrophy size={32} stroke={1.4} aria-hidden />
-                      Vacío
                     </span>
                   )}
-                  {mine && (
+                  {mine && editing && (
                     <Button variant="outline" aria-label={'Editar puesto ' + i} onClick={() => setSlot(i)}>
                       {g ? <IconEdit size={17} aria-hidden /> : <IconPlus size={17} aria-hidden />}
-                      {g ? 'Editar' : 'Añadir'}
                     </Button>
                   )}
                 </div>

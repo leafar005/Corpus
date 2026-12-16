@@ -83,50 +83,150 @@
 }
 .shelf {
   align-items: flex-end;
-  gap: 0.22rem;
-  border-bottom: 0.6rem solid var(--edge);
-  padding-top: 1rem;
+  gap: 1.75rem 0.25rem;
+  padding: 1.75rem 0.55rem 0.6rem;
+  border-bottom: 0.65rem solid var(--edge);
+  background: linear-gradient(transparent 65%, #12121617);
+  box-shadow: inset 0 -12px 12px -12px #08080b70;
 }
 .box,
 .spine {
-  border: 1px solid var(--edge);
-  color: white;
-  background-image: linear-gradient(rgb(0 0 0 / 48%), rgb(0 0 0 / 48%));
-  overflow: hidden;
-  border-radius: 0.3rem;
-}
-.spine {
-  writing-mode: vertical-rl;
-  text-align: left;
-  padding: 0.45rem 0.1rem;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.box {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  font-size: 0.85rem;
-  justify-content: space-between;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #0006;
+  isolation: isolate;
+  border-radius: 4px;
+  box-shadow:
+    0 6px 6px -2px #0007,
+    inset 0 0 0 2px #fffa;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
-.box img {
-  width: 100%;
-  min-height: 0;
-  object-fit: cover;
-  flex: 1;
-  border-radius: 0.2rem;
+.box:hover,
+.spine:hover,
+.box:focus-within,
+.spine:focus-visible {
+  transform: translateY(-0.65rem);
+  box-shadow: 0 14px 12px -4px #0006;
 }
-.box span {
-  width: 100%;
+.box:after,
+.spine:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      #0005,
+      #fff5 3%,
+      transparent 6%,
+      #0004 8%,
+      transparent 10%,
+      transparent 95%,
+      #fff5 98%,
+      #0007
+    ),
+    linear-gradient(130deg, #ffffff22, transparent 28%);
+  box-shadow:
+    inset 0 1px 2px #fff8,
+    inset 0 -2px 3px #0005;
+}
+.spine:after {
+  background: linear-gradient(90deg, #0006, #fff4 12%, transparent 28%, transparent 72%, #ffffff25 82%, #0006);
+}
+.spine {
+  align-items: center;
+  color: #fff;
+  font-size: 0.8rem;
+  gap: 0.45rem;
+  background-image: linear-gradient(#0003 18%, #16151be0 23%, #191920ef 95%);
+}
+.spine span {
+  writing-mode: vertical-rl;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  overflow: hidden;
+  flex: 1;
+  font-weight: 650;
+  letter-spacing: 0.015em;
 }
-.box strong {
-  text-align: left;
-  padding-inline: 0.2rem;
+.spine b {
+  display: grid;
+  place-items: center;
+  gap: 0.25rem;
+  font-size: 0.58rem;
+  height: 3.1rem;
+  text-shadow: 0 1px 3px #000;
+  background: #0004;
+  width: 100%;
+}
+.spine > img {
+  width: 100%;
+  height: 2rem;
+  object-fit: cover;
+}
+.box {
+  margin-inline: 0.2rem;
+  padding: 2px 3px 4px;
+  box-shadow: 0 6px 6px -2px #0007;
+}
+.box button,
+.box a {
+  color: white;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0;
+  background: #0005;
+  border: none;
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+.box button {
+  min-height: 2rem;
+  text-shadow: 0 1px 2px black;
+}
+.box a {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+}
+.box a img {
+  min-height: 0;
+  flex: 1;
+  object-fit: cover;
+  width: 100%;
+}
+.box a span,
+.box small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+  text-align: center;
+  background: #111119e6;
+}
+.box small {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  padding: 0.15rem;
+  font-size: 0.57rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.box a:has(span:not([data-cover-title])) small,
+:root[data-cover-titles='true'] .box small {
+  display: none;
 }
 .group p,
 .card p {
@@ -147,37 +247,62 @@
   color: var(--accent-ink);
 }
 .fameHeading {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-.fameHeading svg {
-  color: var(--accent-ink);
+  text-align: center;
+  margin: 0 0 0.45rem;
 }
 .fame {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: clamp(0.42rem, 1vw, 0.85rem);
+  max-width: 50rem;
+  width: 100%;
+  margin: auto;
 }
 .fame .card {
-  padding: 0.7rem;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
   text-align: center;
-  font-size: 0.9rem;
-  box-shadow: var(--shadow);
+  font-size: 0.82rem;
 }
 .fame .card a {
-  position: relative;
-  color: var(--ink);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
   gap: 0.45rem;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  text-decoration: none;
+  color: var(--ink);
 }
-.place {
-  color: var(--muted);
-  font-size: 0.82rem;
+.fame .card:nth-child(3) :is(img, .vacant, a > span[aria-hidden]) {
+  outline: 3px solid #ffc32e;
+  outline-offset: 1px;
+  box-shadow: 0 3px 14px #eba80b52;
+}
+.fame .card a:hover img {
+  filter: brightness(1.13);
+}
+.fame .place {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 0;
+  transform: translate(-50%, -68%);
+  color: #ffc32e;
+  filter: drop-shadow(0 1px 3px #0005);
+  pointer-events: none;
+}
+.fame .card button {
+  position: absolute;
+  right: -0.2rem;
+  bottom: -0.2rem;
+  min-height: 32px;
+  width: 32px;
+  padding: 0;
+  background: var(--action);
+  color: white;
+  border-radius: 100%;
 }
 .fame img,
 .vacant,
@@ -197,42 +322,6 @@
   background: var(--bg);
   color: var(--muted);
   border: 1px dashed color-mix(in srgb, var(--ink) 24%, transparent);
-}
-@media (max-width: 835px) {
-  .fame {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: min(45%, 10.5rem);
-    overflow-x: auto;
-    padding: 0.15rem 0 0.6rem;
-    scroll-snap-type: x proximity;
-    gap: 0.65rem;
-  }
-  .fame .card {
-    padding: 0.5rem;
-    scroll-snap-align: start;
-  }
-  .fame .card button {
-    padding-inline: 0.35rem;
-    font-size: 0.86rem;
-  }
-}
-.box a,
-.box button {
-  color: white;
-  background: transparent;
-  border: 0;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-}
-.box button {
-  min-height: 44px;
-}
-.box img {
-  display: block;
-  aspect-ratio: 3/4;
 }
 .collections {
   margin: 0;
@@ -277,26 +366,28 @@
 .collage svg {
   color: var(--accent-ink);
 }
-.collage svg:has(+ a) {
+.collage svg:has(+ img) {
   display: none;
 }
 .collage {
   padding: 0.6rem;
   overflow: hidden;
 }
-.collage a {
-  box-shadow: 0 6px 12px #10071e33;
-  border-radius: var(--small);
+.mosaics .card {
+  position: relative;
+  isolation: isolate;
 }
-.collage a:first-of-type:has(+ a) {
-  transform: rotate(-6deg);
+.mosaics .card > button:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--medium);
 }
-.collage a:last-child:not(:first-of-type) {
-  transform: rotate(6deg);
+.mosaics .card > button:hover:after {
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
 }
-.collage a:focus-visible,
-.collage a:hover {
-  z-index: 1;
+.mosaics .row button {
+  position: relative;
 }
 .mosaics .card > button {
   display: flex;
@@ -357,19 +448,6 @@
     display: none;
   }
 }
-.collage a {
-  width: 32%;
-  max-width: 6.5rem;
-  transition: transform 0.16s;
-}
-.collage a + a {
-  margin-left: -6%;
-}
-.collage a:hover,
-.collage a:focus-visible {
-  transform: translateY(-5px);
-  z-index: 1;
-}
 .collage img,
 .collectionGame {
   display: block;
@@ -383,23 +461,79 @@
   width: min(100%, 10rem);
   margin: 0 auto 0.5rem;
 }
-.fame .card:first-child {
-  border-color: color-mix(in srgb, #f2ac24 65%, var(--edge));
-  background: linear-gradient(to bottom, color-mix(in srgb, #ffbf32 14%, var(--surface)), var(--surface));
+.collage img {
+  width: 37%;
+  max-width: 6.25rem;
+  box-shadow: 0 4px 12px #0003;
 }
-@media (min-width: 836px) {
-  .fame .card:first-child {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .fame .card:nth-child(2) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .fame .card:nth-child(3) {
-    grid-column: 4;
-    grid-row: 1;
-  }
+.collage img + img {
+  margin-left: -13%;
+}
+.form .picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 5rem), 1fr));
+  gap: 0.75rem;
+  grid-auto-rows: max-content;
+  align-content: start;
+  max-height: min(46vh, 28rem);
+  overflow: auto;
+  padding: 0.45rem;
+}
+.picker legend,
+.picker > p,
+.picker > button {
+  grid-column: 1/-1;
+}
+.form .picker label:has(input) {
+  display: block;
+  padding: 0;
+  position: relative;
+  cursor: pointer;
+  min-width: 0;
+  border-radius: var(--small);
+  overflow: hidden;
+}
+.form .picker label:has(:checked) {
+  outline: 3px solid var(--action);
+}
+.form .picker label:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.form .picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  z-index: 1;
+}
+.picker label > img,
+.picker label > span:first-of-type:not(:last-child) {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  aspect-ratio: 3/4;
+  border-radius: inherit;
+}
+.picker label > svg {
+  display: none;
+  position: absolute;
+  top: 0.2rem;
+  right: 0.2rem;
+  background: var(--action);
+  color: white;
+  border-radius: 50%;
+}
+.picker label:has(:checked) > svg {
+  display: block;
+}
+.picker label span {
+  font-size: 0.77rem;
+  overflow-wrap: anywhere;
 }
 .awards {
   display: grid;

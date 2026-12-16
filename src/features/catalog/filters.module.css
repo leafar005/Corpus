@@ -84,3 +84,15 @@
     align-items: center;
   }
 }
+.choices label[data-platform]:has(:checked) {
+  background: color-mix(in srgb, var(--platform) 21%, var(--surface));
+  color: var(--ink);
+  outline-color: color-mix(in srgb, var(--platform) 68%, var(--ink));
+}
+.choices label[data-platform]:has(:checked) .logo {
+  background: color-mix(in srgb, var(--platform) 75%, #161622);
+}
+.choices label[data-platform]:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}

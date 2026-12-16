@@ -491,3 +491,216 @@ dialog:has(.viewer) {
   background: color-mix(in srgb, var(--tint) 48%, var(--surface));
   border-inline-start-color: var(--seed);
 }
+.post {
+  position: relative;
+  isolation: isolate;
+}
+.post .game {
+  background: linear-gradient(112deg, var(--tint), color-mix(in srgb, var(--control) 48%, transparent));
+  border-radius: var(--medium);
+  padding: clamp(0.65rem, 1.8vw, 1.2rem);
+}
+.post .game > .stack {
+  flex: 1;
+  gap: 0.55rem;
+}
+.post .game .cover {
+  width: clamp(4.5rem, 19%, 7rem);
+  align-self: flex-start;
+  box-shadow: 0 6px 12px #0002;
+}
+.post[data-detail='true'] .cover {
+  width: clamp(5rem, 21%, 10rem);
+}
+.post[data-detail='true'] .title {
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+.post .status {
+  color: var(--accent-ink);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+.post > .row:first-child time {
+  margin-left: auto;
+}
+.post .game .stack > .row a {
+  font-size: 0.88rem;
+}
+.post:has(.threadLink) :is(a:not(.threadLink), button, .photos) {
+  position: relative;
+  z-index: 2;
+}
+.post .threadLink:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--large);
+}
+.post .threadLink:hover:after,
+.post .threadLink:focus-visible:after {
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+.post .reactions {
+  gap: 1.5rem;
+}
+.post .text {
+  font-size: 1.04rem;
+  line-height: 1.72;
+}
+.post[data-detail='true'] .text {
+  max-width: 84ch;
+  white-space: pre-wrap;
+}
+.thread {
+  gap: 1rem;
+}
+.thread > .row {
+  justify-content: space-between;
+}
+.thread h2 svg {
+  vertical-align: middle;
+  color: var(--accent-ink);
+}
+.comment {
+  border: none;
+  background: color-mix(in srgb, var(--tint) 40%, var(--surface));
+  border-radius: var(--large);
+  gap: 0.35rem;
+}
+.comment .text {
+  padding-left: 2.8rem;
+}
+.comment .row:last-child {
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+.comment .row:last-child button {
+  font-size: 0.85rem;
+  min-height: 36px;
+  padding: 0.3rem 0.55rem;
+}
+.comment[data-reply='true'] {
+  background: var(--control);
+  border-left: 3px solid var(--seed);
+}
+.quoted {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 650;
+}
+.quoted img {
+  width: 2.3rem;
+  aspect-ratio: 3/4;
+  border-radius: 0.32rem;
+  object-fit: cover;
+}
+.composer {
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: 0.7rem;
+  box-shadow: inset 0 2px 6px #00000007;
+}
+.composer:focus-within {
+  border-color: var(--accent-ink);
+}
+.composer textarea {
+  border: 0;
+  padding: 0.65rem;
+  min-height: 4rem;
+  background: transparent;
+  resize: vertical;
+  box-shadow: none;
+}
+.composer .tools {
+  border-top: 1px solid var(--edge);
+  padding-top: 0.6rem;
+}
+.composer .tools :is(button, .file) {
+  border-radius: 2rem;
+  font-size: 0.87rem;
+}
+.attachment {
+  width: 4rem;
+  height: 4rem;
+  object-fit: cover;
+  border-radius: var(--small);
+}
+@media (max-width: 540px) {
+  .post .game {
+    gap: 0.7rem;
+    flex-wrap: nowrap;
+  }
+  .post .game .cover {
+    width: 24%;
+  }
+  .comment .text {
+    padding: 0.45rem 0;
+  }
+  .composer .tools {
+    gap: 0.35rem;
+  }
+  .composer .tools :is(button, .file) {
+    padding: 0.55rem 0.65rem;
+  }
+}
+@media (max-width: 600px) {
+  .post .game:has(.cover) {
+    display: grid;
+    grid-template-columns: 26% minmax(0, 1fr);
+    align-content: start;
+    gap: 0.4rem 0.8rem;
+  }
+  .post .game:has(.cover) > .stack {
+    display: contents;
+  }
+  .post[data-detail] .game .cover {
+    width: 100%;
+    grid-row: 1/4;
+    align-self: start;
+  }
+  .post .game .stack > .row {
+    grid-column: 1/-1;
+  }
+  .post .game .status {
+    width: fit-content;
+  }
+  .post .game .title {
+    font-size: 1.18rem;
+  }
+}
+@media (max-width: 500px) {
+  .composer .tools :is(button, .file) > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .composer .tools .file,
+  .composer .tools button[title] {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .composer .tools svg {
+    width: 21px;
+    height: 21px;
+  }
+  .composer .tools {
+    flex-wrap: nowrap;
+  }
+  .thread > .row h2 {
+    font-size: clamp(0.97rem, 4vw, 1.15rem);
+  }
+  .thread > .row {
+    gap: 0.2rem;
+  }
+  .thread > .row > button {
+    padding-inline: 0.4rem;
+    font-size: 0.81rem;
+  }
+}

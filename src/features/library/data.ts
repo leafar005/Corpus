@@ -27,7 +27,9 @@ export async function readProfile(owner: string, mine: boolean, signal: AbortSig
   if (data || !mine) return data
   const account = await assertOwner(owner)
   const suffix = owner.slice(0, 4)
-  const prefix = (account.email?.split('@')[0] ?? 'jugador').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '')
+  const prefix = (account.email?.split('@')[0] ?? 'jugador')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
   const base = prefix.length < 3 ? (prefix || 'user') + '_' + suffix : prefix.slice(0, 24)
   for (const username of [base, base.slice(0, 19) + '_' + suffix]) {
     signal.throwIfAborted()
@@ -73,21 +75,36 @@ export const library = (owner: string, signal: AbortSignal) =>
       .range(a, b)
       .abortSignal(signal),
   )
-// El resumen y los filtros solo necesitan el tipo de la última partida de cada título.
-export const completions = (owner:string,signal:AbortSignal)=>
-  allPages((a,b)=>getBackend().from('reviews').select('game_id,completion_type').eq('user_id',owner)
-    .order('created_at',{ascending:false}).order('id').range(a,b).abortSignal(signal))
-export const reviews = (owner: string, signal: AbortSignal) =>
+// A igualdad de fecha de partida, el servidor desempata por creación e identificador.
+export const completions = (owner: string, signal: AbortSignal) =>
   allPages((a, b) =>
     getBackend()
       .from('reviews')
-      .select(reviewFields + ',games(' + card + ')')
+      .select('game_id,completion_type,played_until,created_at')
       .eq('user_id', owner)
       .order('created_at', { ascending: false })
-      .order('id')
+      .order('id', { ascending: false })
       .range(a, b)
       .abortSignal(signal),
   )
+export function reviews(owner: string, signal: AbortSignal) {
+  let fields = reviewFields + ',effective_date'
+  return allPages(async (a, b) => {
+    const read = (columns: string) =>
+      getBackend()
+        .from('reviews')
+        .select(columns + ',games(' + card + ')')
+        .eq('user_id', owner)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(a, b)
+        .abortSignal(signal)
+    const result = await read(fields)
+    if (result.error?.code !== '42703' || fields === reviewFields) return result
+    fields = reviewFields
+    return read(fields)
+  })
+}
 export async function friends(owner: string, signal: AbortSignal) {
   const db = getBackend()
   const ids = await friendIds(owner, signal)
@@ -129,7 +146,8 @@ export function useLibraryAction(owner: string) {
     } catch (error) {
       void refreshLibrary(client)
       const code = str((error as Row)?.code)
-      if (code === 'PGRST116') setIssue('El registro ha cambiado. Vuelve a abrirlo para ver la versión actual.')
+      if (code === 'PGRST116')
+        setIssue('El registro ha cambiado. Vuelve a abrirlo para ver la versión actual.')
       else if (code) setIssue('No se pudieron guardar los cambios. Revisa los datos y vuelve a intentarlo.')
       else
         setIssue(

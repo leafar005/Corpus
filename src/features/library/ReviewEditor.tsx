@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
-import { str, statusLabels } from '../catalog/model'
+import { str } from '../catalog/model'
 import type { Game, Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -12,10 +12,66 @@ import { gameReviews, removeReview, saveReview } from './reviewRepository'
 import { StartReview, StatePicker, Ratings, Photos } from './ReviewFields'
 import r from './review.module.css'
 import { IconPencil, IconPlus, IconCalendar } from '@tabler/icons-react'
-import { completionTypes, statusOf } from './reviewModel'
+import { platforms } from './platforms'
+import { completionTypes, statusOf, localDay, dateLimit, reviewStatus } from './reviewModel'
 import type { Status } from './reviewModel'
 import s from './library.module.css'
 
+function Companions({
+  owner,
+  partners,
+  setPartners,
+}: {
+  owner: string
+  partners: string[]
+  setPartners: (selected: string[]) => void
+}) {
+  const [search, setSearch] = useState('')
+  const people = useRead('friend-list', [owner], (signal) => friends(owner, signal))
+  return (
+    <fieldset className={r.partners}>
+      <legend>Compañeros</legend>
+      <input
+        type="search"
+        aria-label="Buscar amigos"
+        placeholder="Buscar amigos"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <Read query={people}>
+        {(list) => {
+          if (!list.length) return <p>No hay amistades disponibles.</p>
+          const picked = list.filter((f) => partners.includes(f.id))
+          const matches = list.filter(
+            (f) =>
+              !partners.includes(f.id) &&
+              [f.display_name, f.username].join(' ').toLowerCase().includes(search.trim().toLowerCase()),
+          )
+          return (
+            <>
+              {[...picked, ...matches.slice(0, 8)].map((friend) => (
+                <label key={friend.id}>
+                  <input
+                    type="checkbox"
+                    checked={partners.includes(friend.id)}
+                    onChange={(e) =>
+                      setPartners(
+                        e.target.checked ? [...partners, friend.id] : partners.filter((id) => id !== friend.id),
+                      )
+                    }
+                  />{' '}
+                  {friend.display_name || friend.username}
+                </label>
+              ))}
+              {matches.length > 8 && <p>Hay más resultados. Escribe el nombre para acotar la búsqueda.</p>}
+              {!matches.length && search.trim() && <p>Sin más coincidencias.</p>}
+            </>
+          )
+        }}
+      </Read>
+    </fieldset>
+  )
+}
 export function Form({
   onDraft,
   owner,
@@ -34,7 +90,21 @@ export function Form({
   const [draftError, setDraftError] = useState('')
   const [previous] = useState(initial)
   const [id] = useState(() => str(previous?.id) || crypto.randomUUID())
-  const [status, setStatus] = useState<Status>(statusOf(previous?.status) ?? initialStatus ?? 'playing')
+  const original = statusOf(previous?.status) ?? initialStatus ?? 'playing'
+  const initialState = original === 'completed' ? 'beaten' : original
+  const [status, setStatus] = useState<Status>(initialState)
+  const [manual, setManual] = useState(str(previous?.review_date))
+  const saved = localDay(str(previous?.created_at))
+  const automatic = status === initialState && saved ? saved : localDay(new Date())
+  const options = [
+    ...new Set(
+      [
+        ...game.platforms,
+        str(previous?.platform),
+        ...platforms.filter((p) => !game.platforms.includes(p.label)).map((p) => p.id),
+      ].filter(Boolean),
+    ),
+  ]
   const [replay, setReplay] = useState(Boolean(previous?.is_replay))
   const [images, setImages] = useState<string[]>(Array.isArray(previous?.image_urls) ? previous.image_urls : [])
   const [files, setFiles] = useState<File[]>([])
@@ -42,9 +112,10 @@ export function Form({
   const [partners, setPartners] = useState<string[]>(
     Array.isArray(previous?.partner_ids) ? previous.partner_ids : [],
   )
-  const [completion, setCompletion] = useState(str(previous?.completion_type) || 'none')
+  const [completion, setCompletion] = useState(
+    original === 'completed' ? '100_percent' : str(previous?.completion_type) || 'none',
+  )
   const action = useLibraryAction(owner)
-  const people = useRead('friend-list', [owner], (signal) => friends(owner, signal), !onDraft)
   const rated = !!onDraft || (status !== 'wishlist' && status !== 'to_play')
   const details = rated || (status === 'to_play' && Boolean(previous))
   const scoreKeys =
@@ -66,6 +137,7 @@ export function Form({
           ...previous,
           ...Object.fromEntries(new FormData(event.currentTarget)),
           status,
+          review_date: manual,
           completion_type: completion,
           is_replay: replay,
           image_urls: images,
@@ -118,11 +190,23 @@ export function Form({
             </label>
             <label>
               Inicio de partida
-              <input type="date" name="played_from" defaultValue={field('played_from')} />
+              <input
+                type="date"
+                min="2000-01-01"
+                max={dateLimit(365)}
+                name="played_from"
+                defaultValue={field('played_from')}
+              />
             </label>
             <label>
               Fin de partida
-              <input type="date" name="played_until" defaultValue={field('played_until')} />
+              <input
+                type="date"
+                min="2000-01-01"
+                max={dateLimit(365)}
+                name="played_until"
+                defaultValue={field('played_until')}
+              />
             </label>
           </div>
           <label>
@@ -156,12 +240,12 @@ export function Form({
           <div className={s.fields}>
             <label>
               Plataforma
-              <input name="platform" list="plataformas-juego" defaultValue={field('platform')} />
-              <datalist id="plataformas-juego">
-                {game.platforms.map((p) => (
+              <select name="platform" defaultValue={field('platform')}>
+                <option value="">Sin especificar</option>
+                {options.map((p) => (
                   <option key={p}>{p}</option>
                 ))}
-              </datalist>
+              </select>
             </label>
             <label>
               Horas jugadas
@@ -177,33 +261,7 @@ export function Form({
           {!onDraft && (
             <>
               <Photos images={images} files={files} setImages={setImages} setFiles={setFiles} />
-              <fieldset className={r.partners}>
-                <legend>Compañeros de partida</legend>
-                <Read query={people}>
-                  {(list) =>
-                    list.length ? (
-                      list.map((friend) => (
-                        <label key={friend.id}>
-                          <input
-                            type="checkbox"
-                            checked={partners.includes(friend.id)}
-                            onChange={(e) =>
-                              setPartners(
-                                e.target.checked
-                                  ? [...partners, friend.id]
-                                  : partners.filter((id) => id !== friend.id),
-                              )
-                            }
-                          />{' '}
-                          {friend.display_name || friend.username}
-                        </label>
-                      ))
-                    ) : (
-                      <p>No hay amistades disponibles.</p>
-                    )
-                  }
-                </Read>
-              </fieldset>
+              <Companions owner={owner} partners={partners} setPartners={setPartners} />
             </>
           )}
         </fieldset>
@@ -213,9 +271,22 @@ export function Form({
           <span>
             <IconCalendar size={17} aria-hidden /> Fecha de la reseña
           </span>{' '}
-          <input type="date" name="review_date" defaultValue={field('review_date')} />
+          <input
+            type="date"
+            name="review_date"
+            min="1970-01-01"
+            max={dateLimit(1)}
+            value={manual || automatic}
+            onChange={(e) => setManual(e.target.value)}
+          />
         </label>
-        {previous?.created_at != null && <small>Fecha guardada · {field('created_at').slice(0, 10)}</small>}
+        {manual ? (
+          <Button variant="ghost" onClick={() => setManual('')}>
+            Restablecer fecha
+          </Button>
+        ) : (
+          saved && <small>Fecha guardada · {saved}</small>
+        )}
         <div className={r.controls}>
           {draftError && <p role="alert">{draftError}</p>}
           {action.issue && <p role="alert">{action.issue}</p>}
@@ -312,7 +383,7 @@ function Manage({ game, owner, close, start }: { game: Game; owner: string; clos
           {list.map((review) => (
             <section className={s.card + ' ' + r.existing} key={str(review.id)}>
               <strong>
-                {statusLabels[str(review.status)]} · {str(review.created_at).slice(0, 10)}
+                {reviewStatus(review)} · {localDay(str(review.created_at))}
               </strong>
               {str(review.comment) && <p>{str(review.comment)}</p>}
               <div className={s.row}>

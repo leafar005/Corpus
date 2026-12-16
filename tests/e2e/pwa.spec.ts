@@ -27,7 +27,8 @@ test('Instalación de la PWA, caché pública acotada y reinicio sin conexión',
   const requests: string[] = []
   page.on('request', (req) => requests.push(req.url()))
   await page.goto('/ajustes')
-  await expect(page.getByRole('heading', { name: 'Instalar Corpus' })).toBeVisible()
+  await page.getByRole('link', { name: 'Instalar Corpus' }).click()
+  await expect(page.getByRole('heading', { name: 'Instalar Corpus' }).first()).toBeVisible()
   const portrait = { width: 390, height: 844 }
   await page.setViewportSize({ width: 844, height: 390 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -37,7 +38,7 @@ test('Instalación de la PWA, caché pública acotada y reinicio sin conexión',
     await page.goto(preferences)
     await expect(page.getByText(/En Safari/)).toBeVisible()
     await page.goto('/ajustes')
-  }
+  } else await page.getByRole('link', { name: 'Volver a ajustes' }).click()
   expect(await ready(page)).toEqual(['/'])
   const start = await cachePaths(page)
   expect(start.some((url) => url.includes('index.html'))).toBe(true)
@@ -96,6 +97,8 @@ test('actualizar espera al salir de la importación y conserva un solo registro'
   await expect(page.getByText(/Hay una actualización/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Actualizar ahora' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Volver a ajustes' }).click()
+  await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Actualizar ahora' }).click()])
   expect(await ready(page)).toEqual(['/'])
   await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
@@ -220,7 +223,7 @@ test('FCM web usa el registro raíz, envía la prueba al token propio y lo retir
   await page.getByRole('button', { name: 'Enviar prueba a este dispositivo' }).click()
   await expect(page.getByText('Prueba enviada a este dispositivo.')).toBeVisible()
   expect(sent).toBe(1)
-  await page.goto('/ajustes')
+  await page.goto('/ajustes?seccion=cuenta')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
   expect(tables.push_tokens).toHaveLength(0)

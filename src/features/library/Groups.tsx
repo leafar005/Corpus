@@ -10,6 +10,7 @@ import { parseGame, str } from '../catalog/model'
 import { library, useLibraryAction } from './data'
 import { changeGroupItem, groups, reorderGroups, reorderItems, storeGroup } from './collections'
 import type { Group } from './collections'
+import { LibraryPicker } from './LibraryPicker'
 import s from './library.module.css'
 
 export function Groups({ owner }: { owner: string }) {
@@ -20,10 +21,15 @@ export function Groups({ owner }: { owner: string }) {
   const current = query.data?.find((group) => group.id === params.get('coleccion'))
   const [form, setForm] = useState<Group | null>()
   const [newId, setNewId] = useState('')
-  const [editItem, setEditItem] = useState('')
+  const [selection, setSelection] = useState<number[]>()
   const [confirm, setConfirm] = useState('')
   const action = useLibraryAction(owner)
-  const choices = useRead('library', [owner], (signal) => library(owner, signal), mine && Boolean(current))
+  const choices = useRead(
+    'library',
+    [owner],
+    (signal) => library(owner, signal),
+    mine && Boolean(current && selection),
+  )
   const db = getBackend
   function select(id?: string) {
     const next = new URLSearchParams(params)
@@ -31,11 +37,12 @@ export function Groups({ owner }: { owner: string }) {
     else next.delete('coleccion')
     update(next)
     setConfirm('')
-    setEditItem('')
+    setSelection(undefined)
   }
   return (
     <section className={s.group}>
       <h2>{current?.name ?? 'Colecciones'}</h2>
+      {current?.description && <p>{current.description}</p>}
       {action.issue && <p role="alert">{action.issue}</p>}
       <Read query={query}>
         {(list) => {
@@ -70,18 +77,7 @@ export function Groups({ owner }: { owner: string }) {
                                 game?.cover && all.findIndex((other) => other?.id === game.id) === index,
                             )
                             .slice(0, 3)
-                            .map(
-                              (game) =>
-                                game && (
-                                  <Link
-                                    key={game.id}
-                                    to={tab + '/' + game.id}
-                                    aria-label={'Abrir ficha de ' + game.title}
-                                  >
-                                    <img src={game.cover} alt="" loading="lazy" />
-                                  </Link>
-                                ),
-                            )}
+                            .map((game) => game && <img key={game.id} src={game.cover} alt="" loading="lazy" />)}
                         </div>
                         <button type="button" onClick={() => select(g.id)}>
                           {g.name} <IconChevronRight size={19} aria-hidden />
@@ -134,56 +130,59 @@ export function Groups({ owner }: { owner: string }) {
                   </>
                 )}
               </div>
-              <p>{current.description}</p>
               {mine && (
-                <Read query={choices}>
-                  {(options) => (
-                    <form
-                      className={s.fields}
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        const game = Number(new FormData(e.currentTarget).get('game'))
-                        void action.run(() =>
-                          changeGroupItem(owner, current.id, () =>
-                            db()
-                              .from('game_group_items')
-                              .upsert(
-                                {
-                                  group_id: current.id,
-                                  game_id: game,
-                                  sort_order:
-                                    1 + Math.max(-1, ...current.items.map((item) => Number(item.sort_order))),
-                                },
-                                { onConflict: 'group_id,game_id', ignoreDuplicates: true },
-                              )
-                              .throwOnError(),
-                          ),
-                        )
-                      }}
-                    >
-                      <label>
-                        Juego de la biblioteca
-                        <select name="game" defaultValue="" required>
-                          <option value="">Selecciona un juego</option>
-                          {options
-                            .map((row) => parseGame(row.games))
-                            .filter((g) => g && !current.items.some((item) => item.game_id === g.id))
-                            .map(
-                              (g) =>
-                                g && (
-                                  <option key={g.id} value={g.id}>
-                                    {g.title}
-                                  </option>
-                                ),
-                            )}
-                        </select>
-                      </label>
-                      <Button type="submit" disabled={action.busy}>
-                        Añadir a la colección
-                      </Button>
-                    </form>
-                  )}
-                </Read>
+                <div>
+                  <Button onClick={() => setSelection([])}>Añadir juego</Button>
+                </div>
+              )}
+              {mine && selection && (
+                <Dialog title="Añadir juego" onCancel={() => setSelection(undefined)}>
+                  <Read query={choices}>
+                    {(options) => (
+                      <form
+                        className={s.form}
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          const game = selection[0]
+                          if (!game) return
+                          void action.run(
+                            () =>
+                              changeGroupItem(owner, current.id, () =>
+                                db()
+                                  .from('game_group_items')
+                                  .upsert(
+                                    {
+                                      group_id: current.id,
+                                      game_id: game,
+                                      sort_order:
+                                        1 + Math.max(-1, ...current.items.map((item) => Number(item.sort_order))),
+                                    },
+                                    { onConflict: 'group_id,game_id', ignoreDuplicates: true },
+                                  )
+                                  .throwOnError(),
+                              ),
+                            () => setSelection(undefined),
+                          )
+                        }}
+                      >
+                        <LibraryPicker
+                          rows={options.filter(
+                            (row) => !current.items.some((item) => item.game_id === row.game_id),
+                          )}
+                          selected={selection}
+                          onChange={setSelection}
+                        />
+                        {action.issue && <p role="alert">{action.issue}</p>}
+                        <Button type="submit" disabled={action.busy || !selection.length}>
+                          Añadir a la colección
+                        </Button>
+                        <Button variant="outline" onClick={() => setSelection(undefined)}>
+                          Cancelar
+                        </Button>
+                      </form>
+                    )}
+                  </Read>
+                </Dialog>
               )}
               <ol className={s.collections}>
                 {current.items.map((row, i) => {
@@ -191,43 +190,17 @@ export function Groups({ owner }: { owner: string }) {
                   const itemId = str(row.id)
                   return (
                     <li key={itemId} className={s.card}>
-                      <Link to={tab + '/' + row.game_id}>
+                      <Link
+                        to={tab + '/' + row.game_id}
+                        aria-label={(current.ranked ? i + 1 + '. ' : '') + (game?.title || 'Ver juego')}
+                      >
                         {game?.cover && (
                           <img className={s.collectionGame} src={game.cover} loading="lazy" alt="" />
                         )}
                         {current.ranked && i + 1 + '. '}
                         <span data-cover-title={game?.cover ? '' : undefined}>{game?.title || 'Ver juego'}</span>
                       </Link>
-                      {mine && editItem === itemId ? (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault()
-                            const note = str(new FormData(e.currentTarget).get('note')) || null
-                            void action.run(
-                              () =>
-                                changeGroupItem(owner, current.id, () =>
-                                  db()
-                                    .from('game_group_items')
-                                    .update({ note })
-                                    .eq('id', itemId)
-                                    .eq('group_id', current.id)
-                                    .throwOnError(),
-                                ),
-                              () => setEditItem(''),
-                            )
-                          }}
-                        >
-                          <label>
-                            Nota del juego
-                            <textarea name="note" defaultValue={str(row.note)} />
-                          </label>
-                          <Button type="submit" disabled={action.busy}>
-                            Guardar nota
-                          </Button>
-                        </form>
-                      ) : (
-                        <p>{str(row.note)}</p>
-                      )}
+                      {str(row.note) && <p>{str(row.note)}</p>}
                       {mine && (
                         <div className={s.row}>
                           <Button
@@ -244,9 +217,7 @@ export function Groups({ owner }: { owner: string }) {
                           >
                             Bajar
                           </Button>
-                          <Button variant="outline" onClick={() => setEditItem(itemId)}>
-                            Editar nota
-                          </Button>
+
                           <Button variant="outline" onClick={() => setConfirm(itemId)}>
                             Quitar juego
                           </Button>

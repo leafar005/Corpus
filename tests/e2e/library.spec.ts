@@ -27,17 +27,20 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await page.goto('/mis-juegos/41')
   await manage(page)
   await click(page, 'Nueva reseña')
-  await page.getByLabel('Jugabilidad',{exact:true}).fill('8')
-  await page.getByLabel('Narrativa',{exact:true}).fill('10')
-  await expect(page.getByRole('spinbutton',{name:'Nota global'})).toHaveValue('9')
-  await expect(page.getByRole('slider',{name:'Ajustar narrativa'})).toHaveValue('10')
+  await expect(page.getByRole('radio', { name: 'Platino' })).toHaveCount(0)
+  await page.getByRole('spinbutton', { name: 'Nota global' }).fill('7.5')
+  await page.getByLabel('Jugabilidad', { exact: true }).fill('8')
+  await page.getByLabel('Narrativa', { exact: true }).fill('10')
+  await expect(page.getByRole('spinbutton', { name: 'Nota global' })).toHaveValue('7.5')
+  await expect(page.getByRole('slider', { name: 'Ajustar narrativa' })).toHaveValue('10')
   await page.getByLabel('Fecha de la reseña').fill('2023-08-12')
   await page.getByLabel('Comentario').fill('Recorrido compartido')
-  const status = (name:string)=>page.getByRole('dialog').getByRole('radio',{name,exact:true})
+  const status = (name: string) => page.getByRole('dialog').getByRole('radio', { name, exact: true })
   await status('Wishlist').check()
   await expect(page.getByLabel('Comentario')).toBeHidden()
   await status('Jugando').check()
   await expect(page.getByLabel('Comentario')).toHaveValue('Recorrido compartido')
+  await page.getByRole('dialog').getByLabel('Buscar amigos').fill('lui')
   await page.getByLabel('Luis').check()
   await page.getByLabel('Horas jugadas').fill('12.5')
   await page.getByLabel('Añadir fotos').setInputFiles(icon)
@@ -52,7 +55,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   const review = state.tables.reviews![0]!
   expect(state.tables.reviews).toHaveLength(1)
   expect(review).toMatchObject({
-    rating: 9,
+    rating: 7.5,
     comment: 'Recorrido compartido',
     partner_ids: [second],
     play_time_hours: 12.5,
@@ -71,8 +74,10 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await manage(page)
   await click(page, 'Editar reseña')
   await status('Terminado').check()
+  await page.getByLabel('Tipo de partida').selectOption({ label: 'Platino' })
   await click(page, 'Guardar reseña')
   await closed(page)
+  expect(review).toMatchObject({ status: 'beaten', completion_type: '100_percent' })
   expect(review.created_at).not.toBe(original)
   expect(state.tables.activity_feed!.map((row) => [row.status, row.created_at])).toEqual([
     ['playing', original],
@@ -87,7 +92,11 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
     await visitor.goto('/perfil/' + first + '?vista=resenas')
     await expect(visitor.getByRole('heading', { name: 'Ana' })).toBeVisible()
     await expect(visitor.getByRole('button', { name: 'Editar perfil' })).toHaveCount(0)
-    await visitor.getByRole('link', { name: 'Horizonte II', exact:true }).click()
+    const comment = visitor.getByText('Texto editado', { exact: true })
+    await comment.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const rect = (await comment.boundingBox())!
+    await visitor.mouse.click(rect.x + 10, rect.y + rect.height / 2)
+    await expect(visitor).toHaveURL(/\/resena\//)
     await expect(visitor.getByText('Texto editado')).toBeVisible()
     await expect(visitor.getByRole('link', { name: 'Editar esta reseña' })).toHaveCount(0)
     await expect(visitor.getByAltText('Foto de la reseña')).toBeVisible()
@@ -116,6 +125,43 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   expect(state.objects.size).toBe(0)
   expect(state.problems).toEqual([])
 })
+test('el último platino se decide por fin de partida y el diario admite esquemas sin fecha efectiva', async ({
+  context,
+  page,
+}) => {
+  const state = await libraryFixture(context)
+  const common = { user_id: first, game_id: 43, status: 'beaten' }
+  state.tables.reviews!.push(
+    {
+      ...common,
+      id: '00000000-0000-4000-8000-000000000033',
+      created_at: '2025-01-03',
+      played_until: '2022-10-18',
+      completion_type: 'story',
+    },
+    {
+      ...common,
+      id: '00000000-0000-4000-8000-000000000034',
+      created_at: '2024-12-12',
+      completion_type: '100_percent',
+    },
+  )
+  let fallback = false
+  await context.route('**/rest/v1/reviews?*', (route) => {
+    if (!route.request().url().includes('effective_date')) return route.fallback()
+    fallback = true
+    return route.fulfill({
+      status: 400,
+      json: { code: '42703', message: 'column effective_date does not exist' },
+    })
+  })
+  await page.goto('/perfil')
+  await expect(page.getByRole('heading', { name: 'Platinos' })).toBeVisible()
+  await page.getByRole('link', { name: 'Diario', exact: true }).click()
+  await page.getByLabel('Año del diario').selectOption('2022')
+  expect(fallback).toBe(true)
+  await expect(page.locator('time[datetime="2022-10-18"]')).toHaveText('18')
+})
 test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ context, page }) => {
   const state = await libraryFixture(context)
   state.tables.hall_of_fame!.push({ user_id: first, pin_order: 5, game_id: 41 })
@@ -129,13 +175,15 @@ test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ cont
     completion_type: '100_percent',
   })
   await page.goto('/perfil')
+  await expect(page.getByRole('heading', { name: 'Platinos' })).toBeVisible()
+  await click(page, 'Editar perfil')
+  await expect(page.getByRole('heading', { name: 'Editar perfil' })).toBeVisible()
   await click(page, 'Editar puesto 5')
   await page.getByLabel('Juego terminado').selectOption('43')
   await click(page, 'Guardar puesto')
   await closed(page)
   expect(state.tables.hall_of_fame![0]).toMatchObject({ user_id: first, pin_order: 5, game_id: 43 })
   expect(state.tables.hall_of_fame).toHaveLength(1)
-  await click(page, 'Editar perfil')
   await page.getByLabel('Nombre visible').fill('Ana Corpus')
   await page.getByLabel('Biografía').fill('Coleccionista')
   await page.getByLabel('Avatar', { exact: true }).setInputFiles(icon)
@@ -160,16 +208,18 @@ test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ cont
   await page.getByRole('link', { name: 'Diario', exact: true }).click()
   await expect(page.getByLabel('Año del diario')).toBeVisible()
   await page.getByLabel('Año del diario').selectOption('2024')
-  await expect(page.getByRole('link', { name: 'Final Fantasy VII', exact:true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Final Fantasy VII', exact: true })).toBeVisible()
   await page
     .getByRole('navigation', { name: 'Secciones del perfil' })
     .getByRole('link', { name: 'Juegos', exact: true })
     .click()
   await page.getByRole('combobox', { name: 'Estado' }).selectOption('completed')
   await expect(page.getByRole('link', { name: /Final Fantasy VII/ })).toBeVisible()
-  await page.getByRole('link', { name: 'Estadísticas', exact: true }).click()
-  await expect(page.getByText('Aventura', { exact: false }).first()).toBeVisible()
-  await page.goto('/perfil/logros/final_fantasy')
+  await expect(page.getByRole('link', { name: 'Estadísticas', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: /Nivel .*XP/ }).click()
+  await expect(page).toHaveURL(/\/perfil\/logros$/)
+  await expect(page.getByRole('heading', { name: 'Progresión y logros' })).toBeVisible()
+  await page.getByRole('link', { name: 'Final Fantasy', exact: true }).click()
   await expect(page.getByText(/Desbloqueado 2024-06-02/)).toBeVisible()
   await expect(page.getByText('Progreso · 1 / 1')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Catálogo asociado' })).toBeVisible()
@@ -177,7 +227,7 @@ test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ cont
 })
 for (const legacy of [false, true])
   test(
-    'colecciones clasificadas, portada, orden y notas · ' + (legacy ? 'histórico' : 'actual'),
+    'colecciones clasificadas, portada y orden · ' + (legacy ? 'histórico' : 'actual'),
     async ({ context, page }) => {
       const state = await libraryFixture(context)
       state.legacy = legacy
@@ -193,22 +243,22 @@ for (const legacy of [false, true])
       }
       const cards = page.locator('ol > li')
       await expect(cards).toHaveCount(2)
-      const positions=await cards.evaluateAll(items=>items.map(item=>item.getBoundingClientRect().top))
+      const positions = await cards.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().top),
+      )
       expect(positions[1]).toBe(positions[0])
       await click(page, 'Subir Pendientes')
       await expect(page.getByRole('button', { name: 'Subir Pendientes' })).toBeDisabled()
       await click(page, 'Favoritos')
       for (const id of ['41', '43']) {
-        await page.getByLabel('Juego de la biblioteca').selectOption(id)
+        await click(page, 'Añadir juego')
+        await page.getByRole('radio', { name: id === '41' ? 'Horizonte II' : 'Final Fantasy VII' }).check()
         await click(page, 'Añadir a la colección')
-        await expect(page.getByLabel('Juego de la biblioteca').locator('option[value="' + id + '"]')).toHaveCount(0)
+        await closed(page)
       }
       await page.getByRole('button', { name: 'Subir', exact: true }).last().click()
       await expect(page.getByRole('link', { name: '1. Final Fantasy VII' })).toBeVisible()
-      await page.getByRole('button', { name: 'Editar nota' }).first().click()
-      await page.getByLabel('Nota del juego').fill('Mi primera edición')
-      await click(page, 'Guardar nota')
-      await expect(page.getByText('Mi primera edición')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Editar nota' })).toHaveCount(0)
       await click(page, 'Editar colección')
       await page.getByLabel('Nombre de la colección').fill('Mis favoritos')
       await page.getByLabel('Portada').selectOption('43')
@@ -271,7 +321,9 @@ test('subida por lotes, compensación y limpieza tras confirmar cambios', async 
   expect(state.objects.size).toBe(4)
   const review = state.tables.reviews![0]!
   const photos = review.image_urls as string[]
-  expect(photos.map((url) => state.dimensions.get(url.split('/public/')[1]!)?.[0])).toEqual([192, 512, 192, 512])
+  expect(photos.map((url) => state.dimensions.get(url.split('/public/')[1]!)?.[0])).toEqual([
+    192, 512, 192, 512,
+  ])
   await manage(page)
   await click(page, 'Editar reseña')
   await click(page, 'Quitar foto 2')
@@ -305,7 +357,7 @@ test('conserva una edición concurrente y avisa al autor del borrador', async ({
   await click(page, 'Cancelar')
   await closed(page)
   await manage(page)
-  await expect(page.getByText('Cambio remoto')).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('Cambio remoto')).toBeVisible()
 })
 test('solo crea el perfil ausente del usuario autenticado', async ({ context, page }) => {
   const state = await libraryFixture(context)
@@ -319,7 +371,7 @@ test('solo crea el perfil ausente del usuario autenticado', async ({ context, pa
   await click(page, 'Editar perfil')
   await page.getByLabel('Nombre de usuario').fill('a!')
   await click(page, 'Guardar perfil')
-  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('3 a 30')
+  await expect(page.getByRole('alert')).toContainText('3 a 30')
   expect(state.tables.users[0]).toMatchObject({ id: first, username: 'ana' })
   expect(state.problems).toEqual([])
 })
@@ -344,7 +396,10 @@ test('biblioteca grande paginada, filtros y regreso con caché', async ({ contex
   const elapsed = Math.round((await page.evaluate(() => performance.now())) - start)
   console.log(info.project.name + ' · regreso a 1.201 juegos: ' + elapsed + ' ms')
   expect(state.pages).toEqual([0, 500, 1000])
-  await page.getByRole('navigation', { name: 'Pestañas de Corpus' }).getByRole('link', { name: 'Perfil' }).click()
+  await page
+    .getByRole('navigation', { name: 'Pestañas de Corpus' })
+    .getByRole('link', { name: 'Perfil' })
+    .click()
   await page.getByRole('link', { name: 'Logros', exact: true }).click()
   await expect(page.getByText('Progreso · 1 / 1')).toBeVisible()
   expect(state.pages).toEqual([0, 500, 1000])
@@ -365,22 +420,32 @@ test('perfil, formulario y estantería accesibles a 320 píxeles', async ({ cont
   await accessible(page)
 })
 
-test('el acceso a editar desde Inicio recupera la reseña en curso y respeta el historial', async ({ context, page }) => {
+test('el acceso a editar desde Inicio recupera la reseña en curso y respeta el historial', async ({
+  context,
+  page,
+}) => {
   const state = await libraryFixture(context)
   state.tables.reviews!.push({
-    id: '00000000-0000-4000-8000-000000000075', game_id: 41, user_id: first,
-    status: 'playing', created_at: '2025-01-03', comment: 'Partida actual',
+    id: '00000000-0000-4000-8000-000000000075',
+    game_id: 41,
+    user_id: first,
+    status: 'playing',
+    created_at: '2025-01-03',
+    comment: 'Partida actual',
   })
   await page.goto('/inicio/41?editar=actual')
   const modal = page.getByRole('dialog')
   await expect(modal.getByLabel('Comentario')).toHaveValue('Partida actual')
-  await modal.getByRole('button', {name:'Cancelar', exact:true}).click()
+  await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
   await closed(page)
   await expect(page).toHaveURL(/\/inicio\/41$/)
   expect(state.tables.reviews![0]!.comment).toBe('Partida actual')
 })
 
-test('la sección enlazada sigue a la vista al estrechar la pantalla sin desplazamiento vertical', async ({ context, page }) => {
+test('la sección enlazada sigue a la vista al estrechar la pantalla sin desplazamiento vertical', async ({
+  context,
+  page,
+}) => {
   await libraryFixture(context)
   for (const [path, title] of [
     ['/mis-juegos?vista=colecciones', 'Colecciones'],

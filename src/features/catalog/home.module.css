@@ -33,7 +33,7 @@
   isolation: isolate;
   overflow: hidden;
   color: white;
-  background: #171425;
+  background: #000;
   --highlight: color-mix(in srgb, var(--seed) 50%, white);
 }
 .scene,
@@ -55,6 +55,10 @@
     linear-gradient(90deg, #0d0b1bea, #100e20a8 40%, #13112414 81%),
     linear-gradient(0deg, #0d0a19a1, transparent 52%);
 }
+.hero:not(:has(.scene[data-ready]))::after,
+.hero:not(:has(.scene[data-ready]))::before {
+  background: none;
+}
 .hero::before {
   content: '';
   position: absolute;
@@ -75,7 +79,7 @@
   justify-content: space-between;
   min-height: clamp(26rem, 65svh, 41rem);
   position: relative;
-  padding-block: 3rem 7rem;
+  padding-block: 4.5rem 5.5rem;
   gap: 2rem;
 }
 .hero + .section {
@@ -241,7 +245,7 @@
   transform: scaleX(0);
 }
 .progress [data-phase='active'] {
-  animation: advance 7s linear both;
+  animation: advance 10s linear both;
 }
 .preload {
   position: absolute;
@@ -251,18 +255,18 @@
   pointer-events: none;
 }
 .scene {
-  width: 108%;
-  left: -8%;
+  width: 103%;
+  left: -3%;
   opacity: 0;
 }
 .scene[data-ready] {
   animation:
     fadeIn 0.6s ease-out both,
-    pan 7.6s linear both;
+    pan 10.6s linear both;
 }
 .scene[data-prev] {
   opacity: 1;
-  transform: translateX(7.4%);
+  transform: translateX(2.91%);
   animation: none;
 }
 .hero[data-paused='true'] .progress i {
@@ -292,7 +296,7 @@
     transform: translateX(0);
   }
   to {
-    transform: translateX(7.4%);
+    transform: translateX(2.91%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -303,7 +307,7 @@
     transform: none;
   }
   .progress [data-phase='active'] {
-    animation-duration: 7s !important;
+    animation-duration: 10s !important;
   }
 }
 .hero :focus-visible {
@@ -350,7 +354,20 @@
 .releases img {
   transition: transform 0.24s;
 }
+.notes[data-start] {
+  --fade-left: min(7%, 3rem);
+}
+.notes[data-end] {
+  --fade-right: min(8%, 4rem);
+}
 .notes {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-left, 0%),
+    #000 calc(100% - var(--fade-right, 0%)),
+    transparent
+  );
   display: flex;
   overflow: auto;
   scroll-snap-type: x proximity;
@@ -408,7 +425,7 @@
     justify-content: flex-start;
     flex-direction: column;
     gap: 1.5rem;
-    padding: clamp(2.5rem, 7svh, 4.5rem) max(1.4rem, var(--right)) 6rem max(1.4rem, var(--left));
+    padding: clamp(2.5rem, 10svh, 4.5rem) max(1.4rem, var(--right)) 6rem max(1.4rem, var(--left));
     min-height: clamp(24rem, 60svh, 34rem);
   }
   .lead h2 {
@@ -421,8 +438,8 @@
     display: none;
   }
   .inner:has(.poster) {
-    padding-top: 3rem;
-    padding-bottom: 3.2rem;
+    padding-top: 4rem;
+    padding-bottom: 2.2rem;
   }
   .welcome {
     margin-bottom: 1rem;

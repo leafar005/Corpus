@@ -1,0 +1,92 @@
+.data,
+.data strong,
+.data span {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.data {
+  font-size: 0.87rem;
+  font-weight: 550;
+  color: var(--muted);
+}
+.data strong {
+  font-size: 1.55rem;
+  font-weight: 750;
+  color: var(--ink);
+  gap: 0.3rem;
+  letter-spacing: -0.04em;
+  margin-inline-end: 0.4rem;
+}
+.data strong svg {
+  color: #eda800;
+}
+.data small {
+  font-size: 0.8rem;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.data span {
+  padding: 0.32rem 0.62rem;
+  background: var(--control);
+  border-radius: 1rem;
+  color: var(--ink);
+}
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.65rem 1.25rem;
+}
+.parts > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  font-size: 0.83rem;
+  font-weight: 550;
+}
+.parts b {
+  color: var(--accent-ink);
+  font-size: 1rem;
+}
+.parts meter {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 0.38rem;
+  background: var(--edge);
+  border-radius: 1rem;
+  overflow: hidden;
+  border: 0;
+  appearance: none;
+}
+.parts meter::-webkit-meter-bar {
+  border: 0;
+  background: var(--edge);
+}
+.parts meter::-webkit-meter-optimum-value {
+  background: var(--seed);
+}
+.parts meter::-moz-meter-bar {
+  background: var(--seed);
+}
+@media (max-width: 600px) {
+  .parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-column: 1/-1;
+    gap: 0.75rem;
+  }
+  .parts > div {
+    font-size: 0.8rem;
+  }
+  .data {
+    gap: 0.35rem;
+  }
+  .data span {
+    padding: 0.18rem 0.35rem;
+    font-size: 0.81rem;
+  }
+  .data strong {
+    font-size: 1.28rem;
+  }
+}

@@ -4,19 +4,26 @@
   display: grid;
   gap: clamp(2rem, 7vw, 7.8rem);
   padding: clamp(0.8rem, 2.4vw, 2rem);
-  background: linear-gradient(115deg, #231f35, var(--action));
-  border-radius: var(--large);
-  overflow: hidden;
+  min-height: clamp(16rem, 24vw, 25rem);
+  align-content: space-between;
   color: white;
 }
 .banner,
-.hero:before {
+.hero:before,
+.hero:after {
   position: absolute;
   inset: 0;
-  width: 100%;
+  width: 100cqw;
+  left: 50%;
+  transform: translateX(-50%);
   height: 100%;
   object-fit: cover;
   z-index: -2;
+}
+.hero:after {
+  content: '';
+  z-index: -3;
+  background: linear-gradient(115deg, #231f35, var(--action));
 }
 .hero:before {
   content: '';
@@ -38,6 +45,7 @@
   gap: 0.45rem;
 }
 .actions {
+  align-self: start;
   justify-content: flex-end;
 }
 .actions a:first-child:has(+ a) {
@@ -88,7 +96,9 @@
   background: var(--tint);
   color: var(--accent-ink);
 }
-.level {
+.identity a.level {
+  display: grid;
+  min-width: min(100%, 16rem);
   margin-left: auto;
   display: grid;
   gap: 0.4rem;
@@ -128,8 +138,7 @@
   gap: 1rem;
 }
 .aside section,
-.entry,
-.totals {
+.entry {
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--large);
@@ -204,7 +213,7 @@
 .totals {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: 0.4rem;
+  align-items: start;
 }
 .totals a {
   text-align: center;
@@ -215,9 +224,13 @@
   border-radius: var(--medium);
 }
 .totals b {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
   color: var(--ink);
-  font: 750 1.65rem var(--display);
+  font: 750 clamp(1.05rem, 2.4vw, 2.25rem) var(--display);
+  letter-spacing: 0.025em;
 }
 .totals a:hover {
   background: var(--tint);
@@ -322,7 +335,7 @@
   .aside {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   }
-  .level {
+  .identity a.level {
     margin: 0;
     width: 100%;
   }
@@ -336,8 +349,15 @@
     flex: 1;
     min-width: 53%;
   }
-  .totals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .totals b {
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .totals a {
+    font-size: clamp(0.6rem, 2.8vw, 0.78rem);
+  }
+  .totals svg {
+    width: 17px;
   }
   .identity > div:first-of-type {
     flex: 1;
@@ -348,4 +368,308 @@
   .actions button {
     padding-inline: 0.7rem;
   }
+}
+.totals svg {
+  color: var(--muted);
+}
+.entry {
+  position: relative;
+  isolation: isolate;
+}
+.entry h3 a:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--large);
+}
+.entry h3 a:hover:after {
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+.entry > a {
+  position: relative;
+  z-index: 1;
+}
+.entry time {
+  font: 700 clamp(1.2rem, 3vw, 2rem) var(--display);
+  color: var(--accent-ink);
+  padding-right: 0.65rem;
+  border-right: 1px solid var(--edge);
+}
+.entry p {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.entry > div {
+  flex: 1;
+  min-width: 0;
+}
+.friends {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  padding: 0;
+  gap: 1rem;
+}
+.friends li {
+  display: grid;
+  align-content: space-between;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: var(--large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.review {
+  overflow-wrap: anywhere;
+}
+.review header,
+.edit header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.review header time {
+  margin-left: auto;
+  color: var(--muted);
+}
+.reviewGame {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.7rem, 2vw, 2rem);
+  padding: clamp(0.8rem, 2vw, 1.8rem);
+  border-radius: var(--large);
+  background: linear-gradient(115deg, var(--tint), var(--surface));
+}
+.reviewGame > a {
+  flex: none;
+  width: clamp(4rem, 20%, 11rem);
+  align-self: flex-start;
+}
+.reviewGame > a > * {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  border-radius: var(--medium);
+  box-shadow: var(--shadow);
+}
+.reviewGame > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  min-width: 0;
+}
+.reviewGame h1 a {
+  color: var(--ink);
+  text-decoration: none;
+  font-size: clamp(1.3rem, 3vw, 2.5rem);
+}
+.reviewGame > div > strong {
+  color: var(--accent-ink);
+}
+.review > p {
+  font-size: 1.07rem;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  max-width: 84ch;
+}
+.gallery {
+  display: flex;
+  gap: 0.7rem;
+  overflow: auto;
+}
+.gallery:empty {
+  display: none;
+}
+.gallery img {
+  width: clamp(10rem, 34vw, 23rem);
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  border-radius: var(--medium);
+}
+.edit {
+  display: grid;
+  gap: 1.65rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.edit > header {
+  gap: 0.65rem;
+  padding: 1rem 0;
+  margin-bottom: -1.65rem;
+}
+.edit h1 {
+  font-size: 1.45rem;
+}
+.edit > section,
+.edit > form,
+.crop {
+  width: min(100%, 45rem);
+  margin-inline: auto;
+}
+.edit > section {
+  width: min(100%, 34rem);
+}
+.edit > form {
+  background: var(--surface);
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: var(--large);
+  box-shadow: var(--shadow);
+}
+.photo {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.camera {
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  width: 100cqw;
+  margin-left: 50%;
+  transform: translateX(-50%);
+  height: clamp(10rem, 21vw, 24rem);
+  background: linear-gradient(105deg, #231f35, var(--action));
+}
+.camera input,
+.camera img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.camera svg {
+  position: relative;
+  background: #14141dcc;
+  color: white;
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  padding: 0.7rem;
+}
+.camera input {
+  opacity: 0;
+  cursor: pointer;
+}
+.camera:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.photo[data-round='true'] .camera {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 50%;
+  border: 4px solid var(--bg);
+}
+.photo:first-of-type:not(:has(.crop)) + .photo {
+  margin-top: -5.5rem;
+}
+.crop {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+.crop label {
+  display: grid;
+  font-size: 0.88rem;
+}
+.crop input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .hero {
+    padding-inline: 0;
+  }
+  .entry {
+    padding: 0.75rem;
+  }
+  .entry time {
+    padding-right: 0.35rem;
+  }
+  .reviewGame {
+    align-items: flex-start;
+  }
+}
+@media (max-width: 600px) {
+  .reviewGame:has(> a) {
+    display: grid;
+    grid-template-columns: 26% minmax(0, 1fr);
+    gap: 0.65rem 0.8rem;
+  }
+  .reviewGame:has(> a) > div {
+    display: contents;
+  }
+  .reviewGame:has(> a) > a {
+    width: 100%;
+    grid-row: 1/4;
+  }
+  .reviewGame h1 {
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+}
+.photo[data-round='false']:has(.crop) .camera {
+  aspect-ratio: 3;
+  width: min(100%, 45rem);
+  height: auto;
+  border-radius: var(--medium);
+}
+.friends li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  background: linear-gradient(125deg, var(--surface) 60%, var(--tint));
+}
+.friends details {
+  position: relative;
+}
+.friends summary {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  list-style: none;
+  padding: 0.35rem;
+  background: var(--control);
+  border-radius: 100%;
+  width: 2.55rem;
+  height: 2.55rem;
+}
+.friends summary::-webkit-details-marker {
+  display: none;
+}
+.friends details > div {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  min-width: 12rem;
+  background: var(--surface);
+  padding: 0.55rem;
+  box-shadow: var(--shadow);
+  border-radius: var(--medium);
+  z-index: 2;
+  border: 1px solid var(--edge);
+}
+.friends details button {
+  width: 100%;
+}
+.friendLevel {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.friendLevel progress {
+  flex: 1;
+  min-width: 0;
+  height: 0.55rem;
+  accent-color: var(--seed);
 }
