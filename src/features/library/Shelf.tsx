@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
-import { parseGame, str } from '../catalog/model'
+import { useLongPress } from '../../ui/useLongPress'
+import { parseGame, str, type Game } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { useAccount } from '../account/AccountLayout'
@@ -10,7 +11,7 @@ import { useLibraryAction } from './data'
 import { changeBox, shelf } from './collections'
 import { IconPencil } from '@tabler/icons-react'
 import { PlatformLogo } from '../catalog/FilterChoices'
-import { ShelfPicker } from './ShelfPicker'
+import { EditPlatforms, ShelfPicker } from './ShelfPicker'
 import { caseSize, platforms } from './platforms'
 import s from './library.module.css'
 
@@ -34,11 +35,33 @@ export function Shelf({ owner }: { owner: string }) {
   const tab = useCatalogTab()
   const boxes = useRead('shelf', [owner], (signal) => shelf(owner, signal))
   const [dialog, setDialog] = useState<Row | 'add'>()
+  const [editing, setEditing] = useState<Game>()
+  const press = useLongPress()
   const [remove, setRemove] = useState(false)
   const [covers, setCovers] = useState(false)
+  const [search, setSearch] = useState('')
+  const [platform, setPlatform] = useState('')
+  const editions = useMemo(() => (boxes.data ?? []).flatMap((row) => {
+    const game = parseGame(row.games)
+    return game ? [{ row, game, title: game.title.toLowerCase() }] : []
+  }), [boxes.data])
+  const counts = useMemo(() => {
+    const result = new Map<string, number>()
+    for (const { row } of editions) {
+      const id = str(row.platform_name)
+      if (id) result.set(id, (result.get(id) ?? 0) + 1)
+    }
+    return result
+  }, [editions])
+  const systems = [...counts.keys()].sort()
+  const selected = systems.includes(platform) ? platform : ''
+  const needle = search.trim().toLowerCase()
+  const visible = editions.filter(({row, title}) =>
+    (!selected || row.platform_name === selected) && title.includes(needle))
   const action = useLibraryAction(owner)
   const close = () => {
     setDialog(undefined)
+    setEditing(undefined)
     setRemove(false)
   }
   return (
@@ -50,13 +73,21 @@ export function Shelf({ owner }: { owner: string }) {
         </Button>
         {mine && <Button onClick={() => setDialog('add')}>Añadir juegos a la estantería</Button>}
       </div>
+      {!!editions.length && (
+        <div className={s.find}>
+          <input type="search" aria-label="Buscar en estantería" placeholder="Buscar en estantería…"
+            value={search} onChange={(event) => setSearch(event.target.value)} />
+          <select aria-label="Filtrar ediciones" value={selected} onChange={(event) => setPlatform(event.target.value)}>
+            <option value="">Todas las plataformas ({editions.length})</option>
+            {systems.map((id) => <option key={id} value={id}>{platforms.find((p) => p.id === id)?.label ?? id} ({counts.get(id)})</option>)}
+          </select>
+        </div>
+      )}
       <Read query={boxes} shape="strip">
-        {(list) =>
-          list.length ? (
+        {() =>
+          visible.length ? (
             <div className={s.shelf}>
-              {list.map((row) => {
-                const g = parseGame(row.games)
-                if (!g) return null
+              {visible.map(({row, game: g}) => {
                 const p = platforms.find((opt) => opt.id === row.platform_name)
                 const title = g.title + ' · ' + str(row.platform_name)
                 const system = str(row.platform_name)
@@ -79,10 +110,12 @@ export function Shelf({ owner }: { owner: string }) {
                         backgroundColor: p?.color ?? '#424242',
                       }}
                     >
-                      <button type="button" aria-label={title} onClick={() => setDialog(row)}>
-                        {brand}
-                        <IconPencil size={14} aria-hidden />
-                      </button>
+                      {mine ? (
+                        <button type="button" aria-label={title} onClick={() => setDialog(row)}>
+                          {brand}
+                          <IconPencil size={14} aria-hidden />
+                        </button>
+                      ) : <b>{brand}</b>}
                       <Link to={tab + '/' + g.id} title={g.title} aria-label={g.title}>
                         {g.cover && <img src={g.cover} alt="" loading="lazy" />}
                         {imprint && <small>{imprint}</small>}
@@ -91,30 +124,32 @@ export function Shelf({ owner }: { owner: string }) {
                     </div>
                   )
                 return (
-                  <button
+                  <div
                     key={g.id + ':' + row.platform_name}
-                    type="button"
                     className={s.spine}
-                    aria-label={title}
-                    onClick={() => setDialog(row)}
                     style={{
                       height: height * 1.48,
                       width: Math.max(26, spine * 1.9),
                       backgroundColor: p?.color ?? '#424242',
                     }}
                   >
-                    <b>
-                      <PlatformLogo name={system} />
-                      {label}
-                    </b>
-                    <span>{g.title}</span>
-                    {g.cover && <img src={g.cover} alt="" loading="lazy" />}
-                  </button>
+                    <Link to={tab + '/' + g.id} aria-label={title} title={title}
+                      {...(mine ? press(() => setEditing(g)) : {})}>
+                      <b><PlatformLogo name={system} />{label}</b>
+                      <span>{g.title}</span>
+                      {g.cover && <img src={g.cover} alt="" loading="lazy" />}
+                    </Link>
+                    {mine && (
+                      <button type="button" aria-label={title} title="Editar edición" onClick={() => setDialog(row)}>
+                        <IconPencil size={15} aria-hidden />
+                      </button>
+                    )}
+                  </div>
                 )
               })}
             </div>
           ) : (
-            <p>La estantería está vacía.</p>
+            <p>{editions.length ? 'No hay ediciones que coincidan con los filtros.' : 'La estantería está vacía.'}</p>
           )
         }
       </Read>
@@ -123,7 +158,12 @@ export function Shelf({ owner }: { owner: string }) {
           <Read query={boxes}>{(list) => <ShelfPicker owner={owner} boxes={list} close={close} />}</Read>
         </Dialog>
       )}
-      {dialog && dialog !== 'add' && (
+      {editing && mine && (
+        <Dialog title={editing.title} onCancel={close}>
+          <EditPlatforms owner={owner} game={editing} boxes={boxes.data ?? []} close={close} />
+        </Dialog>
+      )}
+      {dialog && dialog !== 'add' && mine && (
         <Dialog title={parseGame(dialog.games)?.title ?? 'Edición'} onCancel={close}>
           <form
             className={s.form}
@@ -144,19 +184,21 @@ export function Shelf({ owner }: { owner: string }) {
             }}
           >
             <Link to={tab + '/' + dialog.game_id}>Ver ficha</Link>
-            {mine && (
-              <>
-                {!remove && <Platform initial={str(dialog.platform_name)} />}
+            {!remove && <Platform initial={str(dialog.platform_name)} />}
 
-                <label>
-                  <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />{' '}
-                  Retirar esta edición
-                </label>
-                <Button type="submit" disabled={action.busy}>
-                  {remove ? 'Confirmar retirada' : 'Guardar estantería'}
-                </Button>
-              </>
-            )}
+            <label>
+              <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />{' '}
+              Retirar esta edición
+            </label>
+            <Button type="submit" disabled={action.busy}>
+              {remove ? 'Confirmar retirada' : 'Guardar estantería'}
+            </Button>
+            <Button variant="outline" disabled={action.busy} onClick={() => {
+              const game = parseGame(dialog.games)
+              if (!game) return
+              close()
+              setEditing(game)
+            }}>Editar todas las plataformas</Button>
             {action.issue && <p role="alert">{action.issue}</p>}
             <Button variant="outline" onClick={close}>
               Cerrar

@@ -65,6 +65,7 @@ export type Activity = Cursor & {
   partners?: Row[]
   stats?: Stats
 }
+export const groupPreviewSize = 8
 export type Post = { id: string; items: Activity[]; activities: string[]; previous: string[] }
 export const statusOfEvent = (row: Activity) => str(row.metadata?.status) || str(row.review?.status)
 export function matchesReview(row: Activity, review: Row, current?: string) {

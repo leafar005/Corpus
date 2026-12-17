@@ -8,7 +8,7 @@ import { ReviewSummary } from '../library/ReviewSummary'
 import { localDay, reviewStatus } from '../library/reviewModel'
 import { Person } from './Friends'
 import { Like } from './Thread'
-import { statusOfEvent, type Post } from './model'
+import { groupPreviewSize, statusOfEvent, type Post } from './model'
 import s from './social.module.css'
 
 export function PostCard({ post, owner, detail = false }: { post: Post; owner: string; detail?: boolean }) {
@@ -16,6 +16,7 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
   const first = post.items[0]!
   const grouped = post.items.length > 1
   const path = tab + '/post/' + post.id
+  const visible = detail ? post.items : post.items.slice(0, groupPreviewSize)
   return (
     <article className={s.panel + ' ' + s.post} data-detail={detail}>
       <div className={s.row}>
@@ -27,7 +28,7 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
           {statusLabels[statusOfEvent(first)] || 'Actividad'} · {post.items.length} juegos
         </h2>
       )}
-      {post.items.map((event) => {
+      {visible.map((event) => {
         const game = parseGame(event.games)
         const review = event.review
         const achievement = event.action_type === 'achievement'
@@ -92,6 +93,7 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
           </div>
         )
       })}
+      {visible.length < post.items.length && <Link to={path}>Ver los {post.items.length} juegos</Link>}
       {!detail && !post.id.startsWith('activity/') && (
         <>
           <Link className={s.threadLink} to={path} tabIndex={-1} aria-label="Abrir publicación" />

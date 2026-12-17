@@ -2,6 +2,7 @@ import { usePlayingSync } from '../library/Playing'
 import { StorySkeleton } from './FeedSkeleton'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { useLongPress } from '../../ui/useLongPress'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -16,33 +17,8 @@ import s from './social.module.css'
 
 function useStoryPress() {
   const navigate = useNavigate()
-  const timer = useRef<number | undefined>(undefined)
-  const start = useRef({ x: 0, y: 0 })
-  const held = useRef(false)
-  const cancel = useCallback(() => clearTimeout(timer.current), [])
-  useEffect(() => cancel, [cancel])
-  return (target: string, open: () => void) => ({
-    onPointerDown(e: React.PointerEvent) {
-      cancel()
-      held.current = false
-      if (e.button !== 0) return
-      start.current = { x: e.clientX, y: e.clientY }
-      timer.current = window.setTimeout(() => {
-        held.current = true
-        void navigate('/actividad/' + target)
-      }, 520)
-    },
-    onPointerMove(e: React.PointerEvent) {
-      if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel()
-    },
-    onPointerLeave: cancel,
-    onPointerUp: cancel,
-    onPointerCancel: cancel,
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-    onClick(e: React.MouseEvent) {
-      if (!held.current || e.detail === 0) open()
-    },
-  })
+  const press = useLongPress()
+  return (target: string, open: () => void) => press(() => void navigate('/actividad/' + target), open)
 }
 function Viewer({
   owner,
@@ -84,6 +60,22 @@ function Viewer({
   }, [client, owner, slide, hidden, seen])
   const group = slides.filter((item) => item.items[0]?.user_id === slide.items[0]?.user_id)
   const position = group.indexOf(slide)
+  const first = index - position
+  const after = first + group.length
+  function nextPerson() {
+    const person = slides[after]?.items[0]?.user_id
+    if (!person) return close()
+    // The order stays fixed while the strip re-sorts after a view is saved.
+    for (let i = after; i < slides.length; i++) {
+      const post = slides[i]!
+      if (post.items[0]?.user_id !== person) break
+      if (post.activities.some((id) => !seen.has(id) && !viewed.current.has(id))) {
+        setIndex(i)
+        return
+      }
+    }
+    setIndex(after)
+  }
   return (
     <Dialog title={'Historia ' + (position + 1) + ' de ' + group.length} onCancel={close}>
       <StorySlide
@@ -97,7 +89,9 @@ function Viewer({
         paused={paused}
         toggle={() => setPaused(!paused)}
         previous={index > 0 ? () => setIndex(index - 1) : undefined}
-        next={index < slides.length - 1 ? () => setIndex(index + 1) : undefined}
+        next={index + 1 < after ? () => setIndex(index + 1) : after < slides.length ? nextPerson : undefined}
+        previousPerson={first > 0 ? () => setIndex(first - 1) : undefined}
+        nextPerson={group.length === slides.length ? undefined : nextPerson}
         close={close}
       />
     </Dialog>

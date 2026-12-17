@@ -172,28 +172,31 @@ function Related({ game }: { game: Game }) {
   )
 }
 function Reviews({ list }: { list: Row[] }) {
-  const tab = useCatalogTab()
+  const [limit, setLimit] = useState(5)
   return list.length ? (
+    <>
     <ul className={s.notes}>
-      {list.map((row) => (
+      {list.slice(0, limit).map((row) => (
         <li key={String(row.id)}>
-          <strong>{str(row.stash_user_display_name) || str(row.platform)}</strong>
+          <strong className={d.stashAuthor}>
+            {httpUrl(row.stash_user_avatar_url) && (
+              <img src={httpUrl(row.stash_user_avatar_url)} alt="" width="32" height="32"
+                loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true }} />
+            )}
+            {str(row.stash_user_display_name) || 'Usuario de Stash'}
+          </strong>
           <p>
             {printedDate(str(row.stash_created_at) || str(row.created_at))}
             {row.rating != null && ' · ' + String(row.rating) + '/10'}
           </p>
           <p className={s.copy}>{str(row.comment)}</p>
-          {!row.stash_created_at && !row.stash_user_display_name && uuid.test(str(row.id)) && (
-            <Link to={tab + '/resena/' + row.id}>Ver reseña</Link>
-          )}
-          {Array.isArray(row.image_urls) && (
-            <div className={s.gallery}>
-              <Gallery urls={row.image_urls.map(httpUrl).filter(Boolean)} title="Imagen de la reseña" />
-            </div>
-          )}
         </li>
       ))}
     </ul>
+    {limit < list.length && (
+      <Button variant="outline" onClick={() => setLimit((value) => value + 5)}>Ver más reseñas</Button>
+    )}
+    </>
   ) : (
     <p>No hay reseñas.</p>
   )
@@ -218,7 +221,7 @@ function Community({ game }: { game: Game }) {
         <section className={s.section}>
           <h2>Comunidad Stash</h2>
           <Read query={stash} shape="feed">
-            {(list) => <Reviews list={list} />}
+            {(list) => <Reviews key={game.id} list={list} />}
           </Read>
         </section>
       )}

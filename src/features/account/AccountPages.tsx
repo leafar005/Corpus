@@ -1,5 +1,5 @@
-import { IconSettings } from '@tabler/icons-react'
-import { useState } from 'react'
+import { IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { configured } from '../../data/backend'
@@ -65,6 +65,24 @@ export function PrivateEntry() {
   </section></>
 }
 
+function Password({ login = false, reset = false, confirm = false }: { login?: boolean; reset?: boolean; confirm?: boolean }) {
+  const [visible, setVisible] = useState(false)
+  const id = useId()
+  const label = confirm ? 'Confirmar contraseña' : reset ? 'Nueva contraseña' : 'Contraseña'
+  const Icon = visible ? IconEyeOff : IconEye
+  return <div className={styles.password}>
+    <label htmlFor={id}>{label}</label>
+    <div>
+      <input id={id} name={confirm ? 'confirm' : 'password'} type={visible ? 'text' : 'password'}
+        autoComplete={login ? 'current-password' : 'new-password'} minLength={login ? 1 : 8} required />
+      <button type="button" aria-controls={id} onClick={() => setVisible(!visible)}
+        aria-label={(visible ? 'Ocultar ' : 'Mostrar ') + (confirm ? 'confirmación de contraseña' : 'contraseña')}>
+        <Icon size={20} aria-hidden />
+      </button>
+    </div>
+  </div>
+}
+
 function Form({ path }: { path: FormPath }) {
   const { user } = useAccount()
   const navigate = useNavigate()
@@ -104,9 +122,8 @@ function Form({ path }: { path: FormPath }) {
   return <div className={styles.auth}><h1>{forms[path]}</h1><form className={styles.card} onSubmit={submit}>
     {signup && <label>Nombre de usuario<input name="username" autoComplete="username" required /></label>}
     {!reset && <label>Correo electrónico<input name="email" type="email" autoComplete={emailChange || signup ? 'email' : 'username'} required /></label>}
-    {(signup || login || reset) && <label>{reset ? 'Nueva contraseña' : 'Contraseña'}
-      <input name="password" type="password" autoComplete={login ? 'current-password' : 'new-password'} minLength={login ? 1 : 8} required /></label>}
-    {reset && <label>Confirmar contraseña<input name="confirm" type="password" autoComplete="new-password" minLength={8} required /></label>}
+    {(signup || login || reset) && <Password login={login} reset={reset} />}
+    {reset && <Password confirm />}
     {!configured && <p>Para conectar tu cuenta, configura las variables públicas de Supabase en .env.local.</p>}
     {issue && <p role="alert">{issue}</p>}{notice && <p role="status">{notice}</p>}
     <Button type="submit" disabled={busy || !configured}>{busy ? 'Enviando…' : forms[path]}</Button>

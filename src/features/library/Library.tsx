@@ -10,7 +10,7 @@ import {
   IconLibrary,
   IconLayoutGrid,
 } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { SectionNav } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
@@ -60,7 +60,7 @@ function buildIndex(list: Row[], active: boolean) {
     const game = parseGame(row.games)
     const code = statusOf(row.status)
     return game && (!active || code === 'playing' || code === 'to_play' || code === 'wishlist')
-      ? [{ game, row, code }]
+      ? [{ game, row, code, title: game.title.toLowerCase() }]
       : []
   })
   const badges = new Map(
@@ -69,13 +69,14 @@ function buildIndex(list: Row[], active: boolean) {
       { status: code || str(row.status), rating: number(row.rating) },
     ]),
   )
-  const options = keys.map((key) => ({
+  const needsHistory = data.some(({code}) => code === 'playing' || code === 'beaten')
+  // The profile also uses this index, without opening the filter panel.
+  let options: { key: keyof typeof filters; items: string[] }[] | undefined
+  const facets = () => options ??= keys.map((key) => ({
     key,
-    items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) =>
-      a.localeCompare(b, 'es'),
-    ),
+    items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) => a.localeCompare(b, 'es')),
   }))
-  return { data, badges, options }
+  return { data, badges, needsHistory, facets }
 }
 
 // TanStack Query replaces the immutable row array on edits and account changes.
@@ -105,24 +106,31 @@ export function LibraryGrid({
   const [status, setStatus] = useState(initialStatus)
   const [sort, setSort] = useState('recent')
   const [reverse, setReverse] = useState(false)
+  const [opened, setOpened] = useState(false)
   const [selected, setSelected] = useState<Partial<Record<keyof typeof filters, string[]>>>({})
+  const { data, badges: initialBadges, needsHistory, facets } = libraryIndex(list, active)
   const history = useRead(
     'completions',
     [owner],
     (signal) => completions(owner, signal),
-    list.some((row) => ['playing', 'beaten'].includes(statusOf(row.status) ?? '')),
+    needsHistory,
   )
-  const completion = completionByGame(history.data ?? [])
-  const { data, badges: initialBadges, options } = libraryIndex(list, active)
-  const badges = new Map(initialBadges)
-  for (const [id, type] of completion) {
-    const badge = badges.get(id)
-    if (badge?.status === 'beaten' && type === '100_percent')
-      badges.set(id, { ...badge, status: 'completed' })
-  }
+  const completion = useMemo(() => completionByGame(history.data ?? []), [history.data])
+  const badges = useMemo(() => {
+    let updated: typeof initialBadges | undefined
+    for (const [id, type] of completion) {
+      const badge = initialBadges.get(id)
+      if (badge?.status === 'beaten' && type === '100_percent') {
+        updated ??= new Map(initialBadges)
+        updated.set(id, { ...badge, status: 'completed' })
+      }
+    }
+    return updated ?? initialBadges
+  }, [completion, initialBadges])
   const text = needle.trim().toLowerCase()
-  const filtered = data.filter(({ game, row, code }) => {
-    if (!game.title.toLowerCase().includes(text)) return false
+  const applied = keys.filter((key) => selected[key]?.length)
+  const filtered = data.filter(({ game, row, code, title }) => {
+    if (text && !title.includes(text)) return false
     if ((status === 'wishlist' || (active && code === 'wishlist')) && row.is_steam_only) return false
     const platinum = code === 'beaten' && completion.get(game.id) === '100_percent'
     if (
@@ -132,8 +140,8 @@ export function LibraryGrid({
       !(status === 'beaten' && code === 'completed')
     )
       return false
-    return keys.every(
-      (key) => !selected[key]?.length || values(game, key).some((value) => selected[key]?.includes(value)),
+    return applied.every(
+      (key) => values(game, key).some((value) => selected[key]?.includes(value)),
     )
   })
   if (sort === 'name') filtered.sort((a, b) => a.game.title.localeCompare(b.game.title, 'es'))
@@ -147,11 +155,11 @@ export function LibraryGrid({
     filtered.sort((a, b) => str(b.row.last_played_at).localeCompare(str(a.row.last_played_at)))
   if (reverse) filtered.reverse()
   const games = filtered.map(({ game }) => game)
-  function caption(game: Game) {
+  const caption = useCallback((game: Game) => {
     const type = completion.get(game.id)
     if (!type || type === 'none' || type === '100_percent') return null
     return <small>{completionTypes[type] ?? type}</small>
-  }
+  }, [completion])
   const results = (
     <>
       <p>
@@ -203,12 +211,13 @@ export function LibraryGrid({
             ))}
           </select>
         </div>
-        <details className={catalog.filters}>
+        <details className={catalog.filters} onToggle={(event) => { if (event.currentTarget.open) setOpened(true) }}>
           <summary aria-label="Filtros y orden" title="Filtros y orden">
             <IconAdjustmentsHorizontal size={20} aria-hidden />
             <span>Filtros y orden</span>
             {Object.values(selected).flat().length > 0 && ' · ' + Object.values(selected).flat().length}
           </summary>
+          {opened && <>
           <div className={catalog.facets}>
             <div className={catalog.row}>
               <label>
@@ -226,13 +235,14 @@ export function LibraryGrid({
                 Invertir orden
               </label>
             </div>
-            {options.map(
+            {facets().map(
               ({ key, items }) =>
                 !!items.length && (
                   <Choices
                     key={key}
                     platforms={key === 'platforms'}
                     title={filters[key]}
+                    clear={() => setSelected({ ...selected, [key]: [] })}
                     items={items}
                     input={(item) => (
                       <input
@@ -263,9 +273,10 @@ export function LibraryGrid({
           >
             Limpiar filtros
           </Button>
+          </>}
         </details>
       </div>
-      {status === 'completed' ? (
+      {status === 'completed' && needsHistory ? (
         <Read query={history} shape="grid">
           {() => results}
         </Read>

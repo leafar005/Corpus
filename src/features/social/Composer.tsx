@@ -115,9 +115,16 @@ export function Composer({
           <textarea
             ref={input}
             rows={3}
+            maxLength={500}
             disabled={busy}
             placeholder="Escribe un comentario…"
             value={text}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229 ||
+                  !matchMedia('(width > 800px)').matches) return
+              e.preventDefault()
+              if (!e.repeat && !busy && (text.trim() || game || photo)) e.currentTarget.form?.requestSubmit()
+            }}
             onChange={(e) => setText(e.target.value)}
           />
         </label>

@@ -9,7 +9,11 @@ export function catalogFilters(params: URLSearchParams, group?: Group) {
   const chronological = group?.kind === 'coleccion' || group?.kind === 'franquicia'
   const defaultSort = chronological ? 'first_release_date' : 'total_rating_count'
   const sort = params.get('orden') ?? defaultSort
-  const filters = filterKeys.map(key => ({ key, ids: filterOptions[key].map(([id]) => id as number).filter(id => params.getAll(key).includes(String(id))) }))
+  const filters = filterKeys.map(key => {
+    const selected = new Set(params.getAll(key))
+    const ids = selected.size ? filterOptions[key].flatMap(([id]) => selected.has(String(id)) ? [id as number] : []) : []
+    return { key, ids }
+  })
   return { text: (params.get('q') ?? '').trim().slice(0, 180), sort: Object.hasOwn(sorts, sort) ? sort as keyof typeof sorts : 'total_rating_count' as const,
     ascending: (params.get('dir') ?? (chronological ? 'asc' : 'desc')) === 'asc', filters }
 }

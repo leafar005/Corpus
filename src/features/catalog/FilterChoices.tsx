@@ -56,11 +56,13 @@ export function Choices({
   title,
   items,
   input,
+  clear,
 }: {
   platforms: boolean
   title: string
   items: readonly string[]
   input: (name: string) => ReactNode
+  clear: (fieldset: HTMLFieldSetElement) => void
 }) {
   const groups = new Map<string, string[]>()
   for (const name of items) {
@@ -69,8 +71,11 @@ export function Choices({
     groups.get(group)!.push(name)
   }
   return (
-    <fieldset className={s.section}>
-      <legend>{title}</legend>
+    <fieldset className={s.section} aria-label={title}>
+      <legend>{title}
+        <button type="button" className={s.clear} aria-label={'Borrar filtro de ' + title}
+          onClick={(event) => clear(event.currentTarget.closest('fieldset')!)}>Borrar</button>
+      </legend>
       {[...groups].map(([group, names]) => (
         <div className={s.line} key={group}>
           {group && <strong>{group}</strong>}

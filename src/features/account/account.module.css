@@ -42,6 +42,9 @@
   padding: .5rem 1.1rem;
 }
 .preferences > * + *, .links a + a { border-top: 1px solid var(--edge) }
+.preferences > .sectionOrder { display: block; padding-block: 0; margin: 0; list-style: none }
+.sectionOrder li { padding-block: .45rem }
+.sectionOrder li + li { border-top: 1px solid var(--edge) }
 .preferences h2 { font-size: 1.18rem; letter-spacing: -.02em }
 .preferences h2 svg, .links a > svg:first-child { color: var(--accent-ink) }
 .preferences > p { font-size: .9rem; color: var(--muted); min-height: 2.8rem }
@@ -94,6 +97,22 @@
 .auth button { justify-self: stretch }
 .auth a { justify-self: center; font-size: .94rem }
 .auth input { width: 100%; min-width: 0 }
+.password > div { position: relative; margin-top: .35rem }
+.password input { padding-inline-end: 3.25rem }
+.password button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--small);
+  background: transparent;
+  color: var(--muted);
+}
+.password button:hover { color: var(--accent-ink); background: var(--tint) }
+.restore { background: transparent; color: var(--accent-ink); width: 100%; border: 0; font-weight: 600 }
+.restore:disabled { opacity: .55 }
 @media (max-width: 520px) {
   .main:not([data-product="true"]) { padding-inline: var(--left) var(--right); padding-top: 1.3rem }
   .auth { margin-top: 1.3rem }

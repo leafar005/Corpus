@@ -1,4 +1,5 @@
 import { Skeleton } from '../../ui/Skeleton'
+import { DragHandle } from '../../ui/DragHandle'
 import { Capacitor } from '@capacitor/core'
 import { AccountPanel } from './AccountPages'
 import { canViewDesign } from './display'
@@ -42,6 +43,7 @@ function Sections({
   const order = normalizedOrder(values[orderKey], defaults[orderKey])
   const hidden = values[hiddenKey]
   function move(index: number, offset: number) {
+    if (!offset || index + offset < 0 || index + offset >= order.length) return
     const next = [...order]
     next.splice(index + offset, 0, ...next.splice(index, 1))
     save({ [orderKey]: next })
@@ -53,8 +55,17 @@ function Sections({
         {group === 'home_sections' ? 'Secciones de Inicio' : 'Secciones de Información'}
       </h2>
       <p>Marca las secciones visibles y elige su orden.</p>
+      {group === 'info_tab' && (
+        <button type="button" className={styles.restore}
+          disabled={!hidden.length && order.every((key, index) => key === defaults.info_tab_order[index])}
+          onClick={() => save({ info_tab_order: [...defaults.info_tab_order], info_tab_hidden: [] })}>
+          Restablecer por defecto
+        </button>
+      )}
+      <ol className={styles.sectionOrder}>
       {order.map((key, index) => (
-        <div key={key} className={styles.row}>
+        <li key={key} className={styles.row} data-order={index}>
+          <DragHandle label={sectionLabels[key] ?? key} index={index} move={(to) => move(index, to - index)} />
           <label>
             <input
               type="checkbox"
@@ -81,8 +92,9 @@ function Sections({
           >
             <IconChevronDown size={18} aria-hidden />
           </button>
-        </div>
+        </li>
       ))}
+      </ol>
     </section>
   )
 }

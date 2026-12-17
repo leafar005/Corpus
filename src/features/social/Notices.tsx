@@ -1,6 +1,6 @@
 import { PushSettings } from '../../platform/PushSettings'
 import { WindowList } from './WindowList'
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { allPages, assertOwner } from '../library/data'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
@@ -71,7 +71,9 @@ export function Inbox() {
   })
   const [highlighted, highlight] = useState(new Set<string>())
   const entered = useRef(false)
-  useEffect(() => {
+  // Marking the inbox read refetches the same infinite query. Do not expose
+  // an enabled paging button until that write and its refresh have finished.
+  useLayoutEffect(() => {
     if (!owner || entered.current || !query.isFetchedAfterMount || !query.data || query.isError) return
     entered.current = true
     if (!query.hasNextPage && !query.data.pages.some((page) => page.items.some((item) => !item.read_at)))
@@ -176,7 +178,7 @@ export function Inbox() {
               {query.isError && <p role="alert">No se pudo actualizar la bandeja.</p>}
               {query.hasNextPage && (
                 <Button
-                  disabled={query.isFetching}
+                  disabled={busy || query.isFetching}
                   variant="outline"
                   onClick={() => void query.fetchNextPage()}
                 >

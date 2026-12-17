@@ -105,7 +105,8 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
     count: virtual ? Math.ceil(list.length / columns) : 0,
     estimateSize: () => (geometry.width / columns) * 1.4 + 66,
     scrollMargin: geometry.top,
-    overscan: 3,
+    // Keep two full rows on each side, even on a wide desktop grid.
+    overscan: 2,
   })
   useLayoutEffect(() => {
     // A row that crosses the top of the viewport must not move the restored

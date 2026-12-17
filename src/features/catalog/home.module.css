@@ -403,8 +403,13 @@
   font-size: 0.93rem;
   white-space: pre-line;
   max-height: 7em;
-  overflow-y: auto;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+.readMore { border: 0; background: none; padding: .5rem 0; font-weight: 600; color: var(--accent-ink) }
+.fullNote { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 1rem; text-align: start }
 .author {
   display: flex;
   gap: 0.6rem;

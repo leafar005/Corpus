@@ -151,6 +151,7 @@ body:has(.viewer) {
   position: relative;
   display: grid;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   grid-template-columns: minmax(0, 1fr);
   align-content: safe center;
   padding: 1.6rem 1rem 5dvh;
@@ -212,6 +213,13 @@ body:has(.viewer) {
 }
 .covers[data-group='true'] a {
   width: min(27vw, 22dvh, 12rem);
+}
+.covers[data-many='true'] {
+  flex-wrap: wrap;
+  max-width: min(88vw, 62dvh, 36rem);
+}
+.covers[data-many='true'] a {
+  width: calc(25% - .5rem);
 }
 .covers a > * {
   width: 100%;

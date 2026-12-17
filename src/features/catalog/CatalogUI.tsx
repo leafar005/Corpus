@@ -9,7 +9,7 @@ import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
 import { useQuery } from '@tanstack/react-query'
 import { catalogKey } from './api'
-import { IconClockHour4, IconDeviceGamepad2, IconTicket } from '@tabler/icons-react'
+import { IconClockHour4, IconDeviceGamepad2, IconExternalLink, IconTicket } from '@tabler/icons-react'
 import humble from '../../../assets/images/humble_logo.png'
 import fanatical from '../../../assets/images/fanatical_logo.png'
 import { bundleGame } from './model'
@@ -76,13 +76,17 @@ export function Bundles({ days, offer }: { days?: number; offer?: string | null 
       const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
       const covers = b.tiers.flatMap(t=>t.items.map(bundleGame)).filter(g=>g!==null).filter(g=>g.cover)
       const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,3)
-      return <li key={b.id}><Link to={tab + '/bundle/' + encodeURIComponent(b.id)}>
-        <span className={s.offerInfo}>
-          <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
+      const store = <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
+      return <li key={b.id}>
+        <div className={s.offerInfo}>
+          {b.url ? <a className={s.store} href={b.url} target="_blank" rel="noreferrer" aria-label={'Abrir tienda · ' + b.store}>
+            {store}<IconExternalLink size={15} aria-hidden />
+          </a> : store}
+          <Link className={s.offer} to={tab + '/bundle/' + encodeURIComponent(b.id)}>
           <strong>{b.title}</strong>
           {b.end && <time dateTime={b.end}><IconClockHour4 size={15} aria-hidden />Quedan {remaining(b.end,true,now)}</time>}
-        </span>
-      </Link>
+          </Link>
+        </div>
       {unique.length>0 && <span className={s.montage}>
         {unique.map(g=><Link aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></Link>)}
       </span>}</li>

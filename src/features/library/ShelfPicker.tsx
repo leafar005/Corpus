@@ -3,15 +3,17 @@ import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { PlatformLogo } from '../catalog/FilterChoices'
-import type { Row } from '../catalog/model'
+import { str, type Game, type Row } from '../catalog/model'
 import { allPages, library, useLibraryAction } from './data'
 import { putBoxes } from './collections'
 import { LibraryPicker } from './LibraryPicker'
 import { platforms } from './platforms'
-import { compatible, shelfOptions } from './shelfModel'
+import { compatible, platformId, shelfOptions } from './shelfModel'
 import s from './library.module.css'
 
-export function ShelfPicker({ owner, boxes, close }: { owner: string; boxes: Row[]; close: () => void }) {
+type PickerProps = { owner: string; boxes: Row[]; close: () => void }
+
+function useShelfOptions(owner: string, boxes: Row[]) {
   const games = useRead('library', [owner], (signal) => library(owner, signal))
   const reviews = useRead('shelf-platforms', [owner], (signal) =>
     allPages((a, b) =>
@@ -29,6 +31,62 @@ export function ShelfPicker({ owner, boxes, close }: { owner: string; boxes: Row
     () => shelfOptions(games.data ?? [], boxes, reviews.data ?? []),
     [games.data, boxes, reviews.data],
   )
+  return { games, reviews, options }
+}
+
+export function EditPlatforms({ owner, boxes, game, close }: PickerProps & { game: Game }) {
+  const { games, reviews, options } = useShelfOptions(owner, boxes)
+  const action = useLibraryAction(owner)
+  const option = options.find((item) => item.game.id === game.id)
+  // Keep the original spelling of legacy rows. Only change editions present when the editor opened.
+  const [original] = useState(() => boxes.filter((box) => Number(box.game_id) === game.id)
+    .map((box) => str(box.platform_name)))
+  const key = (name: string) => platformId(name) ?? name
+  const owned = new Set(original.map(key))
+  const [selected, setSelected] = useState([...owned])
+  const added = selected.filter((id) => !owned.has(id))
+  const removed = original.filter((name) => !selected.includes(key(name)))
+  const choices = new Map(platforms.map((p) => [p.id, p.label]))
+  for (const id of owned) if (!choices.has(id)) choices.set(id, id)
+  const rank = (id: string) => owned.has(id) ? 3 : option?.suggested.has(id) ? 2 : Number(compatible(game.platforms, id))
+  async function save() {
+    if (added.length && option) await putBoxes(owner, [game.id], added)
+    if (removed.length) {
+      await getBackend().from('user_game_platforms').delete().eq('user_id', owner)
+        .eq('game_id', game.id).in('platform_name', removed).throwOnError()
+    }
+  }
+  return (
+    <div className={s.form + ' ' + s.addEditions}>
+      <Read query={games}>{() => <Read query={reviews}>{() => (
+        <fieldset className={s.systems} disabled={action.busy}>
+          <legend>Plataformas de la estantería</legend>
+          {[...choices].sort(([a], [b]) => rank(b) - rank(a)).map(([id, name]) => (
+            <label key={id}>
+              <input type="checkbox" checked={selected.includes(id)} disabled={!option && !owned.has(id)}
+                onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((p) => p !== id))} />
+              <PlatformLogo name={id} /> {name}
+              {option?.suggested.has(id) ? ' · Sugerido' : !owned.has(id) && compatible(game.platforms, id) ? ' · Compatible' : ''}
+            </label>
+          ))}
+        </fieldset>
+      )}</Read>}</Read>
+      {games.isSuccess && !option && <p>Solo puedes añadir ediciones de juegos terminados o platinados.</p>}
+      {!!removed.length && <p>Se retirarán de la estantería · {removed.join(', ')}</p>}
+      {action.issue && <p role="alert">{action.issue}</p>}
+      <footer>
+        <Button disabled={action.busy || (!added.length && !removed.length) || (!!added.length && !option)}
+          onClick={() => void action.run(save, close)}>
+          {removed.length ? 'Confirmar cambios' : 'Guardar plataformas'}
+        </Button>
+        <Button variant="outline" disabled={action.busy} onClick={close}>Cancelar</Button>
+      </footer>
+    </div>
+  )
+}
+
+export function ShelfPicker({ owner, boxes, close }: PickerProps) {
+  const { games, reviews, options } = useShelfOptions(owner, boxes)
   const [bulk, setBulk] = useState(true)
   const [selected, select] = useState<number[]>([])
   const [editions, choose] = useState<string[]>([])

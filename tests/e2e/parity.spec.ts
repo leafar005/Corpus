@@ -252,9 +252,12 @@ test('restaura la pestaña en escritorio y compacta la barra móvil solo al baja
   await expect(page).toHaveURL('/buscar')
   await page.setViewportSize({ width: 390, height: 685 })
   const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
-  await expect(tabs).toBeVisible()
+  await expect(tabs).toHaveAttribute('data-floating', 'true')
   await expect(page.getByRole('heading', { name: 'Juegos populares' })).toBeVisible()
+  // The heading is already visible while the skeleton and desktop layout are being replaced.
+  await expect(page.getByRole('link', { name: 'Horizonte II', exact: true })).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 320))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(80)
   await expect(tabs).toHaveAttribute('data-compact', '')
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect(tabs).not.toHaveAttribute('data-compact')

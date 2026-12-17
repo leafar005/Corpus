@@ -1,0 +1,26 @@
+.grip {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: transparent;
+  padding: 0.3rem;
+  height: 44px;
+  min-width: 36px;
+  border: none;
+  border-radius: var(--small);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.grip:active {
+  color: var(--accent-ink);
+  cursor: grabbing;
+}
+.grip:hover {
+  background: var(--tint);
+  color: var(--accent-ink);
+}
+li[data-dropping] {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}

@@ -4,7 +4,7 @@ import { PlatformLogo } from '../catalog/FilterChoices'
 import { platforms } from './platforms'
 import { platformId } from './shelfModel'
 import { moveItem } from './moveItem'
-import { DragHandle } from './DragHandle'
+import { DragHandle } from '../../ui/DragHandle'
 import s from './library.module.css'
 
 export function FavoritePlatforms({ initial }: { initial: string[] }) {

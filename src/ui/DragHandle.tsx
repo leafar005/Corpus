@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent } from 'react'
 import { IconGripVertical } from '@tabler/icons-react'
-import s from './library.module.css'
+import s from './dragHandle.module.css'
 
 export function DragHandle({
   label,

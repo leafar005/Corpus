@@ -1,0 +1,158 @@
+import { randomUUID } from 'node:crypto'
+import { expect, test } from './browser'
+import { catalogFixture } from '../fixtures/catalog'
+import { libraryFixture } from '../fixtures/library'
+import { first, mockSupabase } from '../fixtures/supabase'
+import { defaults } from '../../src/data/settingsModel'
+
+test('la contraseña se puede consultar sin enviar el formulario ni perder lo escrito', async ({ context, page }) => {
+  await mockSupabase(context)
+  await page.goto('/cuenta/entrar')
+  const field = page.getByLabel('Contraseña', { exact: true })
+  await field.fill('solo-fixture')
+  await expect(field).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Mostrar contraseña' }).click()
+  await expect(field).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Ocultar contraseña' }).click()
+  await expect(field).toHaveAttribute('type', 'password')
+  await expect(field).toHaveValue('solo-fixture')
+})
+
+test('Información restaura orden y visibilidad juntos y conserva los cambios al recargar', async ({ context, page }) => {
+  const { account } = await catalogFixture(context, true)
+  await page.goto('/ajustes?seccion=ficha')
+  await page.getByRole('button', { name: 'Reordenar Sinopsis' }).press('ArrowUp')
+  await expect.poll(() => account.settings.get(first)?.info_tab_order.indexOf('summary')).toBe(4)
+  await page.getByRole('checkbox', { name: 'Sinopsis' }).uncheck()
+  await expect.poll(() => account.settings.get(first)?.info_tab_hidden).toEqual(['summary'])
+  const reset = page.getByRole('button', { name: 'Restablecer por defecto' })
+  await reset.click()
+  await expect.poll(() => account.settings.get(first)).toMatchObject({
+    info_tab_order: defaults.info_tab_order, info_tab_hidden: [],
+  })
+  await page.reload()
+  await expect(reset).toBeDisabled()
+  await expect(page.getByRole('checkbox', { name: 'Sinopsis' })).toBeChecked()
+})
+
+test('Explorar conserva los filtros del enlace al buscar y permite borrar una familia', async ({ context, page }) => {
+  await catalogFixture(context)
+  await page.goto('/buscar?platforms=167&game_type=0&orden=name&dir=asc')
+  const input = page.getByLabel('Buscar por título')
+  await input.fill('Horizonte')
+  await input.press('Enter')
+  await expect(page).toHaveURL(/q=Horizonte/)
+  await expect(page.locator('details input[type=checkbox]')).toHaveCount(0)
+  await page.locator('summary').click()
+  const ps5 = page.getByLabel('PlayStation 5', { exact: true })
+  await expect(ps5).toBeChecked()
+  await page.getByRole('button', { name: 'Borrar filtro de Plataformas' }).click()
+  await expect(ps5).not.toBeChecked()
+  await expect(page.getByLabel('Juego Principal', { exact: true })).toBeChecked()
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  await expect(page).not.toHaveURL(/platforms=/)
+  const params = new URL(page.url()).searchParams
+  expect(Object.fromEntries(params)).toMatchObject({ game_type: '0', dir: 'asc', orden: 'name', q: 'Horizonte' })
+  await page.goBack()
+  await expect(page).toHaveURL(/platforms=167/)
+  await expect(ps5).toBeChecked()
+  await expect(input).toHaveValue('Horizonte')
+  await page.goForward()
+  await expect(ps5).not.toBeChecked()
+  await expect(page.getByLabel('Juego Principal', { exact: true })).toBeChecked()
+})
+
+test('Stash se lee completo en Inicio y por bloques de cinco en Comunidad', async ({ context, page }) => {
+  await catalogFixture(context, true)
+  await page.goto('/inicio')
+  await expect(page.getByRole('link', { name: /Abrir tienda · Humble Bundle/ }).first())
+    .toHaveAttribute('href', 'https://www.humblebundle.com/')
+  await page.getByRole('button', { name: 'Leer reseña completa' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Reseña de Stash')).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Ver ficha' })).toHaveAttribute('href', '/inicio/41')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await context.route('**/rest/v1/stash_community_reviews?*', (route) => route.fulfill({
+    json: Array.from({ length: 11 }, (_, i) => ({
+      id: 'stash' + i, game_id: 41, stash_user_display_name: 'Luna', comment: 'Texto de prueba ' + i,
+    })),
+  }))
+  await page.goto('/buscar/41?vista=comunidad')
+  const comments = page.getByText(/^Texto de prueba \d+$/)
+  const more = page.getByRole('button', { name: 'Ver más reseñas' })
+  await expect(comments).toHaveCount(5)
+  await more.click()
+  await expect(comments).toHaveCount(10)
+  await more.click()
+  await expect(comments).toHaveCount(11)
+  await expect(more).toHaveCount(0)
+})
+
+test('la búsqueda mantiene los puestos de la colección y combina título y edición en estantería', async ({ context, page }) => {
+  const { tables } = await libraryFixture(context)
+  const group_id = randomUUID()
+  tables.game_groups = [
+    { id: group_id, user_id: first, name: 'Favoritos', description: 'Los mejores', is_ranked: true, sort_order: 0 },
+    { id: randomUUID(), user_id: first, name: 'Pendientes', sort_order: 1 },
+  ]
+  tables.game_group_items = [41, 43].map((game_id, sort_order) => ({ id: randomUUID(), game_id, group_id, sort_order }))
+  tables.user_game_platforms = [
+    { user_id: first, game_id: 41, platform_name: 'PS5' },
+    { user_id: first, game_id: 43, platform_name: 'PS5' },
+    { user_id: first, game_id: 43, platform_name: 'Steam' },
+  ]
+  await page.goto('/mis-juegos?vista=colecciones')
+  await page.getByLabel('Buscar colecciones').fill('MEJORES')
+  await expect(page.getByRole('button', { name: 'Pendientes', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Favoritos', exact: true }).click()
+  await page.getByLabel('Buscar en la colección').fill('fantasy')
+  await expect(page.getByRole('link', { name: '2. Final Fantasy VII' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '1. Horizonte II' })).toHaveCount(0)
+  await page.goto('/mis-juegos?vista=estanteria')
+  await page.getByLabel('Filtrar ediciones').selectOption('PS5')
+  await page.getByLabel('Buscar en estantería').fill('FINAL')
+  await expect(page.getByRole('button', { name: 'Final Fantasy VII · PS5' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Steam|Horizonte II/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ver carátulas' }).click()
+  await expect(page.getByRole('link', { name: 'Final Fantasy VII' })).toHaveAttribute('href', '/mis-juegos/43')
+})
+
+test('el lomo abre la ficha y la pulsación larga edita todas las ediciones del juego', async ({ context, page }) => {
+  const { tables } = await libraryFixture(context)
+  tables.user_game_platforms = [
+    { user_id: first, game_id: 43, platform_name: 'PS5' },
+    { user_id: first, game_id: 43, platform_name: 'Steam' },
+    { user_id: first, game_id: 41, platform_name: 'PS5' },
+  ]
+  await page.goto('/mis-juegos?vista=estanteria')
+  const spine = page.getByRole('link', { name: 'Final Fantasy VII · PS5' })
+  await spine.click({ delay: 660 })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('checkbox', { name: /Steam/ })).toBeChecked()
+  await dialog.getByRole('checkbox', { name: /PlayStation 5/ }).uncheck()
+  await dialog.getByRole('checkbox', { name: /PlayStation 4/ }).check()
+  await dialog.getByRole('button', { name: 'Confirmar cambios' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(spine).toHaveCount(0)
+  expect(tables.user_game_platforms.map((row) => row.game_id + '/' + String(row.platform_name)).sort())
+    .toEqual(['41/PS5', '43/PS4', '43/Steam'])
+  await page.getByRole('link', { name: 'Final Fantasy VII · PS4' }).click()
+  await expect(page).toHaveURL(/\/mis-juegos\/43$/)
+})
+
+test('Platino sin historial pendiente muestra el juego y permite limpiar un filtro de biblioteca', async ({ context, page }) => {
+  const { tables } = await libraryFixture(context)
+  tables.user_games = [{ game_id: 43, user_id: first, status: 'completed' }]
+  await page.goto('/mis-juegos?vista=biblioteca')
+  await page.getByRole('combobox', { name: 'Estado', exact: true }).selectOption('completed')
+  await expect(page.getByText('1 juego', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Final Fantasy VII/ })).toBeVisible()
+  await page.locator('summary').click()
+  await page.getByRole('checkbox', { name: 'Aventura', exact: true }).check()
+  const platform = page.getByLabel('PC', { exact: true })
+  await platform.check()
+  await page.getByRole('button', { name: 'Borrar filtro de Género' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Aventura', exact: true })).not.toBeChecked()
+  await expect(platform).toBeChecked()
+})

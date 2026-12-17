@@ -5,6 +5,15 @@
 .section legend {
   font: 700 1.08rem var(--display);
 }
+.clear {
+  margin-inline-start: .55rem;
+  background: none;
+  border: none;
+  padding: .5rem;
+  font: 600 .85rem system-ui, sans-serif;
+  color: var(--accent-ink);
+}
+.clear:hover { text-decoration: underline }
 .line {
   display: grid;
   gap: 0.55rem;

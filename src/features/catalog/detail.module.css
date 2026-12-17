@@ -1,3 +1,5 @@
+.stashAuthor { display: flex; align-items: center; gap: .6rem; overflow-wrap: anywhere }
+.stashAuthor img { border-radius: 50%; object-fit: cover }
 .sheet {
   position: relative;
   display: grid;

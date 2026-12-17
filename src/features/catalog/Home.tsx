@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { Dialog } from '../../ui/Dialog'
+import { Button } from '../../ui/Primitives'
 import { Carousel } from '../../ui/Carousel'
 import { Bone } from '../../ui/Skeleton'
 import { Link } from 'react-router'
@@ -86,6 +89,7 @@ function Releases({ owner, full }: { owner?: string; full: boolean }) {
 
 function Activity() {
   const query = useRead('global-reviews', [], globalReviews)
+  const [selected, setSelected] = useState<string>()
   return (
     <Read
       query={query}
@@ -127,6 +131,23 @@ function Activity() {
                     </div>
                     {id && <Link to={'/inicio/' + id}>{str(game.title) || 'Ver juego'}</Link>}
                     <p>{str(row.comment)}</p>
+                    {!!str(row.comment) && (
+                      <button className={s.readMore} type="button" onClick={() => setSelected(String(row.id))}>
+                        Leer reseña completa
+                      </button>
+                    )}
+                    {selected === String(row.id) && (
+                      <Dialog title={str(game.title) || 'Reseña de Stash'} onCancel={() => setSelected(undefined)}>
+                        <div className={s.author}>
+                          <strong>{str(row.stash_user_display_name) || 'Usuario de Stash'}</strong>
+                          {row.rating != null && <span>{String(row.rating)}/10</span>}
+                        </div>
+                        <time>{printedDate(str(row.stash_created_at))}</time>
+                        <div className={s.fullNote}>{str(row.comment)}</div>
+                        {id && <Link to={'/inicio/' + id}>Ver ficha</Link>}
+                        <Button variant="outline" onClick={() => setSelected(undefined)}>Cerrar</Button>
+                      </Dialog>
+                    )}
                   </div>
                 </li>
               )

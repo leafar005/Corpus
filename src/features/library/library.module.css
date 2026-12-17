@@ -1,3 +1,11 @@
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin-block: .75rem;
+}
+.find input { flex: 1 1 16rem; min-width: 0 }
+.find select { flex: 0 1 auto; max-width: 100% }
 .page,
 .form,
 .group {
@@ -109,7 +117,7 @@
 .box:hover,
 .spine:hover,
 .box:focus-within,
-.spine:focus-visible {
+.spine:focus-within {
   transform: translateY(-0.65rem);
   box-shadow: 0 14px 12px -4px #0006;
 }
@@ -151,9 +159,32 @@
   align-items: center;
   color: #fff;
   font-size: 0.8rem;
-  gap: 0.45rem;
   background-image: linear-gradient(#0003 18%, #16151be0 23%, #191920ef 95%);
 }
+.spine a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  color: inherit;
+  text-decoration: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.spine button {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  background: #0005;
+  color: inherit;
+}
+.spine :focus-visible { outline: 2px solid white; outline-offset: -3px }
 .spine span {
   writing-mode: vertical-rl;
   overflow: hidden;
@@ -173,7 +204,7 @@
   background: #0004;
   width: 100%;
 }
-.spine > img {
+.spine a > img {
   width: 100%;
   height: 2rem;
   object-fit: cover;
@@ -183,6 +214,7 @@
   padding: 2px 3px 4px;
   box-shadow: 0 6px 6px -2px #0007;
 }
+.box > b,
 .box button,
 .box a {
   color: white;
@@ -628,8 +660,7 @@
   border-radius: var(--medium);
   font-weight: 600;
 }
-.favorites button,
-.grip {
+.favorites button {
   display: grid;
   place-items: center;
   color: var(--muted);
@@ -640,23 +671,9 @@
   border: none;
   border-radius: var(--small);
 }
-.grip {
-  touch-action: none;
-  cursor: grab;
-  user-select: none;
-}
-.grip:active {
-  color: var(--accent-ink);
-  cursor: grabbing;
-}
-.favorites button:hover,
-.grip:hover {
+.favorites button:hover {
   background: var(--tint);
   color: var(--accent-ink);
-}
-li[data-dropping] {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
 }
 .form.addEditions {
   gap: 0.75rem;

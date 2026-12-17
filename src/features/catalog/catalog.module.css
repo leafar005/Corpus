@@ -91,7 +91,7 @@
     transform: translateY(-3px);
   }
   .game:hover strong,
-  .bundles li > a:hover strong {
+  .offer:hover strong {
     color: var(--accent-ink);
   }
 }
@@ -132,21 +132,35 @@
   border-radius: var(--medium);
   box-shadow: var(--shadow);
 }
-.bundles li > a {
-  display: flex;
+.bundles li > .offerInfo {
+  position: relative;
   flex: 1;
-  min-width: 0;
   align-self: stretch;
-  align-items: center;
-  justify-content: space-between;
+  padding: clamp(1rem, 1.75vw, 1.35rem);
+}
+.offer {
+  display: grid;
+  gap: inherit;
   color: var(--ink);
   text-decoration: none;
-  padding: clamp(1rem, 1.75vw, 1.35rem);
-  border-radius: var(--large);
-  gap: 1rem;
 }
-.bundles li > a:focus-visible {
-  outline-offset: -3px;
+.offer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.store {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: .35rem;
+  position: relative;
+  z-index: 1;
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+.store:hover small {
+  color: inherit;
 }
 .bundles strong {
   font: 700 clamp(1rem, 1.65vw, 1.3rem) / 1.2 var(--display);

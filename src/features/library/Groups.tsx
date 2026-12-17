@@ -1,4 +1,4 @@
-import { DragHandle } from './DragHandle'
+import { DragHandle } from '../../ui/DragHandle'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { useCoverMarks } from '../catalog/useCoverMarks'
 import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown } from '@tabler/icons-react'
@@ -27,6 +27,11 @@ export function Groups({ owner }: { owner: string }) {
   const [newId, setNewId] = useState('')
   const [selection, setSelection] = useState<number[]>()
   const [confirm, setConfirm] = useState('')
+  const [groupSearch, setGroupSearch] = useState('')
+  const groupNeedle = groupSearch.trim().toLowerCase()
+  const [search, setSearch] = useState({ group: '', text: '' })
+  const text = search.group === current?.id ? search.text : ''
+  const needle = text.trim().toLowerCase()
   const action = useLibraryAction(owner)
   const choices = useRead(
     'library',
@@ -42,6 +47,7 @@ export function Groups({ owner }: { owner: string }) {
     update(next)
     setConfirm('')
     setSelection(undefined)
+    setSearch({ group: '', text: '' })
   }
   return (
     <section className={s.group}>
@@ -50,7 +56,9 @@ export function Groups({ owner }: { owner: string }) {
       {action.issue && <p role="alert">{action.issue}</p>}
       <Read query={query} shape="offers">
         {(list) => {
-          if (!current)
+          if (!current) {
+            const matches = list.filter((g) => !groupNeedle ||
+              g.name.toLowerCase().includes(groupNeedle) || g.description.toLowerCase().includes(groupNeedle))
             return (
               <>
                 {mine && (
@@ -66,8 +74,15 @@ export function Groups({ owner }: { owner: string }) {
                   </div>
                 )}
                 {list.length === 0 && <p>Todavía no hay colecciones.</p>}
+                {!!list.length && (
+                  <div className={s.find}>
+                    <input type="search" aria-label="Buscar colecciones" placeholder="Buscar por nombre o descripción…"
+                      value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} />
+                  </div>
+                )}
+                {!!list.length && !matches.length && <p>No hay colecciones que coincidan con la búsqueda.</p>}
                 <ol className={s.collections + ' ' + s.mosaics}>
-                  {list.map((g, i) => {
+                  {matches.map((g, i) => {
                     const cover = parseGame(
                       (g.items.find((item) => item.game_id === g.cover) ?? g.items[0])?.games,
                     )
@@ -93,7 +108,7 @@ export function Groups({ owner }: { owner: string }) {
                           {g.ranked ? 'Lista clasificada · ' : ''}
                           {g.items.length} juegos
                         </small>
-                        {mine && (
+                        {mine && !groupNeedle && (
                           <div className={s.row}>
                             {list.length > 1 && (
                               <DragHandle
@@ -129,6 +144,11 @@ export function Groups({ owner }: { owner: string }) {
                 </ol>
               </>
             )
+          }
+          const visible = current.items.flatMap((row, i) => {
+            const game = parseGame(row.games)
+            return !needle || game?.title.toLowerCase().includes(needle) ? [{row, i, game}] : []
+          })
           return (
             <>
               <div className={s.row}>
@@ -199,9 +219,13 @@ export function Groups({ owner }: { owner: string }) {
                   </Read>
                 </Dialog>
               )}
+              {!!current.items.length && <div className={s.find}>
+                <input type="search" aria-label="Buscar en la colección" placeholder="Buscar en la colección…"
+                  value={text} onChange={(event) => setSearch({ group: current.id, text: event.target.value })} />
+              </div>}
+              {!visible.length && <p>{needle ? 'No hay juegos que coincidan con la búsqueda.' : 'Colección vacía.'}</p>}
               <ol className={s.collections}>
-                {current.items.map((row, i) => {
-                  const game = parseGame(row.games)
+                {visible.map(({row, i, game}) => {
                   const itemId = str(row.id)
                   return (
                     <li key={itemId} data-order={i} className={s.card}>
@@ -227,7 +251,7 @@ export function Groups({ owner }: { owner: string }) {
                       {str(row.note) && <p>{str(row.note)}</p>}
                       {mine && (
                         <div className={s.row}>
-                          {current.items.length > 1 && (
+                          {!needle && current.items.length > 1 && (
                             <DragHandle
                               label={game?.title || 'juego'}
                               index={i}
@@ -237,14 +261,14 @@ export function Groups({ owner }: { owner: string }) {
                           )}
                           <Button
                             variant="outline"
-                            disabled={action.busy || i === 0}
+                            disabled={action.busy || !!needle || i === 0}
                             onClick={() => void action.run(() => reorderItems(owner, current, i, -1))}
                           >
                             Subir
                           </Button>
                           <Button
                             variant="outline"
-                            disabled={action.busy || i === current.items.length - 1}
+                            disabled={action.busy || !!needle || i === current.items.length - 1}
                             onClick={() => void action.run(() => reorderItems(owner, current, i, 1))}
                           >
                             Bajar

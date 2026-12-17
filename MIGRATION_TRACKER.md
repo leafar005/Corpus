@@ -1,6 +1,6 @@
 # Migración del cliente de Corpus
 
-**Fase 8 · 14 de diciembre de 2026 · verificación web local completada. Pendientes las pruebas en dispositivos y la aceptación del corte.**
+**17 de diciembre de 2026 · [Auditoría de paridad y rendimiento](PARITY_AUDIT.md) e [índice de controles Flutter](PARITY_CONTROLS.md). Pendientes la validación física, las integraciones reales y la aceptación del corte.**
 
 La referencia funcional es Corpus `1.3.2+12` en `dc37f8b71031b3a86ec5c34aa15b8f6c21d1cec5`. La rama local `migration/web-ts-capacitor` nació en ese commit, verificado también como punta remota de `main`. El commit posterior `76196cd` recoge tres borrados de documentación que ya estaban en el checkout al comenzar. Los informes originales se pueden consultar con `git show dc37f8b:AUDIT_REPORT.md`, `AUDIT_IMPLEMENTATION_PLAN.md` y `USE_CASES_ROADMAP.md` usando la misma revisión. El alcance corresponde al cliente activo en esa revisión y a la aclaración del propietario del 10 de diciembre.
 
@@ -621,3 +621,15 @@ Se instaló el SDK 36 en el perfil local de Windows y se creó el Pixel 6 virtua
 - Pasaron 68 pruebas unitarias, TypeScript, ESLint, el build web y `verify:build`. El informe local `artifacts/Corpus-Android-16.html` incluye siete capturas y el SHA-256 del APK. Se verificó su apertura sin conexión a 390 y 1280 px. El README documenta cómo repetir las pruebas nativas.
 
 Quedan pendientes el rendimiento y la interacción en un teléfono físico, la actualización sobre Flutter con firma de distribución, la entrega real de FCM y la verificación de App Links con el dominio publicado. Las pruebas de navegación usaron el esquema `corpus://app`. Las API de pruebas no sirven datos de catálogo fuera de Playwright. No hubo despliegue.
+
+## 17 de diciembre de 2026 · Auditoría de paridad y rendimiento
+
+La [matriz de paridad](PARITY_AUDIT.md) contrasta el cliente de esta rama con Flutter en `dc37f8b`. El [índice de controles](PARITY_CONTROLS.md) enlaza 722 referencias de las 95 unidades de pantallas y 48 de widgets. El inventario local `artifacts/Corpus-auditoria-paridad.html` reúne 221 archivos Dart y 130 de TypeScript, 740 referencias de Flutter, 608 de JSX, resultados de ejecución y mediciones. Son referencias estáticas y pueden corresponder a distintas partes de un mismo control.
+
+- Cuenta y catálogo recuperan visibilidad de contraseña, arrastre y restauración en ajustes, lectura completa en Inicio, tienda desde la oferta, presentación progresiva de Stash y borrado de una categoría de filtros. Se corrigió la restauración de las casillas al volver en WebKit.
+- La biblioteca reutiliza datos filtrables e insignias. Se resolvió la espera indefinida del filtro Platino sin historial. Las colecciones admiten búsqueda por nombre, descripción y título. En estantería se recuperaron filtros, recuentos, acceso por lomo, pulsación larga y edición conjunta de las plataformas de un juego.
+- Actividad recupera gestos entre personas, cierre hacia abajo, comentarios de 500 caracteres e Intro en escritorio. La vista previa se limita a ocho juegos por grupo y el detalle conserva todos. La paginación de avisos espera al marcado de lectura. Se mantiene el deslizamiento entre publicaciones cuando solo hay un perfil.
+- Pasaron TypeScript, ESLint, 68 pruebas unitarias, compilación y verificación de paquete. La entrada pesa 113.690 bytes gzip y hay siete recursos de precarga. Playwright cubrió 216 combinaciones en Chromium y WebKit móvil. Pasaron 211 a la primera, tres se confirmaron al repetir y se omitieron dos simulaciones exclusivas de Chromium. Las 12 repeticiones de Platino y actualización de PWA pasaron. Se documenta el tiempo de espera intermitente de la actualización en Chromium.
+- En la referencia de 1.201 juegos se pasó de 66 a 54 tarjetas montadas en Chromium y de 33 a 27 en WebKit. Explorar empieza con cero casillas ocultas frente a 103. Las medianas de intervalo p95 finales fueron 16,7 ms y 46 ms respectivamente. Falta alcanzar el objetivo de WebKit, verificar dispositivos, actualización firmada y servicios externos. La matriz recoge las diferencias de géneros, tráileres y perfiles vacíos.
+
+El original Flutter, las cuentas, el backend y los recursos compartidos siguen intactos. Las pruebas usaron datos simulados y no hubo despliegue.

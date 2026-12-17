@@ -16,7 +16,7 @@ import { parseGame, statusLabels, str, httpUrl } from '../catalog/model'
 import { statusIcons } from '../catalog/CoverMarks'
 import { completionTypes, displayStatus, effectiveRating } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
-import { nameOf, statusOfEvent, type Post } from './model'
+import { groupPreviewSize, nameOf, statusOfEvent, type Post } from './model'
 import { like, publish } from './interactions'
 import { useAction } from './sync'
 import s from './story.module.css'
@@ -54,6 +54,8 @@ type Props = {
   toggle: () => void
   previous?: () => void
   next?: () => void
+  previousPerson?: () => void
+  nextPerson?: () => void
   close: () => void
 }
 export function StorySlide({
@@ -67,13 +69,15 @@ export function StorySlide({
   toggle,
   previous,
   next,
+  previousPerson,
+  nextPerson,
   close,
 }: Props) {
   const first = post.items[0]!
   const tab = useCatalogTab()
   const name = nameOf(first.users ?? {})
   const avatar = httpUrl(first.users?.avatar_url)
-  const games = post.items.map((item) => parseGame(item.games)).filter((game) => game !== null)
+  const games = post.items.slice(0, groupPreviewSize).map((item) => parseGame(item.games)).filter((game) => game !== null)
   const game = games[0]
   const group = post.items.length > 1
   const review = first.review
@@ -90,10 +94,12 @@ export function StorySlide({
   const link = postId ? tab + '/post/' + postId : uuid.test(reviewId) ? tab + '/resena/' + reviewId : ''
   const advance = next ?? close
   const [held, setHeld] = useState(false)
+  const [restart, setRestart] = useState(0)
   const [typing, setTyping] = useState(false)
   const [message, setMessage] = useState('')
   const [sent, setSent] = useState(false)
-  const press = useRef({ x: 0, time: 0, swiped: false })
+  const press = useRef({ x: 0, y: 0, time: 0, swiped: false })
+  const pull = useRef<{ x: number; y: number } | null>(null)
   const { run, busy, error } = useAction(owner, 'threads')
   const liked = !!first.stats?.liked_by_me
   const Like = liked ? IconHeartFilled : IconHeart
@@ -104,7 +110,10 @@ export function StorySlide({
     function keyboard(e: KeyboardEvent) {
       if (e.target instanceof HTMLInputElement) return
       if (e.key === 'ArrowRight') advance()
-      else if (e.key === 'ArrowLeft') previous?.()
+      else if (e.key === 'ArrowLeft') {
+        if (previous) previous()
+        else setRestart((value) => value + 1)
+      }
       else return
       e.preventDefault()
     }
@@ -119,18 +128,23 @@ export function StorySlide({
         data-back={back}
         aria-label={back ? 'Anterior' : next ? 'Siguiente' : 'Terminar'}
         onPointerDown={(e) => {
-          press.current = { x: e.clientX, time: e.timeStamp, swiped: false }
+          press.current = { x: e.clientX, y: e.clientY, time: e.timeStamp, swiped: false }
           e.currentTarget.setPointerCapture(e.pointerId)
           setHeld(true)
         }}
         onPointerUp={(e) => {
           setHeld(false)
           const dx = e.clientX - press.current.x
-          if (Math.abs(dx) <= 48) return
+          const dy = e.clientY - press.current.y
+          if (Math.max(Math.abs(dx), Math.abs(dy)) <= 48) return
           // Touch swipes do not always generate a click, even with pointer capture.
           press.current.swiped = true
-          if (dx < 0) advance()
-          else previous?.()
+          if (Math.abs(dy) >= Math.abs(dx)) return
+          // A single profile has no adjacent friends. Swipe through its own slides.
+          if (dx < 0) (nextPerson ?? advance)()
+          else if (previousPerson) previousPerson()
+          else if (!nextPerson && previous) previous()
+          else setRestart((value) => value + 1)
         }}
         onPointerCancel={() => setHeld(false)}
         onLostPointerCapture={() => setHeld(false)}
@@ -138,8 +152,9 @@ export function StorySlide({
         onClick={(e) => {
           setHeld(false)
           if (e.detail && (press.current.swiped || e.timeStamp - press.current.time > 330)) return
-          if (back) previous?.()
-          else advance()
+          if (!back) advance()
+          else if (previous) previous()
+          else setRestart((value) => value + 1)
         }}
       />
     )
@@ -152,6 +167,7 @@ export function StorySlide({
           {Array.from({ length: total }, (_, i) => (
             <span key={i}>
               <i
+                key={restart}
                 data-phase={i === position ? 'active' : i < position ? 'done' : 'waiting'}
                 onAnimationEnd={i === position ? advance : undefined}
               />
@@ -172,12 +188,29 @@ export function StorySlide({
           <IconX size={25} />
         </button>
       </div>
-      <div className={s.stage}>
+      <div
+        className={s.stage}
+        onTouchStart={(e) => {
+          const point = e.touches[0]
+          pull.current = point && e.touches.length === 1 && e.currentTarget.scrollTop <= 0
+            ? { x: point.clientX, y: point.clientY }
+            : null
+        }}
+        onTouchCancel={() => { pull.current = null }}
+        onTouchEnd={(e) => {
+          const start = pull.current
+          const end = e.changedTouches[0]
+          pull.current = null
+          if (!start || !end || e.currentTarget.scrollTop > 0) return
+          const dy = end.clientY - start.y
+          if (dy > 90 && dy > Math.abs(end.clientX - start.x) * 1.5) close()
+        }}
+      >
         {side(true)}
         {side(false)}
         <div className={s.scene}>
-          <div className={s.covers} data-group={group}>
-            {games.slice(0, 3).map((g) => (
+          <div className={s.covers} data-group={group} data-many={games.length > 3}>
+            {games.map((g) => (
               <Link key={g.id} to={tab + '/' + g.id} aria-label={'Abrir ficha de ' + g.title} onClick={close}>
                 <Art src={g.cover} lazy={false} />
               </Link>
@@ -262,6 +295,7 @@ export function StorySlide({
             </button>
             <input
               aria-label="Comentario"
+              maxLength={500}
               placeholder="Comentar…"
               value={message}
               readOnly={busy}

@@ -72,11 +72,23 @@ test('biblioteca, búsquedas, actividad e importación con datos locales', async
   }
   expect(state.pages).toEqual([0, 500, 1000])
   const heapAfter = await heap()
+  const libraryFilters = await page.locator('details input[type=checkbox]').count()
+  const filter = page.getByRole('searchbox', { name: 'Filtrar por título' })
+  const filterStart = await now(page)
+  await filter.fill('Colección 21')
+  await page.getByText('100 juegos', { exact: true }).waitFor()
+  const filterMs = Math.round((await ready(page)) - filterStart)
   const activityStart = Date.now()
   await page.goto('/actividad')
   await page.getByText('Partida en equipo').waitFor()
   const activity = Date.now() - activityStart
+  const exploreStart = Date.now()
   await page.goto('/buscar')
+  await page.getByLabel('Buscar por título').waitFor()
+  const explore = Date.now() - exploreStart
+  const hiddenFilters = await page.locator('details input[type=checkbox]').count()
+  expect(libraryFilters).toBe(0)
+  expect(hiddenFilters).toBe(0)
   await page.getByLabel('Buscar por título').fill('Horizonte 2')
   const searchStart = await now(page)
   await page.getByRole('button', { name: 'Buscar', exact: true }).click()
@@ -126,6 +138,10 @@ test('biblioteca, búsquedas, actividad e importación con datos locales', async
       motion,
       heapBefore,
       heapAfter,
+      libraryFilters,
+      filterMs,
+      explore,
+      hiddenFilters,
       activity,
       search,
       bytes,

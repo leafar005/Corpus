@@ -1,6 +1,6 @@
 import { Skeleton } from '../../ui/Skeleton'
 import { Choices } from './FilterChoices'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
@@ -20,19 +20,31 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
   const values = catalogFilters(params, group)
   const initial = catalogFilters(new URLSearchParams(), group)
   const input = useRef<HTMLInputElement>(null)
+  const [opened, setOpened] = useState(false)
+  const navigation = useNavigationType()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const q = params.get('q') ?? ''
   // Restore history before the first paint so it cannot overwrite a quick search.
   useLayoutEffect(() => {
     if (input.current && input.current.value !== q) input.current.value = q
-    return () => clearTimeout(timer.current)
-  }, [q, params])
+    // WebKit can restore old control values after popstate, even on a newly
+    // mounted fieldset. The URL, including removal of a category, wins.
+    const form = input.current?.form
+    const frame = navigation === 'POP' && form
+      ? requestAnimationFrame(() => form.reset())
+      : undefined
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      clearTimeout(timer.current)
+    }
+  }, [q, params, navigation])
   function apply(form: HTMLFormElement) {
     clearTimeout(timer.current)
     const next = new URLSearchParams(params)
     next.delete('oferta')
     const data = new FormData(form)
-    for (const key of ['q', 'orden', 'dir', ...filterKeys]) {
+    // Until the first expansion the URL owns the filters, including deep links.
+    for (const key of data.has('orden') ? ['q', 'orden', 'dir', ...filterKeys] : ['q']) {
       next.delete(key)
       for (const item of data.getAll(key)) {
         const value = String(item).trim()
@@ -47,11 +59,13 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
     <div className={s.search}><IconSearch size={20} aria-hidden /><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
       onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form), 450) }} />
       <Button type="submit">Buscar</Button></div>
-    <details className={s.filters}><summary title="Filtros y orden" aria-label="Filtros y orden"><IconAdjustmentsHorizontal size={20} aria-hidden /><span>Filtros y orden</span>{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
+    <details className={s.filters} onToggle={event => { if (event.currentTarget.open) setOpened(true) }}><summary title="Filtros y orden" aria-label="Filtros y orden"><IconAdjustmentsHorizontal size={20} aria-hidden /><span>Filtros y orden</span>{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
+      {opened && <>
       <div key={params.toString()} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
         {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
         <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
       {values.filters.map(({key,ids}) => <Choices key={key} platforms={key==='platforms'} title={filterLabels[key]}
+        clear={fieldset=>fieldset.querySelectorAll<HTMLInputElement>('input:checked').forEach(box=>{ box.checked = false })}
         items={filterOptions[key].map(([,label])=>label)} input={label=>{
           const id=filterOptions[key].find(([,name])=>name===label)![0]
           return <input type="checkbox" name={key} value={id} defaultChecked={ids.includes(id)}/>
@@ -62,6 +76,7 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
         form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box=>{ box.checked = false })
         apply(form)
       }}>Limpiar filtros</Button></div>
+      </>}
     </details>
   </form>
 }
