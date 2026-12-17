@@ -7,6 +7,9 @@
   box-shadow: 0 1px 0 var(--edge);
 }
 .inner { display: flex; align-items: center }
+@media (max-height: 18rem) {
+  .bar { position: relative }
+}
 .inner {
   padding-inline: max(1.15rem, env(safe-area-inset-left)) var(--right);
   min-height: 64px;

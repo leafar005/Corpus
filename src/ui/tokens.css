@@ -63,6 +63,7 @@
 * { box-sizing: border-box }
 @media (min-width: 800px) { main[data-product="false"] :focus-visible { scroll-margin-block-start: 5rem } }
 @media (max-width: 799px) { main :focus-visible:not(header *) { scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom)) } }
+@media (max-height: 18rem) { main[data-product="false"] input:focus-visible { scroll-margin-block: .5rem } }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
 a { color: var(--accent-ink); text-underline-offset: .22em }
 button, select, input, textarea { font: inherit; color: inherit; accent-color: var(--accent-ink) }

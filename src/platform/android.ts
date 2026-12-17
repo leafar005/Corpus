@@ -46,6 +46,19 @@ export async function localTest(title: string, body: string) {
 }
 
 export async function startAndroid(navigate: (url: string, replace?: boolean) => void) {
+  // With adjustResize the IME can cover a field that was focused before rotation.
+  const revealField = () => {
+    const field = document.activeElement
+    if (!field?.matches('input, textarea, [contenteditable="true"]')) return
+    const { top, bottom } = field.getBoundingClientRect()
+    const viewport = window.visualViewport
+    const start = viewport?.offsetTop ?? 0
+    if (top < start || bottom > start + (viewport?.height ?? window.innerHeight)) {
+      field.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    }
+  }
+  window.addEventListener('resize', revealField)
+  window.visualViewport?.addEventListener('resize', revealField)
   let last = '',
     lastAt = 0
   const open = (path: string | null) => {
@@ -57,13 +70,15 @@ export async function startAndroid(navigate: (url: string, replace?: boolean) =>
   await App.addListener('appUrlOpen', ({ url }) => open(nativeTarget(url)))
   const launch = await App.getLaunchUrl()
   if (launch?.url) open(nativeTarget(launch.url))
-  await App.addListener('backButton', ({ canGoBack }) => {
+  await App.addListener('backButton', () => {
     const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1)
     if (dialog) {
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
       return
     }
-    if (canGoBack && history.state?.idx > 0) history.back()
+    // WebView can report canGoBack=false for routes opened by consecutive native intents.
+    // Only traverse entries created inside this router, including those deep links.
+    if (history.state?.idx > 0 && history.length > 1) history.back()
     else if (location.pathname !== '/inicio') navigate('/inicio', true)
     else void App.minimizeApp()
   })

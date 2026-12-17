@@ -147,6 +147,17 @@ npm run android:release
 
 La sincronización recompila `dist/` para Android y copia los recursos al proyecto nativo. Ejecuta de nuevo el build web antes de servirlo. El APK y el AAB se generan en `android/app/build/outputs/`. El workflow de release comprueba firma, versión y sumas antes de empaquetarlos.
 
+#### Pruebas dentro de Android
+
+Usa un emulador de pruebas con el tema en «Sistema», sin sesión iniciada y sin otros dispositivos conectados. El APK de depuración comparte el identificador de la aplicación publicada. En una copia de pruebas, usa el `google-services.json` ficticio de [CI](.github/workflows/ci.yml). Estos comandos se ejecutan desde la raíz en Windows.
+
+```powershell
+npm.cmd run android:sync -- --fixture
+.\android\gradlew.bat -p android :app:connectedDebugAndroidTest
+```
+
+La suite comprueba la apertura de enlaces, Atrás, la reanudación del formulario, el tema del sistema, el canal de notificaciones y el traslado de una sesión ficticia de Flutter a Android Keystore. El informe queda en `android/app/build/reports/androidTests/connected/`. Con `--fixture` las API apuntan a dominios de prueba. Las respuestas de red de Playwright solo están disponibles en las pruebas de navegador.
+
 ### Ensayo local de vuelta a Flutter
 
 Usa el build web de referencia de `dc37f8b`, generado en otro checkout con la configuración de prueba. Tras compilar el cliente TypeScript, ejecuta `node scripts/prepare-rollback.mjs RUTA_AL_BUILD_WEB_FLUTTER`. El script crea una copia independiente en `artifacts/` que retira el worker raíz y sus cachés. Pasa la ruta que imprime a `node tests/performance/rollback.mjs RUTA_DE_LA_COPIA` para ensayar el cambio en Chromium sin publicar nada. Conserva los cambios de usuario aún sin sincronizar antes de un corte real. Android requiere otro APK firmado con el mismo certificado y un código de versión superior al instalado.

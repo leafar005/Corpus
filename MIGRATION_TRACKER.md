@@ -610,3 +610,14 @@ Se conservan el gráfico de géneros por número de juegos y las colecciones abi
 - Se amplió el simulador de Supabase para mantener suscripciones simultáneas. Las pruebas usaron datos simulados. No se modificaron cuentas, esquemas, Flutter ni el tráfico de producción.
 
 Quedan pendientes la entrega real de avisos, la comprobación de Steam en vivo, el rendimiento en dispositivos y las pruebas físicas de la PWA en iPhone y de Capacitor en Android, incluido el gesto de volver y la actualización desde la aplicación instalada.
+
+## 17 de diciembre de 2026 · Corpus 1.3.2 en Android 16
+
+Se instaló el SDK 36 en el perfil local de Windows y se creó el Pixel 6 virtual `Corpus_API_36` con Android 16 AOSP x86_64, WebView 133 y aceleración WHPX. El APK de depuración se compiló con Java 21 y Gradle 8.14.3 en una copia de pruebas, con `--fixture` y la configuración ficticia de Firebase del CI. Se verificó la firma de depuración, la instalación limpia y la reinstalación. Los datos de cuentas y los servicios reales quedaron intactos.
+
+- `CorpusAndroidTest.java` pasó los cinco casos en claro y los cinco en oscuro con AndroidJUnitRunner. Se probaron enlaces en frío y en caliente, Atrás, reanudación del formulario, tema del WebView, barras de Android, canal de notificaciones y migración de una sesión ficticia de Flutter a Android Keystore con lectura y borrado posteriores.
+- Se corrigieron los iconos de sistema con poco contraste al arrancar y al cambiar de tema. Se recuperó el historial de Corpus cuando el WebView indicaba que no podía volver tras abrir enlaces consecutivos.
+- Se comprobó el gesto de volver en el emulador y se ajustó el desplazamiento del campo activo al girar con el teclado abierto. En horizontal quedaron visibles el correo y, al tocar Siguiente, la contraseña. Las pruebas usaron 1080 × 2400 y 720 × 1600. Se restablecieron las dimensiones originales.
+- Pasaron 68 pruebas unitarias, TypeScript, ESLint, el build web y `verify:build`. El informe local `artifacts/Corpus-Android-16.html` incluye siete capturas y el SHA-256 del APK. Se verificó su apertura sin conexión a 390 y 1280 px. El README documenta cómo repetir las pruebas nativas.
+
+Quedan pendientes el rendimiento y la interacción en un teléfono físico, la actualización sobre Flutter con firma de distribución, la entrega real de FCM y la verificación de App Links con el dominio publicado. Las pruebas de navegación usaron el esquema `corpus://app`. Las API de pruebas no sirven datos de catálogo fuera de Playwright. No hubo despliegue.
