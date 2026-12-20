@@ -9,7 +9,6 @@ import { IconBell, IconUsers } from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
-import { PrivateEntry } from '../account/AccountPages'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
 import { assertOwner } from '../library/data'
@@ -113,13 +112,12 @@ function Timeline({ owner }: { owner: string }) {
 }
 export function Feed() {
   const { user } = useAccount()
-  return user ? <Timeline owner={user.id} /> : <PrivateEntry />
+  return <Timeline owner={user.id} />
 }
 export function PostPage() {
   const { user } = useAccount()
   const { postId = '' } = useParams()
-  const query = useRead('post', [postId], (signal) => postById(postId, signal), !!user && uuid.test(postId))
-  if (!user) return <PrivateEntry />
+  const query = useRead('post', [postId], (signal) => postById(postId, signal), uuid.test(postId))
   if (!uuid.test(postId))
     return (
       <>

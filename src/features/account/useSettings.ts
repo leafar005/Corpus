@@ -38,17 +38,15 @@ export function useSettings(owner: string) {
           initialized = true
           setRecord(cached)
         }
-        if (owner !== 'guest') {
-          const timeout = new AbortController()
-          const abort = () => timeout.abort()
-          lifetime.signal.addEventListener('abort', abort, { once: true })
-          const timer = setTimeout(abort, 10000)
-          try { await reconcileSettings(getBackend(), owner, timeout.signal) }
-          finally { clearTimeout(timer); lifetime.signal.removeEventListener('abort', abort) }
-          if (!active) return
-          await reload()
-          channel?.postMessage('saved')
-        }
+        const timeout = new AbortController()
+        const abort = () => timeout.abort()
+        lifetime.signal.addEventListener('abort', abort, { once: true })
+        const timer = setTimeout(abort, 10000)
+        try { await reconcileSettings(getBackend(), owner, timeout.signal) }
+        finally { clearTimeout(timer); lifetime.signal.removeEventListener('abort', abort) }
+        if (!active) return
+        await reload()
+        channel?.postMessage('saved')
         if (active) setIssue('')
       } catch {
         if (active) setIssue('No se pudieron cargar o sincronizar las preferencias. Comprueba el almacenamiento y la conexión.')
@@ -83,7 +81,7 @@ export function useSettings(owner: string) {
     setEdits(previous => [...previous, { id, patch: valid }])
     try {
       const next = await editCache(owner, current => ({
-        values: { ...current.values, ...valid }, pending: owner === 'guest' ? {} : { ...current.pending, ...valid },
+        values: { ...current.values, ...valid }, pending: { ...current.pending, ...valid },
       }))
       setRecord(next)
       changes.current?.postMessage('changed')

@@ -1,26 +1,33 @@
 import { expect, test } from './browser'
 import type { Page } from '@playwright/test'
 import { first, second, mockSupabase, sessionFor } from '../fixtures/supabase'
+import { catalogFixture } from '../fixtures/catalog'
 import { defaults } from '../../src/data/settingsModel'
 import AxeBuilder from '@axe-core/playwright'
 
-async function login(page: Page, name: string) {
-  await page.goto('/cuenta/entrar')
+async function submitLogin(page: Page, name: string) {
   await page.getByLabel('Correo electrónico').fill(name + '@corpus.test')
   await page.getByLabel('Contraseña', { exact: true }).fill('prueba-corpus')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(page).toHaveURL('/inicio')
+  await expect(page.getByRole('navigation', { name: 'Pestañas de Corpus' })).toBeVisible()
+}
+async function login(page: Page, name: string) {
+  await page.goto('/cuenta/entrar')
+  await submitLogin(page, name)
+  await page.goto('/cuenta')
   await expect(page.getByText(name + '@corpus.test', { exact: true })).toBeVisible()
 }
 async function logout(page: Page) {
   await page.goto('/cuenta')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  await expect(page).toHaveURL('/inicio')
+  await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
 }
 
-test('el invitado guarda ajustes, accede a créditos y no puede abrir la guía', async ({ context, page }) => {
-  const api = await mockSupabase(context)
-  await page.goto('/cuenta')
-  await expect(page.getByText('Modo invitado')).toBeVisible()
+test('una cuenta normal guarda ajustes, accede a créditos y no puede abrir la guía', async ({ context, page }) => {
+  const { account: api } = await catalogFixture(context)
+  await login(page, 'ana')
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click()
   await page.getByRole('link',{name:'Apariencia',exact:true}).click()
   await page.getByRole('combobox', { name: 'Tema', exact: true }).selectOption('dark')
@@ -48,6 +55,7 @@ test('el invitado guarda ajustes, accede a créditos y no puede abrir la guía',
   await page.getByRole('link',{name:'Volver a ajustes',exact:true}).click()
   await page.getByRole('link',{name:'Pantalla de inicio',exact:true}).click()
   await page.getByRole('checkbox', { name: 'Actividad global de Stash' }).uncheck()
+  await expect.poll(() => api.settings.get(first)?.home_sections_hidden).toContain('stash_activity')
   await page.reload()
   await page.getByRole('link',{name:'Volver a ajustes',exact:true}).click()
   await page.getByRole('link',{name:'Apariencia',exact:true}).click()
@@ -67,13 +75,12 @@ test('el invitado guarda ajustes, accede a créditos y no puede abrir la guía',
   await expect(page).toHaveURL(/\/ajustes$/)
   await page.getByRole('link', { name: 'Acerca de Corpus' }).click()
   await expect(page.getByRole('link', { name: 'coldrzz' })).toBeVisible()
-  expect(api.writes).toEqual([])
-  expect(api.joins).toBe(0)
+  expect(api.errors).toEqual([])
 })
 
 test('dos cuentas, presencia, caché offline y reconciliación al volver a entrar', async ({ context, page }) => {
   test.setTimeout(60000)
-  const api = await mockSupabase(context)
+  const { account: api } = await catalogFixture(context)
   api.settings.set(second, { ...defaults, theme_mode: 'light' })
   await login(page, 'ana')
   await expect.poll(() => api.presence).toContain(first)
@@ -100,7 +107,7 @@ test('dos cuentas, presencia, caché offline y reconciliación al volver a entra
 })
 
 test('dos pestañas comparten cambios y reaccionan al cierre de sesión', async ({ context, page }) => {
-  const api = await mockSupabase(context)
+  const { account: api } = await catalogFixture(context)
   await login(page, 'ana')
   const other = await context.newPage()
   await other.goto('/ajustes?seccion=apariencia')
@@ -111,14 +118,18 @@ test('dos pestañas comparten cambios y reaccionan al cierre de sesión', async 
   await expect(other.getByLabel('Columnas en móvil')).toHaveValue('2')
   await expect.poll(() => api.settings.get(first)?.mobile_grid_columns).toBe(2)
   await logout(page)
-  await expect(other.getByRole('status')).toHaveText('Guardadas en este dispositivo')
-  await expect(other.getByLabel('Columnas en móvil')).toHaveValue('3')
+  await expect(other).toHaveURL('/inicio')
+  await expect(other.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
+  await expect(other.getByLabel('Columnas en móvil')).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL('/inicio')
+  await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
   expect(api.errors).toEqual([])
 })
 
 test('reconexión sin recargar y aislamiento de los cambios en vuelo', async ({ context, page }) => {
   test.setTimeout(60000)
-  const api = await mockSupabase(context)
+  const { account: api } = await catalogFixture(context)
   api.settings.set(first, { ...defaults, time_source_pref: 'duracionde' })
   await login(page, 'ana')
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click()
@@ -145,13 +156,12 @@ test('reconexión sin recargar y aislamiento de los cambios en vuelo', async ({ 
   await page.getByRole('link',{name:'Volver a ajustes',exact:true}).click()
   await page.getByRole('link',{name:'Mi cuenta',exact:true}).click()
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await expect(page.getByText('Modo invitado')).toBeVisible()
+  await expect(page).toHaveURL('/inicio')
   await page.getByRole('link', { name: 'Iniciar sesión' }).click()
-  await page.getByLabel('Correo electrónico').fill('luis@corpus.test')
-  await page.getByLabel('Contraseña', { exact: true }).fill('prueba-corpus')
-  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
-  await expect(page.getByText('luis@corpus.test', { exact: true })).toBeVisible()
+  await submitLogin(page, 'luis')
   release()
+  await page.goto('/cuenta')
+  await expect(page.getByText('luis@corpus.test', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Ajustes', exact: true }).click()
   await page.getByRole('link',{name:'Apariencia',exact:true}).click()
   await expect(page.getByLabel('Columnas en móvil')).toHaveValue('3')
@@ -183,7 +193,7 @@ test('áreas privadas, recuperación heredada y navegación accesible en móvil'
 })
 
 test('registro, credenciales incorrectas y cambio de correo', async ({ context, page }) => {
-  const api = await mockSupabase(context)
+  const { account: api } = await catalogFixture(context)
   await page.goto('/cuenta/entrar')
   await page.getByLabel('Correo electrónico').fill('ana@corpus.test')
   await page.getByLabel('Contraseña', { exact: true }).fill('incorrecta')
@@ -199,11 +209,22 @@ test('registro, credenciales incorrectas y cambio de correo', async ({ context, 
     if (confirm) await expect(page.getByRole('status')).toContainText('confirmar el registro')
   }
   expect(api.registration.data).toEqual({ username: 'Ana' })
+  await expect(page).toHaveURL('/inicio')
+  await page.goto('/cuenta')
   await page.getByRole('link', { name: 'Cambiar correo' }).click()
   await page.getByLabel('Correo electrónico').fill('nuevo@corpus.test')
   await page.getByRole('button', { name: 'Cambiar correo' }).click()
   await expect(page.getByRole('status')).toContainText('confirmar el cambio')
   expect(api.updates.at(-1)).toMatchObject({ email: 'nuevo@corpus.test' })
+})
+
+test('el acceso por enlace de correo abre el inicio personal', async ({ context, page }) => {
+  await catalogFixture(context)
+  const session = sessionFor(first)
+  const tokens = new URLSearchParams({ access_token: session.access_token, refresh_token: session.refresh_token })
+  await page.goto('/auth/confirmar#' + tokens)
+  await expect(page).toHaveURL('/inicio')
+  await expect(page.getByText('Bienvenido, Ana')).toBeVisible()
 })
 
 test('recuperación PKCE, enlace caducado y cambio de contraseña', async ({ context, page }) => {

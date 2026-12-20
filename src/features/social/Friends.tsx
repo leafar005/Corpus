@@ -7,7 +7,6 @@ import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { useAccount } from '../account/AccountLayout'
-import { PrivateEntry } from '../account/AccountPages'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { httpUrl, str, type Row } from '../catalog/model'
 import { uuid } from '../library/profileModel'
@@ -78,7 +77,7 @@ function useRelationships(owner: string) {
 function Actions({ owner, id, pair }: { owner: string; id: string; pair?: Pair }) {
   const { busy, run, error } = useAction(owner, 'friends', 'notices')
   const [confirm, setConfirm] = useState(false)
-  if (!uuid.test(id) || !owner || owner === id) return null
+  if (!uuid.test(id) || owner === id) return null
   const remove = () =>
     run(
       async () => {
@@ -162,9 +161,9 @@ function Actions({ owner, id, pair }: { owner: string; id: string; pair?: Pair }
   )
 }
 export function ProfileActions({ id }: { id: string }) {
-  const owner = useAccount().user?.id ?? ''
+  const owner = useAccount().user.id
   const links = useRelationships(owner)
-  if (!owner || owner === id) return null
+  if (owner === id) return null
   return (
     <Read query={links} shape="button">
       {(pairs) => <Actions owner={owner} id={id} pair={pairs.get(id)} />}
@@ -202,7 +201,7 @@ function PendingFriends({ tabs = false }: { tabs?: boolean }) {
   )
 }
 export function Friends() {
-  const owner = useAccount().user?.id ?? ''
+  const owner = useAccount().user.id
   const [params, update] = useSearchParams()
   const tab = useCatalogTab()
   const [input, setInput] = useState(params.get('q') ?? '')
@@ -220,7 +219,7 @@ export function Friends() {
     'friend-list',
     [owner],
     (signal) => friends(owner, signal),
-    !!owner && view === 'lista',
+    view === 'lista',
   )
   const pending = useRead(
     'pending-users',
@@ -238,7 +237,7 @@ export function Friends() {
       }
       return ids.map((id) => profiles.get(id) ?? { id })
     },
-    !!owner && ['recibidas', 'enviadas'].includes(view),
+    ['recibidas', 'enviadas'].includes(view),
   )
   const search = useRead(
     'people-search',
@@ -255,9 +254,8 @@ export function Friends() {
         .throwOnError()
       return data
     },
-    !!query && !!owner && view === 'buscar',
+    !!query && view === 'buscar',
   )
-  if (!owner) return <PrivateEntry />
   return (
     <div className={s.page}>
       <div className={s.row}>

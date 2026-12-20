@@ -39,10 +39,9 @@ export function refresh(client: QueryClient, ...names: Scope[]) {
     predicate: (q) => keys.has(String(q.queryKey[1])),
   })
 }
-export function SocialSync({ owner }: { owner: string | undefined }) {
+export function SocialSync({ owner }: { owner: string }) {
   const client = useQueryClient()
   useEffect(() => {
-    if (!owner) return
     let active = true
     let subscription: RealtimeChannel | undefined
     const queued = new Set<Scope>()
@@ -105,7 +104,7 @@ export function SocialSync({ owner }: { owner: string | undefined }) {
   }, [client, owner])
   return null
 }
-export function useCounts(owner?: string) {
+export function useCounts(owner: string) {
   const activity = useRead(
     'activity-count',
     [owner],
@@ -116,7 +115,6 @@ export function useCounts(owner?: string) {
         .throwOnError()
       return Number(data[0]?.unread_count) || 0
     },
-    !!owner,
   )
   const notices = useRead(
     'notice-count',
@@ -128,7 +126,6 @@ export function useCounts(owner?: string) {
         .throwOnError()
       return Number(data) || 0
     },
-    !!owner,
   )
   const requests = useRead(
     'requests',
@@ -137,13 +134,12 @@ export function useCounts(owner?: string) {
       const { count } = await getBackend()
         .from('friendships')
         .select('requester_id', { head: true, count: 'exact' })
-        .eq('addressee_id', owner!)
+        .eq('addressee_id', owner)
         .eq('status', 'pending')
         .abortSignal(signal)
         .throwOnError()
       return count ?? 0
     },
-    !!owner,
   )
   return { activity: activity.data ?? 0, notices: notices.data ?? 0, requests: requests.data ?? 0 }
 }

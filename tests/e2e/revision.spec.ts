@@ -27,8 +27,14 @@ test('el título se oculta en los mosaicos, se recuerda por usuario y la carátu
   await expect(cover.locator('strong')).toHaveCSS('clip-path', 'none')
   await page.goto('/ajustes?seccion=cuenta')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
-  await page.getByRole('link', { name: 'Volver a ajustes' }).click()
+  await expect(page).toHaveURL('/inicio')
+  await page.getByRole('link', { name: 'Iniciar sesión' }).click()
+  await page.getByLabel('Correo electrónico').fill('luis@corpus.test')
+  await page.getByLabel('Contraseña', { exact: true }).fill('prueba-corpus')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(page).toHaveURL('/inicio')
+  await page.goto('/cuenta')
+  await page.getByRole('link', { name: 'Ajustes', exact: true }).click()
   await page.getByRole('link', { name: 'Apariencia' }).click()
   await expect(page.getByLabel('Títulos bajo las carátulas')).not.toBeChecked()
 })
@@ -192,7 +198,7 @@ test('el estado rápido abre el editor y conserva tanto el desglose como las fot
   await expect(modal.getByAltText('Foto 1')).toHaveCount(0)
 })
 test('un bundle antiguo puede resolver una carátula sin ID al pulsarla', async ({ context, page }) => {
-  await catalogFixture(context)
+  await catalogFixture(context, true)
   await context.route('**/rest/v1/active_bundles?*', (route) =>
     route.fulfill({
       json: [

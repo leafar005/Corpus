@@ -1,6 +1,6 @@
 import { statusIcons } from '../catalog/CoverMarks'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
@@ -447,7 +447,6 @@ export function ReviewEditor({ game, latest }: { game: Game; latest?: Row }) {
       update(next, { replace: true, preventScrollReset: true })
     }
   }
-  if (!user) return <Link to="/cuenta/entrar">Iniciar sesión para registrar el juego</Link>
   if (game.id < 0) return null
   const code = displayStatus(latest?.status, latest?.completion_type)
   const StatusIcon = code ? statusIcons[code] : IconPencil

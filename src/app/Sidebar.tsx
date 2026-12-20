@@ -174,13 +174,12 @@ function Row({ label, icon, to, active, onClick, items, expanded, open, toggle, 
 
 type Props = {
   tabs: (EntryProps & { path: TabPath })[]
-  signed: boolean
   settings: boolean
   expanded: boolean
   toggle: () => void
 }
 
-export function Sidebar({ tabs, signed, settings, expanded, toggle }: Props) {
+export function Sidebar({ tabs, settings, expanded, toggle }: Props) {
   const { pathname, search, hash } = useLocation()
   const [group, setGroup] = useState<TabPath>()
   const [popup, setPopup] = useState<string>()
@@ -235,7 +234,7 @@ export function Sidebar({ tabs, signed, settings, expanded, toggle }: Props) {
             key={path}
             {...common}
             {...entry}
-            items={signed || path === '/buscar' ? shortcuts[path] : undefined}
+            items={shortcuts[path]}
             open={group === path}
             toggle={() => setGroup(group === path ? undefined : path)}
           />

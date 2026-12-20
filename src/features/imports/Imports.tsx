@@ -2,7 +2,6 @@ import { android } from '../../platform/session'
 import { Link } from 'react-router'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
-import { PrivateEntry } from '../account/AccountPages'
 import { useAccount } from '../account/AccountLayout'
 import { Read } from '../catalog/CatalogUI'
 import { useImport } from './useImport'
@@ -11,7 +10,7 @@ import s from './imports.module.css'
 
 export function Imports() {
   const { user } = useAccount()
-  return user ? <Workspace key={user.id} owner={user.id} /> : <PrivateEntry />
+  return <Workspace key={user.id} owner={user.id} />
 }
 function Workspace({ owner }: { owner: string }) {
   const {

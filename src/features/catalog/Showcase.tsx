@@ -20,7 +20,8 @@ const slides = ['01', '02', '03']
   .filter((url): url is string => Boolean(url))
 
 type Playing = Awaited<ReturnType<typeof playing>>
-function Showcase({ library }: { library?: Playing }) {
+type Scenes = Awaited<ReturnType<typeof playingScenes>>
+function Showcase({ library, scenes }: { library?: Playing; scenes?: Scenes }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [hidden, setHidden] = useState(document.hidden)
@@ -28,11 +29,9 @@ function Showcase({ library }: { library?: Playing }) {
   const count = library ? library.list.length : slides.length
   const position = index % Math.max(1, count)
   const game = library?.list[position]
-  const ids = library?.list.map((g) => g.id).filter((id) => id > 0) ?? []
-  const scenes = useRead('playing-scenes', [ids], (signal) => playingScenes(ids, signal), ids.length > 0)
   const sceneAt = (i: number) => {
     const item = library?.list[i]
-    return item ? scenes.data?.get(item.id) : slides[i]
+    return item ? scenes?.get(item.id) : slides[i]
   }
   const image = sceneAt(position)
   const next = count > 1 ? sceneAt((position + 1) % count) : undefined
@@ -61,6 +60,7 @@ function Showcase({ library }: { library?: Playing }) {
       onBlur={() => setFocused(false)}
     >
       <Scene image={image} />
+      {!library && <span className={s.logo + ' wordmark'} role="img" aria-label="Corpus" />}
       {next && <img className={s.preload} src={next} alt="" fetchPriority="low" />}
       {library && count > 1 && (
         <>
@@ -141,10 +141,10 @@ function Showcase({ library }: { library?: Playing }) {
             </>
           ) : (
             <>
-              <h2>
+              <h1>
                 Comienza a registrar
                 <br /> tus juegos <em>ahora</em>.
-              </h2>
+              </h1>
               <Link className={s.primary} to="/cuenta/entrar">
                 <IconLogin size={20} aria-hidden />
                 Iniciar sesión
@@ -204,9 +204,19 @@ function Scene({ image }: { image?: string }) {
   )
 }
 
-export function Hero({ owner }: { owner?: string }) {
-  const query = useRead('playing', [owner], (signal) => playing(owner!, signal), Boolean(owner))
-  if (!owner) return <Showcase />
+export function GuestHome() {
+  useEffect(() => { document.title = 'Inicio · Corpus' }, [])
+  return (
+    <main id="contenido" className={s.guest}>
+      <Showcase />
+    </main>
+  )
+}
+
+export function Hero({ owner }: { owner: string }) {
+  const query = useRead('playing', [owner], (signal) => playing(owner, signal))
+  const ids = query.data?.list.map((g) => g.id).filter((id) => id > 0) ?? []
+  const scenes = useRead('playing-scenes', [ids], (signal) => playingScenes(ids, signal), ids.length > 0)
   if (query.isPending)
     return (
       <section className={s.hero} data-skeleton="hero" role="status" aria-busy="true">
@@ -234,5 +244,5 @@ export function Hero({ owner }: { owner?: string }) {
         </div>
       </section>
     )
-  return <Read query={query}>{(library) => <Showcase library={library} />}</Read>
+  return <Read query={query}>{(library) => <Showcase library={library} scenes={scenes.data} />}</Read>
 }

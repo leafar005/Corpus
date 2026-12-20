@@ -61,7 +61,7 @@ export async function related(game: Game, signal: AbortSignal) {
     ),
   )
 }
-export async function meta(game: Game, auth: boolean, signal: AbortSignal) {
+export async function meta(game: Game, signal: AbortSignal) {
   const raw = game.raw
   const userScore = number(raw.metacritic_user_score)
   const cached = {
@@ -72,7 +72,7 @@ export async function meta(game: Game, auth: boolean, signal: AbortSignal) {
     user_rating_count: number(raw.metacritic_user_rating_count),
   }
   if (
-    !auth ||
+    game.id <= 0 ||
     (cached.metascore != null && cached.user_score != null && recent(raw.metacritic_updated_at, 720))
   )
     return cached as Row
@@ -102,7 +102,7 @@ export async function meta(game: Game, auth: boolean, signal: AbortSignal) {
     return cached
   }
 }
-export async function timeToBeat(game: Game, source: string, auth: boolean, signal: AbortSignal) {
+export async function timeToBeat(game: Game, source: string, signal: AbortSignal) {
   if (game.id <= 0) return null
   if (source === 'duracionde') {
     let cached = object(game.raw.duracionde_time)
@@ -115,9 +115,7 @@ export async function timeToBeat(game: Game, source: string, auth: boolean, sign
     }
     if (!recent(cached.checked_at, 720)) {
       try {
-        cached = auth
-          ? object(await edge('fetch-duracionde-time', { igdb_id: game.id, title: game.title }, signal))
-          : {}
+        cached = object(await edge('fetch-duracionde-time', { igdb_id: game.id, title: game.title }, signal))
       } catch {
         signal.throwIfAborted()
         cached = {}

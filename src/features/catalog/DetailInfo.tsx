@@ -10,7 +10,6 @@ import { PlatformLogo, platformStyle } from './FilterChoices'
 import d from './detail.module.css'
 import { Link } from 'react-router'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
-import { useAccount } from '../account/AccountLayout'
 import { meta, stashStats, timeToBeat } from './detailRepository'
 import { Read, useCatalogSettings, useRead } from './CatalogUI'
 import { httpUrl, number } from './model'
@@ -27,8 +26,8 @@ export function GroupLink({ item, kind }: { item: { name: string; id?: number };
     <span>{item.name}</span>
   )
 }
-function Score({ game, auth }: { game: Game; auth: boolean }) {
-  const query = useRead('metacritic', [game.id, auth], (signal) => meta(game, auth, signal))
+function Score({ game }: { game: Game }) {
+  const query = useRead('metacritic', [game.id], (signal) => meta(game, signal))
   return (
     <Read query={query}>
       {(raw) => (
@@ -73,8 +72,8 @@ function Score({ game, auth }: { game: Game; auth: boolean }) {
     </Read>
   )
 }
-function Time({ game, auth, source }: { game: Game; auth: boolean; source: string }) {
-  const query = useRead('time', [game.id, source, auth], (signal) => timeToBeat(game, source, auth, signal))
+function Time({ game, source }: { game: Game; source: string }) {
+  const query = useRead('time', [game.id, source], (signal) => timeToBeat(game, source, signal))
   return (
     <Read query={query}>
       {(time) =>
@@ -136,7 +135,6 @@ function Stats({ id }: { id: number }) {
   )
 }
 export function DetailInfo({ game }: { game: Game }) {
-  const auth = Boolean(useAccount().user)
   const settings = useCatalogSettings()
   const order = normalizedOrder(settings.info_tab_order, defaults.info_tab_order).filter(
     (key) => !settings.info_tab_hidden.includes(key),
@@ -188,13 +186,13 @@ export function DetailInfo({ game }: { game: Game }) {
             content = <p className={s.copy}>{game.summary || 'Sin sinopsis disponible.'}</p>
             break
           case 'metacritic':
-            content = <Score game={game} auth={auth && game.id > 0} />
+            content = <Score game={game} />
             break
           case 'hltb':
-            content = game.id > 0 && <Time game={game} auth={auth} source={settings.time_source_pref} />
+            content = game.id > 0 && <Time game={game} source={settings.time_source_pref} />
             break
           case 'stash_stats':
-            content = auth && game.id > 0 && <Stats id={game.id} />
+            content = game.id > 0 && <Stats id={game.id} />
             break
         }
         return content ? (

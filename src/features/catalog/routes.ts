@@ -1,17 +1,17 @@
 import type { RouteObject } from 'react-router'
 import type { TabPath } from '../../app/navigation'
 
-export const gameRoute: RouteObject = { path: ':id', lazy: async () => ({ Component: (await import('./Detail')).Detail }) }
-export const bundleRoute: RouteObject = { path: 'bundle/:bundleId', lazy: async () => ({ Component: (await import('./Bundle')).Bundle }) }
+const gameRoute: RouteObject = { path: ':id', lazy: async () => ({ Component: (await import('./Detail')).Detail }) }
+const bundleRoute: RouteObject = { path: 'bundle/:bundleId', lazy: async () => ({ Component: (await import('./Bundle')).Bundle }) }
 const explore = async () => ({ Component: (await import('./Explore')).Explore })
-export const profileChildren: RouteObject[] = [
+const profileChildren: RouteObject[] = [
   {path:'amigos',lazy:async()=>({Component:(await import('../social/Friends')).Friends})},
   {path:'notificaciones',lazy:async()=>({Component:(await import('../social/Notices')).Inbox})},
   {path:'post/:postId',lazy:async()=>({Component:(await import('../social/Feed')).PostPage})},
   {path:'resena/:reviewId',lazy:async()=>({Component:(await import('../library/Profile')).ReviewPage})},
   ...['logros','logros/:achievementId',':userId/logros',':userId/logros/:achievementId'].map(path=>({path,lazy:async()=>({Component:(await import('../library/Achievements')).Achievements})})),
 ]
-export const catalogRoutes: Partial<Record<TabPath, RouteObject[]>> = {
+export const catalogRoutes: Record<TabPath, RouteObject[]> = {
   '/actividad': [
     {index:true,lazy:async()=>({Component:(await import('../social/Feed')).Feed})},
     ...profileChildren,gameRoute,bundleRoute,

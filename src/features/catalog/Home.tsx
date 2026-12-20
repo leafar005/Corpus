@@ -172,9 +172,8 @@ export function Home() {
     <div data-home className={s.home}>
       <h1 className="srOnly">Inicio</h1>
       {order.map((key) => {
-        if (key === 'hero') return <Hero key={key} owner={user?.id} />
+        if (key === 'hero') return <Hero key={key} owner={user.id} />
         if (!preferences.record && !preferences.issue) return null
-        if (!user && ['stash_activity', 'wishlist_anticipated'].includes(key)) return null
         const Icon = icons[key as keyof typeof icons]
         return (
           <section className={s.section} key={key}>
@@ -188,7 +187,7 @@ export function Home() {
               <Activity />
             ) : (
               <Releases
-                owner={key === 'wishlist_anticipated' ? user?.id : undefined}
+                owner={key === 'wishlist_anticipated' ? user.id : undefined}
                 full={
                   (key === 'wishlist_anticipated'
                     ? settings.wishlist_countdown_style

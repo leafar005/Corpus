@@ -1,15 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import type { Award } from '../library/Unlock'
 import { useLocalToggle } from './display'
-import { observePush, retireSignedOutDevice } from '../../platform/push'
+import { observePush } from '../../platform/push'
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Outlet, useLocation, useOutletContext } from 'react-router'
-import { configured, getBackend } from '../../data/backend'
+import { getBackend, initialOwner } from '../../data/backend'
+import { initializeCache } from '../../data/preferenceCache'
+import type { Settings } from '../../data/settingsModel'
 import { actionColor, accents } from '../design/appearance'
 import { Button } from '../../ui/Primitives'
 import { AppBar } from '../../app/AppBar'
-import { Startup } from '../../app/Startup'
+import { useSessionUser } from '../../app/SessionLayout'
 import { tabForPath, inSettings } from '../../app/navigation'
 import { useSettings } from './useSettings'
 import {refreshLibrary} from '../library/cache'
@@ -17,14 +19,11 @@ import { SocialSync } from '../social/sync'
 import styles from './account.module.css'
 
 const Unlock = lazy(async () => ({ default: (await import('../library/Unlock')).Unlock }))
-type Account = { unlock: (items: Award[]) => void; black: ReturnType<typeof useLocalToggle>; titles: ReturnType<typeof useLocalToggle>; user: User | null; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
+type Account = { unlock: (items: Award[]) => void; black: ReturnType<typeof useLocalToggle>; titles: ReturnType<typeof useLocalToggle>; user: User; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
 export function useAccount() { return useOutletContext<Account>() }
-function AccountScope({ user }: { user: User | null }) {
-  const id = user?.id
-  useEffect(() => {
-    if (id) return observePush(id)
-    if (configured) retireSignedOutDevice()
-  }, [id])
+function AccountScope({ user }: { user: User }) {
+  const { id } = user
+  useEffect(() => observePush(id), [id])
   const [queries] = useState(() => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: 600000, gcTime: 600000, retry: false } } })
     const cache = client.getQueryCache()
@@ -42,34 +41,14 @@ function AccountScope({ user }: { user: User | null }) {
   const [awards, setAwards] = useState<Award[]>([])
   const unlock = useCallback((items: Award[]) => setAwards((queue) => [...queue, ...items]), [])
   const dismiss = useCallback(() => setAwards((queue) => queue.slice(1)), [])
-  const titles = useLocalToggle(id ?? 'guest', 'coverTitles')
-  const black = useLocalToggle(id ?? 'guest', 'pureBlack')
+  const titles = useLocalToggle(id, 'coverTitles')
   useLayoutEffect(() => {
     document.documentElement.dataset.coverTitles = String(titles.visible)
     return () => { delete document.documentElement.dataset.coverTitles }
   }, [titles.visible])
-  const preferences = useSettings(id ?? 'guest')
-  const values = preferences.record?.values
+  const preferences = useSettings(id)
+  const black = useAppearance(id, preferences.record?.values)
   const { pathname } = useLocation()
-  useEffect(() => {
-    const heading = document.querySelector('#contenido h1')?.textContent
-    document.title = heading ? heading + ' · Corpus' : 'Corpus'
-  }, [pathname])
-  useLayoutEffect(() => {
-    if (!values) return
-    const root = document.documentElement
-    root.dataset.theme = values.theme_mode === 'dark' && black.visible ? 'black' : values.theme_mode
-    const seed = values.theme_color === null ? accents.violeta : '#' + (values.theme_color & 0xffffff).toString(16).padStart(6, '0')
-    root.style.setProperty('--seed', seed)
-    root.style.setProperty('--action', actionColor(seed))
-    root.style.setProperty('--columns', String(values.mobile_grid_columns))
-    return () => {
-      delete root.dataset.theme
-      root.style.removeProperty('--seed')
-      root.style.removeProperty('--action')
-      root.style.removeProperty('--columns')
-    }
-  }, [values, black.visible])
   useEffect(() => () => { queries.clear() }, [queries])
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
@@ -78,7 +57,6 @@ function AccountScope({ user }: { user: User | null }) {
     return () => channel.close()
   }, [queries])
   useEffect(() => {
-    if (!id) return
     let active = true
     let subscription: RealtimeChannel | undefined
     queueMicrotask(() => {
@@ -110,13 +88,47 @@ function AccountScope({ user }: { user: User | null }) {
   </QueryClientProvider>
 }
 
-export function AccountLayout() {
-  const [user, setUser] = useState<User | null | undefined>(configured ? undefined : null)
+function useAppearance(owner: string, values?: Settings) {
+  const black = useLocalToggle(owner, 'pureBlack')
+  useLayoutEffect(() => {
+    if (!values) return
+    const root = document.documentElement
+    root.dataset.theme = values.theme_mode === 'dark' && black.visible ? 'black' : values.theme_mode
+    const seed = values.theme_color === null ? accents.violeta : '#' + (values.theme_color & 0xffffff).toString(16).padStart(6, '0')
+    root.style.setProperty('--seed', seed)
+    root.style.setProperty('--action', actionColor(seed))
+    root.style.setProperty('--columns', String(values.mobile_grid_columns))
+    return () => {
+      delete root.dataset.theme
+      root.style.removeProperty('--seed')
+      root.style.removeProperty('--action')
+      root.style.removeProperty('--columns')
+    }
+  }, [values, black.visible])
+  return black
+}
+
+function GuestForms() {
+  // Keep the saved appearance without starting account sync or library subscriptions.
+  const [values, setValues] = useState<Settings>()
   useEffect(() => {
-    if (!configured) return
-    const { data } = getBackend().auth.onAuthStateChange((_event, session) => { setUser(session?.user ?? null) })
-    return () => data.subscription.unsubscribe()
+    void initializeCache('guest', initialOwner).then(record => setValues(record.values)).catch(() => {})
   }, [])
-  if (user === undefined) return <Startup session />
-  return <AccountScope key={user?.id ?? 'guest'} user={user} />
+  useAppearance('guest', values)
+  return <>
+    <AppBar />
+    <main id="contenido" tabIndex={-1} className={styles.main} data-product="false">
+      <Outlet context={{ user: null }} />
+    </main>
+  </>
+}
+
+export function AccountLayout() {
+  const user = useSessionUser()
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const heading = document.querySelector('#contenido h1')?.textContent
+    document.title = heading ? heading + ' · Corpus' : 'Corpus'
+  }, [pathname])
+  return user ? <AccountScope key={user.id} user={user} /> : <GuestForms />
 }

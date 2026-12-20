@@ -31,7 +31,7 @@ function Platform({ initial }: { initial?: string }) {
   )
 }
 export function Shelf({ owner }: { owner: string }) {
-  const mine = useAccount().user?.id === owner
+  const mine = useAccount().user.id === owner
   const tab = useCatalogTab()
   const boxes = useRead('shelf', [owner], (signal) => shelf(owner, signal))
   const [dialog, setDialog] = useState<Row | 'add'>()

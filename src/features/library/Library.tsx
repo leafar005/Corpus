@@ -14,7 +14,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { SectionNav } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
-import { PrivateEntry } from '../account/AccountPages'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { GameGrid } from '../catalog/GameGrid'
 import { filterOptions } from '../catalog/filterOptions'
@@ -293,11 +292,10 @@ export function Library() {
   const view = ['biblioteca', 'estanteria', 'colecciones'].includes(requested) ? requested : 'activos'
   const query = useRead(
     'library',
-    [user?.id],
-    (signal) => library(user!.id, signal),
-    Boolean(user) && ['activos', 'biblioteca'].includes(view),
+    [user.id],
+    (signal) => library(user.id, signal),
+    ['activos', 'biblioteca'].includes(view),
   )
-  if (!user) return <PrivateEntry />
   return (
     <div className={s.page}>
       <h1>Mis juegos</h1>

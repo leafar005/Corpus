@@ -1,6 +1,8 @@
 import { expect, test } from './browser'
+import { catalogFixture } from '../fixtures/catalog'
 
-test('historial nativo, contexto por pestaña, scroll, recarga y alias de bundles', async ({ page }) => {
+test('historial nativo, contexto por pestaña, scroll, recarga y alias de bundles', async ({ context, page }) => {
+  await catalogFixture(context, true)
   const origin = 'http://127.0.0.1:4174'
   await page.goto(origin + '/buscar')
   await page.getByRole('link', { name: 'Abrir ficha de prueba' }).click()

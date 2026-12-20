@@ -123,7 +123,7 @@ test('estantería inteligente oculta duplicados, limita estados y añade varias 
 })
 
 test('visor a pantalla completa con zoom, arrastre y teclado', async ({ context, page }) => {
-  await catalogFixture(context)
+  await catalogFixture(context, true)
   await page.goto('/buscar/41?vista=medios')
   await page.getByRole('button', { name: 'Ampliar imagen 1' }).click()
   const viewer = page.getByRole('dialog')
@@ -244,7 +244,7 @@ test('restaura la pestaña en escritorio y compacta la barra móvil solo al baja
   context,
   page,
 }) => {
-  await catalogFixture(context)
+  await catalogFixture(context, true)
   await page.setViewportSize({ width: 1200, height: 780 })
   await page.goto('/buscar')
   await expect(page.getByRole('heading', { name: 'Explorar', exact: true })).toBeVisible()
@@ -255,7 +255,7 @@ test('restaura la pestaña en escritorio y compacta la barra móvil solo al baja
   await expect(tabs).toHaveAttribute('data-floating', 'true')
   await expect(page.getByRole('heading', { name: 'Juegos populares' })).toBeVisible()
   // The heading is already visible while the skeleton and desktop layout are being replaced.
-  await expect(page.getByRole('link', { name: 'Horizonte II', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Horizonte II Jugando/ })).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 320))
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(80)
   await expect(tabs).toHaveAttribute('data-compact', '')

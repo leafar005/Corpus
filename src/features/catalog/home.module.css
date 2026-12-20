@@ -89,7 +89,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.lead :is(h2, .name) {
+.lead :is(h1, h2, .name) {
   font-family: var(--display);
   font-size: clamp(2.5rem, 4.2vw, 3.65rem);
   font-weight: 550;
@@ -104,7 +104,7 @@
   color: #fff;
   text-decoration: none;
 }
-.lead h2 em,
+.lead h1 em,
 .welcome strong {
   font-style: normal;
   color: var(--highlight);
@@ -433,7 +433,7 @@
     padding: clamp(2.5rem, 10svh, 4.5rem) max(1.4rem, var(--right)) 6rem max(1.4rem, var(--left));
     min-height: clamp(24rem, 60svh, 34rem);
   }
-  .lead :is(h2, .name) {
+  .lead :is(h1, h2, .name) {
     font-size: clamp(2rem, 10vw, 3rem);
     max-width: 17ch;
     margin-bottom: 1.35rem;
@@ -481,6 +481,43 @@
   .releases a:focus-visible {
     outline-offset: -3px;
     outline-color: white;
+  }
+}
+:root:has(.guest) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.guest {
+  container: workspace / inline-size;
+  height: 100vh;
+  height: 100dvh;
+  --bg: #1c1c20;
+  --gutter: clamp(1.5rem, 3vw, 3.5rem);
+  --left: max(var(--gutter), env(safe-area-inset-left));
+  --right: max(var(--gutter), env(safe-area-inset-right));
+}
+.guest .hero,
+.guest .inner {
+  height: 100%;
+}
+.logo {
+  position: absolute;
+  top: max(2dvh, env(safe-area-inset-top));
+  left: calc(var(--left) - 0.3rem);
+  width: min(clamp(8rem, 12vw, 11rem), 32dvh);
+  --ink: white;
+}
+.guest .inner {
+  max-width: none;
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  padding-block: calc(4rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom));
+}
+@media (max-height: 26rem) {
+  .guest h1 {
+    font-size: min(7vw, 10dvh, 2.5rem);
+    margin-bottom: 4dvh;
   }
 }
 .hero[data-skeleton] .lead {

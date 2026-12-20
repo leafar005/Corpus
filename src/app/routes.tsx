@@ -1,33 +1,23 @@
-import {SystemNotice} from '../platform/Install'
-import { Link, Navigate, Outlet, replace, ScrollRestoration, useLocation } from 'react-router'
+import { Link, Navigate, replace, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
-import { bundleDestination, tabForPath } from './navigation'
+import { bundleDestination, corpusTabs } from './navigation'
 import type { TabPath } from './navigation'
-import { bundleRoute, catalogRoutes, gameRoute, profileChildren } from '../features/catalog/routes'
+import { catalogRoutes } from '../features/catalog/routes'
 import { guideSections } from '../features/design/sections'
 import { Startup } from './Startup'
-
-function Shell() {
-  return <>
-    <a className="skip" href="#contenido">Saltar al contenido</a>
-    <SystemNotice />
-    <Outlet />
-    <ScrollRestoration getKey={location => location.pathname + location.search + location.hash} />
-  </>
-}
 
 function PreserveLocationRedirect({ path }: { path: string }) {
   const location = useLocation()
   return <Navigate replace to={{ pathname: path, search: location.search, hash: location.hash }} />
 }
 
-function Start({ enabled }: { enabled: TabPath[] }) {
+function Start() {
   const { search, hash } = useLocation()
-  let path: string = enabled.includes('/inicio') ? '/inicio' : '/cuenta'
+  let path: TabPath = '/inicio'
   if (!search && !hash && matchMedia('(min-width: 800px)').matches) {
     try {
       const last = localStorage.getItem('corpus.lastTab')
-      path = enabled.find((tab) => tab === last) ?? path
+      path = corpusTabs.find((tab) => tab.path === last)?.path ?? path
     } catch { /* Storage is optional. */ }
   }
   return <PreserveLocationRedirect path={path} />
@@ -46,33 +36,25 @@ export function MissingPage() {
   </main>
 }
 
-export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> = catalogRoutes): RouteObject[] {
-  const enabled = Object.keys(features).filter((key): key is TabPath => tabForPath(key) === key)
+export function corpusRoutes(features: Record<TabPath, RouteObject[]> = catalogRoutes): RouteObject[] {
   return [{
-    element: <Shell />,
+    lazy: async () => ({ Component: (await import('./SessionLayout')).SessionLayout }),
     HydrateFallback: Startup,
     errorElement: <Startup failed />,
     children: [
-      { index: true, element: <Start enabled={enabled} /> },
+      { index: true, element: <Start /> },
       { path: 'auth/confirmar', loader: async () => {
         try {
           const { completeEmailLink } = await import('../features/account/auth')
           const recovery = await completeEmailLink(new URL(window.location.href))
-          return replace(recovery ? '/cuenta/contrasena' : '/cuenta')
+          return replace(recovery ? '/cuenta/contrasena' : '/inicio')
         } catch { return replace('/cuenta/enlace-invalido') }
       } },
       {
         lazy: async () => ({ Component: (await import('../features/account/AccountLayout')).AccountLayout }),
         children: [
-          ...(['/perfil', '/actividad', '/mis-juegos'] as const).filter(path => !features[path]).map(path => ({
-            path, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).PrivateEntry }),
-          })),
-          ...(['/perfil', '/actividad', '/mis-juegos'] as const).filter(path => !features[path]).map(path => ({ path, children: [...profileChildren,gameRoute, bundleRoute] })),
-          { lazy: async () => {
-            const { TabLayout } = await import('./TabLayout')
-            return { element: <TabLayout enabled={enabled} /> }
-          }, children: [
-            ...enabled.map(path => ({ path: path.slice(1), children: features[path] })),
+          { lazy: async () => ({ Component: (await import('./TabLayout')).TabLayout }), children: [
+            ...corpusTabs.map(({ path }) => ({ path: path.slice(1), children: features[path] })),
             { path: 'ajustes/integraciones', lazy: async () => ({ Component: (await import('../features/imports/Imports')).Imports }) },
             { path: 'ajustes/notificaciones', lazy: async () => ({ Component: (await import('../features/social/Notices')).NotificationSettings }) },
             { path: 'ajustes', lazy: async () => ({ Component: (await import('../features/account/Settings')).Settings }) },
@@ -80,9 +62,11 @@ export function corpusRoutes(features: Partial<Record<TabPath, RouteObject[]>> =
           ] },
           { path: 'cuenta', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountHome }) },
           ...['entrar', 'registro', 'recuperar', 'contrasena', 'correo'].map(form => ({
-            path: 'cuenta/' + form, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountForm }),
+            path: 'cuenta/' + form,
+            handle: { guest: ['entrar', 'registro', 'recuperar'].includes(form) },
+            lazy: async () => ({ Component: (await import('../features/account/AccountPages')).AccountForm }),
           })),
-          { path: 'cuenta/enlace-invalido', lazy: async () => ({ Component: (await import('../features/account/AccountPages')).InvalidLink }) },
+          { path: 'cuenta/enlace-invalido', handle: { guest: true }, lazy: async () => ({ Component: (await import('../features/account/AccountPages')).InvalidLink }) },
         ],
       },
       {

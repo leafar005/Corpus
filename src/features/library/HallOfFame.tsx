@@ -14,7 +14,7 @@ import s from './library.module.css'
 export function HallOfFame({ owner, editing = false }: { owner: string; editing?: boolean }) {
   const [search, setSearch] = useState('')
   const [slot, setSlot] = useState<number>()
-  const mine = useAccount().user?.id === owner
+  const mine = useAccount().user.id === owner
   const tab = useCatalogTab()
   const query = useRead('fame', [owner], async (signal) => {
     const { data } = await getBackend()

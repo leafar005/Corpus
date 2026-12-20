@@ -77,7 +77,7 @@ test('una ruta profunda y el cierre de sesión mantienen fuera de la caché los 
   await expect(page.getByRole('main')).toBeVisible()
   await page.goto('/cuenta')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
   const stored = await cachePaths(page)
   expect(
     stored.every(
@@ -226,7 +226,7 @@ test('FCM web usa el registro raíz, envía la prueba al token propio y lo retir
   expect(sent).toBe(1)
   await page.goto('/ajustes?seccion=cuenta')
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
-  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
   expect(tables.push_tokens).toHaveLength(0)
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('corpus.push.')))).toEqual(
     [],
@@ -240,7 +240,7 @@ test('una sesión revocada retira el dispositivo antiguo y respeta otros proyect
     localStorage.setItem('corpus.push.sb-second-auth-token', prior)
   }, first)
   await page.goto('/cuenta')
-  await expect(page.getByRole('heading', { name: 'Modo invitado' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
   await expect
     .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('corpus.push.'))))
     .toEqual(['corpus.push.sb-second-auth-token'])

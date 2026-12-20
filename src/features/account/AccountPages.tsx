@@ -1,15 +1,14 @@
-import { IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react'
+import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { configured } from '../../data/backend'
-import { IconDeviceGamepad2, IconLogin, IconUser, IconUsers } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from './AccountLayout'
+import { useSessionUser } from '../../app/SessionLayout'
 import { register, requestPassword, signIn, signOut, updateAccount } from './auth'
 import styles from './account.module.css'
 import manifest from '../../../package.json'
-import { corpusTabs } from '../../app/navigation'
 
 const forms = {
   '/cuenta/entrar': 'Iniciar sesión', '/cuenta/registro': 'Crear cuenta',
@@ -39,30 +38,13 @@ export function AccountPanel() {
     try { await signOut() } catch (error) { setIssue(message(error)); setBusy(false) }
   }
   return <section className={styles.card}>
-    {!user && sessionStorage.getItem('corpus.reauthenticate') && <p role="status">Tu sesión anterior ya no está disponible. Vuelve a iniciar sesión.</p>}
-    <h2>{user ? 'Sesión iniciada' : 'Modo invitado'}</h2>
-    {user ? <><p>{user.email}</p>{online.has(user.id) && <p>En línea</p>}<Link to="/cuenta/correo">Cambiar correo</Link>
-      <Link to="/cuenta/contrasena">Cambiar contraseña</Link>
-      <Button disabled={busy} onClick={() => void logout()}>{busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</Button></> :
-      <><p>Puedes personalizar Corpus en este dispositivo. Inicia sesión para sincronizar tus ajustes.</p>
-        <Link to="/cuenta/entrar">Iniciar sesión</Link><Link to="/cuenta/registro">Crear cuenta</Link></>}
+    <h2>Sesión iniciada</h2>
+    <p>{user.email}</p>{online.has(user.id) && <p>En línea</p>}
+    <Link to="/cuenta/correo">Cambiar correo</Link>
+    <Link to="/cuenta/contrasena">Cambiar contraseña</Link>
+    <Button disabled={busy} onClick={() => void logout()}>{busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</Button>
     {issue && <p role="alert">{issue}</p>}
   </section>
-}
-export function PrivateEntry() {
-  const { pathname } = useLocation()
-  const { user } = useAccount()
-  if (user) return <Navigate replace to="/cuenta" />
-  const tab = corpusTabs.find(tab => tab.path === pathname)
-  const Icon = pathname === '/actividad' ? IconUsers : pathname === '/mis-juegos' ? IconDeviceGamepad2 : IconUser
-  return <>{pathname === '/perfil' && <Link className={styles.settings} to="/ajustes"><IconSettings aria-hidden/> Ajustes</Link>}
-  <section className={styles.empty}>
-    <Icon size={64} stroke={1.5} aria-hidden />
-    <h1>{tab?.label ?? 'Acceso a Corpus'}</h1>
-    <p>Inicia sesión con tu cuenta de Corpus para acceder a esta sección.</p>
-    <Link className={styles.login} to="/cuenta/entrar"><IconLogin size={19} aria-hidden />Iniciar sesión</Link>
-    <Link to="/cuenta">Continuar como invitado</Link>
-  </section></>
 }
 
 function Password({ login = false, reset = false, confirm = false }: { login?: boolean; reset?: boolean; confirm?: boolean }) {
@@ -84,8 +66,7 @@ function Password({ login = false, reset = false, confirm = false }: { login?: b
 }
 
 function Form({ path }: { path: FormPath }) {
-  const { user } = useAccount()
-  const navigate = useNavigate()
+  const user = useSessionUser()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [issue, setIssue] = useState('')
@@ -93,8 +74,7 @@ function Form({ path }: { path: FormPath }) {
   const login = path === '/cuenta/entrar'
   const reset = path === '/cuenta/contrasena'
   const emailChange = path === '/cuenta/correo'
-  if ((reset || emailChange) && !user) return <Navigate replace to="/cuenta/entrar" />
-  if ((login || signup) && user) return <Navigate replace to="/cuenta" />
+  if ((login || signup) && user) return <Navigate replace to="/inicio" />
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -109,10 +89,10 @@ function Form({ path }: { path: FormPath }) {
     if (reset && password !== field('confirm')) { setIssue('Las contraseñas no coinciden.'); return }
     setBusy(true)
     try {
-      if (login) { await signIn(email, password); await navigate('/cuenta', { replace: true }) }
+      if (login) await signIn(email, password)
       else if (signup) {
-        if (await register(email, password, field('username'))) await navigate('/cuenta', { replace: true })
-        else setNotice('Revisa tu correo para confirmar el registro.')
+        const signedIn = await register(email, password, field('username'))
+        if (!signedIn) setNotice('Revisa tu correo para confirmar el registro.')
       } else if (reset) { await updateAccount({ password }); setNotice('Contraseña actualizada.') }
       else if (emailChange) { await updateAccount({ email }); setNotice('Revisa el correo para confirmar el cambio.') }
       else { await requestPassword(email); setNotice('Revisa tu correo para continuar la recuperación en este navegador.') }
@@ -120,6 +100,7 @@ function Form({ path }: { path: FormPath }) {
     } catch (error) { setIssue(message(error)) } finally { setBusy(false) }
   }
   return <div className={styles.auth}><h1>{forms[path]}</h1><form className={styles.card} onSubmit={submit}>
+    {login && sessionStorage.getItem('corpus.reauthenticate') && <p role="status">Tu sesión anterior ya no está disponible. Vuelve a iniciar sesión.</p>}
     {signup && <label>Nombre de usuario<input name="username" autoComplete="username" required /></label>}
     {!reset && <label>Correo electrónico<input name="email" type="email" autoComplete={emailChange || signup ? 'email' : 'username'} required /></label>}
     {(signup || login || reset) && <Password login={login} reset={reset} />}
@@ -129,7 +110,7 @@ function Form({ path }: { path: FormPath }) {
     <Button type="submit" disabled={busy || !configured}>{busy ? 'Enviando…' : forms[path]}</Button>
     {login && <><Link to="/cuenta/recuperar">He olvidado mi contraseña</Link><Link to="/cuenta/registro">Crear cuenta</Link></>}
     {(signup || path === '/cuenta/recuperar') && <Link to="/cuenta/entrar">Iniciar sesión</Link>}
-    <Link to="/cuenta">{user ? 'Volver a mi cuenta' : 'Continuar como invitado'}</Link>
+    <Link to={user ? '/cuenta' : '/inicio'}>{user ? 'Volver a mi cuenta' : 'Volver al inicio'}</Link>
   </form></div>
 }
 export function AccountForm() {

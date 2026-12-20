@@ -131,19 +131,15 @@ export function Settings() {
       )}
       {!values && !issue && <Skeleton label="Cargando preferencias…" />}
       {values && (
-        <>
-          <p role="status">
-            {user
-              ? syncing
-                ? 'Sincronizando…'
-                : Object.keys(record.pending).length
-                  ? 'Cambios pendientes de sincronización'
-                  : issue
-                    ? 'Mostrando los ajustes de este dispositivo'
-                    : 'Preferencias sincronizadas'
-              : 'Guardadas en este dispositivo'}
-          </p>
-        </>
+        <p role="status">
+          {syncing
+            ? 'Sincronizando…'
+            : Object.keys(record.pending).length
+              ? 'Cambios pendientes de sincronización'
+              : issue
+                ? 'Mostrando los ajustes de este dispositivo'
+                : 'Preferencias sincronizadas'}
+        </p>
       )}
       {!current && (
         <>
@@ -161,22 +157,20 @@ export function Settings() {
                 </Link>
               ))}
           </nav>
-          {user && (
-            <div className={styles.links}>
-              <Link to="/ajustes/integraciones">
-                <IconDatabaseImport size={20} aria-hidden />
-                Importar juegos
-                <IconChevronRight size={17} aria-hidden />
-              </Link>
-              <Link to="/ajustes/notificaciones">
-                <IconBell size={20} aria-hidden />
-                Notificaciones
-                <IconChevronRight size={17} aria-hidden />
-              </Link>
-            </div>
-          )}
           <div className={styles.links}>
-            {canViewDesign(user?.email) && (
+            <Link to="/ajustes/integraciones">
+              <IconDatabaseImport size={20} aria-hidden />
+              Importar juegos
+              <IconChevronRight size={17} aria-hidden />
+            </Link>
+            <Link to="/ajustes/notificaciones">
+              <IconBell size={20} aria-hidden />
+              Notificaciones
+              <IconChevronRight size={17} aria-hidden />
+            </Link>
+          </div>
+          <div className={styles.links}>
+            {canViewDesign(user.email) && (
               <Link to="/design">
                 <IconPalette size={20} aria-hidden />
                 Sistema de diseño
@@ -213,7 +207,7 @@ export function Settings() {
                   <option value="black">Negro puro</option>
                 </select>
               </label>
-              {user && black.visible && values.theme_mode === 'dark' && (
+              {black.visible && values.theme_mode === 'dark' && (
                 <p>Negro puro se guarda en este dispositivo. Los demás dispositivos reciben el tema oscuro.</p>
               )}
               <label>
@@ -314,7 +308,7 @@ export function Settings() {
       {current === 'cuenta' && (
         <>
           <AccountPanel />
-          {user && DebugClear && (
+          {DebugClear && (
             <Suspense fallback={null}>
               <DebugClear owner={user.id} />
             </Suspense>

@@ -89,16 +89,16 @@ test('la barra compacta permite usar el teclado y el ratón en ventanas de poca 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(940)
 })
 
-test('Explorar enlaza las ofertas y los juegos sin exponer atajos privados al invitado', async ({
+test('Explorar enlaza las ofertas y los juegos desde la barra lateral', async ({
   context,
   page,
 }) => {
-  await catalogFixture(context)
+  await catalogFixture(context, true)
   await page.setViewportSize({ width: 1440, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/inicio')
   const sidebar = page.getByRole('complementary', { name: 'Barra lateral' })
-  await expect(sidebar.getByRole('button', { name: 'Atajos de Perfil' })).toHaveCount(0)
+  await expect(sidebar.getByRole('button', { name: 'Atajos de Perfil' })).toBeVisible()
   await sidebar.getByRole('button', { name: 'Atajos de Explorar' }).click()
   await sidebar.getByRole('link', { name: 'Juegos populares' }).click()
   await expect(page).toHaveURL('/buscar#populares')

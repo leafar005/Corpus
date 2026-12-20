@@ -36,7 +36,7 @@ test('Información restaura orden y visibilidad juntos y conserva los cambios al
 })
 
 test('Explorar conserva los filtros del enlace al buscar y permite borrar una familia', async ({ context, page }) => {
-  await catalogFixture(context)
+  await catalogFixture(context, true)
   await page.goto('/buscar?platforms=167&game_type=0&orden=name&dir=asc')
   const input = page.getByLabel('Buscar por título')
   await input.fill('Horizonte')

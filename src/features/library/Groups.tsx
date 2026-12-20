@@ -17,7 +17,7 @@ import { LibraryPicker } from './LibraryPicker'
 import s from './library.module.css'
 
 export function Groups({ owner }: { owner: string }) {
-  const mine = useAccount().user?.id === owner
+  const mine = useAccount().user.id === owner
   const tab = useCatalogTab()
   const query = useRead('groups', [owner], (signal) => groups(owner, signal))
   const [params, update] = useSearchParams()

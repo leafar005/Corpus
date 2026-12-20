@@ -12,7 +12,6 @@ import { Link, useParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
-import { PrivateEntry } from '../account/AccountPages'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { GameGrid } from '../catalog/GameGrid'
 import { catalogKey, igdb } from '../catalog/api'
@@ -139,7 +138,7 @@ function SagaCatalog({ slug, completed }: { slug: string; completed: ReadonlySet
   )
 }
 function Level({ owner }: { owner: string }) {
-  const mine = useAccount().user?.id === owner
+  const mine = useAccount().user.id === owner
   const query = useRead('profile', [owner], (signal) => readProfile(owner, mine, signal))
   return (
     <Read query={query}>
@@ -372,8 +371,7 @@ export function Achievements() {
   const { userId, achievementId } = useParams()
   const tab = useCatalogTab()
   const account = useAccount()
-  const owner = userId ?? account.user?.id
-  if (!owner) return <PrivateEntry />
+  const owner = userId ?? account.user.id
   if (!uuid.test(owner)) return <h1>Perfil no disponible</h1>
   return (
     <div className={s.page}>

@@ -6,13 +6,12 @@ import { useRead } from './CatalogUI'
 import { userBadges } from './homeRepository'
 
 export function useCoverMarks(enabled = true) {
-  const owner = useAccount().user?.id
-  const active = Boolean(owner) && enabled
-  const states = useRead('badges', [owner], (signal) => userBadges(owner!, signal), active)
-  const history = useRead('completions', [owner], (signal) => completions(owner!, signal), active)
+  const owner = useAccount().user.id
+  const states = useRead('badges', [owner], (signal) => userBadges(owner, signal), enabled)
+  const history = useRead('completions', [owner], (signal) => completions(owner, signal), enabled)
   const types = useMemo(
-    () => (active && history.data ? completionByGame(history.data) : undefined),
-    [active, history.data],
+    () => (enabled && history.data ? completionByGame(history.data) : undefined),
+    [enabled, history.data],
   )
-  return { badges: active ? states.data : undefined, types }
+  return { badges: enabled ? states.data : undefined, types }
 }

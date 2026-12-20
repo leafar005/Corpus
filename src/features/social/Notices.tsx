@@ -7,7 +7,6 @@ import { Link, useNavigate } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
-import { PrivateEntry } from '../account/AccountPages'
 import { Read, useRead, printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
 import { str, object, httpUrl, type Row } from '../catalog/model'
@@ -57,13 +56,12 @@ function description(item: Item) {
   }
 }
 export function Inbox() {
-  const owner = useAccount().user?.id ?? ''
+  const owner = useAccount().user.id
   const navigate = useNavigate()
   const tab = useCatalogTab()
   const { run, busy, error } = useAction(owner, 'notices')
   const query = useInfiniteQuery({
     queryKey: catalogKey('notices', owner),
-    enabled: !!owner,
     refetchOnMount: 'always',
     initialPageParam: null as Cursor | null,
     queryFn: ({ signal, pageParam }) => notices(owner, pageParam, signal),
@@ -74,7 +72,7 @@ export function Inbox() {
   // Marking the inbox read refetches the same infinite query. Do not expose
   // an enabled paging button until that write and its refresh have finished.
   useLayoutEffect(() => {
-    if (!owner || entered.current || !query.isFetchedAfterMount || !query.data || query.isError) return
+    if (entered.current || !query.isFetchedAfterMount || !query.data || query.isError) return
     entered.current = true
     if (!query.hasNextPage && !query.data.pages.some((page) => page.items.some((item) => !item.read_at)))
       return
@@ -96,7 +94,6 @@ export function Inbox() {
       await navigator.clearAppBadge?.().catch(() => undefined)
     })
   }, [owner, query.data, query.isFetchedAfterMount, query.isError, query.hasNextPage, run])
-  if (!owner) return <PrivateEntry />
   function read(item: Item, path?: string) {
     if (item.read_at) {
       if (path) void navigate(path)
@@ -245,7 +242,7 @@ function Editor({ owner, values }: { owner: string; values: Preferences }) {
   )
 }
 export function NotificationSettings() {
-  const owner = useAccount().user?.id ?? ''
+  const owner = useAccount().user.id
   const prefs = useRead(
     'notification-settings',
     [owner],
@@ -259,9 +256,7 @@ export function NotificationSettings() {
         .throwOnError()
       return Object.fromEntries(keys.map((key) => [key, object(data)[key] !== false])) as Preferences
     },
-    !!owner,
   )
-  if (!owner) return <PrivateEntry />
   return (
     <div className={s.page}>
       <h1>Notificaciones</h1>

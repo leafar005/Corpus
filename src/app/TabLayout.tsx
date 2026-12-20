@@ -1,6 +1,6 @@
 import { PullRefresh } from '../features/social/PullRefresh'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link, Outlet, useLocation, useOutletContext } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import {
   IconArrowLeft,
   IconUsers,
@@ -10,7 +10,7 @@ import {
   IconUser,
 } from '@tabler/icons-react'
 import { corpusTabs, inSettings, tabForPath } from './navigation'
-import type { useAccount } from '../features/account/AccountLayout'
+import { useAccount } from '../features/account/AccountLayout'
 import type { TabPath } from './navigation'
 import { useCounts } from '../features/social/sync'
 import { Sidebar } from './Sidebar'
@@ -47,9 +47,9 @@ function storedPreference() {
   }
 }
 
-export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
-  const account = useOutletContext<ReturnType<typeof useAccount>>()
-  const { activity, notices, requests } = useCounts(account.user?.id)
+export function TabLayout() {
+  const account = useAccount()
+  const { activity, notices, requests } = useCounts(account.user.id)
   const screen = useSyncExternalStore(subscribe, mode)
   const [preference, setPreference] = useState(storedPreference)
   const expanded = preference ?? screen === 'wide'
@@ -100,31 +100,29 @@ export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
     if (active) lastLocation.current.set(active, pathname + search + hash)
   }, [active, pathname, search, hash])
 
-  const tabs = corpusTabs
-    .filter((tab) => enabled.includes(tab.path))
-    .map(({ path, label }) => {
-      const Icon = icons[path]
-      const total = path === '/actividad' ? activity + notices : path === '/perfil' ? requests : 0
-      return {
-        path,
-        label,
-        active: active === path,
-        to: active === path ? path : (lastLocation.current.get(path) ?? path),
-        onClick: () => {
-          if (pathname === path) window.scrollTo(0, 0)
-        },
-        icon: (
-          <span className={styles.tabIcon}>
-            <Icon size={21} stroke={1.85} aria-hidden />
-            {total > 0 && (
-              <span className={styles.badge} role="img" aria-label={total + ' pendientes'}>
-                {total > 99 ? '99+' : total}
-              </span>
-            )}
-          </span>
-        ),
-      }
-    })
+  const tabs = corpusTabs.map(({ path, label }) => {
+    const Icon = icons[path]
+    const total = path === '/actividad' ? activity + notices : path === '/perfil' ? requests : 0
+    return {
+      path,
+      label,
+      active: active === path,
+      to: active === path ? path : (lastLocation.current.get(path) ?? path),
+      onClick: () => {
+        if (pathname === path) window.scrollTo(0, 0)
+      },
+      icon: (
+        <span className={styles.tabIcon}>
+          <Icon size={21} stroke={1.85} aria-hidden />
+          {total > 0 && (
+            <span className={styles.badge} role="img" aria-label={total + ' pendientes'}>
+              {total > 99 ? '99+' : total}
+            </span>
+          )}
+        </span>
+      ),
+    }
+  })
 
   return (
     <div className={styles.shell}>
@@ -140,7 +138,6 @@ export function TabLayout({ enabled }: { enabled: readonly TabPath[] }) {
       ) : (
         <Sidebar
           tabs={tabs}
-          signed={!!account.user}
           settings={settings}
           expanded={expanded}
           toggle={toggle}

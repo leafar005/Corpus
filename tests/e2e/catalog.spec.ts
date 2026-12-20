@@ -3,41 +3,38 @@ import AxeBuilder from '@axe-core/playwright'
 import { catalogFixture } from '../fixtures/catalog'
 import { first } from '../fixtures/supabase'
 
-test('Inicio de invitado mantiene las secciones independientes y los ajustes de visibilidad',async ({page,context})=>{
-  const {state} = await catalogFixture(context)
+test('Inicio mantiene las secciones independientes y los ajustes de visibilidad',async ({page,context})=>{
+  const {state,account} = await catalogFixture(context,true)
   state.failBundles = true
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('/')
   await expect(page).toHaveURL(/\/inicio$/)
-  await expect(page.getByRole('heading',{name:'Comienza a registrar tus juegos ahora.'})).toBeVisible()
-  const hero = page.getByRole('region',{name:'Destacados'})
-  await expect(hero.getByRole('button')).toHaveCount(0)
-  await expect(hero.locator('[data-phase]')).toHaveCount(0)
-  await expect(page.getByRole('link',{name:/Horizonte II/})).toBeVisible()
-  await expect(page.getByRole('heading',{name:/wishlist|Stash/i})).toHaveCount(0)
+  await expect(page.getByRole('region',{name:'Destacados'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Más anticipados'})).toBeVisible()
+  await expect(page.getByText('Reseña de Stash')).toBeVisible()
   await expect(page.getByRole('alert')).toBeVisible({timeout:20000})
   state.failBundles = false
   await page.getByRole('button',{name:'Reintentar'}).click()
   await expect(page.getByRole('link',{name:/Paquete de aventuras/})).toBeVisible()
   await expect(page.getByText('Oferta caducada')).toHaveCount(0)
-  await page.getByRole('link',{name:'Perfil',exact:true}).click()
+  await page.goto('/cuenta')
   await page.getByRole('link',{name:'Ajustes',exact:true}).click()
   await page.getByRole('link',{name:'Pantalla de inicio',exact:true}).click()
   await page.getByRole('checkbox',{name:'Más anticipados'}).uncheck()
+  await expect.poll(()=>account.settings.get(first)?.home_sections_hidden).toContain('anticipated_games')
   await page.getByRole('link',{name:'Volver a ajustes'}).click()
- await page.getByRole('link',{name:'Volver al perfil'}).click()
- await page.getByRole('link',{name:'Inicio',exact:true}).click()
- await expect(page.getByRole('region',{name:'Destacados'})).toBeVisible()
+  await page.getByRole('link',{name:'Volver al perfil'}).click()
+  await page.getByRole('link',{name:'Inicio',exact:true}).click()
+  await expect(page.getByRole('region',{name:'Destacados'})).toBeVisible()
   await expect(page.getByRole('heading',{name:'Más anticipados'})).toHaveCount(0)
-  expect(state.calls.filter(c=>c.path.startsWith('stash_') || c.path==='user_games')).toHaveLength(0)
 })
 
 test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada',async ({page,context})=>{
   test.setTimeout(60000)
-  const {state} = await catalogFixture(context)
+  const {state} = await catalogFixture(context,true)
   state.rate = 1
   await page.goto('/buscar')
-  await expect(page.getByRole('link',{name:'Horizonte II',exact:true})).toBeVisible()
+  await expect(page.getByRole('link',{name:/Horizonte II Jugando/})).toBeVisible()
   const popular = ()=>state.calls.filter(c=>c.query.includes('total_rating_count > 10') && c.query.includes('offset 0;'))
   expect(popular()).toHaveLength(2)
   for (let i=0;i<4;i++) {
@@ -57,7 +54,7 @@ test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(700)
   await page.getByLabel('Buscar por título').fill('Horizonte 2')
   await page.getByRole('button',{name:'Buscar',exact:true}).click()
-  await expect(page.getByRole('link',{name:'Horizonte II',exact:true})).toBeVisible()
+  await expect(page.getByRole('link',{name:/Horizonte II Jugando/})).toBeVisible()
   await page.locator('summary').click()
   await page.getByLabel('PlayStation 5',{exact:true}).check()
   await page.getByLabel('Juego Principal',{exact:true}).check()
@@ -76,7 +73,7 @@ test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada
 })
 
 test('cancelación de búsqueda antigua y retorno del selector a la pestaña de origen',async ({page,context})=>{
-  const {state} = await catalogFixture(context)
+  const {state} = await catalogFixture(context,true)
   let release!:()=>void
   state.releaseDelay = new Promise(resolve=>{ release=resolve })
   await page.goto('/inicio/41')
@@ -93,11 +90,11 @@ test('cancelación de búsqueda antigua y retorno del selector a la pestaña de 
   await expect(page).toHaveURL(/\/inicio\/41$/)
 })
 
-test('ficha pública, metadatos parciales, galería, saga, relacionados y Steam',async ({page,context})=>{
-  const {state} = await catalogFixture(context)
+test('ficha, metadatos parciales, galería, saga, relacionados y Steam',async ({page,context})=>{
+  const {state} = await catalogFixture(context,true)
   await page.goto('/buscar/41')
   await expect(page.locator('[data-user=false][data-grade=high]').filter({hasText:'86'})).toBeVisible()
-  await expect(page.getByText('Historia principal · 10 h')).toBeVisible()
+  await expect(page.getByText('Historia principal · 14,5 h')).toBeVisible()
   await page.getByRole('link',{name:'Trilogía Horizonte'}).click()
   await expect(page.getByRole('heading',{name:'Colección · Trilogía Horizonte'})).toBeVisible()
   await expect.poll(()=>state.calls.some(c=>c.query.includes('collections = (15)'))).toBe(true)
@@ -112,11 +109,16 @@ test('ficha pública, metadatos parciales, galería, saga, relacionados y Steam'
   await expect(page.getByRole('heading',{name:'Remake',exact:true})).toBeVisible()
   await expect(page.getByRole('link',{name:'Horizonte Remake'})).toHaveAttribute('href','/buscar/43')
   await page.getByRole('link',{name:'Comunidad',exact:true}).click()
-  await expect(page.getByText('Inicia sesión',{exact:true})).toBeVisible()
-  await page.goto('/mis-juegos/-81?vista=enlaces')
+  await expect(page.getByText('Reseña de Stash')).toBeVisible()
+  const beforeSteam = state.calls.length
+  await page.goto('/mis-juegos/-81')
   await expect(page.getByRole('heading',{name:'Exclusivo de Steam'})).toBeVisible()
+  await expect(page.getByText('Sin nota').first()).toBeVisible()
+  await page.getByRole('link',{name:'Enlaces',exact:true}).click()
   await expect(page.getByRole('link',{name:'store.steampowered.com'})).toHaveAttribute('href',/\/app\/81\/\?l=spanish&cc=es/)
-  expect(state.calls.some(c=>c.query.includes('= -81') || c.body.endpoint==='backfill_game')).toBe(false)
+  const steamCalls = state.calls.slice(beforeSteam)
+  expect(steamCalls.some(c=>c.query.includes('= -81') || c.body.endpoint==='backfill_game')).toBe(false)
+  expect(steamCalls.some(c=>['get-metacritic-score','fetch-duracionde-time','fetch-stash-game-stats'].includes(c.path))).toBe(false)
   state.failIGDB = true
   await page.goto('/buscar/41')
   await expect(page.getByText('Sinopsis guardada')).toBeVisible()
@@ -129,7 +131,7 @@ test('ficha pública, metadatos parciales, galería, saga, relacionados y Steam'
 })
 
 test('aviso de bundle por título abre la oferta o explica que ha caducado', async ({page,context})=>{
-  await catalogFixture(context)
+  await catalogFixture(context,true)
   await page.goto('/buscar?oferta=Paquete+de+aventuras')
   await expect(page).toHaveURL(/\/buscar\/bundle\/pack$/)
   await expect(page.getByRole('heading',{name:'Nivel oro'})).toBeVisible()
@@ -139,7 +141,7 @@ test('aviso de bundle por título abre la oferta o explica que ha caducado', asy
 })
 
 test('bundles históricos, niveles, tienda, fechas y elementos sin identificador',async ({page,context})=>{
-  await catalogFixture(context)
+  await catalogFixture(context,true)
   await page.goto('/bundles/pack')
   await expect(page).toHaveURL(/\/buscar\/bundle\/pack$/)
   await expect(page.getByRole('heading',{name:'Nivel oro'})).toBeVisible()
@@ -209,12 +211,12 @@ test('cuenta simulada, juegos en curso, wishlist, badges, backfill y frescura de
 })
 
 test('pantallas de catálogo accesibles en vista estrecha',async ({page,context})=>{
-  await catalogFixture(context)
+  await catalogFixture(context,true)
   await page.setViewportSize({width:320,height:800})
-  for (const [url,heading] of [['/inicio','Comienza a registrar tus juegos ahora.'],['/buscar?q=Horizonte','Resultados'],['/buscar/41','Horizonte II'],['/bundles/pack','Nivel oro']] as const) {
+  for (const [url,heading] of [['/inicio','Horizonte II'],['/buscar?q=Horizonte','Resultados'],['/buscar/41','Horizonte II'],['/bundles/pack','Nivel oro']] as const) {
     await page.goto(url)
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible()
-    if (url.startsWith('/buscar?')) await expect(page.getByRole('link',{name:'Horizonte II',exact:true})).toBeVisible()
+    if (url.startsWith('/buscar?')) await expect(page.getByRole('link',{name:/Horizonte II Jugando/})).toBeVisible()
     const {violations} = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()
     expect(violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([])
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -222,7 +224,7 @@ test('pantallas de catálogo accesibles en vista estrecha',async ({page,context}
 })
 
 test('las cinco pestañas pasan del lateral al pie sin quitar altura al destacado', async ({page,context}) => {
-  await catalogFixture(context)
+  await catalogFixture(context,true)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/inicio')
   const hero = page.getByRole('region',{name:'Destacados'})

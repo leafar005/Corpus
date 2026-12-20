@@ -13,7 +13,6 @@ import { IconDots, IconEdit, IconSettings, IconUsers, IconStarFilled } from '@ta
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
-import { PrivateEntry } from '../account/AccountPages'
 import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { httpUrl, names, parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
@@ -189,8 +188,8 @@ function FriendLevel({ xp }: { xp: number }) {
 export function Profile({ target }: { target?: string }) {
   const { user, online } = useAccount()
   const tab = useCatalogTab()
-  const owner = target ?? user?.id
-  const mine = owner === user?.id
+  const owner = target ?? user.id
+  const mine = owner === user.id
   const [params] = useSearchParams()
   const sections = {
     resumen: 'Resumen',
@@ -205,30 +204,29 @@ export function Profile({ target }: { target?: string }) {
   const view = Object.hasOwn(sections, requested) ? requested : 'resumen'
   const navigate = useNavigate()
   const base = tab + (target ? '/' + target : '')
-  const valid = Boolean(owner && uuid.test(owner))
-  usePlayingSync(owner && valid && user ? [owner] : [])
-  const profile = useRead('profile', [owner], (signal) => readProfile(owner!, mine, signal), valid)
+  const valid = uuid.test(owner)
+  usePlayingSync(valid ? [owner] : [])
+  const profile = useRead('profile', [owner], (signal) => readProfile(owner, mine, signal), valid)
   const lib = useRead(
     'library',
     [owner],
-    (signal) => library(owner!, signal),
+    (signal) => library(owner, signal),
     valid && ['resumen', 'juegos'].includes(view),
   )
   const entries = useRead(
     'profile-reviews',
     [owner],
-    (signal) => reviews(owner!, signal),
+    (signal) => reviews(owner, signal),
     valid && ['diario', 'resenas'].includes(view),
   )
   const history = useRead(
     'completions',
     [owner],
-    (signal) => completions(owner!, signal),
+    (signal) => completions(owner, signal),
     valid && view === 'resumen',
   )
-  const people = useRead('friend-list', [owner], (signal) => friends(owner!, signal), valid)
+  const people = useRead('friend-list', [owner], (signal) => friends(owner, signal), valid)
   const status = statusOf(params.get('estado')) ?? ''
-  if (!owner) return <PrivateEntry />
   if (!valid) return <h1>Perfil no disponible</h1>
   return (
     <Read
@@ -348,7 +346,7 @@ export function Profile({ target }: { target?: string }) {
                             {list.map((friend) => (
                               <li key={friend.id}>
                                 <Person person={friend} id={friend.id} story />
-                                {friend.id !== user?.id && user && (
+                                {friend.id !== user.id && (
                                   <details>
                                     <summary
                                       aria-label={'Opciones de ' + (friend.display_name || friend.username)}
@@ -425,7 +423,7 @@ export function ReviewPage() {
     )
   return (
     <div className={s.group + ' ' + p.reader}>
-      <ReviewToolbar owner={user?.id} review={query.data} />
+      <ReviewToolbar owner={user.id} review={query.data} />
       <Read query={query} pending={<FeedSkeleton detail />}>
         {(row) => {
           if (!row) return <h1>Reseña no disponible</h1>
@@ -466,7 +464,7 @@ export function ReviewPage() {
                 )}
               </div>
 
-              {user && <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />}
+              <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />
             </article>
           )
         }}

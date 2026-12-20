@@ -202,19 +202,12 @@ function Reviews({ list }: { list: Row[] }) {
   )
 }
 function Community({ game }: { game: Game }) {
-  const owner = useAccount().user?.id
   const stash = useRead(
     'stash-reviews',
     [game.id],
     (signal) => stashReviews(game.id, signal),
-    Boolean(owner) && game.id > 0,
+    game.id > 0,
   )
-  if (!owner)
-    return (
-      <p>
-        <Link to="/cuenta/entrar">Inicia sesión</Link> para ver las reseñas y quién tiene este juego.
-      </p>
-    )
   return (
     <div className={s.stack}>
       {game.id > 0 && (
@@ -253,7 +246,7 @@ function PeoplePreview() {
   )
 }
 function OwnReviews({ list, game }: { list: Row[]; game: number }) {
-  const owner = useAccount().user?.id
+  const owner = useAccount().user.id
   const tab = useCatalogTab()
   if (!list.length) return null
   return (
@@ -292,7 +285,7 @@ function OwnReviews({ list, game }: { list: Row[]; game: number }) {
   )
 }
 function Owners({ game }: { game: Game }) {
-  const owner = useAccount().user?.id
+  const owner = useAccount().user.id
   const tab = useCatalogTab()
   const navigate = useNavigate()
   const [selected, select] = useState('')
@@ -300,7 +293,7 @@ function Owners({ game }: { game: Game }) {
     'friend-review',
     [game.id, selected, owner],
     (signal) => friendReview(game.id, selected, signal),
-    !!selected && !!owner,
+    !!selected,
   )
   const reviewId = review.data
   useEffect(() => {
@@ -311,10 +304,8 @@ function Owners({ game }: { game: Game }) {
   const friends = useRead(
     'friends-game',
     [game.id, owner],
-    (signal) => friendsWithGame(game.id, owner!, signal),
-    Boolean(owner),
+    (signal) => friendsWithGame(game.id, owner, signal),
   )
-  if (!owner) return null
   return (
     <section className={d.owners}>
       <h2>
@@ -418,12 +409,10 @@ function Backdrop({ game }: { game: Game }) {
     </div>
   )
 }
-function useOwnReviews(id: number, owner?: string) {
-  return useRead('own-reviews', [id, owner], (signal) => ownReviews(id, owner!, signal), Boolean(owner))
+function useOwnReviews(id: number, owner: string) {
+  return useRead('own-reviews', [id, owner], (signal) => ownReviews(id, owner, signal))
 }
 function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews> }) {
-  const owner = useAccount().user?.id
-
   const [params] = useSearchParams()
   const tab = useCatalogTab()
   const selected = params.get('vista') ?? ''
@@ -452,19 +441,17 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
           </Suspense>
         </div>
         <div className={d.extras}>
-          {owner && (
-            <Read
-              query={own}
-              pending={
-                <div className={d.owners}>
-                  <Bone width="72%" height="1.25rem" />
-                  <ReviewPreview />
-                </div>
-              }
-            >
-              {(list) => <OwnReviews list={list} game={game.id} />}
-            </Read>
-          )}
+          <Read
+            query={own}
+            pending={
+              <div className={d.owners}>
+                <Bone width="72%" height="1.25rem" />
+                <ReviewPreview />
+              </div>
+            }
+          >
+            {(list) => <OwnReviews list={list} game={game.id} />}
+          </Read>
           <Owners game={game} />
         </div>
       </aside>
@@ -521,7 +508,7 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
   )
 }
 function LoadGame({ id }: { id: number }) {
-  const owner = useAccount().user?.id
+  const owner = useAccount().user.id
   const [params] = useSearchParams()
   const own = useOwnReviews(id, owner)
   const bundleId = params.get('bundle')
@@ -550,7 +537,7 @@ function LoadGame({ id }: { id: number }) {
     'backfill',
     [id, owner],
     (signal) => backfill(enriched!, stored.data!, signal),
-    Boolean(owner && enriched && stored.data),
+    Boolean(enriched && stored.data),
   )
   if (
     stored.isPending ||
@@ -569,22 +556,20 @@ function LoadGame({ id }: { id: number }) {
             <div className={d.actions}>
               <Bone height="44px" />
             </div>
-            {owner && (
-              <div className={d.extras}>
-                {(own.isPending || !!own.data?.length) && (
-                  <div className={d.owners}>
-                    <Bone width="72%" height="1.25rem" />
-                    {Array.from({ length: Math.min(3, own.data?.length ?? 1) }, (_, i) => (
-                      <ReviewPreview key={i} />
-                    ))}
-                  </div>
-                )}
+            <div className={d.extras}>
+              {(own.isPending || !!own.data?.length) && (
                 <div className={d.owners}>
-                  <Bone width="86%" height="1.25rem" />
-                  <PeoplePreview />
+                  <Bone width="72%" height="1.25rem" />
+                  {Array.from({ length: Math.min(3, own.data?.length ?? 1) }, (_, i) => (
+                    <ReviewPreview key={i} />
+                  ))}
                 </div>
+              )}
+              <div className={d.owners}>
+                <Bone width="86%" height="1.25rem" />
+                <PeoplePreview />
               </div>
-            )}
+            </div>
           </div>
           <div className={d.head}>
             <Bone width="6rem" height="2.15rem" />

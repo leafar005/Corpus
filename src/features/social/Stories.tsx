@@ -111,16 +111,15 @@ export function StoryAvatar({
   strip?: boolean
 }) {
   const press = useStoryPress()
-  const owner = useAccount().user?.id
+  const owner = useAccount().user.id
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const query = useRead(
     'stories',
     [owner, [target]],
-    (signal) => stories(owner!, [target], signal),
-    Boolean(owner) && (!lazy || open),
+    (signal) => stories(owner, [target], signal),
+    !lazy || open,
   )
-  if (!owner) return children
   const slides = query.data?.posts.get(target) ?? []
   const unseen = slides.findIndex((post) => post.activities.some((id) => !query.data?.viewed.has(id)))
   return (
