@@ -1,40 +1,66 @@
-import { Bone } from '../../ui/Skeleton'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { IconChevronRight, IconCompass, IconEdit, IconLogin } from '@tabler/icons-react'
-import { Read, useRead } from './CatalogUI'
-import { playing, playingScenes } from './homeRepository'
+import type { playing, playingScenes } from './homeRepository'
+import firstWide from './cyberpunk-wide.webp'
+import firstPortrait from './cyberpunk-portrait.webp'
 import s from './home.module.css'
 
-const assets = import.meta.glob<string>('../../../assets/guest_showcase/*.jpg', {
-  eager: true,
-  import: 'default',
-  query: '?url',
-})
+const assets = import.meta.glob<string>(
+  ['../../../assets/guest_showcase/*.jpg', '!../../../assets/guest_showcase/cyberpunk01.jpg'],
+  { eager: true, import: 'default', query: '?url' },
+)
 const slides = ['01', '02', '03']
   .flatMap((index) =>
     ['cyberpunk', 'rdr2', 'eldenring', 'tlou2', 'ghostoftsushima', 'deathstranding', 'godofwar'].map(
-      (name) => assets['../../../assets/guest_showcase/' + name + index + '.jpg'],
+      (name) =>
+        name === 'cyberpunk' && index === '01'
+          ? firstWide
+          : assets['../../../assets/guest_showcase/' + name + index + '.jpg'],
     ),
   )
   .filter((url): url is string => Boolean(url))
 
 type Playing = Awaited<ReturnType<typeof playing>>
 type Scenes = Awaited<ReturnType<typeof playingScenes>>
-function Showcase({ library, scenes }: { library?: Playing; scenes?: Scenes }) {
+const portrait = '(max-aspect-ratio: 3/4)'
+
+export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scenes }) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [hidden, setHidden] = useState(document.hidden)
   const [focused, setFocused] = useState(false)
+  // Select before assigning src. WebKit starts loading the fallback of a
+  // dynamically mounted picture before it sees the matching source.
+  const [narrow, setNarrow] = useState(() => matchMedia(portrait).matches)
+  useEffect(() => {
+    if (library) return
+    const media = matchMedia(portrait)
+    const update = () => setNarrow(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [library])
   const count = library ? library.list.length : slides.length
   const position = index % Math.max(1, count)
   const game = library?.list[position]
   const sceneAt = (i: number) => {
     const item = library?.list[i]
-    return item ? scenes?.get(item.id) : slides[i]
+    return item ? scenes?.get(item.id) : i === 0 && narrow ? firstPortrait : slides[i]
   }
   const image = sceneAt(position)
   const next = count > 1 ? sceneAt((position + 1) % count) : undefined
+  const stopped = paused || hidden || focused
+  useEffect(() => {
+    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
+    if (!next || stopped || connection?.saveData) return
+    // Warm the next frame near the end of the ten-second slide, after first paint.
+    const timer = setTimeout(() => {
+      const preload = new Image()
+      preload.fetchPriority = 'low'
+      preload.src = next
+    }, 7500)
+    return () => clearTimeout(timer)
+  }, [next, stopped])
   const url = game ? '/inicio/' + game.id : '/inicio'
   useEffect(() => {
     const update = () => setHidden(document.hidden)
@@ -55,13 +81,12 @@ function Showcase({ library, scenes }: { library?: Playing; scenes?: Scenes }) {
     <section
       className={s.hero}
       aria-label="Destacados"
-      data-paused={paused || hidden || focused}
+      data-paused={stopped}
       onFocus={(e) => setFocused(e.target.tagName === 'A')}
       onBlur={() => setFocused(false)}
     >
       <Scene image={image} />
       {!library && <span className={s.logo + ' wordmark'} role="img" aria-label="Corpus" />}
-      {next && <img className={s.preload} src={next} alt="" fetchPriority="low" />}
       {library && count > 1 && (
         <>
           <div
@@ -211,38 +236,4 @@ export function GuestHome() {
       <Showcase />
     </main>
   )
-}
-
-export function Hero({ owner }: { owner: string }) {
-  const query = useRead('playing', [owner], (signal) => playing(owner, signal))
-  const ids = query.data?.list.map((g) => g.id).filter((id) => id > 0) ?? []
-  const scenes = useRead('playing-scenes', [ids], (signal) => playingScenes(ids, signal), ids.length > 0)
-  if (query.isPending)
-    return (
-      <section className={s.hero} data-skeleton="hero" role="status" aria-busy="true">
-        <span className="srOnly">Cargando tus juegos…</span>
-        <div className={s.progress} aria-hidden />
-        <div className={s.inner} aria-hidden>
-          <div className={s.lead}>
-            <div className={s.welcome}>
-              <Bone width="70%" height="1.15em" />
-            </div>
-            <div className={s.now}>
-              <Bone width="9.5rem" height="1.5em" />
-            </div>
-            <div className={s.name}>
-              <Bone width="92%" height="1.12em" />
-            </div>
-            <div className={s.actions}>
-              <Bone width="10rem" height="46px" />
-              <Bone width="7rem" height="46px" />
-            </div>
-          </div>
-          <div className={s.poster} data-poster>
-            <Bone />
-          </div>
-        </div>
-      </section>
-    )
-  return <Read query={query}>{(library) => <Showcase library={library} scenes={scenes.data} />}</Read>
 }

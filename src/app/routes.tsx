@@ -5,6 +5,7 @@ import type { TabPath } from './navigation'
 import { catalogRoutes } from '../features/catalog/routes'
 import { guideSections } from '../features/design/sections'
 import { Startup } from './Startup'
+import { accountScreen, publicStart } from './entry'
 
 function PreserveLocationRedirect({ path }: { path: string }) {
   const location = useLocation()
@@ -38,7 +39,9 @@ export function MissingPage() {
 
 export function corpusRoutes(features: Record<TabPath, RouteObject[]> = catalogRoutes): RouteObject[] {
   return [{
-    lazy: async () => ({ Component: (await import('./SessionLayout')).SessionLayout }),
+    lazy: publicStart()
+      ? async () => ({ Component: (await import('./GuestEntry')).GuestEntry })
+      : async () => ({ Component: (await import('./SessionLayout')).SessionLayout }),
     HydrateFallback: Startup,
     errorElement: <Startup failed />,
     children: [
@@ -51,9 +54,9 @@ export function corpusRoutes(features: Record<TabPath, RouteObject[]> = catalogR
         } catch { return replace('/cuenta/enlace-invalido') }
       } },
       {
-        lazy: async () => ({ Component: (await import('../features/account/AccountLayout')).AccountLayout }),
+        ...accountScreen(async () => (await import('../features/account/AccountLayout')).AccountLayout),
         children: [
-          { lazy: async () => ({ Component: (await import('./TabLayout')).TabLayout }), children: [
+          { ...accountScreen(async () => (await import('./TabLayout')).TabLayout), children: [
             ...corpusTabs.map(({ path }) => ({ path: path.slice(1), children: features[path] })),
             { path: 'ajustes/integraciones', lazy: async () => ({ Component: (await import('../features/imports/Imports')).Imports }) },
             { path: 'ajustes/notificaciones', lazy: async () => ({ Component: (await import('../features/social/Notices')).NotificationSettings }) },

@@ -17,10 +17,44 @@ import {
   useClock,
   useRead,
 } from './CatalogUI'
-import { Hero } from './Showcase'
-import { anticipated, globalReviews } from './homeRepository'
+import { Showcase } from './Showcase'
+import { anticipated, globalReviews, playing, playingScenes } from './homeRepository'
 import { gameId, httpUrl, object, str } from './model'
 import s from './home.module.css'
+
+function Hero({ owner }: { owner: string }) {
+  const query = useRead('playing', [owner], (signal) => playing(owner, signal))
+  const ids = query.data?.list.map((g) => g.id).filter((id) => id > 0) ?? []
+  const scenes = useRead('playing-scenes', [ids], (signal) => playingScenes(ids, signal), ids.length > 0)
+  if (query.isPending)
+    return (
+      <section className={s.hero} data-skeleton="hero" role="status" aria-busy="true">
+        <span className="srOnly">Cargando tus juegos…</span>
+        <div className={s.progress} aria-hidden />
+        <div className={s.inner} aria-hidden>
+          <div className={s.lead}>
+            <div className={s.welcome}>
+              <Bone width="70%" height="1.15em" />
+            </div>
+            <div className={s.now}>
+              <Bone width="9.5rem" height="1.5em" />
+            </div>
+            <div className={s.name}>
+              <Bone width="92%" height="1.12em" />
+            </div>
+            <div className={s.actions}>
+              <Bone width="10rem" height="46px" />
+              <Bone width="7rem" height="46px" />
+            </div>
+          </div>
+          <div className={s.poster} data-poster>
+            <Bone />
+          </div>
+        </div>
+      </section>
+    )
+  return <Read query={query}>{(library) => <Showcase library={library} scenes={scenes.data} />}</Read>
+}
 
 const icons = {
   bundles_ending_soon: IconTicket,

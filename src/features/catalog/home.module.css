@@ -13,6 +13,11 @@
 .home > h1 + :not(.hero) {
   margin-top: 1.75rem;
 }
+.home > h1 + .hero {
+  --hero-inset: var(--bleed-top);
+  margin-top: calc(-1 * var(--hero-inset));
+  padding-top: var(--hero-inset);
+}
 .section {
   display: grid;
   gap: 1rem;
@@ -199,13 +204,16 @@
 .half + .half {
   inset: 0 0 0 50%;
 }
+.hero .half {
+  top: var(--hero-inset, 0px);
+}
 .half:focus-visible {
   outline-offset: -5px;
 }
 .pause {
   position: absolute;
   z-index: 3;
-  top: 1.75rem;
+  top: calc(1.75rem + var(--hero-inset, 0px));
   right: var(--right);
   background: #101016e0;
   color: white;
@@ -219,7 +227,7 @@
 }
 .progress {
   position: absolute;
-  top: 1rem;
+  top: calc(1rem + var(--hero-inset, 0px));
   left: var(--left);
   right: var(--right);
   display: flex;
@@ -246,13 +254,6 @@
 }
 .progress [data-phase='active'] {
   animation: advance 10s linear both;
-}
-.preload {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
 }
 .scene {
   width: 103%;
@@ -489,8 +490,9 @@
 }
 .guest {
   container: workspace / inline-size;
-  height: calc(100vh - var(--safe-top));
-  height: calc(100dvh - var(--safe-top));
+  margin-top: calc(-1 * var(--bleed-top));
+  height: 100vh;
+  height: 100dvh;
   --bg: #1c1c20;
   --gutter: clamp(1.5rem, 3vw, 3.5rem);
   --left: max(var(--gutter), env(safe-area-inset-left));
@@ -502,7 +504,7 @@
 }
 .logo {
   position: absolute;
-  top: 2dvh;
+  top: calc(2dvh + var(--safe-top));
   left: calc(var(--left) - 0.3rem);
   width: min(clamp(8rem, 12vw, 11rem), 32dvh);
   --ink: white;
@@ -512,7 +514,7 @@
   min-height: 0;
   flex-direction: row;
   align-items: center;
-  padding-block: 4rem max(1rem, env(safe-area-inset-bottom));
+  padding-block: calc(4rem + var(--safe-top)) max(1rem, env(safe-area-inset-bottom));
 }
 @media (max-height: 26rem) {
   .guest h1 {

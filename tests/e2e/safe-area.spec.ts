@@ -29,29 +29,22 @@ async function checkControl(control: Locator) {
     .toBeGreaterThanOrEqual(inset)
 }
 
-test('Perfil y Ajustes dejan la barra de estado libre una sola vez', async ({ context, page }) => {
-  await socialFixture(context)
+test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área segura', async ({ context, page }) => {
+  const { tables } = await socialFixture(context)
+  tables.users![0]!.banner_url = 'https://images.igdb.com/profile.jpg'
   await page.goto('/perfil')
   await expect(page.locator('meta[name=apple-mobile-web-app-status-bar-style]')).toHaveAttribute(
     'content',
-    'default',
+    'black-translucent',
   )
   const edit = page.getByRole('button', { name: 'Editar perfil' })
   const settings = page.getByRole('link', { name: 'Ajustes', exact: true })
   await checkControl(edit)
   await checkControl(settings)
   expect((await edit.boundingBox())!.y).toBeLessThan(inset * 2)
-  const bar = await page.locator('#root').evaluate((root) => {
-    const style = getComputedStyle(root, '::before')
-    return {
-      solid:
-        style.backgroundImage === 'none' &&
-        style.backgroundColor === getComputedStyle(document.documentElement).backgroundColor,
-      height: style.height,
-      position: style.position,
-    }
-  })
-  expect(bar).toEqual({ solid: true, height: inset + 'px', position: 'fixed' })
+  const banner = page.locator('header img[src$="/profile.jpg"]')
+  await expect(banner).toBeVisible()
+  expect((await banner.boundingBox())!.y).toBe(0)
   await settings.click()
   const back = page.getByRole('link', { name: 'Volver al perfil' })
   await checkControl(back)
@@ -71,8 +64,7 @@ test('Actividad y el visor de historias mantienen sus controles bajo la barra', 
   const dialog = page.getByRole('dialog')
   const close = dialog.getByRole('button', { name: 'Cerrar' })
   await checkControl(close)
-  await expect(dialog).toHaveCSS('height', viewport.height - inset + 'px')
-  expect((await dialog.boundingBox())!.y).toBe(inset)
+  expect(await dialog.boundingBox()).toMatchObject({ y: 0, height: viewport.height })
   await close.click()
   await expect(dialog).not.toBeVisible()
 })
@@ -87,7 +79,22 @@ test('Inicio de invitado se adapta al cambiar el área segura sin añadir despla
   await expect(hero).toBeVisible()
   for (const top of [inset, 0]) {
     if (!top) await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '0px'))
-    expect(await hero.boundingBox()).toMatchObject({ y: top, height: viewport.height - top })
+    expect(await hero.boundingBox()).toMatchObject({ y: 0, height: viewport.height })
+    const logo = hero.getByRole('img', { name: 'Corpus' })
+    expect((await logo.boundingBox())!.y).toBeGreaterThanOrEqual(top)
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height)
   }
+})
+
+test('la imagen de Inicio y el fondo de la ficha llegan al borde superior', async ({ page, context }) => {
+  await catalogFixture(context, true)
+  await page.goto('/inicio')
+  const hero = page.getByRole('region', { name: 'Destacados' })
+  await expect(hero).toBeVisible()
+  expect((await hero.boundingBox())!.y).toBe(0)
+  await page.goto('/inicio/41')
+  const detail = page.locator('article[data-bleed]')
+  await expect(detail).toBeVisible()
+  expect((await detail.locator('> div').first().boundingBox())!.y).toBe(0)
+  await checkControl(detail.getByRole('link', { name: /^Ficha de / }))
 })

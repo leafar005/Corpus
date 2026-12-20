@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /$
+Allow: /inicio$
+Allow: /assets/
+Allow: /icons/
+Disallow: /

@@ -4,11 +4,12 @@ import type { Database } from './database'
 import { backendFetch } from '../platform/transport'
 import { legacyOwner } from './preferenceCache'
 import { CatalogResponse } from '../platform/catalogResponse'
+import { sessionKey } from './sessionKey'
 
 const url: string = import.meta.env.VITE_SUPABASE_URL
 export const redirectUrl: string = import.meta.env.VITE_APP_REDIRECT_URL
 export const configured = Boolean(url)
-export const sessionKey = url ? 'sb-' + new URL(url).hostname.split('.')[0] + '-auth-token' : ''
+export { sessionKey }
 function readInitialOwner() {
   try { return sessionKey ? legacyOwner(localStorage, sessionKey) : null } catch { return null }
 }

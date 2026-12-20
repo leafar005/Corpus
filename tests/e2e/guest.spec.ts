@@ -1,8 +1,30 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from './browser'
 import { catalogFixture } from '../fixtures/catalog'
+import { first, sessionFor } from '../fixtures/supabase'
 
 const headline = 'Comienza a registrar tus juegos ahora.'
+
+test('la primera visita carga solo el fondo visible y detecta la sesión de otra pestaña', async ({
+  context,
+  page,
+}) => {
+  await catalogFixture(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const paths: string[] = []
+  page.on('request', (request) => paths.push(new URL(request.url()).pathname))
+  await page.goto('/')
+  const scene = page.locator('img[fetchpriority=high]')
+  await expect(scene).toHaveAttribute('data-ready', 'true')
+  expect(await scene.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/cyberpunk-portrait-.*\.webp$/)
+  expect(paths.filter((path) => /\.(jpg|webp)$/.test(path))).toHaveLength(1)
+  expect(paths.filter((path) => /\/(push|Home|AccountLayout|SessionLayout|TabLayout)-/.test(path))).toEqual([])
+  const other = await context.newPage()
+  await other.goto('/inicio')
+  await other.evaluate((session) => localStorage.setItem('sb-supabase-auth-token', JSON.stringify(session)), sessionFor(first))
+  await expect(page.getByText('Bienvenido, Ana')).toBeVisible()
+  await other.close()
+})
 
 test('el invitado solo ve el banner y el acceso, sin desplazamiento ni menús', async ({ context, page }) => {
   const { state, account } = await catalogFixture(context)

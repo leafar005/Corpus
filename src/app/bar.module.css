@@ -1,6 +1,8 @@
 .bar {
   position: sticky;
-  top: var(--safe-top);
+  top: 0;
+  margin-top: calc(-1 * var(--bleed-top));
+  padding-top: var(--safe-top);
   z-index: 3;
   background: var(--surface);
   box-shadow: 0 1px 0 var(--edge);

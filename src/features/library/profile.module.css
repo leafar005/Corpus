@@ -14,10 +14,11 @@
 .hero:after {
   position: absolute;
   inset: 0;
+  top: calc(-1 * var(--bleed-top));
   width: 100cqw;
   left: 50%;
   transform: translateX(-50%);
-  height: 100%;
+  height: calc(100% + var(--bleed-top));
   object-fit: cover;
   z-index: -2;
 }

@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 import type { TabPath } from '../../app/navigation'
+import { accountScreen } from '../../app/entry'
 
 const gameRoute: RouteObject = { path: ':id', lazy: async () => ({ Component: (await import('./Detail')).Detail }) }
 const bundleRoute: RouteObject = { path: 'bundle/:bundleId', lazy: async () => ({ Component: (await import('./Bundle')).Bundle }) }
@@ -18,6 +19,6 @@ export const catalogRoutes: Record<TabPath, RouteObject[]> = {
   ],
   '/perfil': [{index:true,lazy:async()=>({Component:(await import('../library/Profile')).Profile})},...profileChildren,gameRoute,bundleRoute],
   '/mis-juegos': [{index:true,lazy:async()=>({Component:(await import('../library/Library')).Library})},...profileChildren,gameRoute,bundleRoute],
-  '/inicio': [{ index: true, lazy: async () => ({ Component: (await import('./Home')).Home }) }, ...profileChildren, gameRoute, bundleRoute],
+  '/inicio': [{ index: true, ...accountScreen(async () => (await import('./Home')).Home) }, ...profileChildren, gameRoute, bundleRoute],
   '/buscar': [{ index: true, lazy: explore }, { path: 'grupo/:kind/:groupId', lazy: explore }, { path: 'seleccionar', lazy: explore }, ...profileChildren, gameRoute, bundleRoute],
 }

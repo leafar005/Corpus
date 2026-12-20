@@ -19,7 +19,8 @@
   object-fit: cover;
 }
 .scenery {
-  height: clamp(15rem, 25vw, 23rem);
+  top: calc(-1 * var(--bleed-top));
+  height: calc(clamp(15rem, 25vw, 23rem) + var(--bleed-top));
   overflow: hidden;
   width: 100cqw;
   left: 50%;
@@ -196,7 +197,7 @@
     padding: 5.2rem 0 0;
   }
   .scenery {
-    height: 11rem;
+    height: calc(11rem + var(--bleed-top));
   }
   .side {
     display: contents;

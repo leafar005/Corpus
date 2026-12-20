@@ -33,7 +33,7 @@ const precache = []
 for (const file of files) {
   const path = join(file.parentPath, file.name).split(sep).slice(1).join('/')
   assert.ok(
-    /^(?:index\.html|manifest\.webmanifest|firebase-messaging-sw\.js|\.well-known\/assetlinks\.json|icons\/[\w-]+\.png|assets\/[\w.-]+-[\w-]{8,}\.[\w]+)$/.test(
+    /^(?:index\.html|robots\.txt|manifest\.webmanifest|firebase-messaging-sw\.js|\.well-known\/assetlinks\.json|icons\/[\w-]+\.png|assets\/[\w.-]+-[\w-]{8,}\.[\w]+)$/.test(
       path,
     ),
     'Salida inesperada: ' + path,

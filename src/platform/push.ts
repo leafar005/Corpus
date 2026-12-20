@@ -1,9 +1,10 @@
 import { android, finishPush, pendingPush } from './session'
 import { appleMobile, standalone, webRegistration } from './pwa'
 import { getBackend, sessionKey } from '../data/backend'
+import { deviceKey } from '../data/sessionKey'
 
 type Device = { owner: string; token: string }
-const key = 'corpus.push.' + sessionKey
+const key = deviceKey(sessionKey)
 const changed = () => window.dispatchEvent(new Event('corpus:push'))
 function current(): Device | undefined {
   try {
