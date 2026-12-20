@@ -27,6 +27,8 @@ const icons = {
 const desktop = matchMedia('(min-width: 800px)')
 const wide = matchMedia('(min-width: 1100px)')
 const mode = () => (wide.matches ? 'wide' : desktop.matches ? 'compact' : 'mobile')
+const navTravel = 48
+const navTopZone = 80
 
 function subscribe(onChange: () => void) {
   desktop.addEventListener('change', onChange)
@@ -82,12 +84,24 @@ export function TabLayout() {
     }
     const element = nav.current
     if (!element || !floating || pathname !== active) return
-    let y = window.scrollY
+    const root = document.scrollingElement ?? document.documentElement
+    let compact = false
+    let anchor = Math.max(0, window.scrollY)
     function scroll() {
-      const next = Math.max(0, window.scrollY)
-      if (next > 80 && Math.abs(y - next) < 12) return
-      element?.toggleAttribute('data-compact', next > 80 && next > y)
-      y = next
+      // Safari reports positions beyond both ends during elastic scrolling.
+      const bottom = Math.max(0, root.scrollHeight - root.clientHeight)
+      const y = Math.min(bottom, Math.max(0, window.scrollY))
+      // Measure from the last high or low point, not from the previous event.
+      if (compact) {
+        anchor = Math.min(bottom, Math.max(anchor, y))
+        if (y > 0 && anchor - y < navTravel) return
+      } else {
+        anchor = Math.min(anchor, y)
+        if (y <= navTopZone || y - anchor < navTravel) return
+      }
+      anchor = y
+      compact = !compact
+      element?.toggleAttribute('data-compact', compact)
     }
     window.addEventListener('scroll', scroll, { passive: true })
     return () => {

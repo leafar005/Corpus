@@ -263,6 +263,47 @@ test('restaura la pestaña en escritorio y compacta la barra móvil solo al baja
   await expect(tabs).not.toHaveAttribute('data-compact')
 })
 
+test('la barra flotante ignora gestos cortos y el rebote al final de la página', async ({ context, page }) => {
+  await catalogFixture(context, true)
+  await page.setViewportSize({ width: 390, height: 685 })
+  await page.goto('/buscar')
+  await expect(page.getByRole('link', { name: /Horizonte II Jugando/ })).toBeVisible()
+  const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  await expect(tabs).toHaveAttribute('data-floating', 'true')
+
+  // scrollTo clamps positions. Replay the out-of-range values Safari reports on a real phone.
+  const states = await tabs.evaluate((bar) => {
+    const root = document.scrollingElement!
+    const bottom = root.scrollHeight - root.clientHeight
+    const original = Object.getOwnPropertyDescriptor(window, 'scrollY')!
+    const move = (...positions: number[]) => positions.map((y) => {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: y })
+      window.dispatchEvent(new Event('scroll'))
+      return bar.hasAttribute('data-compact')
+    })
+    try {
+      return {
+        start: move(-70, 0, 60, 120),
+        jitter: move(140, 123, 137, 110),
+        up: move(100, 92),
+        down: move(105, 120, 139, 140),
+        bounce: move(bottom, bottom + 45, bottom + 130, bottom + 20, bottom, bottom - 4),
+        leaveBottom: move(bottom - 25, bottom - 50),
+      }
+    } finally {
+      Object.defineProperty(window, 'scrollY', original)
+    }
+  })
+  expect(states).toEqual({
+    start: [false, false, false, true],
+    jitter: [true, true, true, true],
+    up: [true, false],
+    down: [false, false, false, true],
+    bounce: [true, true, true, true, true, true],
+    leaveBottom: [true, false],
+  })
+})
+
 test('deslizar hacia abajo vuelve a consultar Mis juegos', async ({ context, page }) => {
   const state = await libraryFixture(context)
   await page.goto('/mis-juegos?vista=biblioteca')
