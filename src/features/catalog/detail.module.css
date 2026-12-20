@@ -7,7 +7,7 @@
   grid-template-columns: clamp(12.5rem, 22%, 18rem) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   gap: 1.55rem clamp(1.2rem, 3vw, 2.6rem);
-  padding: clamp(7.5rem, 15vw, 13.4rem) clamp(1rem, 2vw, 2rem) 0;
+  padding: calc(var(--bleed-top) + clamp(7.5rem, 15vw, 13.4rem)) clamp(1rem, 2vw, 2rem) 0;
 }
 .scenery,
 .scenery img,
@@ -19,7 +19,6 @@
   object-fit: cover;
 }
 .scenery {
-  top: calc(-1 * var(--bleed-top));
   height: calc(clamp(15rem, 25vw, 23rem) + var(--bleed-top));
   overflow: hidden;
   width: 100cqw;
@@ -194,7 +193,7 @@
     grid-template-columns: 31% minmax(0, 1fr);
     grid-template-rows: auto;
     gap: 1rem;
-    padding: 5.2rem 0 0;
+    padding: calc(var(--bleed-top) + 5.2rem) 0 0;
   }
   .scenery {
     height: calc(11rem + var(--bleed-top));

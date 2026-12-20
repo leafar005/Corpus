@@ -40,13 +40,19 @@ export async function playing(owner: string, signal: AbortSignal) {
   const list = games(rows(items.data).filter(r => !hidden.has(Number(r.game_id))).map(r => r.games))
   return { name: str(profile.data?.display_name) || str(profile.data?.username), list }
 }
-export async function playingScenes(ids:number[],signal:AbortSignal) {
-  let captures = new Map<number | undefined, string>()
-  if (ids.length) {
-    try {
-      const enriched = await igdb('fields name,screenshots.image_id; where id = (' + ids.join(',') + '); limit ' + ids.length + ';',signal)
-      captures = new Map(enriched.map(row => [gameId(row.id), imageUrl(rows(row.screenshots)[0], '1080p')]))
-    } catch { signal.throwIfAborted() }
+export async function playingScenes(ids: number[], signal: AbortSignal) {
+  const captures = new Map<number, string[]>()
+  if (!ids.length) return captures
+  // Let the query distinguish a failed request from a game with no media.
+  const enriched = await igdb(
+    'fields screenshots.image_id,artworks.image_id; where id = (' + ids.join(',') + '); limit ' + ids.length + ';',
+    signal,
+  )
+  for (const row of enriched) {
+    const id = gameId(row.id)
+    if (!id) continue
+    const urls = (items: unknown) => rows(items).map((item) => imageUrl(item, '1080p')).filter(Boolean)
+    captures.set(id, [...urls(row.screenshots).slice(0, 3), ...urls(row.artworks).slice(0, 1)])
   }
   return captures
 }

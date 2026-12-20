@@ -32,6 +32,12 @@ async function checkControl(control: Locator) {
 test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área segura', async ({ context, page }) => {
   const { tables } = await socialFixture(context)
   tables.users![0]!.banner_url = 'https://images.igdb.com/profile.jpg'
+  await context.route('https://images.igdb.com/profile.jpg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#10d0b0"/></svg>',
+    }),
+  )
   await page.goto('/perfil')
   await expect(page.locator('meta[name=apple-mobile-web-app-status-bar-style]')).toHaveAttribute(
     'content',
@@ -44,7 +50,24 @@ test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área se
   expect((await edit.boundingBox())!.y).toBeLessThan(inset * 2)
   const banner = page.locator('header img[src$="/profile.jpg"]')
   await expect(banner).toBeVisible()
+  await banner.evaluate((img: HTMLImageElement) => img.decode())
+  expect((await page.locator('header[data-top-art]').boundingBox())!.y).toBe(0)
   expect((await banner.boundingBox())!.y).toBe(0)
+  // Measure painted pixels too. A fixed overlay can obscure a correctly positioned banner.
+  const strip = await page.screenshot({ scale: 'css', clip: { x: 90, y: 0, width: 10, height: inset } })
+  const pixels = await page.evaluate(async (png) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + png
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, 0, 0)
+    return [1, img.height - 2].map((y) => Array.from(ctx.getImageData(5, y, 1, 1).data))
+  }, strip.toString('base64'))
+  for (const [, green, blue] of pixels) {
+    expect(green).toBeGreaterThan(185)
+    expect(blue).toBeGreaterThan(150)
+  }
   await settings.click()
   const back = page.getByRole('link', { name: 'Volver al perfil' })
   await checkControl(back)

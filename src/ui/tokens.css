@@ -67,10 +67,13 @@
 @media (max-width: 799px) { main :focus-visible:not(header *) { scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom)) } }
 @media (max-height: 18rem) { main[data-product="false"] input:focus-visible { scroll-margin-block: .5rem } }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
-/* Keep controls in the safe area. Only artwork at the top of the screen
-   extends behind the status bar, never behind an update or offline notice. */
-#root { padding-top: var(--safe-top); --bleed-top: var(--safe-top) }
-#root > [role="status"] ~ * { --bleed-top: 0px }
+/* Start full-screen surfaces at the physical top. On those screens only the
+   controls take the inset. A system notice above the artwork takes it instead. */
+#root { padding-top: var(--safe-top); --bleed-top: 0px }
+#root:has([data-top-art], [data-home] > h1 + [data-hero]):not(:has(> [role="status"])) {
+  padding-top: 0;
+  --bleed-top: var(--safe-top);
+}
 a { color: var(--accent-ink); text-underline-offset: .22em }
 button, select, input, textarea { font: inherit; color: inherit; accent-color: var(--accent-ink) }
 button, select, summary { cursor: pointer }

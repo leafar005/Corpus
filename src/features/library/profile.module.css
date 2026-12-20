@@ -4,7 +4,8 @@
   display: grid;
   gap: clamp(2rem, 7vw, 7.8rem);
   padding: clamp(0.8rem, 2.4vw, 2rem);
-  min-height: clamp(16rem, 24vw, 25rem);
+  padding-top: calc(var(--bleed-top) + clamp(0.8rem, 2.4vw, 2rem));
+  min-height: calc(var(--bleed-top) + clamp(16rem, 24vw, 25rem));
   padding-bottom: clamp(2.6rem, 4vw, 4rem);
   align-content: space-between;
   color: white;
@@ -14,11 +15,10 @@
 .hero:after {
   position: absolute;
   inset: 0;
-  top: calc(-1 * var(--bleed-top));
   width: 100cqw;
   left: 50%;
   transform: translateX(-50%);
-  height: calc(100% + var(--bleed-top));
+  height: 100%;
   object-fit: cover;
   z-index: -2;
 }
@@ -31,7 +31,7 @@
   content: '';
   background:
     linear-gradient(to top, var(--bg), transparent clamp(3.2rem, 5vw, 5.5rem)),
-    linear-gradient(0deg, #090912ee 0%, #0c0c14b8 32%, #0c0c1440 73%, #0606144d);
+    linear-gradient(0deg, #090912ee 0%, #0c0c14b8 32%, #0c0c1440 68%, transparent 82%);
   z-index: -1;
 }
 .actions,

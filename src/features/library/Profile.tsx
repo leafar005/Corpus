@@ -249,7 +249,7 @@ export function Profile({ target }: { target?: string }) {
         const progress = levelProgress(xp)
         return (
           <article className={s.page} data-bleed>
-            <header className={p.hero}>
+            <header className={p.hero} data-top-art>
               {httpUrl(person.banner_url) && (
                 <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />
               )}

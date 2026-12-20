@@ -433,7 +433,7 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
   const original = game.parent || game.version
   const category = filterOptions.game_type.find(([id]) => id === game.category)?.[1]
   return (
-    <article data-bleed className={d.sheet}>
+    <article data-bleed data-top-art className={d.sheet}>
       <Backdrop game={game} />
       <aside className={d.side}>
         <Link to={panel('informacion')} aria-label={'Ficha de ' + game.title} className={d.cover}>
@@ -550,7 +550,7 @@ function LoadGame({ id }: { id: number }) {
   )
     return (
       <div className={s.stack}>
-        <div className={d.sheet} data-bleed data-skeleton="detail" role="status" aria-busy="true">
+        <div className={d.sheet} data-bleed data-top-art data-skeleton="detail" role="status" aria-busy="true">
           <span className="srOnly">Cargando ficha…</span>
           <div className={d.scenery} />
           <div className={d.side}>

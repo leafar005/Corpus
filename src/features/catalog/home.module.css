@@ -15,7 +15,6 @@
 }
 .home > h1 + .hero {
   --hero-inset: var(--bleed-top);
-  margin-top: calc(-1 * var(--hero-inset));
   padding-top: var(--hero-inset);
 }
 .section {
@@ -490,7 +489,6 @@
 }
 .guest {
   container: workspace / inline-size;
-  margin-top: calc(-1 * var(--bleed-top));
   height: 100vh;
   height: 100dvh;
   --bg: #1c1c20;

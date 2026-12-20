@@ -4,6 +4,20 @@ export function backendFetch(base: string, android = Capacitor.getPlatform() ===
   nativeRequest = CapacitorHttp.request.bind(CapacitorHttp), web = globalThis.fetch.bind(globalThis)): typeof fetch {
   const functions = new URL(base.replace(/\/$/, '') + '/functions/v1/')
   return async (input, init) => {
+    // Only the temporary iPhone preview has a same-origin catalog endpoint.
+    // Auth, account data, other functions and release builds stay direct.
+    if (import.meta.env.MODE === 'iphone' && !android && location.hostname.endsWith('.trycloudflare.com')) {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url === functions.href + 'igdb-proxy') {
+        const request = new Request(input, init)
+        if (request.method === 'POST') {
+          return web(functions.pathname + 'igdb-proxy', {
+            method: 'POST', headers: request.headers, body: await request.text(), signal: request.signal,
+            credentials: 'omit', redirect: 'error',
+          })
+        }
+      }
+    }
     if (!android) return web(input, init)
     const request = new Request(input, init)
     const url = new URL(request.url)

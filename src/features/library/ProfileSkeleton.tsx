@@ -55,7 +55,7 @@ export function ProfileSkeleton({
   return (
     <div className={s.page} data-bleed data-skeleton="profile" role="status" aria-busy="true">
       <span className="srOnly">Cargando perfil…</span>
-      <div className={p.hero} aria-hidden>
+      <div className={p.hero} data-top-art aria-hidden>
         <div className={p.actions}>
           {mine && (
             <>

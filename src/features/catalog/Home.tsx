@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { CatalogError, catalogKey } from './api'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
 import { Carousel } from '../../ui/Carousel'
@@ -25,10 +27,16 @@ import s from './home.module.css'
 function Hero({ owner }: { owner: string }) {
   const query = useRead('playing', [owner], (signal) => playing(owner, signal))
   const ids = query.data?.list.map((g) => g.id).filter((id) => id > 0) ?? []
-  const scenes = useRead('playing-scenes', [ids], (signal) => playingScenes(ids, signal), ids.length > 0)
+  const scenes = useQuery({
+    queryKey: catalogKey('playing-scenes', ids),
+    queryFn: ({ signal }) => playingScenes(ids, signal),
+    enabled: ids.length > 0,
+    retry: (count, error) =>
+      count === 0 && error instanceof CatalogError && (error.status === 0 || error.status >= 500),
+  })
   if (query.isPending)
     return (
-      <section className={s.hero} data-skeleton="hero" role="status" aria-busy="true">
+      <section className={s.hero} data-hero data-skeleton="hero" role="status" aria-busy="true">
         <span className="srOnly">Cargando tus juegos…</span>
         <div className={s.progress} aria-hidden />
         <div className={s.inner} aria-hidden>

@@ -57,7 +57,7 @@ test('se puede entrar en la ficha desde Inicio mientras IGDB todavía prepara el
     release = resolve
   })
   await context.route('**/functions/v1/igdb-proxy', async (route) => {
-    if (route.request().postData()?.includes('fields name,screenshots.image_id;')) await pause
+    if (route.request().postData()?.includes('fields screenshots.image_id,artworks.image_id;')) await pause
     return route.fallback()
   })
   await page.goto('/inicio')
@@ -69,6 +69,27 @@ test('se puede entrar en la ficha desde Inicio mientras IGDB todavía prepara el
   } finally {
     release()
   }
+})
+
+test('el hero con sesión reintenta un fallo temporal y muestra la siguiente captura si falla la primera', async ({
+  context,
+  page,
+}) => {
+  await catalogFixture(context, true)
+  let attempts = 0
+  await context.route('**/functions/v1/igdb-proxy', (route) => {
+    if (!route.request().postData()?.includes('fields screenshots.image_id,artworks.image_id;')) return route.fallback()
+    if (++attempts === 1) return route.fulfill({ status: 503, json: { error: 'Temporal' } })
+    return route.fulfill({ json: [{ id: 41, screenshots: [{ image_id: 'broken' }, { image_id: 'second' }] }] })
+  })
+  await context.route('**/t_1080p/broken.jpg', (route) => route.fulfill({ status: 404 }))
+  await page.goto('/inicio')
+  const hero = page.getByRole('region', { name: 'Destacados' })
+  await expect(hero.getByRole('link', { name: 'Ver ficha' })).toBeVisible()
+  const image = hero.locator(':scope > img[data-ready=true]')
+  await expect(image).toHaveAttribute('src', /second\.jpg$/)
+  await expect(image).toHaveCSS('opacity', '1')
+  expect(attempts).toBe(2)
 })
 
 test('el perfil muestra historias propias y ajenas y distingue una historia de un enlace al perfil', async ({

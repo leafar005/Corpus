@@ -45,10 +45,12 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
   const game = library?.list[position]
   const sceneAt = (i: number) => {
     const item = library?.list[i]
-    return item ? scenes?.get(item.id) : i === 0 && narrow ? firstPortrait : slides[i]
+    if (item) return scenes?.get(item.id)
+    const slide = i === 0 && narrow ? firstPortrait : slides[i]
+    return slide ? [slide] : undefined
   }
   const image = sceneAt(position)
-  const next = count > 1 ? sceneAt((position + 1) % count) : undefined
+  const next = count > 1 ? sceneAt((position + 1) % count)?.[0] : undefined
   const stopped = paused || hidden || focused
   useEffect(() => {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
@@ -80,12 +82,13 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
   return (
     <section
       className={s.hero}
+      data-hero
       aria-label="Destacados"
       data-paused={stopped}
       onFocus={(e) => setFocused(e.target.tagName === 'A')}
       onBlur={() => setFocused(false)}
     >
-      <Scene image={image} />
+      <Scene images={image} />
       {!library && <span className={s.logo + ' wordmark'} role="img" aria-label="Corpus" />}
       {library && count > 1 && (
         <>
@@ -196,10 +199,10 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
 }
 
 // The last decoded image stays underneath while the new scene fades in.
-function Scene({ image }: { image?: string }) {
+function Scene({ images }: { images?: string[] }) {
   const [shown, setShown] = useState<string>()
-  const [failed, setFailed] = useState<string>()
-  const source = image && failed !== image ? image : undefined
+  const [failed, setFailed] = useState(() => new Set<string>())
+  const source = images?.find((url) => !failed.has(url))
   return (
     <>
       {source && shown && shown !== source && (
@@ -213,7 +216,7 @@ function Scene({ image }: { image?: string }) {
           fetchPriority="high"
           className={s.scene}
           onError={(e) => {
-            setFailed(source)
+            setFailed((previous) => new Set(previous).add(source))
             e.currentTarget.hidden = true
           }}
           onLoad={(e) => {
@@ -232,7 +235,7 @@ function Scene({ image }: { image?: string }) {
 export function GuestHome() {
   useEffect(() => { document.title = 'Inicio · Corpus' }, [])
   return (
-    <main id="contenido" className={s.guest}>
+    <main id="contenido" className={s.guest} data-top-art>
       <Showcase />
     </main>
   )
