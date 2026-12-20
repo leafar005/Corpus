@@ -1,6 +1,6 @@
 import { PullRefresh } from '../features/social/PullRefresh'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation, useMatches } from 'react-router'
 import {
   IconArrowLeft,
   IconUsers,
@@ -65,6 +65,7 @@ export function TabLayout() {
   }
   const floating = account.preferences.record?.values.floating_mobile_nav ?? true
   const { pathname, search, hash } = useLocation()
+  const route = useMatches().at(-1)?.handle as { layout?: 'home' | 'banner' } | undefined
   const settings = inSettings(pathname)
   const rootSettings = /^\/ajustes\/?$/.test(pathname) && !new URLSearchParams(search).has('seccion')
   const active = tabForPath(pathname)
@@ -159,7 +160,7 @@ export function TabLayout() {
       )}
       <main id="contenido" tabIndex={-1} className={styles.stage}>
         {refresh && <PullRefresh key={refresh} section={refresh} />}
-        <div className={styles.tabContent} data-settings={settings}>
+        <div className={styles.tabContent} data-settings={settings} data-layout={route?.layout}>
           {settings && (
             <Link className={styles.back} to={rootSettings ? '/perfil' : '/ajustes'}>
               <IconArrowLeft size={20} aria-hidden />

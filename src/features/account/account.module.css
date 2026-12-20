@@ -25,7 +25,8 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.main[data-product="true"] > .notice[role="status"] { margin: 0; border-radius: 0 }
+.main[data-product="true"] > .notice[role="status"] { margin: 0; border-radius: 0; padding-top: calc(.75rem + var(--page-top)) }
+.main[data-product="true"] > .notice ~ * { --page-top: 0px }
 .preferences, .links {
   background: var(--surface);
   border-radius: var(--medium);

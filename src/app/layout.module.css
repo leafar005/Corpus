@@ -1,4 +1,4 @@
-.header { background: var(--surface); border-bottom: 1px solid var(--edge) }
+.header { padding-top: var(--page-top); background: var(--surface); border-bottom: 1px solid var(--edge) }
 .headerInner, .layout { max-width: 1180px; margin-inline: auto; padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right)) }
 .headerInner, .brand, .themeControl { display: flex; align-items: center }
 .headerInner { justify-content: space-between; min-height: 72px; gap: .75rem; flex-wrap: wrap; padding-block: .45rem }
@@ -27,12 +27,16 @@
 .tabContent {
   max-width: var(--page);
   margin-inline: auto;
-  padding: clamp(1.25rem,3vw,2rem) var(--right) max(3rem,env(safe-area-inset-bottom)) var(--left);
+  padding: calc(var(--page-top) + clamp(1.25rem,3vw,2rem)) var(--right) max(3rem,env(safe-area-inset-bottom)) var(--left);
 }
-.tabContent:has(> [data-home]) { max-width: none; padding-inline: 0; padding-top: 0 }
-.tabContent:has([data-bleed]) { max-width:none; padding:0 0 max(3rem,env(safe-area-inset-bottom)); container-type:inline-size }
-.tabContent:has([data-bleed]) > * { max-width:var(--page); margin-inline:auto; padding-inline:var(--left) var(--right) }
-@media(max-width:799px){.tabContent:has([data-bleed]){padding-bottom:calc(6.5rem + env(safe-area-inset-bottom))}}
+.tabContent[data-layout] { max-width: none; padding-inline: 0; padding-top: 0 }
+.tabContent[data-layout="banner"] { container-type: inline-size }
+.tabContent[data-layout="banner"] > * { max-width:var(--page); margin-inline:auto; padding-inline:var(--left) var(--right) }
+/* Unavailable profiles and games can render a message in place of the banner. */
+.tabContent[data-layout="banner"] > :not([data-bleed], :has(> [data-bleed]:first-child)) {
+  padding-top: calc(1.25rem + var(--page-top));
+}
+.tabContent[data-layout="banner"] [data-bleed]:not(:first-child) { --page-top: 0px }
 .tabNav { display: flex; align-items: stretch; gap: .2rem }
 .tabNav a {
   display: flex;
@@ -90,7 +94,7 @@
 }
 .tabIcon { display: inline-flex; position: relative }
 .badge { position: absolute; top: -.5rem; left: 70%; font-size: .68rem; min-width: 1rem; text-align:center; border-radius:1rem; padding-inline:.2rem; background:#c52647; color:white; box-shadow:0 0 0 2px var(--surface) }
-.tabContent[data-settings="true"] { max-width: 48rem; padding-top: 1rem }
+.tabContent[data-settings="true"] { max-width: 48rem; padding-top: calc(1rem + var(--page-top)) }
 .back {
   display: inline-flex; gap: .55rem; align-items: center; padding: .6rem 1rem .6rem .8rem;
   min-height: 44px; margin-bottom: 1rem; border-radius: 99px; font-size: .94rem;

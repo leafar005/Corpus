@@ -52,8 +52,9 @@ test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área se
   await expect(banner).toBeVisible()
   await banner.evaluate((img: HTMLImageElement) => img.decode())
   expect((await page.locator('header[data-top-art]').boundingBox())!.y).toBe(0)
-  expect((await banner.boundingBox())!.y).toBe(0)
-  // Measure painted pixels too. A fixed overlay can obscure a correctly positioned banner.
+  expect((await banner.boundingBox())!.y).toBe(-inset)
+  // Simulate an extra strip exposed above the page and check actual pixels.
+  await page.evaluate((top) => { document.body.style.paddingTop = top + 'px' }, inset)
   const strip = await page.screenshot({ scale: 'css', clip: { x: 90, y: 0, width: 10, height: inset } })
   const pixels = await page.evaluate(async (png) => {
     const img = new Image()
@@ -68,13 +69,17 @@ test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área se
     expect(green).toBeGreaterThan(185)
     expect(blue).toBeGreaterThan(150)
   }
+  await page.evaluate(() => { document.body.style.removeProperty('padding-top') })
   await settings.click()
   const back = page.getByRole('link', { name: 'Volver al perfil' })
   await checkControl(back)
   expect((await back.boundingBox())!.y).toBeLessThan(inset * 2)
   await back.click()
+  await checkControl(edit)
+  expect((await banner.boundingBox())!.y).toBe(-inset)
   await edit.click()
   await expect(page.getByRole('heading', { name: 'Editar perfil' })).toBeVisible()
+  await checkControl(page.getByRole('button', { name: 'Volver al perfil' }))
 })
 
 test('Actividad y el visor de historias mantienen sus controles bajo la barra', async ({ context, page }) => {
@@ -83,6 +88,7 @@ test('Actividad y el visor de historias mantienen sus controles bajo la barra', 
   const community = page.getByRole('navigation', { name: 'Comunidad' })
   await checkControl(community.getByRole('link', { name: /Amigos/ }))
   await checkControl(community.getByRole('link', { name: /Notificaciones/ }))
+  expect((await page.locator('#contenido').boundingBox())!.y).toBe(0)
   await page.getByRole('button', { name: /Historia de Luis/ }).click()
   const dialog = page.getByRole('dialog')
   const close = dialog.getByRole('button', { name: 'Cerrar' })
@@ -119,5 +125,70 @@ test('la imagen de Inicio y el fondo de la ficha llegan al borde superior', asyn
   const detail = page.locator('article[data-bleed]')
   await expect(detail).toBeVisible()
   expect((await detail.locator('> div').first().boundingBox())!.y).toBe(0)
+  const image = detail.locator('> div:first-child img[data-ready]')
+  await expect(image).toBeVisible()
+  expect((await image.boundingBox())!.y).toBe(-inset)
   await checkControl(detail.getByRole('link', { name: /^Ficha de / }))
+})
+
+test('Inicio conserva la captura hasta arriba al refrescar y al volver desde otra pestaña', async ({
+  context,
+  page,
+}) => {
+  const { state } = await catalogFixture(context, true)
+  await page.goto('/inicio')
+  const main = page.locator('#contenido')
+  const scene = main.locator('[data-hero] img[data-ready]')
+  const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  const checkScene = async () => {
+    await expect(scene).toBeVisible()
+    await expect(main.locator('[data-refresh]')).toHaveCSS('display', 'none')
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect((await main.locator('[data-hero]').boundingBox())!.y).toBe(0)
+    expect((await scene.boundingBox())!.y).toBe(-inset)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+    await checkControl(main.getByRole('link', { name: 'Ver ficha' }))
+  }
+  await checkScene()
+  const calls = () => state.calls.filter((call) => call.params.get('status') === 'eq.playing').length
+  const before = calls()
+  await main.evaluate((element) => {
+    for (const [type, y] of [['touchstart', 100], ['touchmove', 245], ['touchend', 245]] as const) {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'touches', { value: [{ clientY: y, clientX: 35 }] })
+      element.dispatchEvent(event)
+    }
+  })
+  await expect.poll(calls).toBeGreaterThan(before)
+  await checkScene()
+  await tabs.getByRole('link', { name: 'Explorar' }).click()
+  await expect(main.locator('[data-hero]')).toHaveCount(0)
+  expect((await main.boundingBox())!.y).toBe(0)
+  await tabs.getByRole('link', { name: 'Inicio' }).click()
+  await checkScene()
+  await page.evaluate(() => window.scrollTo(0, 100))
+  await expect.poll(async () => (await scene.boundingBox())!.y).toBe(-100 - inset)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await checkScene()
+})
+
+test('un aviso de conexión ocupa el área segura una vez y la libera al volver a Inicio', async ({
+  page, context,
+}) => {
+  await catalogFixture(context, true)
+  await page.goto('/inicio')
+  const hero = page.getByRole('region', { name: 'Destacados' })
+  await expect(hero).toBeVisible()
+  await context.setOffline(true)
+  const notice = page.getByRole('status').filter({ hasText: 'Sin conexión' })
+  await expect(notice).toBeVisible()
+  const bounds = (await notice.boundingBox())!
+  expect(bounds.y).toBe(0)
+  expect(bounds.height).toBeGreaterThan(inset)
+  expect((await hero.boundingBox())!.y).toBe(bounds.height)
+  await expect(hero).toHaveCSS('padding-top', '0px')
+  await context.setOffline(false)
+  await expect(notice).toHaveCount(0)
+  expect((await hero.boundingBox())!.y).toBe(0)
+  await expect(hero).toHaveCSS('padding-top', inset + 'px')
 })

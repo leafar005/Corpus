@@ -8,9 +8,9 @@
 }
 
 .startup {
-  min-height: calc(100vh - var(--safe-top));
-  min-height: calc(100dvh - var(--safe-top));
-  padding: 1.5rem var(--right) max(1.5rem, env(safe-area-inset-bottom)) var(--left);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: calc(1.5rem + var(--page-top)) var(--right) max(1.5rem, env(safe-area-inset-bottom)) var(--left);
   display: flex;
   flex-direction: column;
   align-items: center;

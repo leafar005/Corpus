@@ -11,10 +11,10 @@
   padding-inline: var(--left) var(--right);
 }
 .home > h1 + :not(.hero) {
-  margin-top: 1.75rem;
+  margin-top: calc(1.75rem + var(--page-top));
 }
 .home > h1 + .hero {
-  --hero-inset: var(--bleed-top);
+  --hero-inset: var(--page-top);
   padding-top: var(--hero-inset);
 }
 .section {
@@ -73,6 +73,19 @@
 }
 .hero::after {
   z-index: -2;
+}
+/* Leave a little more of the photo above the document for iOS overscroll.
+   Clip the horizontal pan, but keep the part behind the status bar visible. */
+.home > h1 + .hero,
+.guest .hero {
+  overflow: clip visible;
+}
+.home > h1 + .hero .scene,
+.home > h1 + .hero::after,
+.guest .scene,
+.guest .hero::after {
+  top: calc(0px - var(--page-top));
+  height: calc(100% + var(--page-top));
 }
 .scene {
   z-index: -3;

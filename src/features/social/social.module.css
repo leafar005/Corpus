@@ -348,6 +348,7 @@
 html:has([data-refresh]) {
   overscroll-behavior-y: contain;
 }
+.pull:empty { display: none }
 .pull {
   position: fixed;
   inset: var(--safe-top) 0 auto;

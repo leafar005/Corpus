@@ -29,7 +29,6 @@
   --display: Syne, system-ui, sans-serif;
   --page: 82rem;
   --safe-top: env(safe-area-inset-top, 0px);
-  scroll-padding-top: var(--safe-top);
   --gutter: clamp(1rem, 4vw, 3.25rem);
   --left: max(var(--gutter),env(safe-area-inset-left));
   --right: max(var(--gutter),env(safe-area-inset-right));
@@ -67,13 +66,10 @@
 @media (max-width: 799px) { main :focus-visible:not(header *) { scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom)) } }
 @media (max-height: 18rem) { main[data-product="false"] input:focus-visible { scroll-margin-block: .5rem } }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
-/* Start full-screen surfaces at the physical top. On those screens only the
-   controls take the inset. A system notice above the artwork takes it instead. */
-#root { padding-top: var(--safe-top); --bleed-top: 0px }
-#root:has([data-top-art], [data-home] > h1 + [data-hero]):not(:has(> [role="status"])) {
-  padding-top: 0;
-  --bleed-top: var(--safe-top);
-}
+/* Keep the document flush with the viewport, including while routes change.
+   The first row of controls consumes the inset inside its own background. */
+#root { --page-top: var(--safe-top) }
+@media (max-width: 799px) { :focus-visible { scroll-margin-block-start: var(--safe-top) } }
 a { color: var(--accent-ink); text-underline-offset: .22em }
 button, select, input, textarea { font: inherit; color: inherit; accent-color: var(--accent-ink) }
 button, select, summary { cursor: pointer }

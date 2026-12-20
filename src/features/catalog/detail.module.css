@@ -7,7 +7,7 @@
   grid-template-columns: clamp(12.5rem, 22%, 18rem) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   gap: 1.55rem clamp(1.2rem, 3vw, 2.6rem);
-  padding: calc(var(--bleed-top) + clamp(7.5rem, 15vw, 13.4rem)) clamp(1rem, 2vw, 2rem) 0;
+  padding: calc(var(--page-top) + clamp(7.5rem, 15vw, 13.4rem)) clamp(1rem, 2vw, 2rem) 0;
 }
 .scenery,
 .scenery img,
@@ -19,13 +19,17 @@
   object-fit: cover;
 }
 .scenery {
-  height: calc(clamp(15rem, 25vw, 23rem) + var(--bleed-top));
-  overflow: hidden;
+  height: calc(clamp(15rem, 25vw, 23rem) + var(--page-top));
+  overflow: clip visible;
   width: 100cqw;
   left: 50%;
   transform: translateX(-50%);
   z-index: -1;
   background: linear-gradient(130deg, var(--seed), #28223d);
+}
+.scenery img {
+  top: calc(0px - var(--page-top));
+  height: calc(100% + var(--page-top));
 }
 .scenery:after {
   content: '';
@@ -193,10 +197,10 @@
     grid-template-columns: 31% minmax(0, 1fr);
     grid-template-rows: auto;
     gap: 1rem;
-    padding: calc(var(--bleed-top) + 5.2rem) 0 0;
+    padding: calc(var(--page-top) + 5.2rem) 0 0;
   }
   .scenery {
-    height: calc(11rem + var(--bleed-top));
+    height: calc(11rem + var(--page-top));
   }
   .side {
     display: contents;

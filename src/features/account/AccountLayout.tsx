@@ -90,21 +90,36 @@ function AccountScope({ user }: { user: User }) {
 
 function useAppearance(owner: string, values?: Settings) {
   const black = useLocalToggle(owner, 'pureBlack')
+  const theme = values?.theme_mode === 'dark' && black.visible ? 'black' : values?.theme_mode
+  useLayoutEffect(() => {
+    if (!theme) return
+    const root = document.documentElement
+    root.dataset.theme = theme
+    // Keep browser chrome in sync when the app overrides the device theme.
+    const colors = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
+      (meta) => ({ meta, original: meta.content }))
+    if (theme !== 'system') {
+      const background = getComputedStyle(root).getPropertyValue('--bg').trim()
+      for (const { meta } of colors) meta.content = background
+    }
+    return () => {
+      delete root.dataset.theme
+      for (const { meta, original } of colors) meta.content = original
+    }
+  }, [theme])
   useLayoutEffect(() => {
     if (!values) return
     const root = document.documentElement
-    root.dataset.theme = values.theme_mode === 'dark' && black.visible ? 'black' : values.theme_mode
     const seed = values.theme_color === null ? accents.violeta : '#' + (values.theme_color & 0xffffff).toString(16).padStart(6, '0')
     root.style.setProperty('--seed', seed)
     root.style.setProperty('--action', actionColor(seed))
     root.style.setProperty('--columns', String(values.mobile_grid_columns))
     return () => {
-      delete root.dataset.theme
       root.style.removeProperty('--seed')
       root.style.removeProperty('--action')
       root.style.removeProperty('--columns')
     }
-  }, [values, black.visible])
+  }, [values])
   return black
 }
 
