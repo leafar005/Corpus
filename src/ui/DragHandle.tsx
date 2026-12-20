@@ -45,7 +45,12 @@ export function DragHandle({
       }}
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-        if (e.clientY < 48 || e.clientY > window.innerHeight - 60)
+        const list = e.currentTarget.closest('dialog ol')
+        if (list) {
+          const bounds = list.getBoundingClientRect()
+          if (e.clientY < bounds.top + 32 || e.clientY > bounds.bottom - 32)
+            list.scrollBy(0, e.clientY < bounds.top + 32 ? -20 : 20)
+        } else if (e.clientY < 48 || e.clientY > window.innerHeight - 60)
           window.scrollBy(0, e.clientY < 48 ? -20 : 20)
         locate(e)
       }}

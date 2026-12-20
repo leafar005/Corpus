@@ -433,3 +433,46 @@
     min-height: 6.8rem;
   }
 }
+.trailer {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--medium);
+  color: white;
+  background: #232329;
+  text-decoration: none;
+}
+.trailer img, .trailer::before {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.trailer img[hidden] {
+  display: none;
+}
+.trailer::before {
+  content: '';
+  background: linear-gradient(transparent, #0003 55%, #000c);
+  z-index: -1;
+}
+.trailer svg {
+  background: #000a;
+  padding: 0.6rem;
+  border-radius: 50%;
+}
+.trailer:is(:hover, :focus-visible) svg {
+  background: var(--action);
+}
+.trailer span {
+  position: absolute;
+  bottom: 0.55rem;
+  left: 0.8rem;
+  font-size: 0.83rem;
+  font-weight: 600;
+}

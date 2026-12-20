@@ -1,7 +1,7 @@
 import { DragHandle } from '../../ui/DragHandle'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { useCoverMarks } from '../catalog/useCoverMarks'
-import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown } from '@tabler/icons-react'
+import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown, IconDots, IconEdit, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -16,6 +16,47 @@ import type { Group } from './collections'
 import { LibraryPicker } from './LibraryPicker'
 import s from './library.module.css'
 
+function OrderDialog({ owner, list, current, action, close }: {
+  owner: string
+  list: Group[]
+  current?: Group
+  action: ReturnType<typeof useLibraryAction>
+  close: () => void
+}) {
+  // The dialog always uses the complete order, even while the mosaic is filtered.
+  const rows = current
+    ? current.items.map((row) => ({ id: str(row.id), name: parseGame(row.games)?.title || 'Juego ' + row.game_id }))
+    : list
+  function move(index: number, target: number) {
+    if (!rows[target] || target === index) return
+    void action.run(() => current
+      ? reorderItems(owner, current, index, target - index)
+      : reorderGroups(owner, list, index, target - index))
+  }
+  return (
+    <Dialog title={current ? 'Reordenar juegos' : 'Reordenar colecciones'} onCancel={close}>
+      <ol className={s.orderList}>
+        {rows.map(({ id, name }, index) => (
+          <li key={id} data-order={index}>
+            <DragHandle label={name} index={index} disabled={action.busy} move={(target) => move(index, target)} />
+            <span>{index + 1}. {name}</span>
+            <Button variant="ghost" aria-label={'Subir ' + name} disabled={!index || action.busy}
+              onClick={() => move(index, index - 1)}>
+              <IconChevronUp aria-hidden size={18} />
+            </Button>
+            <Button variant="ghost" aria-label={'Bajar ' + name} disabled={index === rows.length - 1 || action.busy}
+              onClick={() => move(index, index + 1)}>
+              <IconChevronDown aria-hidden size={18} />
+            </Button>
+          </li>
+        ))}
+      </ol>
+      {action.issue && <p role="alert">{action.issue}</p>}
+      <Button onClick={close}>Cerrar</Button>
+    </Dialog>
+  )
+}
+
 export function Groups({ owner }: { owner: string }) {
   const mine = useAccount().user.id === owner
   const tab = useCatalogTab()
@@ -26,7 +67,9 @@ export function Groups({ owner }: { owner: string }) {
   const [form, setForm] = useState<Group | null>()
   const [newId, setNewId] = useState('')
   const [selection, setSelection] = useState<number[]>()
-  const [confirm, setConfirm] = useState('')
+  const [menu, setMenu] = useState<Group>()
+  const [ordering, setOrdering] = useState(false)
+  const [confirm, setConfirm] = useState<{ group: Group; item?: string }>()
   const [groupSearch, setGroupSearch] = useState('')
   const groupNeedle = groupSearch.trim().toLowerCase()
   const [search, setSearch] = useState({ group: '', text: '' })
@@ -45,7 +88,7 @@ export function Groups({ owner }: { owner: string }) {
     if (id) next.set('coleccion', id)
     else next.delete('coleccion')
     update(next)
-    setConfirm('')
+    setConfirm(undefined)
     setSelection(undefined)
     setSearch({ group: '', text: '' })
   }
@@ -78,6 +121,9 @@ export function Groups({ owner }: { owner: string }) {
                   <div className={s.find}>
                     <input type="search" aria-label="Buscar colecciones" placeholder="Buscar por nombre o descripción…"
                       value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} />
+                    {mine && list.length > 1 && (
+                      <Button variant="outline" onClick={() => setOrdering(true)}>Reordenar colecciones</Button>
+                    )}
                   </div>
                 )}
                 {!!list.length && !matches.length && <p>No hay colecciones que coincidan con la búsqueda.</p>}
@@ -103,6 +149,14 @@ export function Groups({ owner }: { owner: string }) {
                         <button type="button" onClick={() => select(g.id)}>
                           {g.name} <IconChevronRight size={19} aria-hidden />
                         </button>
+                        {mine && (
+                          <div className={s.groupOptions}>
+                            <Button variant="outline" aria-haspopup="dialog" aria-label={'Opciones de ' + g.name}
+                              disabled={action.busy} onClick={() => setMenu(g)}>
+                              <IconDots aria-hidden size={21} />
+                            </Button>
+                          </div>
+                        )}
                         <p>{g.description}</p>
                         <small>
                           {g.ranked ? 'Lista clasificada · ' : ''}
@@ -158,7 +212,7 @@ export function Groups({ owner }: { owner: string }) {
                 {mine && (
                   <>
                     <Button onClick={() => setForm(current)}>Editar colección</Button>
-                    <Button variant="outline" onClick={() => setConfirm(current.id)}>
+                    <Button variant="outline" onClick={() => setConfirm({ group: current })}>
                       Eliminar colección
                     </Button>
                   </>
@@ -222,6 +276,9 @@ export function Groups({ owner }: { owner: string }) {
               {!!current.items.length && <div className={s.find}>
                 <input type="search" aria-label="Buscar en la colección" placeholder="Buscar en la colección…"
                   value={text} onChange={(event) => setSearch({ group: current.id, text: event.target.value })} />
+                {mine && current.items.length > 1 && (
+                  <Button variant="outline" onClick={() => setOrdering(true)}>Reordenar juegos</Button>
+                )}
               </div>}
               {!visible.length && <p>{needle ? 'No hay juegos que coincidan con la búsqueda.' : 'Colección vacía.'}</p>}
               <ol className={s.collections}>
@@ -274,7 +331,7 @@ export function Groups({ owner }: { owner: string }) {
                             Bajar
                           </Button>
 
-                          <Button variant="outline" onClick={() => setConfirm(itemId)}>
+                          <Button variant="outline" onClick={() => setConfirm({ group: current, item: itemId })}>
                             Quitar juego
                           </Button>
                         </div>
@@ -287,6 +344,22 @@ export function Groups({ owner }: { owner: string }) {
           )
         }}
       </Read>
+      {mine && ordering && query.data && (
+        <OrderDialog owner={owner} current={current} list={query.data} action={action} close={() => setOrdering(false)} />
+      )}
+      {mine && menu && (
+        <Dialog title={menu.name} onCancel={() => setMenu(undefined)}>
+          <div className={s.group}>
+            <Button variant="outline" onClick={() => { setForm(menu); setMenu(undefined) }}>
+              <IconEdit size={18} aria-hidden /> Editar colección
+            </Button>
+            <Button variant="danger" onClick={() => { setConfirm({ group: menu }); setMenu(undefined) }}>
+              <IconTrash size={18} aria-hidden /> Eliminar colección
+            </Button>
+            <Button variant="outline" onClick={() => setMenu(undefined)}>Cancelar</Button>
+          </div>
+        </Dialog>
+      )}
       {form !== undefined && (
         <Dialog title={form ? 'Editar colección' : 'Crear colección'} onCancel={() => setForm(undefined)}>
           <form
@@ -344,44 +417,49 @@ export function Groups({ owner }: { owner: string }) {
           </form>
         </Dialog>
       )}
-      {confirm && current && (
+      {mine && confirm && (
         <Dialog
-          title={confirm === current.id ? 'Eliminar colección' : 'Quitar juego de la colección'}
-          onCancel={() => setConfirm('')}
+          title={confirm.item === undefined ? 'Eliminar colección' : 'Quitar juego de la colección'}
+          onCancel={() => setConfirm(undefined)}
         >
+          <p>{confirm.item === undefined
+            ? '¿Eliminar «' + confirm.group.name + '»? Los juegos se conservarán en tu biblioteca.'
+            : '¿Quitar este juego de «' + confirm.group.name + '»?'}</p>
+          {action.issue && <p role="alert">{action.issue}</p>}
           <Button
             variant="danger"
             disabled={action.busy}
             onClick={() =>
               void action.run(
                 async () => {
-                  if (confirm === current.id)
+                  const { group, item } = confirm
+                  if (item === undefined)
                     await db()
                       .from('game_groups')
                       .delete()
-                      .eq('id', current.id)
+                      .eq('id', group.id)
                       .eq('user_id', owner)
                       .throwOnError()
                   else
-                    await changeGroupItem(owner, current.id, () =>
+                    await changeGroupItem(owner, group.id, () =>
                       db()
                         .from('game_group_items')
                         .delete()
-                        .eq('id', confirm)
-                        .eq('group_id', current.id)
+                        .eq('id', item)
+                        .eq('group_id', group.id)
                         .throwOnError(),
                     )
                 },
                 () => {
-                  if (confirm === current.id) select()
-                  setConfirm('')
+                  if (confirm.item === undefined && current) select()
+                  setConfirm(undefined)
                 },
               )
             }
           >
             Confirmar eliminación
           </Button>
-          <Button variant="outline" onClick={() => setConfirm('')}>
+          <Button variant="outline" onClick={() => setConfirm(undefined)}>
             Cancelar
           </Button>
         </Dialog>

@@ -91,7 +91,7 @@ function Viewer({
         previous={index > 0 ? () => setIndex(index - 1) : undefined}
         next={index + 1 < after ? () => setIndex(index + 1) : after < slides.length ? nextPerson : undefined}
         previousPerson={first > 0 ? () => setIndex(first - 1) : undefined}
-        nextPerson={group.length === slides.length ? undefined : nextPerson}
+        nextPerson={nextPerson}
         close={close}
       />
     </Dialog>

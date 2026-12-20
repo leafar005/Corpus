@@ -6,6 +6,28 @@
 }
 .find input { flex: 1 1 16rem; min-width: 0 }
 .find select { flex: 0 1 auto; max-width: 100% }
+.orderList {
+  width: min(25rem, 76vw);
+  max-height: 55dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  padding: 0.35rem;
+  margin: 0 0 1rem;
+}
+.orderList li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  column-gap: 0.4rem;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--edge);
+}
+.orderList button {
+  padding: 0;
+  width: 44px;
+  outline-offset: -2px;
+}
 .page,
 .form,
 .group {
@@ -422,6 +444,19 @@
 .mosaics .card {
   position: relative;
   isolation: isolate;
+}
+.groupOptions {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 1;
+}
+.groupOptions button {
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 .mosaics .card > button:after {
   content: '';

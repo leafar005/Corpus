@@ -10,7 +10,7 @@ import { StoryAvatar } from '../social/Stories'
 import { About, ProfileRows } from './ProfileOverview'
 import p from './profile.module.css'
 import { IconDots, IconEdit, IconSettings, IconUsers, IconStarFilled } from '@tabler/icons-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
@@ -24,6 +24,7 @@ import { LibraryGrid } from './Library'
 import { ProfileEdit } from './ProfileEdit'
 import { ReviewSummary } from './ReviewSummary'
 import { Groups } from './Groups'
+import { hasGroups } from './collections'
 import { AwardList } from './Achievements'
 import { HallOfFame } from './HallOfFame'
 import { levelProgress, uuid } from './profileModel'
@@ -191,20 +192,24 @@ export function Profile({ target }: { target?: string }) {
   const owner = target ?? user.id
   const mine = owner === user.id
   const [params] = useSearchParams()
+  const valid = uuid.test(owner)
+  const presence = useRead('groups', [owner, 'presence'], (signal) => hasGroups(owner, signal), valid)
+  const requested = params.get('vista') ?? ''
+  const empty = presence.data === false && !presence.isFetching && !presence.isError
   const sections = {
     resumen: 'Resumen',
     juegos: 'Juegos',
     resenas: 'Reseñas',
     diario: 'Diario',
-    colecciones: 'Colecciones',
+    ...((presence.data || presence.isError || (requested === 'colecciones' && !empty)) && {
+      colecciones: 'Colecciones',
+    }),
     amigos: 'Amigos',
     logros: 'Logros',
   }
-  const requested = params.get('vista') ?? ''
   const view = Object.hasOwn(sections, requested) ? requested : 'resumen'
   const navigate = useNavigate()
   const base = tab + (target ? '/' + target : '')
-  const valid = uuid.test(owner)
   usePlayingSync(valid ? [owner] : [])
   const profile = useRead('profile', [owner], (signal) => readProfile(owner, mine, signal), valid)
   const lib = useRead(
@@ -228,6 +233,7 @@ export function Profile({ target }: { target?: string }) {
   const people = useRead('friend-list', [owner], (signal) => friends(owner, signal), valid)
   const status = statusOf(params.get('estado')) ?? ''
   if (!valid) return <h1>Perfil no disponible</h1>
+  if (requested === 'colecciones' && empty) return <Navigate replace to="?vista=resumen" />
   return (
     <Read
       query={profile}
@@ -298,6 +304,7 @@ export function Profile({ target }: { target?: string }) {
             <div className={p.layout}>
               {view === 'resumen' && (
                 <About
+                  key={owner}
                   history={history.data}
                   bio={str(person.bio)}
                   platforms={names(person.platforms)}
@@ -334,7 +341,7 @@ export function Profile({ target }: { target?: string }) {
                     {(list) => <Journal key={view} entries={list} diary={view === 'diario'} />}
                   </Read>
                 )}
-                {view === 'colecciones' && <Groups owner={owner} />}
+                {view === 'colecciones' && <Groups key={owner} owner={owner} />}
                 {view === 'amigos' && (
                   <section>
                     <h2>Amigos</h2>

@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { windowOffset } from '../../ui/windowOffset'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { Link } from 'react-router'
+import { useAccount } from '../account/AccountLayout'
 import { Art, useCatalogSettings, useCatalogTab } from './CatalogUI'
 import { useCoverMarks } from './useCoverMarks'
 import { CoverMarks, statusIcons } from './CoverMarks'
@@ -80,7 +81,9 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
   const personal = useCoverMarks(!badges)
   const tab = useCatalogTab()
   const mobile = useCatalogSettings().mobile_grid_columns
+  const titles = useAccount().titles.visible
   const root = useRef<HTMLDivElement>(null)
+  const rowHeight = useRef(0)
   const [geometry, setGeometry] = useState({ width: 0, top: 0 })
   useLayoutEffect(() => {
     const el = root.current
@@ -100,10 +103,14 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
   }, [])
   const columns = desktopColumns(geometry.width) ?? mobile
   const virtual = list.length >= 35
-  const windowRows = useWindowVirtualizer({
+  const ready = virtual && geometry.width > 0
+  const windowRows = useWindowVirtualizer<HTMLDivElement>({
     observeElementOffset: windowOffset,
+    // Reserve the scroll range on the first commit. The router restores the
+    // previous offset before the width measurement can cause another render.
     count: virtual ? Math.ceil(list.length / columns) : 0,
-    estimateSize: () => (geometry.width / columns) * 1.4 + 66,
+    directDomUpdates: true,
+    estimateSize: () => rowHeight.current || (geometry.width ? (geometry.width / columns) * (4 / 3) + 16 : 256),
     scrollMargin: geometry.top,
     // Keep two full rows on each side, even on a wide desktop grid.
     overscan: 2,
@@ -114,6 +121,18 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
     windowRows.shouldAdjustScrollPositionOnItemSizeChange = (row, _, instance) =>
       row.end <= (instance.scrollOffset ?? 0) && instance.scrollDirection !== 'backward'
   }, [windowRows])
+  useLayoutEffect(() => {
+    if (!ready) return
+    // Sample the rendered layout once per width or title preference. A fixed
+    // allowance for text overestimates hundreds of cover-only rows.
+    const mounted = [...windowRows.elementsCache.values()].filter((el) => el.isConnected)
+    const sizes = mounted.map((el) => el.offsetHeight).sort((a, b) => a - b)
+    const median = sizes[Math.floor(sizes.length / 2)]
+    if (!median || median === rowHeight.current) return
+    rowHeight.current = median
+    windowRows.measure()
+    mounted.forEach(windowRows.measureElement)
+  }, [ready, geometry.width, columns, titles, windowRows])
   const card = (game: Game) => (
     <GameCard
       key={game.id}
@@ -128,14 +147,13 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
   return (
     <div ref={root} style={{ '--grid-count': columns } as CSSProperties}>
       {virtual ? (
-        <div style={{ height: windowRows.getTotalSize(), position: 'relative' }}>
-          {windowRows.getVirtualItems().map((row) => (
+        <div ref={windowRows.containerRef} style={{ position: 'relative' }}>
+          {ready && windowRows.getVirtualItems().map((row) => (
             <div
               key={row.key}
               className={s.grid + ' ' + s.virtualRow}
               ref={windowRows.measureElement}
               data-index={row.index}
-              style={{ transform: 'translateY(' + (row.start - geometry.top) + 'px)' }}
             >
               {list.slice(row.index * columns, (row.index + 1) * columns).map(card)}
             </div>

@@ -13,6 +13,7 @@ import { Art, useCatalogTab } from '../catalog/CatalogUI'
 import { PlatformLogo } from '../catalog/FilterChoices'
 import { number, type Row } from '../catalog/model'
 import { libraryIndex } from './Library'
+import { ProfileGenres } from './ProfileGenres'
 import { completionByGame } from './reviewModel'
 import p from './profile.module.css'
 
@@ -27,12 +28,8 @@ export function About({
   platforms: string[]
   list: Row[]
 }) {
-  const genres = new Map<string, number>()
   const ratings = Array<number>(10).fill(0)
   const { data } = libraryIndex(list, false)
-  for (const { game } of data) {
-    for (const genre of game.genres) genres.set(genre, (genres.get(genre) ?? 0) + 1)
-  }
   const seen = new Set<number>()
   for (const row of history ?? list) {
     const id = Number(row.game_id)
@@ -41,9 +38,9 @@ export function About({
     if (rating != null) seen.add(id)
     if (rating && rating >= 1 && rating <= 10) ratings[Math.round(rating) - 1]!++
   }
-  const top = [...genres].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  const hasGenres = data.some(({ game }) => game.genres.length > 0)
   const peak = Math.max(...ratings)
-  if (!bio && !platforms.length && !peak && !top.length) return null
+  if (!bio && !platforms.length && !peak && !hasGenres) return null
   return (
     <aside className={p.aside}>
       {bio && (
@@ -79,17 +76,7 @@ export function About({
           </div>
         </section>
       )}
-      {!!top.length && (
-        <section>
-          <h2>Géneros favoritos</h2>
-          {top.map(([name, count]) => (
-            <div key={name}>
-              {name} <b>{count}</b>
-              <progress aria-label={name} value={count} max={top[0]![1]} />
-            </div>
-          ))}
-        </section>
-      )}
+      {hasGenres && <ProfileGenres data={data} />}
     </aside>
   )
 }

@@ -30,11 +30,21 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
     // WebKit can restore old control values after popstate, even on a newly
     // mounted fieldset. The URL, including removal of a category, wins.
     const form = input.current?.form
+    // A user can already be typing or changing filters before the next frame.
+    // A late reset must never discard that input.
     const frame = navigation === 'POP' && form
-      ? requestAnimationFrame(() => form.reset())
+      ? requestAnimationFrame(() => {
+          form.removeEventListener('input', cancelRestore)
+          form.reset()
+        })
       : undefined
-    return () => {
+    function cancelRestore() {
       if (frame !== undefined) cancelAnimationFrame(frame)
+    }
+    if (frame !== undefined) form?.addEventListener('input', cancelRestore, { once: true })
+    return () => {
+      cancelRestore()
+      form?.removeEventListener('input', cancelRestore)
       clearTimeout(timer.current)
     }
   }, [q, params, navigation])

@@ -30,7 +30,7 @@ import type { Game, Row } from './model'
 import { detailFields } from './queries'
 import s from './catalog.module.css'
 import d from './detail.module.css'
-import { IconStarFilled, IconArrowUpRight, IconCalendarEvent, IconUsers } from '@tabler/icons-react'
+import { IconStarFilled, IconArrowUpRight, IconCalendarEvent, IconUsers, IconPlayerPlayFilled } from '@tabler/icons-react'
 
 function Media({ game }: { game: Game }) {
   const [mode, setMode] = useState('Todo')
@@ -63,13 +63,17 @@ function Media({ game }: { game: Game }) {
       {!gallery.length && !game.videos.length && <p>No hay medios disponibles.</p>}
       <div className={s.gallery}>
         <Gallery urls={gallery} title={game.title} />
+        {(mode === 'Todo' || mode === 'Tráilers') &&
+          game.videos.map((id, i) => (
+            <a key={id} className={d.trailer} href={'https://www.youtube.com/watch?v=' + id}
+              target="_blank" rel="noreferrer" aria-label={'Ver vídeo ' + (i + 1) + ' en YouTube'}>
+              <img src={'https://img.youtube.com/vi/' + id + '/hqdefault.jpg'} alt=""
+                loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true }} />
+              <IconPlayerPlayFilled aria-hidden size={42} />
+              <span>Tráiler {i + 1} · YouTube</span>
+            </a>
+          ))}
       </div>
-      {(mode === 'Todo' || mode === 'Tráilers') &&
-        game.videos.map((id, i) => (
-          <a key={id} href={'https://www.youtube.com/watch?v=' + id} target="_blank" rel="noreferrer">
-            Ver vídeo {i + 1} en YouTube
-          </a>
-        ))}
     </section>
   )
 }

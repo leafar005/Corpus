@@ -55,7 +55,7 @@ type Props = {
   previous?: () => void
   next?: () => void
   previousPerson?: () => void
-  nextPerson?: () => void
+  nextPerson: () => void
   close: () => void
 }
 export function StorySlide({
@@ -140,10 +140,8 @@ export function StorySlide({
           // Touch swipes do not always generate a click, even with pointer capture.
           press.current.swiped = true
           if (Math.abs(dy) >= Math.abs(dx)) return
-          // A single profile has no adjacent friends. Swipe through its own slides.
-          if (dx < 0) (nextPerson ?? advance)()
+          if (dx < 0) nextPerson()
           else if (previousPerson) previousPerson()
-          else if (!nextPerson && previous) previous()
           else setRestart((value) => value + 1)
         }}
         onPointerCancel={() => setHeld(false)}

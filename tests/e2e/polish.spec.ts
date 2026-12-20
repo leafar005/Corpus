@@ -54,13 +54,7 @@ test('la historia se puede pausar, valorar y comentar sin salir del visor', asyn
   await page.getByRole('button', { name: /Historia de Luis/ }).click()
   const viewer = page.getByRole('dialog')
   await viewer.getByRole('button', { name: 'Pausar' }).click()
-  const side = await viewer.getByRole('button', { name: 'Siguiente' }).boundingBox()
-  const x = side!.x + side!.width / 2
-  const y = side!.y + side!.height / 2
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await page.mouse.move(x - 100, y, { steps: 5 })
-  await page.mouse.up()
+  await viewer.getByRole('button', { name: 'Siguiente' }).click()
   await expect(viewer.getByText('Partida en equipo')).toBeVisible()
   await expect(viewer.locator('[data-phase=active]')).toHaveCSS('animation-play-state', 'paused')
   const like = viewer.getByRole('button', { name: 'Me gusta' })

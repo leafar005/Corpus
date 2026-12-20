@@ -1,6 +1,6 @@
 # Migración del cliente de Corpus
 
-**17 de diciembre de 2026 · [Auditoría de paridad y rendimiento](PARITY_AUDIT.md) e [índice de controles Flutter](PARITY_CONTROLS.md). Pendientes la validación física, las integraciones reales y la aceptación del corte.**
+**20 de diciembre de 2026 · [Auditoría de paridad y rendimiento](PARITY_AUDIT.md) e [índice de controles Flutter](PARITY_CONTROLS.md). Pendientes el objetivo de fluidez en WebKit, la validación física, las integraciones reales y la aceptación del corte.**
 
 La referencia funcional es Corpus `1.3.2+12` en `dc37f8b71031b3a86ec5c34aa15b8f6c21d1cec5`. La rama local `migration/web-ts-capacitor` nació en ese commit, verificado también como punta remota de `main`. El commit posterior `76196cd` recoge tres borrados de documentación que ya estaban en el checkout al comenzar. Los informes originales se pueden consultar con `git show dc37f8b:AUDIT_REPORT.md`, `AUDIT_IMPLEMENTATION_PLAN.md` y `USE_CASES_ROADMAP.md` usando la misma revisión. El alcance corresponde al cliente activo en esa revisión y a la aclaración del propietario del 10 de diciembre.
 
@@ -633,3 +633,14 @@ La [matriz de paridad](PARITY_AUDIT.md) contrasta el cliente de esta rama con Fl
 - En la referencia de 1.201 juegos se pasó de 66 a 54 tarjetas montadas en Chromium y de 33 a 27 en WebKit. Explorar empieza con cero casillas ocultas frente a 103. Las medianas de intervalo p95 finales fueron 16,7 ms y 46 ms respectivamente. Falta alcanzar el objetivo de WebKit, verificar dispositivos, actualización firmada y servicios externos. La matriz recoge las diferencias de géneros, tráileres y perfiles vacíos.
 
 El original Flutter, las cuentas, el backend y los recursos compartidos siguen intactos. Las pruebas usaron datos simulados y no hubo despliegue.
+
+## 20 de diciembre de 2026 · Revisión de diferencias de la auditoría
+
+- En Perfil, `ProfileGenres` conserva el recuento por género y permite filtrar por año local o consultar los juegos ordenados por horas. En perfiles propios y ajenos, Colecciones aparece cuando hay listas. La primera se sigue creando desde Mis juegos.
+- En las tarjetas de colecciones, el propietario puede editar o eliminar con confirmación. El cuadro de ordenación de colecciones y juegos enseña la lista completa y conserva la búsqueda al cerrar. Se comprobaron los puestos reales, el teclado y la separación de cuentas.
+- En Medios, los tráileres tienen miniatura, icono y enlace externo disponible aun si la imagen falla. En Historias, los toques avanzan por las publicaciones y el gesto horizontal salta de persona. Avanzar desde el último perfil cierra el visor.
+- `GameGrid` mide las filas iniciales, actualiza sus posiciones directamente y reserva la altura para volver a la posición anterior. En Explorar, la restauración del formulario al recorrer el historial se cancela si el usuario ya ha empezado a escribir.
+- La compilación de producción y `verify:build` pasaron con 112.262 bytes gzip de entrada y siete recursos de precarga. También pasaron TypeScript, ESLint y las 68 pruebas unitarias. La [matriz de paridad](PARITY_AUDIT.md) detalla las comprobaciones en navegador y la comparación de rendimiento.
+- En la ejecución final de Chromium y WebKit móvil pasaron 232 casos y se omitieron dos simulaciones de avisos exclusivas de Chromium. Las 12 pruebas de rendimiento pasaron. Con 1.201 juegos, el intervalo p95 de WebKit bajó de 47 a 32 ms en el recorrido original y quedó en 46 ms con carátulas simuladas. El objetivo sigue siendo 20 ms.
+
+Esta revisión usó datos locales. Quedan pendientes los dispositivos físicos, la actualización sobre Flutter con firma de distribución, la entrega de avisos y los servicios externos. La revisión no modificó Flutter, el backend ni las cuentas reales.

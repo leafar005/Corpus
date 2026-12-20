@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
 import { expect, test } from './browser'
 import { earlier, historical, now, socialFixture, third } from '../fixtures/social'
 import { first } from '../fixtures/supabase'
@@ -24,6 +25,34 @@ test('una publicación grande muestra ocho juegos en portada y todos en detalle'
   await expect(page.getByRole('link', { name: /^En lote / })).toHaveCount(10)
 })
 
+async function swipe(page: Page, back: boolean) {
+  const side = page.getByRole('dialog').getByRole('button', { name: back ? 'Anterior' : 'Siguiente' })
+  const bounds = (await side.boundingBox())!
+  const x = bounds.x + bounds.width / 2
+  const y = bounds.y + bounds.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + (back ? 100 : -100), y, { steps: 4 })
+  await page.mouse.up()
+}
+
+test('deslizar con un solo amigo reinicia hacia la derecha y cierra hacia la izquierda', async ({ context, page }) => {
+  await socialFixture(context)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/actividad')
+  await page.getByRole('button', { name: 'Historia de Luis sin ver' }).click()
+  const viewer = page.getByRole('dialog')
+  await viewer.getByRole('button', { name: 'Siguiente' }).click()
+  const last = viewer.getByRole('img', { name: 'Historia 2 de 2' })
+  await expect(last).toBeVisible()
+  await swipe(page, true)
+  await expect(last).toBeVisible()
+  await viewer.getByRole('button', { name: 'Anterior' }).click()
+  await expect(viewer.getByRole('img', { name: 'Historia 1 de 2' })).toBeVisible()
+  await swipe(page, false)
+  await expect(viewer).toBeHidden()
+})
+
 test('deslizar cambia de amigo y entra por su primera historia pendiente', async ({ context, page }) => {
   const { tables } = await socialFixture(context)
   tables.v_friend_pairs!.push({ user_id: first, friend_id: third })
@@ -41,22 +70,12 @@ test('deslizar cambia de amigo y entra por su primera historia pendiente', async
   const viewer = page.getByRole('dialog')
   const progress = viewer.getByRole('img', { name: 'Historia 2 de 2' })
   const author = (name: string) => viewer.getByRole('link', { name: new RegExp(name) })
-  async function swipe(back: boolean) {
-    const side = viewer.getByRole('button', { name: back ? 'Anterior' : 'Siguiente' })
-    const bounds = (await side.boundingBox())!
-    const x = bounds.x + bounds.width / 2
-    const y = bounds.y + bounds.height / 2
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.move(x + (back ? 100 : -100), y, { steps: 4 })
-    await page.mouse.up()
-  }
   await expect(author('Luis')).toBeVisible()
   await expect(viewer.getByRole('img', { name: 'Historia 1 de 2' })).toBeVisible()
-  await swipe(false)
+  await swipe(page, false)
   await expect(author('Mar')).toBeVisible()
   await expect(progress).toBeVisible()
-  await swipe(true)
+  await swipe(page, true)
   await expect(author('Luis')).toBeVisible()
   await expect(progress).toBeVisible()
   await expect(viewer.getByText('Partida en equipo')).toBeVisible()

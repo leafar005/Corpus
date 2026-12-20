@@ -1,6 +1,6 @@
 # Corpus · Auditoría de paridad del cliente
 
-17 de diciembre de 2026 · Flutter 1.3.2+12 en `dc37f8b` · Punto de partida de la web en `bbbab37`.
+17 de diciembre de 2026 · Flutter 1.3.2+12 en `dc37f8b` · Punto de partida de la web en `bbbab37`. Revisión de diferencias el 20 de diciembre sobre `fbd05f9`.
 
 **Conclusión.** Los recorridos principales de cuenta, catálogo, biblioteca, perfil, actividad e importación tienen implementación web. El repaso por acción ha encontrado diferencias dentro de pantallas que ya existían, como el alcance de un gesto, la restauración de un filtro y la paginación durante una escritura. Las correcciones de esta revisión se identifican en la matriz. Quedan diferencias visibles y validaciones externas. No se puede certificar equivalencia total en dispositivos físicos con estas pruebas.
 
@@ -19,11 +19,18 @@
 | Alta | Falta comprobar la interacción y el rendimiento en iPhone instalado y Android físico. Los eventos sintéticos y WebKit de escritorio tienen límites. | Instalar la PWA, alternar entre apps, teclado, gesto Atrás, modo sin red, subida desde fotos y desplazamiento de una biblioteca grande. En Android comprobar también la actualización sobre Flutter con firma de distribución. |
 | Alta | La entrega externa de avisos y la asociación de enlaces dependen de la configuración publicada. Steam en vivo, permisos y recuperación de cuenta también dependen de terceros. | Probar permiso denegado y aceptado, cambio de cuenta, aviso en segundo plano, enlace a comentario, App Links verificados, importación real y cambio de juego en Steam. Las rutas locales y respuestas simuladas no acreditan esta entrega. |
 | Media | WebKit supera el objetivo de 20 ms en el percentil 95 del intervalo entre fotogramas de la rejilla. | Repetir el recorrido al final del documento en Safari instalado. Medir por separado desplazamiento, imágenes y entrada de filas nuevas. |
-| Media | El resumen de géneros activo muestra los cinco primeros por cantidad. Flutter permitía escoger año y consultar juegos del género por tiempo. | Comparar `widgets/genre_radar_section.dart:144,233` con `library/ProfileOverview.tsx`. Se conserva la métrica web por decisión del propietario. El filtro por año y el desglose interactivo no están en esa vista. `library/Stats.tsx` no forma parte de este recorrido. |
-| Baja | En Medios, los tráileres web se abren mediante enlaces numerados. Flutter usaba miniaturas con reproducción. | Comparar `screens/library/game_details/game_media_tab.dart:92` con `catalog/Detail.tsx`, función `Media`. Comprobar un juego con varios vídeos. La selección visual del tráiler es menos informativa. |
-| Baja | En un perfil sin listas la web deja visible Colecciones con estado vacío. Flutter ocultaba la pestaña. También cambia la posición de las opciones de editar y eliminar. | Comparar `screens/profile/profile_screen.dart:65,905` con `library/Profile.tsx` y `library/Groups.tsx`. Web ofrece las acciones dentro de la colección. Flutter incluía un menú en la tarjeta de la lista. |
-| Baja | Con un solo perfil en el visor se conserva el deslizamiento entre sus historias. El gesto de Flutter para saltar al siguiente grupo cerraba el visor al agotar los perfiles. | `screens/activity/activity_story_controller.dart:192`, `social/Stories.tsx`, pruebas `polish` y `social-navigation`. Con varios amigos sí se salta de persona. |
-| Baja | Al buscar en colecciones se mantiene el puesto real y se oculta o inhabilita la reordenación mientras haya elementos filtrados. | Quitar el texto de búsqueda para volver a ver el orden completo antes de mover juegos o colecciones. |
+
+## Diferencias revisadas el 20 de diciembre
+
+| Recorrido | Comportamiento recuperado y criterio de la web | Evidencia |
+|---|---|---|
+| Perfil y géneros | Se conservan las cinco barras por número de juegos distintos de la biblioteca, incluidos los estados pendientes e Indie. El año local procede de la última partida o, en su defecto, de la actualización. Los registros sin fecha se ven en Todos los años. Cada barra abre el desglose por horas y título con portada, horas registradas y enlace a la ficha. Las tarjetas se muestran de doce en doce. | `widgets/genre_radar_section.dart`, `repositories/profile_repository.dart`, `library/ProfileGenres.tsx`, prueba `audit`. El filtro reutiliza la biblioteca cargada. Flutter clasificaba por horas de juegos terminados y excluía Indie. |
+| Medios | Miniatura 16:9, icono de reproducción y enlace externo en Todo y Tráilers. La etiqueta y el enlace se mantienen aunque falle la miniatura. | `screens/library/game_details/game_media_tab.dart`, `catalog/Detail.tsx`, prueba `catalog` con imagen local y error simulado. |
+| Colecciones del perfil | Se consulta como máximo un identificador para decidir si mostrar la pestaña. Al faltar colecciones, los enlaces directos vuelven a Resumen. Mis juegos sigue permitiendo crear la primera. El menú de la tarjeta permite editar o eliminar con confirmación solo al propietario. | `screens/profile/profile_screen.dart`, `screens/my_games/groups_tab.dart`, `library/Profile.tsx`, `library/Groups.tsx`, pruebas `audit` y `library`. |
+| Orden y búsqueda | El cuadro de ordenación muestra el listado completo y conserva la búsqueda al cerrar. Los resultados del mosaico siguen mostrando el puesto real. Se puede ordenar por arrastre, teclado o botones. | `screens/my_games/groups_tab.dart`, `group_detail_screen.dart`, `library/Groups.tsx`, `ui/DragHandle.tsx`, pruebas `audit` y `parity`. |
+| Historias | Los toques recorren publicaciones y el gesto horizontal cambia de persona. Al retroceder desde la primera se reinicia la publicación. Al avanzar desde la última se cierra el visor, incluso con un solo perfil. | `screens/activity/activity_story_controller.dart`, `social/Stories.tsx`, `social/StorySlide.tsx`, pruebas `polish` y `social-navigation`. |
+
+El inventario HTML y las cifras originales de las secciones siguientes corresponden al 17 de diciembre. La revisión posterior también incorpora la navegación de invitado de `fbd05f9`. Sin sesión, Inicio solo presenta el fondo automático y el acceso a la cuenta. Las pruebas `guest` comprueban los enlaces directos y el aislamiento de la sesión.
 
 ## Matriz de pantallas y comportamientos
 
@@ -50,7 +57,7 @@
 | `widgets/explore_bundle_row.dart` y `screens/bundles/bundle_details_screen.dart` | `catalog/CatalogUI` y `Bundle`. Previsualización, enlace de tienda, tiempo restante, aviso por nombre, niveles y precios, fecha final, oferta caducada y juego con identificador alternativo. | `catalog`, `revision`, `audit`. **Recuperado** ir a la tienda sin abrir antes el detalle. Se valida el destino del enlace sin comprar ni abrir el sitio externo. |
 | `game_details_screen.dart` y `game_details/game_hero_section.dart` | `catalog/Detail` y `library/ReviewEditor`. Portada, cambio de fondo, estado de la última partida, estudio, distribuidora, fecha, juego original, elegir otro, nueva reseña, modificar, borrar y retirar de biblioteca con confirmación. | `catalog`, `revision`, `library`, `parity`. Las acciones del menú de Flutter se reparten entre el gestor de partidas y las acciones directas. |
 | `game_info_tab.dart` y `game_details_controller.dart` | `catalog/DetailInfo`, `detailRepository`. Saga, franquicias, género, tema, sistemas, notas de crítica y usuarios, comunidad Stash, sinopsis, tiempo y motor. Datos parciales, caché y actualización. | `catalog`, `audit`. Se contrastó IGDB y Duración de en código. Las respuestas en vivo quedan fuera de esta prueba. |
-| `game_media_tab.dart`, `game_links_tab.dart`, `game_related_tab.dart` y `full_screen_gallery.dart` | `catalog/Detail`, `ui/Gallery`. Selector Todo, Capturas, Tráilers e Ilustraciones, visor, anterior y siguiente, zoom, arrastre, cierre, tiendas y enlaces externos, versiones y juegos relacionados. | `catalog`, `parity`, `guide`. Diferencia de miniaturas documentada arriba. |
+| `game_media_tab.dart`, `game_links_tab.dart`, `game_related_tab.dart` y `full_screen_gallery.dart` | `catalog/Detail`, `ui/Gallery`. Selector Todo, Capturas, Tráilers e Ilustraciones, visor, anterior y siguiente, zoom, arrastre, cierre, tiendas y enlaces externos, versiones y juegos relacionados. | `catalog`, `parity`, `guide`. Miniaturas recuperadas el 20 de diciembre. |
 | `game_reviews_card.dart`, `game_stash_tab.dart` y panel de amigos de `game_hero_section.dart` | `catalog/Detail` y `detailRepository`. Mis reseñas, fotos, editar y eliminar, autor, fecha y nota externa. Quién lo tiene, búsqueda entre diez actividades y caso sin reseña asociada. | `parity`, `audit`. **Recuperados** avatar externo si existe y expansión de cinco en cinco dentro del máximo original de 20. Se evita interpretar un identificador de Stash como reseña de Corpus. |
 
 ### Reseñas, biblioteca y colecciones
@@ -110,7 +117,7 @@ Se compararon los nombres literales usados en `lib/` y `src/` y se revisaron las
 
 Se mantienen el diseño actual, el lateral de escritorio con atajos, la navegación inferior de móvil, el modo negro adicional, los títulos de mosaico opcionales y ocultos inicialmente, el fondo de invitado sin controles, el día local elegido, la guía para cuentas de prueba y la distinción entre colecciones abiertas a toda la biblioteca y nuevas altas en estantería solo para juegos terminados o platinados. Quedan fuera del alcance los Style Packs, `addons/`, `.corpuspack` y Liquid Glass, retirados por el propietario.
 
-## Rendimiento medido
+## Rendimiento medido el 17 de diciembre
 
 La referencia usa el cliente `bbbab37` antes de los cambios. La columna intermedia de cada recorrido corresponde al primer ajuste de filtros y rejilla. La última recoge la compilación final. Se ejecutó `tests/performance/flows.spec.ts` con un único trabajador, tres repeticiones por versión y motor en este equipo y la misma simulación local. Cada cifra es una mediana. En el retorno a biblioteca cada ejecución calcula primero la mediana de cinco vueltas. Los valores temporales son sensibles a la carga del equipo y a las esperas del controlador.
 
@@ -138,9 +145,49 @@ La referencia usa el cliente `bbbab37` antes de los cambios. La columna intermed
 
 **Repetición local.** Para la prueba del cliente actual usar `npm run pretest:e2e` y después `npx playwright test --config tests/performance/playwright.config.ts --project=chromium --project=webkit-mobile --repeat-each=3 --reporter=line`. Para comparar con `bbbab37` hay que usar la misma instrumentación, omitiendo solo las nuevas aserciones de cero casillas ocultas al medir la versión anterior. Los tiempos se muestran en consola. El inventario HTML conserva las tres muestras ordenadas por motor para cada métrica.
 
-## Verificación y límites de la prueba
+## Verificación y límites de la prueba del 17 de diciembre
 
 - `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` y `npm run verify:build` pasaron. Hay 68 pruebas unitarias en 10 archivos. La entrada pesa 113.690 bytes gzip frente a los 113.605 de la verificación anterior. El trabajador de servicio mantiene siete recursos de precarga.
 - Tras `npm run pretest:e2e` se ejecutó Playwright con Chromium de escritorio y WebKit móvil. Se programaron 108 escenarios por motor. De 216 combinaciones, 211 pasaron en el recorrido general, tres necesitaron repetición y dos se omitieron por ser simulaciones de avisos exclusivas de Chromium. Las tres pendientes pasaron al repetirlas. El resultado consolidado es de 214 combinaciones superadas y dos omitidas.
 - En ambos motores la prueba nueva de Platino encontró la casilla de PC marcada bajo el nombre accesible «PC ✓». Se cambió el localizador de la prueba para usar la etiqueta estable. En Chromium la actualización de la PWA superó una vez el tiempo de espera del evento de carga. No se reprodujo ese fallo en solitario y no se atribuye una causa sin evidencia. Se repitieron ambos escenarios con un solo trabajador, tres veces en cada motor, y pasaron las 12 ejecuciones. El inventario indica los casos que necesitaron repetición.
 - La verificación física de dispositivos y los servicios externos quedan abiertos. No hubo escrituras en cuentas reales, cambios de esquema, publicación ni alteraciones del cliente Flutter original.
+
+## Rendimiento y regresión del 20 de diciembre
+
+Se repitió la prueba de 1.201 juegos con los mismos motores y datos en `fbd05f9` y después de las correcciones. La rejilla ahora estima la altura de las filas con la mediana de las primeras que se muestran. Recalcula la muestra al cambiar el ancho, las columnas o la preferencia de títulos. TanStack Virtual actualiza la altura y las posiciones en el DOM y reserva espacio antes de que el enrutador restaure el desplazamiento.
+
+La nueva prueba `tests/performance/scroll.spec.ts` compara tres recorridos de 5.850 píxeles. Uno tiene juegos sin imágenes, otro reutiliza una imagen de prueba local y el tercero utiliza una página estática con un degradado. El control mide el intervalo de fotogramas del navegador bajo esas condiciones. No estima el rendimiento de Safari en un teléfono. Tampoco se mide la descarga ni la decodificación de cientos de recursos diferentes.
+
+En las dos pasadas de diagnóstico anteriores al cambio, la altura calculada se redujo 1.219 px en Chromium y 1.262 px en WebKit sin carátulas. Al usar carátulas se redujo 2.074 y 2.312 px respectivamente. En ambos casos se habían recorrido solo 90 fotogramas. La prueba comprueba ahora que la diferencia absoluta sea inferior a 150 px en esta muestra uniforme y que se mantengan filas visibles después de cambiar de ancho.
+
+Para repetir ambas pruebas se ejecuta `npm run pretest:e2e` y después `npx playwright test --config tests/performance/playwright.config.ts --project=chromium --project=webkit-mobile --repeat-each=3 --reporter=line`. Los tiempos siguientes son medianas de tres repeticiones por motor. Las mediciones de apertura y vuelta incluyen variabilidad del equipo y del navegador.
+
+| Prueba original de 1.201 juegos | Chromium · antes → después | WebKit móvil · antes → después |
+|---|---:|---:|
+| Primera apertura hasta que Playwright observa el recuento | 598 → 591 ms | 878 → 1.218 ms |
+| Volver a la biblioteca | 92 → 89 ms | 117 → 131 ms |
+| Intervalo entre fotogramas p95 | 16,7 → 16,8 ms | 47 → 32 ms |
+| Máximo de tarjetas montadas | 54 → 54 | 27 → 27 |
+| Filtrar la biblioteca | 46 → 45 ms | 70 → 76 ms |
+| Abrir Explorar | 229 → 202 ms | 335 → 333 ms |
+| Resolver la búsqueda | 141 → 128 ms | 329 → 329 ms |
+
+| Nueva prueba de desplazamiento · versión final | Chromium · p50 / p95 | WebKit móvil · p50 / p95 |
+|---|---:|---:|
+| Títulos sin carátulas | 16,7 / 16,7 ms | 30 / 32 ms |
+| Carátulas locales | 16,7 / 16,7 ms | 16 / 46 ms |
+| Control estático | 16,7 / 16,8 ms | 18 / 21 ms |
+
+Las doce ejecuciones de rendimiento pasaron. En todas las muestras finales de desplazamiento la altura de la página varió 0 px. El intervalo p95 del recorrido original bajó un 32 % en WebKit. Con imágenes sigue habiendo fotogramas lentos. El objetivo de 20 ms queda abierto. La referencia estática ayuda a dimensionar el coste del entorno de prueba.
+
+### Comprobación de apertura en WebKit
+
+La diferencia de 340 ms en la primera apertura motivó una prueba adicional. Se sirvieron dos compilaciones locales del mismo cliente, sustituyendo únicamente `GameGrid.tsx` por la versión de `fbd05f9` en la de referencia. Se alternó el orden de las dos versiones en seis parejas, con un contexto nuevo por apertura. Un observador del DOM registró el primer `requestAnimationFrame` después de que apareciera el enlace de una tarjeta. Se midieron también tres vueltas desde Estantería en cada contexto.
+
+La mediana de la primera tarjeta pasó de 764,5 a 801,5 ms y la de las vueltas de 48 a 48,5 ms. La diferencia inicial fue de 37 ms en esta prueba. Los intervalos de las dos versiones se solapan y seis muestras por versión no permiten aislar una penalización estable. La espera externa hasta el recuento osciló entre 740 y 1.246 ms en la referencia y entre 737 y 1.228 ms en la versión final. La mejora observada corresponde al desplazamiento. Queda por comprobar el coste de entrada en Safari instalado.
+
+### Verificación del cliente
+
+La primera ejecución encontró una regresión al volver a Explorar en ambos motores. La lista se montaba con altura cero mientras el navegador intentaba restablecer la posición. Se reservó espacio antes de la primera medición y se comprobó la vuelta a 700 px. Al repetir el caso en WebKit se detectó además que la restauración tardía del formulario podía sobrescribir una búsqueda recién escrita. La prueba `audit` introduce texto entre el cambio del historial y el siguiente fotograma para cubrir esa carrera.
+
+La repetición completa con `npx playwright test --project=chromium --project=webkit-mobile --workers=3` terminó con 232 casos superados y dos omitidos entre 234 combinaciones. Las omisiones corresponden a inyección de eventos del trabajador y simulación de PushManager y FCM, exclusivas de Chromium. También se revisaron las capturas locales de los diálogos de género, las colecciones y Medios en los dos tamaños. Pasaron TypeScript, ESLint, 68 pruebas unitarias, compilación y verificación de producción. La entrada pesa 112.262 bytes gzip y se precargan siete recursos.

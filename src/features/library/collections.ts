@@ -44,6 +44,16 @@ export function rankedDescription(value: unknown) {
   return { isRanked: Boolean(marker), description: marker ? raw.slice(marker.length).trim() : raw }
 }
 const missingRank = (error: unknown) => Boolean(error && /\bis_ranked\b/.test(str((error as Row).message)))
+export async function hasGroups(owner: string, signal: AbortSignal) {
+  const { data } = await getBackend()
+    .from('game_groups')
+    .select('id')
+    .eq('user_id', owner)
+    .limit(1)
+    .abortSignal(signal)
+    .throwOnError()
+  return data.length > 0
+}
 export async function groups(owner: string, signal: AbortSignal) {
   const load = (columns: string) =>
     allPages((a, b) =>
