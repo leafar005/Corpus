@@ -1,4 +1,4 @@
-.header { background: var(--surface); border-bottom: 1px solid var(--edge); padding-top: env(safe-area-inset-top) }
+.header { background: var(--surface); border-bottom: 1px solid var(--edge) }
 .headerInner, .layout { max-width: 1180px; margin-inline: auto; padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right)) }
 .headerInner, .brand, .themeControl { display: flex; align-items: center }
 .headerInner { justify-content: space-between; min-height: 72px; gap: .75rem; flex-wrap: wrap; padding-block: .45rem }
@@ -81,7 +81,7 @@
 }
 @media (min-width: 800px) {
   .layout { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: clamp(2rem, 5vw, 5rem); padding-top: 3.5rem }
-  .side { align-self: start; position: sticky; top: 1rem }
+  .side { align-self: start; position: sticky; top: calc(1rem + var(--safe-top)) }
   .sections { flex-direction: column; margin-top: 1rem }
   .pageTitle { margin-top: -.12em }
 }
@@ -90,7 +90,7 @@
 }
 .tabIcon { display: inline-flex; position: relative }
 .badge { position: absolute; top: -.5rem; left: 70%; font-size: .68rem; min-width: 1rem; text-align:center; border-radius:1rem; padding-inline:.2rem; background:#c52647; color:white; box-shadow:0 0 0 2px var(--surface) }
-.tabContent[data-settings="true"] { max-width: 48rem; padding-top: max(1rem,env(safe-area-inset-top)) }
+.tabContent[data-settings="true"] { max-width: 48rem; padding-top: 1rem }
 .back {
   display: inline-flex; gap: .55rem; align-items: center; padding: .6rem 1rem .6rem .8rem;
   min-height: 44px; margin-bottom: 1rem; border-radius: 99px; font-size: .94rem;

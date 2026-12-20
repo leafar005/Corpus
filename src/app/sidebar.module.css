@@ -3,18 +3,18 @@
   --size: max(15.25rem, var(--rail));
   --slide: 300ms cubic-bezier(.22, .76, .2, 1);
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
   align-self: flex-start;
   display: flex;
   flex-direction: column;
   flex: none;
   width: var(--size);
-  height: 100dvh;
+  height: calc(100dvh - var(--safe-top));
   z-index: 3;
   color: var(--ink);
   background: var(--surface);
   box-shadow: 1px 0 var(--edge);
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .sidebar[data-expanded='false'] {
   width: var(--rail);
@@ -191,7 +191,7 @@
 }
 .card {
   padding: .42rem;
-  max-height: calc(100dvh - 1rem);
+  max-height: calc(100dvh - 1rem - var(--safe-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface);

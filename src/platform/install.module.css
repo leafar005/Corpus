@@ -23,6 +23,6 @@
 }
 .notice {
   justify-content: center;
-  padding: max(0.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.75rem
+  padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem
     max(1rem, env(safe-area-inset-left));
 }

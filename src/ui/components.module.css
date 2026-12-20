@@ -41,7 +41,7 @@
 .tabs { display: flex; overflow-x: auto; gap: .3rem; padding: .3rem }
 .tabs button[aria-selected="true"] { background: var(--tint); border-color: var(--accent-ink); color: var(--accent-ink) }
 .panel { padding: 1.4rem .3rem }
-.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--float); padding: clamp(1rem,4vw,1.65rem); max-width: min(32rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overscroll-behavior: contain }
+.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--float); padding: clamp(1rem,4vw,1.65rem); max-width: min(32rem, calc(100% - 1.5rem)); top: var(--safe-top); max-height: calc(100dvh - 2rem - var(--safe-top) - env(safe-area-inset-bottom)); overscroll-behavior: contain }
 .dialog::backdrop { background: rgb(0 0 0 / 60%) }
 .dialog p { margin: .5rem 0 1.5rem }
 .notice, .empty { margin-top: 1rem; padding: 1rem; border-radius: var(--medium); background: var(--tint) }

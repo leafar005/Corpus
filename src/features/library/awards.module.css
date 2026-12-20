@@ -209,7 +209,7 @@
 }
 .unlock {
   position: fixed;
-  top: calc(1rem + env(safe-area-inset-top));
+  top: calc(1rem + var(--safe-top));
   left: 50%;
   translate: -50% 0;
   z-index: 20;

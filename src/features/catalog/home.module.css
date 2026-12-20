@@ -489,8 +489,8 @@
 }
 .guest {
   container: workspace / inline-size;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--safe-top));
+  height: calc(100dvh - var(--safe-top));
   --bg: #1c1c20;
   --gutter: clamp(1.5rem, 3vw, 3.5rem);
   --left: max(var(--gutter), env(safe-area-inset-left));
@@ -502,7 +502,7 @@
 }
 .logo {
   position: absolute;
-  top: max(2dvh, env(safe-area-inset-top));
+  top: 2dvh;
   left: calc(var(--left) - 0.3rem);
   width: min(clamp(8rem, 12vw, 11rem), 32dvh);
   --ink: white;
@@ -512,7 +512,7 @@
   min-height: 0;
   flex-direction: row;
   align-items: center;
-  padding-block: calc(4rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom));
+  padding-block: 4rem max(1rem, env(safe-area-inset-bottom));
 }
 @media (max-height: 26rem) {
   .guest h1 {

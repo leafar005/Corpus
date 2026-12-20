@@ -644,3 +644,10 @@ El original Flutter, las cuentas, el backend y los recursos compartidos siguen i
 - En la ejecución final de Chromium y WebKit móvil pasaron 232 casos y se omitieron dos simulaciones de avisos exclusivas de Chromium. Las 12 pruebas de rendimiento pasaron. Con 1.201 juegos, el intervalo p95 de WebKit bajó de 47 a 32 ms en el recorrido original y quedó en 46 ms con carátulas simuladas. El objetivo sigue siendo 20 ms.
 
 Esta revisión usó datos locales. Quedan pendientes los dispositivos físicos, la actualización sobre Flutter con firma de distribución, la entrega de avisos y los servicios externos. La revisión no modificó Flutter, el backend ni las cuentas reales.
+
+## 20 de diciembre de 2026 · Barra de estado en la PWA de iPhone
+
+- La prueba en un iPhone mostró que la barra de estado tapaba los botones superiores. En `index.html` se desactivó la barra translúcida. En `src/ui/tokens.css`, el contenedor principal reserva una sola vez el espacio superior que comunica el dispositivo y mantiene el fondo del tema al desplazarse. Se conserva el degradado inferior del perfil.
+- Se ajustaron las cabeceras, la navegación, el arranque, la portada de invitado, los avisos, las historias, la galería y los diálogos. Las pantallas a altura completa descuentan el espacio reservado.
+- `tests/e2e/safe-area.spec.ts` comprueba la posición y la recepción de pulsaciones en Perfil, Ajustes, Actividad e Historias, además de la altura de Inicio con 59 y 0 píxeles de margen simulado. En Chromium y WebKit móvil pasaron 52 pruebas seleccionadas. Se omitieron en WebKit dos simulaciones de avisos exclusivas de Chromium.
+- Pasaron TypeScript, ESLint, las 68 pruebas unitarias, la compilación y `verify:build` con 112.260 bytes gzip de entrada. Se actualizó la copia temporal de prueba y se verificó el acceso por HTTPS. En WebKit local se probó la actualización desde la compilación anterior. Falta confirmar los toques y el aspecto de la barra en el iPhone físico con la nueva versión.

@@ -87,7 +87,7 @@
 }
 .bar {
   position: sticky;
-  top: env(safe-area-inset-top);
+  top: var(--safe-top);
   z-index: 2;
   background: var(--surface);
   border-block: 1px solid var(--edge);

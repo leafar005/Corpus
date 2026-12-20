@@ -350,7 +350,7 @@ html:has([data-refresh]) {
 }
 .pull {
   position: fixed;
-  inset: 0 0 auto;
+  inset: var(--safe-top) 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
