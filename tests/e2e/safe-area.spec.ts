@@ -47,7 +47,9 @@ test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área se
   const settings = page.getByRole('link', { name: 'Ajustes', exact: true })
   await checkControl(edit)
   await checkControl(settings)
-  expect((await edit.boundingBox())!.y).toBeLessThan(inset * 2)
+  for (const control of [edit, settings]) {
+    expect((await control.boundingBox())!.y).toBeCloseTo(inset + 21, 0)
+  }
   const banner = page.locator('header img[src$="/profile.jpg"]')
   await expect(banner).toBeVisible()
   await banner.evaluate((img: HTMLImageElement) => img.decode())
@@ -113,6 +115,29 @@ test('Inicio de invitado se adapta al cambiar el área segura sin añadir despla
     expect((await logo.boundingBox())!.y).toBeGreaterThanOrEqual(top)
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height)
   }
+})
+
+test('las barras de Inicio dejan espacio bajo la hora sin desplazar el fondo', async ({ page, context }) => {
+  await catalogFixture(context, true)
+  // Keep both fixture games active so the progress bars are visible.
+  await context.route('**/rest/v1/reviews?*', (route) =>
+    new URL(route.request().url()).searchParams.has('completion_type')
+      ? route.fulfill({ json: [] })
+      : route.fallback(),
+  )
+  await page.goto('/inicio')
+  const hero = page.getByRole('region', { name: 'Destacados' })
+  const bars = hero.getByRole('img', { name: /^Destacado \d de 2$/ })
+  await expect(bars).toBeVisible()
+  expect((await bars.boundingBox())!.y).toBe(inset + 24)
+  expect((await hero.boundingBox())!.y).toBe(0)
+  await hero.getByRole('button', { name: 'Imagen siguiente' }).click({ position: { x: 18, y: 47 } })
+  await expect(bars).toHaveAccessibleName('Destacado 2 de 2')
+  expect((await bars.boundingBox())!.y).toBe(inset + 24)
+  await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '0px'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  expect((await bars.boundingBox())!.y).toBe(16)
+  expect((await hero.boundingBox())!.y).toBe(0)
 })
 
 test('la imagen de Inicio y el fondo de la ficha llegan al borde superior', async ({ page, context }) => {

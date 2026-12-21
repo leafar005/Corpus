@@ -219,6 +219,10 @@
 .hero .half {
   top: var(--hero-inset, 0px);
 }
+.progress,
+.pause {
+  margin-top: min(0.5rem, var(--hero-inset, 0px));
+}
 .half:focus-visible {
   outline-offset: -5px;
 }

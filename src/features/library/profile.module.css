@@ -52,6 +52,8 @@
   gap: 0.45rem;
 }
 .actions {
+  position: relative;
+  top: min(0.5rem, var(--page-top));
   align-self: start;
   justify-content: flex-end;
 }
