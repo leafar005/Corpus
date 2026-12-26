@@ -4,6 +4,7 @@ import { CoverMarks } from './CoverMarks'
 import { useCoverMarks } from './useCoverMarks'
 import { Skeleton } from '../../ui/Skeleton'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { Art, printedDate, Read, remaining, storeLogo, useCatalogTab, useClock, useRead } from './CatalogUI'
 import { loadBundle } from './homeRepository'
 import { igdb } from './api'
@@ -155,9 +156,9 @@ export function Bundle() {
                       )
                       const source = game && game.id < 0 ? '?bundle=' + encodeURIComponent(bundle.id) : ''
                       return game ? (
-                        <Link title={title} to={tab + '/' + game.id + source} key={i} className={s.game}>
+                        <CoverLink cover={cover} title={title} to={tab + '/' + game.id + source} key={i} className={s.game}>
                           {content}
-                        </Link>
+                        </CoverLink>
                       ) : cover ? (
                         <Link
                           key={i}

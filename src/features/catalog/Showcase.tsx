@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { reduceMotion } from '../../ui/motion'
 import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { IconChevronRight, IconCompass, IconEdit, IconLogin } from '@tabler/icons-react'
 import type { playing, playingScenes } from './homeRepository'
 import { igdbImageSize } from './model'
@@ -13,11 +15,14 @@ export { GuestHome } from './GuestHome'
 type Playing = Awaited<ReturnType<typeof playing>>
 type Scenes = Awaited<ReturnType<typeof playingScenes>>
 const portrait = '(max-aspect-ratio: 3/4)'
+// The home query survives a round trip to a detail. Keep the corresponding
+// slide with that query so a different user's carousel always starts fresh.
+const selectedSlides = new WeakMap<Playing, number>()
 
 export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scenes }) {
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => library ? selectedSlides.get(library) ?? 0 : 0)
   const [slides, setSlides] = useState<string[]>()
-  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [paused, setPaused] = useState(reduceMotion)
   const [hidden, setHidden] = useState(document.hidden)
   const [focused, setFocused] = useState(false)
   const [offscreen, setOffscreen] = useState(false)
@@ -200,7 +205,8 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
           )}
         </div>
         {game?.cover && (
-          <Link className={s.poster} to={url} aria-label={'Abrir ' + game.title}>
+          <CoverLink cover={game.cover} className={s.poster} to={url} aria-label={'Abrir ' + game.title}
+            onClick={() => { if (library) selectedSlides.set(library, position) }}>
             <img
               key={game.cover}
               fetchPriority="high"
@@ -211,7 +217,7 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
                 else e.currentTarget.hidden = true
               }}
             />
-          </Link>
+          </CoverLink>
         )}
       </div>
     </section>

@@ -1,6 +1,7 @@
 import { PullRefresh } from '../features/social/PullRefresh'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Outlet, useLocation, useMatches } from 'react-router'
+import { NavigationStage } from './NavigationStage'
 import {
   IconUsers,
   IconDeviceGamepad2,
@@ -50,6 +51,7 @@ function storedPreference() {
 }
 
 export function TabLayout() {
+  const location = useLocation()
   const account = useAccount()
   const { activity, notices, requests } = useCounts(account.user.id)
   const screen = useSyncExternalStore(subscribe, mode)
@@ -64,7 +66,7 @@ export function TabLayout() {
     }
   }
   const floating = account.preferences.record?.values.floating_mobile_nav ?? true
-  const { pathname, search, hash } = useLocation()
+  const { pathname, search, hash } = location
   const route = useMatches().at(-1)?.handle as { layout?: 'home' | 'banner' } | undefined
   const settings = inSettings(pathname)
   const rootSettings = /^\/ajustes\/?$/.test(pathname) && !new URLSearchParams(search).has('seccion')
@@ -158,7 +160,7 @@ export function TabLayout() {
           toggle={toggle}
         />
       )}
-      <main id="contenido" tabIndex={-1} className={styles.stage}>
+      <NavigationStage location={location}>
         {refresh && <PullRefresh key={refresh} section={refresh} />}
         <div className={styles.tabContent} data-settings={settings} data-layout={route?.layout}>
           {settings && (
@@ -167,7 +169,7 @@ export function TabLayout() {
           )}
           <Outlet context={account} />
         </div>
-      </main>
+      </NavigationStage>
     </div>
   )
 }

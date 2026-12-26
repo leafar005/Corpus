@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import s from './carousel.module.css'
+import { reduceMotion } from './motion'
 
 export function Carousel({
   label,
@@ -41,12 +42,12 @@ export function Carousel({
     const list = ref.current!
     list.scrollBy({
       left: direction * list.clientWidth * 0.88,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      behavior: reduceMotion() ? 'instant' : 'smooth',
     })
   }
   return (
     <div className={s.carousel}>
-      <ul className={className} ref={ref}>
+      <ul className={className} ref={ref} data-carousel={label}>
         {children}
       </ul>
       {edges !== 0 && (

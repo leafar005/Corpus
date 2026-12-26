@@ -3,6 +3,7 @@ import { StorySkeleton } from './FeedSkeleton'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useLongPress } from '../../ui/useLongPress'
+import { reduceMotion } from '../../ui/motion'
 import { useQueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../ui/Dialog'
 import { useAccount } from '../account/AccountLayout'
@@ -50,7 +51,7 @@ function Viewer({
 }) {
   const [current, setIndex] = useState(start)
   const index = Math.min(slides.length - 1, current)
-  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [paused, setPaused] = useState(reduceMotion)
   const [failed, setFailed] = useState(false)
   const slide = slides[index]!
   const client = useQueryClient()

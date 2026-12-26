@@ -3,6 +3,7 @@ import { Bone, Skeleton, type Shape } from '../../ui/Skeleton'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { tabForPath } from '../../app/navigation'
 import { defaults } from '../../data/settingsModel'
 import { Button } from '../../ui/Primitives'
@@ -106,7 +107,7 @@ export function Bundles({
             </Link>
           </div>
         {unique.length>0 && <span className={s.montage}>
-          {unique.map(g=><Link aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></Link>)}
+          {unique.map(g=><CoverLink cover={g.cover} aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></CoverLink>)}
         </span>}</li>
       })}</Carousel> : <p>No hay ofertas activas en este periodo.</p>}</>
     }}</Read>

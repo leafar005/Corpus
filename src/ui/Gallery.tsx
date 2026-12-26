@@ -251,6 +251,7 @@ export function Gallery({ urls, title, fullSize, photo, cover }: GalleryProps) {
       {urls.map((url, i) => (
         <button
           key={url + i}
+          data-detail-cover={cover ? '' : undefined}
           type="button"
           className={cover ? s.thumb + ' ' + cover.className : s.thumb}
           aria-label={cover ? 'Ampliar portada de ' + title : 'Ampliar imagen ' + (i + 1)}

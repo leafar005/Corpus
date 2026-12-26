@@ -15,7 +15,8 @@ import {
   IconTrophy,
 } from '@tabler/icons-react'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -337,7 +338,8 @@ export function Groups({ owner }: { owner: string }) {
                   const itemId = str(row.id)
                   return (
                     <li key={itemId} data-order={i} className={s.itemCard}>
-                      <Link
+                      <CoverLink
+                        cover={game?.cover}
                         to={tab + '/' + row.game_id}
                         className={s.itemLink}
                         aria-label={(current.ranked ? i + 1 + '. ' : '') + (game?.title || 'Ver juego')}
@@ -367,7 +369,7 @@ export function Groups({ owner }: { owner: string }) {
                           {current.ranked && i + 1 + '. '}
                           {game?.title || 'Ver juego'}
                         </strong>
-                      </Link>
+                      </CoverLink>
                       {str(row.note) && <p className={s.itemNote}>{str(row.note)}</p>}
                       {mine && (
                         <div className={s.itemTools}>

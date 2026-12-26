@@ -1,6 +1,7 @@
 import { Carousel } from '../../ui/Carousel'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import {
   IconCheck,
   IconTrophy,
@@ -119,7 +120,7 @@ export function ProfileRows({ list }: { list: Row[] }) {
             <Carousel className={p.strip} label={title}>
               {items.slice(0, 15).map(({ game, row }) => (
                 <li key={game.id}>
-                  <Link to={tab + '/' + game.id} title={game.title}>
+                  <CoverLink cover={game.cover} to={tab + '/' + game.id} title={game.title}>
                     <span className={p.frame}>
                       <Art src={game.cover} />
                       <CoverMarks
@@ -129,7 +130,7 @@ export function ProfileRows({ list }: { list: Row[] }) {
                       />
                     </span>
                     <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
-                  </Link>
+                  </CoverLink>
                 </li>
               ))}
             </Carousel>

@@ -4,6 +4,7 @@ import { StoryAvatar, useStories, type StoryData } from './Stories'
 import { WindowList } from './WindowList'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { SectionPanel } from '../../ui/SectionNav'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -304,38 +305,40 @@ export function Friends() {
                   </Link>
                 ))}
               </nav>
-              {view === 'buscar' && !query ? (
-                <p>Escribe un nombre de usuario.</p>
-              ) : (
-                <Read<Row[]>
-                  pending={<PendingFriends />}
-                  query={view === 'buscar' ? search : view === 'lista' ? accepted : pending}
-                >
-                  {(list) => (
-                    <>
-                      {!list.length && (
-                        <p>
-                          {view === 'buscar'
-                            ? 'Sin resultados.'
-                            : view === 'lista'
-                              ? 'Busca a alguien para empezar a compartir juegos.'
-                              : 'No hay solicitudes pendientes.'}
-                        </p>
-                      )}
-                      <WindowList items={list} id={(person) => str(person.id)} estimate={120}>
-                        {(person) => (
-                          <article key={str(person.id)} className={s.panel}>
-                            <div className={s.row}>
-                              <Person stories={stories.data} person={person} id={str(person.id)} />
-                              <Actions owner={owner} id={str(person.id)} pair={pairs.get(str(person.id))} />
-                            </div>
-                          </article>
+              <SectionPanel current={view} order={['lista', 'recibidas', 'enviadas', 'buscar']} className={s.stack}>
+                {view === 'buscar' && !query ? (
+                  <p>Escribe un nombre de usuario.</p>
+                ) : (
+                  <Read<Row[]>
+                    pending={<PendingFriends />}
+                    query={view === 'buscar' ? search : view === 'lista' ? accepted : pending}
+                  >
+                    {(list) => (
+                      <>
+                        {!list.length && (
+                          <p>
+                            {view === 'buscar'
+                              ? 'Sin resultados.'
+                              : view === 'lista'
+                                ? 'Busca a alguien para empezar a compartir juegos.'
+                                : 'No hay solicitudes pendientes.'}
+                          </p>
                         )}
-                      </WindowList>
-                    </>
-                  )}
-                </Read>
-              )}
+                        <WindowList items={list} id={(person) => str(person.id)} estimate={120}>
+                          {(person) => (
+                            <article key={str(person.id)} className={s.panel}>
+                              <div className={s.row}>
+                                <Person stories={stories.data} person={person} id={str(person.id)} />
+                                <Actions owner={owner} id={str(person.id)} pair={pairs.get(str(person.id))} />
+                              </div>
+                            </article>
+                          )}
+                        </WindowList>
+                      </>
+                    )}
+                  </Read>
+                )}
+              </SectionPanel>
             </>
           )
         }}

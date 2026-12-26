@@ -1,14 +1,15 @@
 import { PageBar } from '../../ui/BackButton'
+import { reduceMotion } from '../../ui/motion'
 import { ProfileSkeleton } from '../library/ProfileSkeleton'
 import { Bone, Skeleton } from '../../ui/Skeleton'
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAccount } from '../account/AccountLayout'
 import { Button } from '../../ui/Primitives'
 import { ReviewToolbar } from '../library/ReviewToolbar'
 import { Gallery } from '../../ui/Gallery'
-import { SectionNav } from '../../ui/SectionNav'
+import { SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { Art, printedDate, Read, useCatalogSettings, useCatalogTab, useRead } from './CatalogUI'
 import { GameGrid } from './GameGrid'
 import { catalogKey, catalogRow, igdb } from './api'
@@ -511,10 +512,9 @@ function Backdrop({ game }: { game: Game }) {
   }
   const screens = captures.join('\n')
   useEffect(() => {
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
     if (!screens) return
     const timer = setInterval(() => {
-      if (document.hidden || motion.matches) return
+      if (document.hidden || reduceMotion()) return
       const choices = screens.split('\n').filter((url) => url !== src)
       const next = choices[Math.floor(Math.random() * choices.length)]
       if (next) setSrc(next)
@@ -547,10 +547,12 @@ function useOwnReviews(id: number, owner: string) {
 }
 function Sheet({
   game,
+  cover,
   own,
   enriching,
 }: {
   game: Game
+  cover: string
   own: ReturnType<typeof useOwnReviews>
   enriching?: boolean
 }) {
@@ -587,10 +589,10 @@ function Sheet({
       <Backdrop game={game} />
       <PageBar className={d.topBar} fallback={tab} caption={game.title} overlay />
       <aside className={d.side}>
-        {game.cover ? (
-          <Gallery urls={[game.cover]} title={game.title}
+        {cover ? (
+          <Gallery urls={[cover]} title={game.title}
             fullSize={(url) => igdbImageSize(url, 'original')}
-            cover={{ className: d.cover, art: <Art src={game.cover} lazy={false} /> }} />
+            cover={{ className: d.cover, art: <Art src={cover} lazy={false} /> }} />
         ) : (
           <div className={d.cover}><Art src="" /></div>
         )}
@@ -651,23 +653,27 @@ function Sheet({
             </Link>
           ))}
         </SectionNav>
-        {view === 'informacion' ? (
-          <DetailInfo game={game} />
-        ) : view === 'medios' ? (
-          <Media game={game} enriching={enriching} />
-        ) : view === 'enlaces' ? (
-          <Links game={game} enriching={enriching} />
-        ) : view === 'relacionados' ? (
-          <Related game={game} enriching={enriching} />
-        ) : (
-          <Community game={game} />
-        )}
+        <SectionPanel current={view} order={Object.keys(sections)}>
+          {view === 'informacion' ? (
+            <DetailInfo game={game} />
+          ) : view === 'medios' ? (
+            <Media game={game} enriching={enriching} />
+          ) : view === 'enlaces' ? (
+            <Links game={game} enriching={enriching} />
+          ) : view === 'relacionados' ? (
+            <Related game={game} enriching={enriching} />
+          ) : (
+            <Community game={game} />
+          )}
+        </SectionPanel>
       </div>
     </article>
   )
 }
 function LoadGame({ id }: { id: number }) {
   const owner = useAccount().user.id
+  const { state } = useLocation()
+  const [preview] = useState(() => httpUrl(state?.cover))
   const [params] = useSearchParams()
   const own = useOwnReviews(id, owner)
   const bundleId = params.get('bundle')
@@ -709,8 +715,8 @@ function LoadGame({ id }: { id: number }) {
           <span className="srOnly">Cargando ficha…</span>
           <div className={d.scenery} />
           <div className={d.side}>
-            <div className={d.cover} data-poster>
-              <Bone />
+            <div className={d.cover} data-poster data-detail-cover>
+              {preview ? <Art src={preview} lazy={false} /> : <Bone />}
             </div>
             <div className={d.actions}>
               <Bone height="44px" />
@@ -778,7 +784,7 @@ function LoadGame({ id }: { id: number }) {
         </div>
       )}
       {game ? (
-        <Sheet game={game} own={own} enriching={id > 0 && remote.isPending} />
+        <Sheet game={game} cover={game.cover || preview} own={own} enriching={id > 0 && remote.isPending} />
       ) : (
         <div>
           <h1>{failed ? 'Ficha pendiente de cargar' : 'Juego no disponible'}</h1>

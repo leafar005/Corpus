@@ -3,7 +3,7 @@ import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { windowOffset } from '../../ui/windowOffset'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { useAccount } from '../account/AccountLayout'
 import { Art, useCatalogSettings, useCatalogTab } from './CatalogUI'
 import { useCoverMarks } from './useCoverMarks'
@@ -95,9 +95,9 @@ const GameCard = memo(function GameCard({
       </button>
     </div>
   ) : (
-    <Link title={game.title} to={tab + '/' + game.id} className={s.game}>
+    <CoverLink cover={game.cover} title={game.title} to={tab + '/' + game.id} className={s.game}>
       {contents}
-    </Link>
+    </CoverLink>
   )
 })
 

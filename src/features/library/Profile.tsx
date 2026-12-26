@@ -12,13 +12,14 @@ import { About, ProfileRows } from './ProfileOverview'
 import p from './profile.module.css'
 import { IconDots, IconEdit, IconSettings, IconUsers, IconStarFilled } from '@tabler/icons-react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { httpUrl, names, parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
-import { SectionNav } from '../../ui/SectionNav'
+import { SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { library, reviews, readProfile, friends } from './data'
 import { localDay, effectiveRating, journalDate, statusOf } from './reviewModel'
 import { LibraryGrid } from './Library'
@@ -136,9 +137,9 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
                 </time>
               )}
               {game && (
-                <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
+                <CoverLink cover={game.cover} to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
                   <Art src={game.cover} />
-                </Link>
+                </CoverLink>
               )}
               <div>
                 <small>
@@ -344,7 +345,7 @@ export function Profile({ target }: { target?: string }) {
                   ))}
                 </SectionNav>
             </ProfileBar>
-            <div className={p.layout}>
+            <SectionPanel current={view} order={Object.keys(sections)} className={p.layout}>
               {view === 'resumen' && (
                 <About
                   key={owner}
@@ -412,7 +413,7 @@ export function Profile({ target }: { target?: string }) {
                   <EarnedAwards key={owner} owner={owner} base={base + '/logros'} />
                 )}
               </div>
-            </div>
+            </SectionPanel>
           </article>
         )
       }}

@@ -7,6 +7,7 @@ import { Button } from '../../ui/Primitives'
 import { Carousel } from '../../ui/Carousel'
 import { Bone } from '../../ui/Skeleton'
 import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { IconCalendarEvent, IconClockHour4, IconHeart, IconMessage2, IconStarFilled, IconTicket } from '@tabler/icons-react'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
 import { useAccount } from '../account/AccountLayout'
@@ -163,6 +164,7 @@ function StashNote({
 }) {
   const game = object(row.games)
   const id = gameId(row.game_id)
+  const cover = httpUrl(game.cover_url)
   const avatar = httpUrl(row.stash_user_avatar_url)
   const comment = str(row.comment)
   const textRef = useRef<HTMLParagraphElement>(null)
@@ -182,10 +184,10 @@ function StashNote({
   }, [comment])
   return (
     <li>
-      {id && httpUrl(game.cover_url) && (
-        <Link to={'/inicio/' + id} aria-label={'Abrir ficha de ' + str(game.title)}>
-          <Art src={httpUrl(game.cover_url)} />
-        </Link>
+      {id && cover && (
+        <CoverLink cover={cover} to={'/inicio/' + id} aria-label={'Abrir ficha de ' + str(game.title)}>
+          <Art src={cover} />
+        </CoverLink>
       )}
       <div>
         <div className={s.author}>

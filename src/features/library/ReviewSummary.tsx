@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons-react'
 import { Gallery } from '../../ui/Gallery'
 import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { statusIcons, subIcons } from '../catalog/CoverMarks'
 import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
 import { number, str, httpUrl, statusLabels, type Row, type Game } from '../catalog/model'
@@ -137,9 +138,9 @@ export function ReviewBody({ review, game, partners, view, grouped = false }: {
     <div className={s.body} data-review={view}>
       <div className={s.game}>
         {game && (
-          <Link className={s.cover} to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
+          <CoverLink cover={game.cover} className={s.cover} to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
             <Art src={game.cover} />
-          </Link>
+          </CoverLink>
         )}
         <div className={s.headline}>
           <Heading data-page-title>

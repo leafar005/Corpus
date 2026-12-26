@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { useLongPress } from '../../ui/useLongPress'
@@ -116,11 +117,11 @@ export function Shelf({ owner }: { owner: string }) {
                           <IconPencil size={14} aria-hidden />
                         </button>
                       ) : <b>{brand}</b>}
-                      <Link to={tab + '/' + g.id} title={g.title} aria-label={g.title}>
+                      <CoverLink cover={g.cover} to={tab + '/' + g.id} title={g.title} aria-label={g.title}>
                         {g.cover && <img src={g.cover} alt="" loading="lazy" />}
                         {imprint && <small>{imprint}</small>}
                         <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
-                      </Link>
+                      </CoverLink>
                     </div>
                   )
                 return (

@@ -12,7 +12,7 @@ import {
 } from '@tabler/icons-react'
 import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SectionNav } from '../../ui/SectionNav'
+import { SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { GameGrid } from '../catalog/GameGrid'
@@ -282,32 +282,34 @@ export function Library() {
           </Link>
         ))}
       </SectionNav>
-      {view === 'estanteria' ? (
-        <Shelf owner={user.id} />
-      ) : view === 'colecciones' ? (
-        <Groups owner={user.id} />
-      ) : (
-        <Read
-          query={query}
-          pending={
-            <div className={s.group}>
-              <div className={catalog.form} aria-hidden>
-                <div className={catalog.search}>
-                  <Bone height="45px" />
-                  <Bone height="45px" />
+      <SectionPanel current={view} order={views.map(([key]) => key)}>
+        {view === 'estanteria' ? (
+          <Shelf owner={user.id} />
+        ) : view === 'colecciones' ? (
+          <Groups owner={user.id} />
+        ) : (
+          <Read
+            query={query}
+            pending={
+              <div className={s.group}>
+                <div className={catalog.form} aria-hidden>
+                  <div className={catalog.search}>
+                    <Bone height="45px" />
+                    <Bone height="45px" />
+                  </div>
+                  <div className={catalog.filters}>
+                    <Bone height="46px" />
+                  </div>
                 </div>
-                <div className={catalog.filters}>
-                  <Bone height="46px" />
-                </div>
+                {view === 'activos' && <Bone width="7rem" height="1.4rem" />}
+                <Skeleton shape="grid" label="Cargando biblioteca…" />
               </div>
-              {view === 'activos' && <Bone width="7rem" height="1.4rem" />}
-              <Skeleton shape="grid" label="Cargando biblioteca…" />
-            </div>
-          }
-        >
-          {(list) => <LibraryGrid key={view} list={list} active={view === 'activos'} />}
-        </Read>
-      )}
+            }
+          >
+            {(list) => <LibraryGrid key={view} list={list} active={view === 'activos'} />}
+          </Read>
+        )}
+      </SectionPanel>
     </div>
   )
 }

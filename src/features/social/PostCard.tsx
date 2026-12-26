@@ -1,5 +1,6 @@
 import { ReviewToolbar } from '../library/ReviewToolbar'
 import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { IconMessageCircle, IconTrophy, IconDeviceGamepad2 } from '@tabler/icons-react'
 import { printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { parseGame, statusLabels, str } from '../catalog/model'
@@ -71,9 +72,9 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
             ) : (
               <div className={s.game}>
                 {game?.cover && (
-                  <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title} className={s.cover}>
+                  <CoverLink cover={game.cover} to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title} className={s.cover}>
                     <img loading="lazy" src={game.cover} alt="" />
-                  </Link>
+                  </CoverLink>
                 )}
                 <div className={s.stack}>
                   {game ? (

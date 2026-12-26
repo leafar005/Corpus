@@ -1,7 +1,7 @@
 import { FiveCovers } from './ProfileSkeleton'
 import { IconStarFilled, IconPlus, IconTrophy, IconEdit } from '@tabler/icons-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { Art, Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
@@ -41,10 +41,10 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
                 <div className={s.card} key={i}>
                   {i === 3 && <IconStarFilled className={s.place} aria-label="Favorito" role="img" />}
                   {g ? (
-                    <Link title={g.title} to={tab + '/' + g.id}>
+                    <CoverLink cover={g.cover} title={g.title} to={tab + '/' + g.id}>
                       <Art src={g.cover} />
                       <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
-                    </Link>
+                    </CoverLink>
                   ) : (
                     <span className={s.vacant}>
                       <IconTrophy size={32} stroke={1.4} aria-hidden />

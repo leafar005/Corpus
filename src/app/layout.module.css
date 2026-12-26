@@ -14,7 +14,19 @@
 .sections a[aria-current] { color: var(--accent-ink); background: var(--tint) }
 .sections a:hover { background: var(--tint) }
 .pageTitle { font-size: clamp(2.15rem, 5vw, 3.75rem); letter-spacing: -.065em; margin-bottom: 1.5rem }
-.stage { isolation: isolate; min-width: 0; container: workspace / inline-size }
+.shell { overflow-x: clip }
+.stage { isolation: isolate; min-width: 0; container: workspace / inline-size; overflow-x: clip }
+.movingCover {
+  position: fixed;
+  pointer-events: none;
+  z-index: 4;
+  transform-origin: top left;
+  object-fit: cover;
+  border-radius: var(--small);
+  will-change: transform;
+}
+.stage[data-cover-flight] [data-detail-cover],
+.stage [data-cover-target] { opacity: 0 }
 @media (min-width: 800px) {
   .shell { display: flex; align-items: flex-start }
   .stage {

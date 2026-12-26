@@ -121,7 +121,16 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
 .missing { max-width: 42rem; margin: 12vh auto; padding: 1.5rem }
 .missing p { margin: 1rem 0 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important }
+  *, *::before, *::after { transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important }
+}
+/* Story and showcase progress bars also time playback. Keep their clocks intact. */
+:root[data-no-motion] :not([data-phase]),
+:root[data-no-motion] *::before,
+:root[data-no-motion] *::after {
+  transition: none !important;
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
 }
 /* Compact view switchers shared by game sheets, the library and profiles. */
 nav[data-segments] {
@@ -168,7 +177,7 @@ nav[data-segments] a[aria-current]::before {
   box-shadow: var(--shadow);
   transform-origin: left center;
 }
-@media (min-width: 800px) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   nav[data-segments] a { transition: color .18s, background-color .18s }
   nav[data-segments] a[aria-current]::before { animation: slide-selection .24s cubic-bezier(.22,.76,.2,1) }
 }

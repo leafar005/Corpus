@@ -2,6 +2,7 @@ import { Gallery } from '../../ui/Gallery'
 import { WindowList } from './WindowList'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { useQuery } from '@tanstack/react-query'
 import { localDay } from '../library/reviewModel'
 import {
@@ -103,9 +104,9 @@ function Comments({
                 </p>
               )}
               {game && (
-                <Link className={s.quoted} to={tab + '/' + game.id}>
+                <CoverLink cover={game.cover} className={s.quoted} to={tab + '/' + game.id}>
                   {game.cover && <img alt="" src={game.cover} />}Juego citado · {game.title}
-                </Link>
+                </CoverLink>
               )}
               {url && <Gallery urls={[url]} photo={s.photo} title="Foto del comentario" />}
               <div className={s.row}>

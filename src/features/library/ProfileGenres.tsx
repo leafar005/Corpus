@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { CoverLink } from '../../ui/CoverLink'
 import { IconChevronRight } from '@tabler/icons-react'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
@@ -76,11 +76,11 @@ export function ProfileGenres({ data }: { data: Entries }) {
         <Dialog title={selected + (year ? ' · ' + year : '')} onCancel={() => setSelected('')}>
           <div className={p.genreGames}>
             {games.slice(0, limit).map(({ game, hours }) => (
-              <Link key={game.id} to={tab + '/' + game.id} title={game.title} aria-label={game.title}>
+              <CoverLink cover={game.cover} key={game.id} to={tab + '/' + game.id} title={game.title} aria-label={game.title}>
                 <Art src={game.cover} />
                 <span data-cover-title={game.cover ? '' : undefined}>{game.title}</span>
                 {hours > 0 && <small>{hours.toLocaleString('es-ES')} h</small>}
-              </Link>
+              </CoverLink>
             ))}
           </div>
           <div className={p.genreActions}>
