@@ -5,7 +5,10 @@ import {
   statusOf,
   reviewStatus,
   journalDate,
-  completionByGame,
+  latestByGame,
+  referenceGames,
+  matchesStatus,
+  displayStatus,
 } from '../../src/features/library/reviewModel'
 import {
   levelProgress,
@@ -103,7 +106,7 @@ describe('Partidas y biblioteca', () => {
     expect(() => reviewPayload('ana', 41, { ...input, review_date: '2023-02-30' }, previous, now)).toThrow()
     expect(journalDate({ played_until: '2020', played_from: '2019', created_at: '2022' })).toBe('2020')
   })
-  it('el diario prioriza la fecha efectiva y la biblioteca la última partida, aunque se registre antes', () => {
+  it('el diario prioriza la fecha efectiva y la biblioteca la creación, incluso si la partida es anterior', () => {
     const newer = {
       game_id: 1,
       created_at: '2025-01-03',
@@ -112,11 +115,24 @@ describe('Partidas y biblioteca', () => {
     }
     const earlier = { game_id: 1, created_at: '2024-12-12', completion_type: '100_percent' }
     expect(journalDate({ ...newer, effective_date: '2024-12-08' })).toBe('2024-12-08')
-    expect(completionByGame([newer, earlier]).get(1)).toBe('100_percent')
-    expect(completionByGame([{ ...newer, played_until: null, completion_type: null }, earlier]).get(1)).toBe(
-      '',
-    )
-    expect(completionByGame([{ ...newer, played_until: earlier.created_at }, earlier]).get(1)).toBe('story')
+    for (const entries of [[newer, earlier], [earlier, newer]]) {
+      expect(latestByGame(entries).get(1)).toBe(newer)
+    }
+    const last = { ...newer, id: 'b', status: 'beaten', rating: null, completion_type: null }
+    const prior = { ...newer, id: 'a', rating: 9, updated_at: '2026-03-31' }
+    const micro = { ...prior, created_at: '2025-01-03T00:00:00.000123Z' }
+    expect(latestByGame([micro, last]).get(1)).toBe(micro)
+    expect(referenceGames([{ game_id: 1, rating: 9 }], [prior, last])[0]).toMatchObject({
+      rating: undefined, completion_type: null, status: 'beaten', last_played_at: '2024-12-01',
+    })
+    expect(histogram([{ game_id: 1, rating: 9 }], [last, prior]).every(n => n === 0)).toBe(true)
+  })
+  it('incluye un platino moderno o antiguo en ambos filtros, sin convertir la historia en platino', () => {
+    for (const code of [displayStatus('beaten', '100_percent'), displayStatus('completed', null)]) {
+      expect(matchesStatus(code, 'completed')).toBe(true)
+      expect(matchesStatus(code, 'beaten')).toBe(true)
+    }
+    expect(matchesStatus(displayStatus('beaten', 'story'), 'completed')).toBe(false)
   })
   it('valida notas, fechas, horas y límites', () => {
     for (const bad of [

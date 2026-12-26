@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useAccount } from '../account/AccountLayout'
+import { referenceGames } from './reviewModel'
 import { refreshLibrary } from './cache'
 import { getBackend } from '../../data/backend'
 import { rows, str } from '../catalog/model'
@@ -60,7 +61,12 @@ export async function allPages(
     if (page.length < 500) return items
   }
 }
-export const library = (owner: string, signal: AbortSignal) =>
+export async function library(owner: string, signal: AbortSignal) {
+  const [list, history] = await Promise.all([libraryRows(owner, signal), reviewReferences(owner, signal)])
+  return referenceGames(list, history).sort((a, b) => str(b.updated_at).localeCompare(str(a.updated_at)))
+}
+
+const libraryRows = (owner: string, signal: AbortSignal) =>
   allPages((a, b) =>
     getBackend()
       .from('user_games')
@@ -75,14 +81,13 @@ export const library = (owner: string, signal: AbortSignal) =>
       .range(a, b)
       .abortSignal(signal),
   )
-// A igualdad de fecha de partida, el servidor desempata por creación e identificador.
-export const completions = (owner: string, signal: AbortSignal) =>
+export const reviewReferences = (owner: string, signal: AbortSignal) =>
   allPages((a, b) =>
     getBackend()
       .from('reviews')
-      .select('game_id,rating,completion_type,played_until,created_at')
+      .select('id,game_id,status,rating,completion_type,platform,play_time_hours,played_until,created_at')
       .eq('user_id', owner)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false, nullsFirst: false })
       .order('id', { ascending: false })
       .range(a, b)
       .abortSignal(signal),
@@ -95,8 +100,8 @@ export function reviews(owner: string, signal: AbortSignal) {
         .from('reviews')
         .select(columns + ',games(' + card + ')')
         .eq('user_id', owner)
-        .order('created_at', { ascending: false })
-        .order('id')
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false })
         .range(a, b)
         .abortSignal(signal)
     const result = await read(fields)

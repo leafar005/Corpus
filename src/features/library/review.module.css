@@ -1,3 +1,4 @@
+.editor label.substate { display: grid; gap: .35rem; max-width: 24rem }
 dialog:has(.editor),
 dialog:has(.existing) {
   text-align: left;
@@ -45,10 +46,10 @@ dialog:has(.editor) > h3 {
   background: var(--surface);
   font-size: 0.9rem;
   font-weight: 600;
-  min-height: 44px;
+  min-height: var(--button-height);
   border: 1px solid var(--edge);
   padding: 0.4rem 0.8rem;
-  border-radius: 99px;
+  border-radius: var(--button-radius);
   justify-content: center;
 }
 .states input,
@@ -81,11 +82,10 @@ dialog:has(.editor) > h3 {
   display: grid;
   align-content: start;
   gap: 0.85rem;
-  padding: 1.1rem;
-  background: var(--surface);
-  border: 1px solid var(--edge);
-  border-radius: var(--large);
-  box-shadow: var(--shadow);
+  padding: 0.25rem 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
   font-size: 0.92rem;
   font-weight: 550;
 }
@@ -158,8 +158,12 @@ dialog:has(.editor) > h3 {
   background: var(--bg);
 }
 .editor textarea {
-  line-height: 1.55;
-  padding: 0.8rem;
+  line-height: 1.5;
+  padding: 0.6rem 0.8rem;
+  min-height: 3.1rem;
+  max-height: 14rem;
+  resize: none;
+  overflow-y: auto;
 }
 .partners {
   flex-wrap: wrap;
@@ -199,7 +203,7 @@ dialog:has(.editor) > h3 {
 }
 .photos button {
   border: 0;
-  border-radius: 99px;
+  border-radius: var(--button-radius);
   width: 2rem;
   height: 2rem;
   position: absolute;
@@ -273,7 +277,7 @@ dialog:has(.editor) > h3 {
     gap: 0.22rem;
     font-size: clamp(0.65rem, 2.95vw, 0.78rem);
     padding: 0.4rem 0.1rem;
-    border-radius: 0.75rem;
+    border-radius: var(--button-radius);
   }
 
   .score {
@@ -329,8 +333,8 @@ dialog:has(.manage) {
   gap: 0.45rem;
   background: var(--surface);
   padding: 0.65rem;
-  border-radius: var(--medium);
-  min-height: 48px;
+  border-radius: var(--button-radius);
+  min-height: var(--button-height);
   border: 1px solid var(--edge);
   font-size: 0.91rem;
   box-shadow: var(--shadow);

@@ -57,11 +57,13 @@ export function ProfileSkeleton({
       <span className="srOnly">Cargando perfil…</span>
       <div className={p.hero} data-top-art aria-hidden>
         <div className={p.actions}>
-          {mine && (
+          {mine ? (
             <>
               <Bone width="8.6rem" height="44px" />
               <Bone width="44px" height="44px" round />
             </>
+          ) : (
+            <Bone width="6.2rem" height="44px" />
           )}
         </div>
         <div className={p.identity}>
@@ -80,6 +82,11 @@ export function ProfileSkeleton({
           </div>
         </div>
       </div>
+      <div className={p.pendingNav}>
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <Bone key={i} width="4.5rem" height="2.45rem" />
+            ))}
+          </div>
       <div className={p.layout} aria-hidden>
         {summary && (
           <div className={p.aside}>
@@ -98,11 +105,6 @@ export function ProfileSkeleton({
           </div>
         )}
         <div className={p.body}>
-          <div className={p.pendingNav}>
-            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-              <Bone key={i} width="4.5rem" height="2.45rem" />
-            ))}
-          </div>
           {summary ? (
             <>
               <div className={s.group}>

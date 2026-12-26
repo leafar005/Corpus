@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { IconArrowLeft, IconEdit, IconTrash } from '@tabler/icons-react'
+import { PageBar } from '../../ui/BackButton'
+import { IconEdit, IconTrash } from '@tabler/icons-react'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
 import { useCatalogTab } from '../catalog/CatalogUI'
@@ -13,9 +14,11 @@ import s from './toolbar.module.css'
 export function ReviewToolbar({
   owner,
   review,
+  caption,
   groupItem = false,
   inline = false,
 }: {
+  caption?: string
   owner?: string
   review?: Row | null
   groupItem?: boolean
@@ -29,16 +32,13 @@ export function ReviewToolbar({
   const editable =
     owner && owner === review?.user_id && uuid.test(id) && Number.isSafeInteger(game) && game > 0
   if ((groupItem || inline) && !editable) return null
-  return (
+  const actions = editable && (
     <div className={s.tools}>
-      {!groupItem && !inline && (
-        <button type="button" aria-label="Volver" title="Volver" onClick={back}>
-          <IconArrowLeft aria-hidden />
-        </button>
-      )}
-      {editable && <Actions owner={owner} id={id} game={game} afterDelete={inline ? undefined : back} />}
+      <Actions owner={owner} id={id} game={game} afterDelete={inline ? undefined : back} />
     </div>
   )
+  if (groupItem || inline) return actions
+  return <PageBar caption={caption} fallback={tab}>{actions}</PageBar>
 }
 
 function Actions({

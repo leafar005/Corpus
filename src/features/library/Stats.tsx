@@ -27,7 +27,7 @@ export function Stats({ list, entries }: { list: Row[]; entries: Row[] }) {
       <ul className={s.list}>
         {bins.map((n, i) => (
           <li key={i}>
-            {i + 1}/10{' '}
+            {i + 1}{' '}
             <meter aria-label={'Juegos con nota ' + (i + 1)} value={n} min="0" max={Math.max(1, ...bins)} /> {n}
           </li>
         ))}

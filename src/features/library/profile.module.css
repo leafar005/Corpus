@@ -1,3 +1,7 @@
+.profilePage {
+  --profile-columns: minmax(14rem, 23%) minmax(0, 1fr);
+  --profile-gap: 1.3rem;
+}
 .hero {
   position: relative;
   isolation: isolate;
@@ -45,29 +49,38 @@
 .all,
 .identity a,
 .tags,
-.tags span,
-.entry strong {
+.tags > span,
+.entry > strong {
   display: flex;
   align-items: center;
   gap: 0.45rem;
 }
 .actions {
   position: relative;
-  top: min(0.5rem, var(--page-top));
+  top: min(1rem, var(--page-top));
   align-self: start;
   justify-content: flex-end;
 }
 .actions a:first-child:has(+ a) {
   margin-right: auto;
 }
+.publicBack, .publicBack + .hero { grid-area: 1 / 1 }
+.publicBack[data-page-bar] {
+  margin-top: calc(var(--page-top) + .4rem);
+  z-index: 5;
+}
+.publicBack + .hero .actions { min-height: var(--button-height) }
+.publicBack:has(~ [data-profile-bar][data-pinned]) { width: var(--button-height) }
+.publicBack:has(~ [data-profile-bar][data-pinned])::before,
+.publicBack:has(~ [data-profile-bar][data-pinned]) [data-caption] { display: none }
 .actions a,
 .actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: var(--button-height);
   min-width: 44px;
-  border-radius: 99px;
+  border-radius: var(--button-radius);
   background: #1a192bd9;
   color: white;
   border: 1px solid #fff4;
@@ -146,8 +159,7 @@
 .aside {
   gap: 1rem;
 }
-.aside section,
-.entry {
+.aside section {
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--large);
@@ -170,10 +182,12 @@
 .tags {
   flex-wrap: wrap;
 }
-.tags span {
-  background: var(--control);
-  padding: 0.4rem 0.65rem;
-  border-radius: 99px;
+.tags > span, .entry .platform {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .36rem .62rem;
+  border-radius: var(--button-radius);
   font-size: 0.85rem;
 }
 .graph {
@@ -377,7 +391,18 @@
     transform: translateY(-3px);
   }
 }
+.searchFields { align-items: end }
+.searchFields:has(select) { grid-template-columns: minmax(0, 1fr) min(53%, 10rem) }
+.searchFields select { padding-block: 0; padding-inline: .5rem; }
+.searchFields label { min-width: 0 }
+.searchFields :is(input, select) { height: var(--button-height) }
+.search { display: flex; align-items: center; position: relative; min-width: 0 }
+.search svg { position: absolute; left: .85rem; color: var(--muted); pointer-events: none }
+.search input[type=search] { padding-inline-start: 2.55rem; width: 100% }
 .entry {
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--edge);
+  padding-block: .4rem 1.25rem;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -398,11 +423,12 @@
 .month {
   color: var(--muted);
 }
-.entry strong {
+.entry > div > small:first-child { display: flex; gap: .3rem .6rem; flex-wrap: wrap; align-items: center; margin-bottom: .3rem }
+.entry > strong {
   margin-left: auto;
   white-space: nowrap;
 }
-.entry strong svg {
+.entry > strong svg {
   color: #e89b12;
 }
 .month:first-letter {
@@ -410,7 +436,8 @@
 }
 @container workspace (min-width: 950px) {
   .layout:has(.aside) {
-    grid-template-columns: minmax(14rem, 23%) minmax(0, 1fr);
+    grid-template-columns: var(--profile-columns);
+    column-gap: var(--profile-gap);
   }
 }
 @container workspace (max-width: 949px) {
@@ -424,13 +451,18 @@
 }
 @container workspace (max-width: 560px) {
   .entry {
-    flex-wrap: wrap;
-    gap: 0.65rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: .35rem .65rem;
   }
-  .entry div {
-    flex: 1;
-    min-width: 53%;
-  }
+  .entry:has(> time) { grid-template-columns: auto auto minmax(0, 1fr) auto }
+  .entry > div { display: contents }
+  .entry > time, .entry > a, .entry > strong { grid-row: 1 / 3 }
+  .entry > strong { grid-column: -2 }
+  .entry > div > small:first-child { align-self: end; margin: 0 }
+  .entry h3 { grid-area: 2 / -3; align-self: start }
+  .entry > div > :is(p, .details, .thumbnails) { grid-column: 1 / -1; margin: .25rem 0 0 }
+  .entry .thumbnails button { flex-basis: min(48%, 12rem) }
   .totals b {
     flex-direction: column;
     gap: 0.3rem;
@@ -471,6 +503,27 @@
   position: relative;
   z-index: 1;
 }
+.entry .thumbnails {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: .55rem;
+  margin-block: .7rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.thumbnails button {
+  flex: 0 0 min(78%, 12rem);
+  scroll-snap-align: start;
+}
+.thumbnails img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--small);
+}
 .entry time {
   font: 700 clamp(1.2rem, 3vw, 2rem) var(--display);
   color: var(--accent-ink);
@@ -504,10 +557,11 @@
   overflow-wrap: anywhere;
 }
 .reader {
-  width: min(100%, 55rem);
-  margin-inline: auto;
+  width: 100%;
+  min-width: 0;
 }
-.review {
+.reader .review {
+  gap: clamp(1.25rem, 2.3vw, 2rem);
   overflow-wrap: anywhere;
 }
 .review header,
@@ -521,69 +575,12 @@
   margin-left: auto;
   color: var(--muted);
 }
-.reviewGame {
-  display: flex;
-  align-items: center;
-  gap: clamp(0.7rem, 2vw, 2rem);
-}
-.reviewGame > a {
-  flex: none;
-  width: clamp(4rem, 20%, 11rem);
-  align-self: flex-start;
-}
-.reviewGame > a > * {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3/4;
-  object-fit: cover;
-  border-radius: var(--medium);
-  box-shadow: var(--shadow);
-}
-.reviewGame > div {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.9rem;
-  min-width: 0;
-}
-.reviewGame h1 a {
-  color: var(--ink);
-  text-decoration: none;
-  font-size: clamp(1.3rem, 3vw, 2.5rem);
-}
-.reviewGame > div > strong {
-  color: var(--accent-ink);
-}
-.review > p {
-  font-size: 1.07rem;
-  line-height: 1.72;
-  white-space: pre-wrap;
-  max-width: 84ch;
-}
-.gallery {
-  display: flex;
-  gap: 0.7rem;
-  overflow: auto;
-}
-.gallery:empty {
-  display: none;
-}
-.gallery img {
-  width: clamp(10rem, 34vw, 23rem);
-  aspect-ratio: 16/9;
-  object-fit: cover;
-  border-radius: var(--medium);
-}
 .edit {
   display: grid;
   gap: 1.65rem;
   grid-template-columns: minmax(0, 1fr);
 }
-.edit > header {
-  gap: 0.65rem;
-  padding: calc(1rem + var(--page-top)) 0 1rem;
-  margin-bottom: -1.65rem;
-}
+.edit > [data-page-bar] { margin-top: calc(.5rem + var(--page-top)); margin-bottom: -1rem }
 .edit h1 {
   font-size: 1.45rem;
 }
@@ -671,33 +668,14 @@
   .hero {
     padding-inline: 0;
   }
-  .entry {
-    padding: 0.75rem;
-  }
+  .entry { padding-bottom: 1rem }
   .entry time {
     padding-right: 0.35rem;
   }
-  .reviewGame {
-    align-items: flex-start;
-  }
 }
 @media (max-width: 600px) {
-  .reviewGame:has(> a) {
-    display: grid;
-    grid-template-columns: 26% minmax(0, 1fr);
-    gap: 0.65rem 0.8rem;
-  }
-  .reviewGame:has(> a) > div {
-    display: contents;
-  }
-  .reviewGame:has(> a) > a {
-    width: 100%;
-    grid-row: 1/4;
-  }
-  .reviewGame h1 {
-    font-size: 1.25rem;
-    line-height: 1.2;
-  }
+  .review header { gap: .45rem; font-size: .86rem }
+  .review header time { font-size: .78rem }
 }
 .photo[data-round='false']:has(.crop) .camera {
   aspect-ratio: 3;
@@ -720,7 +698,7 @@
   list-style: none;
   padding: 0.35rem;
   background: var(--control);
-  border-radius: 100%;
+  border-radius: var(--button-radius);
   width: 2.55rem;
   height: 2.55rem;
 }
@@ -841,7 +819,8 @@
   border: none;
   text-decoration: none;
   background: var(--tint);
-  border-radius: 2rem;
+  min-height: var(--button-height);
+  border-radius: var(--button-radius);
   font-weight: 650;
 }
 .entry .details {
@@ -850,7 +829,4 @@
 }
 .entry .details:empty {
   display: none;
-}
-.gallery button {
-  flex-shrink: 0;
 }

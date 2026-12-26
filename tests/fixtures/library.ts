@@ -148,6 +148,8 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
         if (v.startsWith('neq.')) return String(row[k]) !== v.slice(4)
         if (v.startsWith('ilike.')) return String(row[k]).toLowerCase().includes(v.slice(7,-1).toLowerCase())
         if (v.startsWith('gte.')) return String(row[k]) >= v.slice(4)
+        if (v.startsWith('gt.')) return String(row[k]) > v.slice(3)
+        if (v.startsWith('lte.')) return String(row[k]) <= v.slice(4)
         if (k==='or' && v.startsWith('(created_at.lt.')){
           const [,date,,id]=v.match(/created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),id\.lt\.([\w-]+)/)??[]
           return !!date && !!id && (String(row.created_at)<date || (row.created_at===date&&String(row.id)<id))

@@ -1,6 +1,6 @@
 import type { Row, Game } from '../catalog/model'
 import { number, parseGame, str } from '../catalog/model'
-import { effectiveRating, statusOf } from './reviewModel'
+import { effectiveRating, latestByGame, statusOf } from './reviewModel'
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export function levelProgress(xp: number) {
   const level = Math.max(1, Math.floor((1 + Math.sqrt(1 + Math.max(0, xp) / 12.5)) / 2))
@@ -9,7 +9,9 @@ export function levelProgress(xp: number) {
 export const completed = (status: unknown) => ['beaten', 'completed'].includes(statusOf(status) ?? '')
 export function finishedGames(records: Row[], entries: Row[]) {
   const result = new Map<number, Game>()
-  for (const row of [...entries, ...records]) {
+  const games = latestByGame(entries)
+  for (const row of records) if (!games.has(Number(row.game_id))) games.set(Number(row.game_id), row)
+  for (const row of games.values()) {
     const game = parseGame(row.games)
     if (completed(row.status) && game) result.set(game.id, game)
   }
@@ -29,17 +31,12 @@ export function milestone(row: Row) {
   )
 }
 export function histogram(library: Row[], entries: Row[]) {
-  const ratings = new Map<number, number>()
-  for (const row of [...entries].reverse()) {
-    const value = effectiveRating(row)
-    if (value && value >= 1) ratings.set(Number(row.game_id), value)
-  }
-  for (const row of library) {
-    const value = number(row.rating)
-    if (value && value >= 1 && !ratings.has(Number(row.game_id))) ratings.set(Number(row.game_id), value)
-  }
+  const ratings = latestByGame(entries)
+  for (const row of library) if (!ratings.has(Number(row.game_id))) ratings.set(Number(row.game_id), row)
   const bins = Array<number>(10).fill(0)
-  for (const value of ratings.values()) {
+  for (const row of ratings.values()) {
+    const value = effectiveRating(row)
+    if (!value) continue
     const index = Math.max(0, Math.min(9, Math.round(value) - 1))
     bins[index] = (bins[index] ?? 0) + 1
   }

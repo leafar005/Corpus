@@ -100,15 +100,29 @@ export function Form({
   const [manual, setManual] = useState(str(previous?.review_date))
   const saved = localDay(str(previous?.created_at))
   const automatic = status === initialState && saved ? saved : localDay(new Date())
-  const options = [
-    ...new Set(
-      [
-        ...game.platforms,
-        str(previous?.platform),
-        ...platforms.filter((p) => !game.platforms.includes(p.label)).map((p) => p.id),
-      ].filter(Boolean),
-    ),
-  ]
+  const rawPlatform = str(previous?.platform)
+  const initialPlatform = rawPlatform
+    ? (platforms.find(
+        (p) =>
+          p.id.toLowerCase() === rawPlatform.toLowerCase() ||
+          p.label.toLowerCase() === rawPlatform.toLowerCase(),
+      )?.id ?? rawPlatform)
+    : ''
+  const seenPlatforms = new Set<string>()
+  const options: string[] = []
+  for (const item of [
+    ...game.platforms,
+    initialPlatform,
+    ...platforms
+      .filter((p) => !game.platforms.some((gp) => gp.toLowerCase() === p.label.toLowerCase()))
+      .map((p) => p.id),
+  ]) {
+    if (!item) continue
+    const key = item.toLowerCase()
+    if (seenPlatforms.has(key)) continue
+    seenPlatforms.add(key)
+    options.push(item)
+  }
   const [replay, setReplay] = useState(Boolean(previous?.is_replay))
   const [images, setImages] = useState<string[]>(
     Array.isArray(previous?.image_urls) ? previous.image_urls : [],
@@ -171,6 +185,16 @@ export function Form({
           setCompletion('none')
         }}
       />
+      {rated && (
+        <label className={r.substate}>
+          Tipo de partida
+          <select value={completion} onChange={(e) => setCompletion(e.target.value)}>
+            {scoreKeys.map((k) => (
+              <option key={k} value={k}>{completionTypes[k] ?? k}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className={r.columns}>
         <fieldset className={s.part} disabled={!rated} hidden={!rated} aria-label="Datos de la partida">
           <Ratings scores={scores} change={setScores} />
@@ -178,16 +202,6 @@ export function Form({
             <strong>Partida</strong>
           </div>
           <div className={s.fields}>
-            <label>
-              Tipo de partida
-              <select value={completion} onChange={(e) => setCompletion(e.target.value)}>
-                {scoreKeys.map((k) => (
-                  <option key={k} value={k}>
-                    {completionTypes[k] ?? k}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label>
               Progreso (%)
               <input
@@ -242,15 +256,25 @@ export function Form({
             </span>
             <textarea
               name="comment"
-              rows={5}
+              rows={2}
               placeholder="¿Qué te llevas de esta partida?"
               defaultValue={field('comment')}
+              ref={(el) => {
+                if (!el) return
+                el.style.height = '0px'
+                el.style.height = Math.min(Math.max(el.scrollHeight, 50), 224) + 'px'
+              }}
+              onInput={(e) => {
+                const el = e.currentTarget
+                el.style.height = '0px'
+                el.style.height = Math.min(Math.max(el.scrollHeight, 50), 224) + 'px'
+              }}
             />
           </label>
           <div className={s.fields}>
             <label>
               Plataforma
-              <select name="platform" defaultValue={field('platform')}>
+              <select name="platform" defaultValue={initialPlatform}>
                 <option value="">Sin especificar</option>
                 {options.map((p) => (
                   <option key={p}>{p}</option>
@@ -389,7 +413,7 @@ function Manage({
     )
   const initial =
     start === 'actual'
-      ? query.data?.find((row) => statusOf(row.status) === 'playing')
+      ? query.data?.[0]
       : start && query.data?.find((row) => row.id === start)
   if (initial) return <Form game={game} owner={owner} previous={initial} close={close} />
   return (

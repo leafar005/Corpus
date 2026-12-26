@@ -10,19 +10,19 @@ import {
   IconLibrary,
   IconLayoutGrid,
 } from '@tabler/icons-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { SectionNav } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { GameGrid } from '../catalog/GameGrid'
-import { filterOptions } from '../catalog/filterOptions'
+import { filterOptions, translateGenre, translateMode, translatePerspective, translateTheme } from '../catalog/filterOptions'
 import { parseGame, statusLabels, str, number } from '../catalog/model'
 import type { Row, Game } from '../catalog/model'
-import { library, completions } from './data'
+import { library } from './data'
 import { Shelf } from './Shelf'
 import { Groups } from './Groups'
-import { statuses, statusOf, completionTypes, completionByGame } from './reviewModel'
+import { statuses, displayStatus, completionTypes, matchesStatus } from './reviewModel'
 import s from './library.module.css'
 
 const views = [
@@ -43,22 +43,27 @@ const filters = {
 const keys = Object.keys(filters) as (keyof typeof filters)[]
 const orders = {
   recent: 'Recientes',
-  played: 'Última partida',
+  played: 'Fecha',
   name: 'Título',
   rating: 'Mi nota',
   release: 'Lanzamiento',
   critic: 'Metacritic',
 }
 
-function values(game: Game, key: keyof typeof filters) {
-  if (key !== 'category') return game[key]
-  return [filterOptions.game_type.find(([code]) => code === game.category)?.[1] ?? 'Otros']
+function values(game: Game, row: Row, key: keyof typeof filters) {
+  if (key === 'platforms' && str(row.platform)) return [str(row.platform)]
+  if (key === 'category') return [filterOptions.game_type.find(([code]) => code === game.category)?.[1] ?? 'Otros']
+  if (key === 'genres') return game.genres.map(translateGenre)
+  if (key === 'themes') return game.themes.map(translateTheme)
+  if (key === 'modes') return game.modes.map(translateMode)
+  if (key === 'perspectives') return game.perspectives.map(translatePerspective)
+  return game[key]
 }
 function buildIndex(list: Row[], active: boolean) {
   const data = list.flatMap((row) => {
     const game = parseGame(row.games)
-    const code = statusOf(row.status)
-    return game && (!active || code === 'playing' || code === 'to_play' || code === 'wishlist')
+    const code = displayStatus(row.status, row.completion_type)
+    return game && (!active || code === 'playing' || code === 'on_hold' || code === 'to_play' || code === 'wishlist')
       ? [{ game, row, code, title: game.title.toLowerCase() }]
       : []
   })
@@ -68,14 +73,14 @@ function buildIndex(list: Row[], active: boolean) {
       { status: code || str(row.status), rating: number(row.rating) },
     ]),
   )
-  const needsHistory = data.some(({code}) => code === 'playing' || code === 'beaten')
+  const completion = new Map(data.map(({ game, row }) => [game.id, str(row.completion_type)]))
   // The profile also uses this index, without opening the filter panel.
   let options: { key: keyof typeof filters; items: string[] }[] | undefined
   const facets = () => options ??= keys.map((key) => ({
     key,
-    items: [...new Set(data.flatMap(({ game }) => values(game, key)))].sort((a, b) => a.localeCompare(b, 'es')),
+    items: [...new Set(data.flatMap(({ game, row }) => values(game, row, key)))].sort((a, b) => a.localeCompare(b, 'es')),
   }))
-  return { data, badges, needsHistory, facets }
+  return { data, badges, completion, facets }
 }
 
 // TanStack Query replaces the immutable row array on edits and account changes.
@@ -92,55 +97,30 @@ export function libraryIndex(list: Row[], active: boolean) {
 }
 export function LibraryGrid({
   list,
-  owner,
   active = false,
   initialStatus = '',
 }: {
   list: Row[]
-  owner: string
   active?: boolean
   initialStatus?: string
 }) {
+  const defaultStatus = active ? initialStatus : initialStatus || 'beaten'
+  const defaultSort = active ? 'recent' : 'played'
   const [needle, setNeedle] = useState('')
-  const [status, setStatus] = useState(initialStatus)
-  const [sort, setSort] = useState('recent')
+  const [status, setStatus] = useState(defaultStatus)
+  const [sort, setSort] = useState(defaultSort)
   const [reverse, setReverse] = useState(false)
   const [opened, setOpened] = useState(false)
   const [selected, setSelected] = useState<Partial<Record<keyof typeof filters, string[]>>>({})
-  const { data, badges: initialBadges, needsHistory, facets } = libraryIndex(list, active)
-  const history = useRead(
-    'completions',
-    [owner],
-    (signal) => completions(owner, signal),
-    needsHistory,
-  )
-  const completion = useMemo(() => completionByGame(history.data ?? []), [history.data])
-  const badges = useMemo(() => {
-    let updated: typeof initialBadges | undefined
-    for (const [id, type] of completion) {
-      const badge = initialBadges.get(id)
-      if (badge?.status === 'beaten' && type === '100_percent') {
-        updated ??= new Map(initialBadges)
-        updated.set(id, { ...badge, status: 'completed' })
-      }
-    }
-    return updated ?? initialBadges
-  }, [completion, initialBadges])
+  const { data, badges, completion, facets } = libraryIndex(list, active)
   const text = needle.trim().toLowerCase()
   const applied = keys.filter((key) => selected[key]?.length)
   const filtered = data.filter(({ game, row, code, title }) => {
     if (text && !title.includes(text)) return false
     if ((status === 'wishlist' || (active && code === 'wishlist')) && row.is_steam_only) return false
-    const platinum = code === 'beaten' && completion.get(game.id) === '100_percent'
-    if (
-      status &&
-      code !== status &&
-      !(status === 'completed' && platinum) &&
-      !(status === 'beaten' && code === 'completed')
-    )
-      return false
+    if (!matchesStatus(code, status)) return false
     return applied.every(
-      (key) => values(game, key).some((value) => selected[key]?.includes(value)),
+      (key) => values(game, row, key).some((value) => selected[key]?.includes(value)),
     )
   })
   if (sort === 'name') filtered.sort((a, b) => a.game.title.localeCompare(b.game.title, 'es'))
@@ -151,7 +131,11 @@ export function LibraryGrid({
     )
   if (sort === 'release') filtered.sort((a, b) => b.game.release.localeCompare(a.game.release))
   if (sort === 'played')
-    filtered.sort((a, b) => str(b.row.last_played_at).localeCompare(str(a.row.last_played_at)))
+    filtered.sort((a, b) =>
+      (str(b.row.last_played_at) || str(b.row.updated_at)).localeCompare(
+        str(a.row.last_played_at) || str(a.row.updated_at),
+      ),
+    )
   if (reverse) filtered.reverse()
   const games = filtered.map(({ game }) => game)
   const caption = useCallback((game: Game) => {
@@ -161,14 +145,11 @@ export function LibraryGrid({
   }, [completion])
   const results = (
     <>
-      <p>
-        {games.length} {games.length === 1 ? 'juego' : 'juegos'}
-      </p>
       {active ? (
         (['playing', 'to_play', 'wishlist'] as const)
           .filter((key) => !status || key === status)
           .map((key) => {
-            const group = filtered.filter((entry) => entry.code === key).map((entry) => entry.game)
+            const group = filtered.filter((entry) => matchesStatus(entry.code, key)).map((entry) => entry.game)
             return (
               <section key={key} className={s.group}>
                 <h2>
@@ -197,12 +178,12 @@ export function LibraryGrid({
           <input
             type="search"
             aria-label="Filtrar por título"
-            placeholder="Filtrar por título"
+            placeholder="Título…"
             value={needle}
             onChange={(e) => setNeedle(e.target.value)}
           />
           <select aria-label="Estado" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">Todos</option>
+            {active && <option value="">Todos</option>}
             {(active ? ['playing', 'to_play', 'wishlist'] : statuses).map((k) => (
               <option key={k} value={k}>
                 {statusLabels[k]}
@@ -265,8 +246,8 @@ export function LibraryGrid({
             variant="outline"
             onClick={() => {
               setSelected({})
-              setStatus('')
-              setSort('recent')
+              setStatus(defaultStatus)
+              setSort(defaultSort)
               setReverse(false)
             }}
           >
@@ -275,13 +256,7 @@ export function LibraryGrid({
           </>}
         </details>
       </div>
-      {status === 'completed' && needsHistory ? (
-        <Read query={history} shape="grid">
-          {() => results}
-        </Read>
-      ) : (
-        results
-      )}
+      {results}
     </div>
   )
 }
@@ -325,13 +300,12 @@ export function Library() {
                   <Bone height="46px" />
                 </div>
               </div>
-              <Bone width="5.1rem" height="1.5rem" />
               {view === 'activos' && <Bone width="7rem" height="1.4rem" />}
               <Skeleton shape="grid" label="Cargando biblioteca…" />
             </div>
           }
         >
-          {(list) => <LibraryGrid owner={user.id} key={view} list={list} active={view === 'activos'} />}
+          {(list) => <LibraryGrid key={view} list={list} active={view === 'activos'} />}
         </Read>
       )}
     </div>

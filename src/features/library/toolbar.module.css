@@ -12,12 +12,12 @@
 .tools > button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--button-height);
+  height: var(--button-height);
   border: none;
   background: transparent;
   color: var(--ink);
-  border-radius: 50%;
+  border-radius: var(--button-radius);
   cursor: pointer;
 }
 .tools > a {

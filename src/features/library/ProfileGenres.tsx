@@ -4,6 +4,7 @@ import { IconChevronRight } from '@tabler/icons-react'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
 import { Art, useCatalogTab } from '../catalog/CatalogUI'
+import { translateGenre } from '../catalog/filterOptions'
 import { number, str, type Game } from '../catalog/model'
 import type { libraryIndex } from './Library'
 import { localDay } from './reviewModel'
@@ -26,7 +27,9 @@ function favorites(data: Entries, year: string) {
     if (played) years.add(played)
     if (year && year !== played) continue
     const hours = number(row.play_time_hours) ?? 0
-    for (const name of game.genres) {
+    for (const raw of game.genres) {
+      const name = translateGenre(raw)
+      if (!name) continue
       const entries = genres.get(name) ?? new Map<number, GenreGame>()
       entries.set(game.id, { game, hours })
       genres.set(name, entries)

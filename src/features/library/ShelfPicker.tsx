@@ -4,7 +4,7 @@ import { Button } from '../../ui/Primitives'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { PlatformLogo } from '../catalog/FilterChoices'
 import { str, type Game, type Row } from '../catalog/model'
-import { allPages, library, useLibraryAction } from './data'
+import { library, useLibraryAction } from './data'
 import { putBoxes } from './collections'
 import { LibraryPicker } from './LibraryPicker'
 import { platforms } from './platforms'
@@ -15,27 +15,15 @@ type PickerProps = { owner: string; boxes: Row[]; close: () => void }
 
 function useShelfOptions(owner: string, boxes: Row[]) {
   const games = useRead('library', [owner], (signal) => library(owner, signal))
-  const reviews = useRead('shelf-platforms', [owner], (signal) =>
-    allPages((a, b) =>
-      getBackend()
-        .from('reviews')
-        .select('game_id,platform')
-        .eq('user_id', owner)
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .range(a, b)
-        .abortSignal(signal),
-    ),
-  )
   const options = useMemo(
-    () => shelfOptions(games.data ?? [], boxes, reviews.data ?? []),
-    [games.data, boxes, reviews.data],
+    () => shelfOptions(games.data ?? [], boxes),
+    [games.data, boxes],
   )
-  return { games, reviews, options }
+  return { games, options }
 }
 
 export function EditPlatforms({ owner, boxes, game, close }: PickerProps & { game: Game }) {
-  const { games, reviews, options } = useShelfOptions(owner, boxes)
+  const { games, options } = useShelfOptions(owner, boxes)
   const action = useLibraryAction(owner)
   const option = options.find((item) => item.game.id === game.id)
   // Keep the original spelling of legacy rows. Only change editions present when the editor opened.
@@ -58,7 +46,7 @@ export function EditPlatforms({ owner, boxes, game, close }: PickerProps & { gam
   }
   return (
     <div className={s.form + ' ' + s.addEditions}>
-      <Read query={games}>{() => <Read query={reviews}>{() => (
+      <Read query={games}>{() => (
         <fieldset className={s.systems} disabled={action.busy}>
           <legend>Plataformas de la estantería</legend>
           {[...choices].sort(([a], [b]) => rank(b) - rank(a)).map(([id, name]) => (
@@ -70,7 +58,7 @@ export function EditPlatforms({ owner, boxes, game, close }: PickerProps & { gam
             </label>
           ))}
         </fieldset>
-      )}</Read>}</Read>
+      )}</Read>
       {games.isSuccess && !option && <p>Solo puedes añadir ediciones de juegos terminados o platinados.</p>}
       {!!removed.length && <p>Se retirarán de la estantería · {removed.join(', ')}</p>}
       {action.issue && <p role="alert">{action.issue}</p>}
@@ -86,7 +74,7 @@ export function EditPlatforms({ owner, boxes, game, close }: PickerProps & { gam
 }
 
 export function ShelfPicker({ owner, boxes, close }: PickerProps) {
-  const { games, reviews, options } = useShelfOptions(owner, boxes)
+  const { games, options } = useShelfOptions(owner, boxes)
   const [bulk, setBulk] = useState(true)
   const [selected, select] = useState<number[]>([])
   const [editions, choose] = useState<string[]>([])
@@ -130,111 +118,107 @@ export function ShelfPicker({ owner, boxes, close }: PickerProps) {
       </div>
       <Read query={games} shape="grid">
         {() => (
-          <Read query={reviews} shape="grid">
-            {() => (
+          <>
+            {!options.length ? (
+              <p>Aquí puedes añadir los juegos que hayas terminado o platinado.</p>
+            ) : (
               <>
-                {!options.length ? (
-                  <p>Aquí puedes añadir los juegos que hayas terminado o platinado.</p>
-                ) : (
+                {bulk && (
                   <>
-                    {bulk && (
-                      <>
-                        <label>
-                          Plataforma
-                          <select
-                            value={platform ?? ''}
-                            onChange={(e) => {
-                              const next = e.target.value
-                              choose(next ? [next] : [])
-                              select(
-                                matching(next)
-                                  .filter((o) => o.suggested.has(next))
-                                  .map((o) => o.game.id),
-                              )
-                            }}
-                          >
-                            <option value="">Elige una plataforma</option>
-                            {platforms.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={filter}
-                            onChange={(e) => filters(e.target.checked, hide)}
-                          />{' '}
-                          Solo juegos compatibles
-                        </label>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={hide}
-                            onChange={(e) => filters(filter, e.target.checked)}
-                          />{' '}
-                          Ocultar ediciones que ya tengo
-                        </label>
-                      </>
-                    )}
-                    {(!bulk || platform) && (
-                      <LibraryPicker
-                        key={platform}
-                        catalog={available.map((o) => o.game)}
-                        selected={ids}
-                        multiple={bulk}
-                        hint={(id) => {
-                          const option = byId.get(id)!
-                          if (platform && option.existing.has(platform)) return 'Ya lo tienes'
-                          return platform
-                            ? option.suggested.has(platform)
-                              ? 'Sugerido'
-                              : ''
-                            : [...option.suggested].join(', ')
+                    <label>
+                      Plataforma
+                      <select
+                        value={platform ?? ''}
+                        onChange={(e) => {
+                          const next = e.target.value
+                          choose(next ? [next] : [])
+                          select(
+                            matching(next)
+                              .filter((o) => o.suggested.has(next))
+                              .map((o) => o.game.id),
+                          )
                         }}
-                        onChange={(next) => {
-                          select(next)
-                          if (!bulk) choose([...(byId.get(next[0]!)?.suggested ?? [])])
-                        }}
-                      />
-                    )}
-                    {game && (
-                      <fieldset className={s.systems}>
-                        <legend>{game.game.title}</legend>
-                        {platforms
-                          .slice()
-                          .sort((a, b) => rank(b.id) - rank(a.id))
-                          .map(({ id, label }) => (
-                            <label key={id}>
-                              <input
-                                type="checkbox"
-                                checked={game.existing.has(id) || editions.includes(id)}
-                                disabled={game.existing.has(id)}
-                                onChange={(e) =>
-                                  choose(
-                                    e.target.checked ? [...editions, id] : editions.filter((p) => p !== id),
-                                  )
-                                }
-                              />
-                              <PlatformLogo name={id} /> {label}
-                              {game.existing.has(id)
-                                ? ' · Ya lo tienes'
-                                : game.suggested.has(id)
-                                  ? ' · Sugerido'
-                                  : compatible(game.game.platforms, id)
-                                    ? ' · Compatible'
-                                    : ''}
-                            </label>
-                          ))}
-                      </fieldset>
-                    )}
+                      >
+                        <option value="">Elige una plataforma</option>
+                        {platforms.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={filter}
+                        onChange={(e) => filters(e.target.checked, hide)}
+                      />{' '}
+                      Solo juegos compatibles
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={hide}
+                        onChange={(e) => filters(filter, e.target.checked)}
+                      />{' '}
+                      Ocultar ediciones que ya tengo
+                    </label>
                   </>
+                )}
+                {(!bulk || platform) && (
+                  <LibraryPicker
+                    key={platform}
+                    catalog={available.map((o) => o.game)}
+                    selected={ids}
+                    multiple={bulk}
+                    hint={(id) => {
+                      const option = byId.get(id)!
+                      if (platform && option.existing.has(platform)) return 'Ya lo tienes'
+                      return platform
+                        ? option.suggested.has(platform)
+                          ? 'Sugerido'
+                          : ''
+                        : [...option.suggested].join(', ')
+                    }}
+                    onChange={(next) => {
+                      select(next)
+                      if (!bulk) choose([...(byId.get(next[0]!)?.suggested ?? [])])
+                    }}
+                  />
+                )}
+                {game && (
+                  <fieldset className={s.systems}>
+                    <legend>{game.game.title}</legend>
+                    {platforms
+                      .slice()
+                      .sort((a, b) => rank(b.id) - rank(a.id))
+                      .map(({ id, label }) => (
+                        <label key={id}>
+                          <input
+                            type="checkbox"
+                            checked={game.existing.has(id) || editions.includes(id)}
+                            disabled={game.existing.has(id)}
+                            onChange={(e) =>
+                              choose(
+                                e.target.checked ? [...editions, id] : editions.filter((p) => p !== id),
+                              )
+                            }
+                          />
+                          <PlatformLogo name={id} /> {label}
+                          {game.existing.has(id)
+                            ? ' · Ya lo tienes'
+                            : game.suggested.has(id)
+                              ? ' · Sugerido'
+                              : compatible(game.game.platforms, id)
+                                ? ' · Compatible'
+                                : ''}
+                        </label>
+                      ))}
+                  </fieldset>
                 )}
               </>
             )}
-          </Read>
+          </>
         )}
       </Read>
       {action.issue && <p role="alert">{action.issue}</p>}

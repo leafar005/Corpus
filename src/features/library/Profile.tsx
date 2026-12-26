@@ -1,12 +1,13 @@
+import { PageBar, ProfileBar } from '../../ui/BackButton'
 import { Playing, usePlayingSync } from './Playing'
-import { PlatformLogo } from '../catalog/FilterChoices'
-import { IconHeart, IconMessageCircle, IconRepeat } from '@tabler/icons-react'
+import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
+import { IconHeart, IconMessageCircle, IconRepeat, IconSearch } from '@tabler/icons-react'
 import { Gallery } from '../../ui/Gallery'
 import { FeedSkeleton } from '../social/FeedSkeleton'
 import { ReviewToolbar } from './ReviewToolbar'
 import { ProfileSkeleton, ProfileFriendsSkeleton } from './ProfileSkeleton'
 import { Fragment, useState } from 'react'
-import { StoryAvatar } from '../social/Stories'
+import { StoryAvatar, useStories } from '../social/Stories'
 import { About, ProfileRows } from './ProfileOverview'
 import p from './profile.module.css'
 import { IconDots, IconEdit, IconSettings, IconUsers, IconStarFilled } from '@tabler/icons-react'
@@ -18,14 +19,14 @@ import { httpUrl, names, parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { SectionNav } from '../../ui/SectionNav'
-import { completions, library, reviews, readProfile, friends } from './data'
-import { localDay, reviewStatus, effectiveRating, journalDate, statusOf } from './reviewModel'
+import { library, reviews, readProfile, friends } from './data'
+import { localDay, effectiveRating, journalDate, statusOf } from './reviewModel'
 import { LibraryGrid } from './Library'
 import { ProfileEdit } from './ProfileEdit'
-import { ReviewSummary } from './ReviewSummary'
+import { ReviewBody, ReviewState } from './ReviewSummary'
 import { Groups } from './Groups'
 import { hasGroups } from './collections'
-import { AwardList } from './Achievements'
+import { EarnedAwards } from './Achievements'
 import { HallOfFame } from './HallOfFame'
 import { levelProgress, uuid } from './profileModel'
 import { Person, ProfileActions } from '../social/Friends'
@@ -74,21 +75,25 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
   return (
     <section className={s.group}>
       <h2>{diary ? 'Diario' : 'Reseñas'}</h2>
-      <div className={s.fields}>
+      <div className={s.fields + ' ' + p.searchFields}>
         <label>
-          Buscar juego
-          <input
-            type="search"
-            value={needle}
-            onChange={(e) => {
-              setNeedle(e.target.value)
-              setLimit(30)
-            }}
-          />
+          <span className="srOnly">Buscar juego</span>
+          <span className={p.search}>
+            <IconSearch size={19} aria-hidden />
+            <input
+              type="search"
+              placeholder={diary ? 'Buscar…' : 'Buscar reseña por juego…'}
+              value={needle}
+              onChange={(e) => {
+                setNeedle(e.target.value)
+                setLimit(30)
+              }}
+            />
+          </span>
         </label>
         {diary && (
           <label>
-            Año del diario
+            <span className="srOnly">Año del diario</span>
             <select
               value={year}
               onChange={(e) => {
@@ -96,7 +101,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
                 setLimit(30)
               }}
             >
-              <option value="">Todos</option>
+              <option value="">Todos los años</option>
               {years.map((y) => (
                 <option key={y}>{y}</option>
               ))}
@@ -111,6 +116,9 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
         const stats = counts.data?.get(str(row.id))
         const date = diary ? journalDate(row) : localDay(str(row.created_at))
         const month = date.slice(0, 7)
+        const photos = Array.isArray(row.image_urls)
+          ? row.image_urls.map((u) => httpUrl(u)).filter(Boolean)
+          : []
         return (
           <Fragment key={str(row.id)}>
             {diary && month && (!i || month !== journalDate(filtered[i - 1]!).slice(0, 7)) && (
@@ -134,19 +142,24 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
               )}
               <div>
                 <small>
-                  {!diary && printedDate(date) + ' · '}
-                  {reviewStatus(row)}
+                  {!diary && <span>{printedDate(date)}</span>}
+                  <ReviewState review={row} />
                 </small>
                 <h3>
                   <Link to={tab + '/resena/' + row.id}>{game?.title ?? 'Ver reseña'}</Link>
                 </h3>
                 {str(row.comment) && <p>{str(row.comment)}</p>}
+                {!!photos.length && (
+                  <div className={p.thumbnails}>
+                    <Gallery urls={photos} title="Foto de la reseña" />
+                  </div>
+                )}
                 {diary && (
                   <small className={p.details}>
                     {str(row.platform) && (
-                      <>
+                      <span className={p.platform} data-platform style={platformStyle(str(row.platform))}>
                         <PlatformLogo name={str(row.platform)} /> {str(row.platform)}
-                      </>
+                      </span>
                     )}
                     {!!row.is_replay && (
                       <>
@@ -165,7 +178,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
               {rating != null && (
                 <strong>
                   <IconStarFilled size={16} aria-hidden />
-                  {rating.toLocaleString('es-ES', { maximumFractionDigits: 2 })}/10
+                  {rating.toLocaleString('es-ES', { maximumFractionDigits: 2 })}
                 </strong>
               )}
             </article>
@@ -224,15 +237,17 @@ export function Profile({ target }: { target?: string }) {
     (signal) => reviews(owner, signal),
     valid && ['diario', 'resenas'].includes(view),
   )
-  const history = useRead(
-    'completions',
-    [owner],
-    (signal) => completions(owner, signal),
-    valid && view === 'resumen',
-  )
   const people = useRead('friend-list', [owner], (signal) => friends(owner, signal), valid)
+  const profileStories = useStories(valid && requested !== 'editar' ? [owner] : [])
+  const friendStories = useStories(view === 'amigos' ? people.data?.map((friend) => friend.id) ?? [] : [])
   const status = statusOf(params.get('estado')) ?? ''
-  if (!valid) return <h1>Perfil no disponible</h1>
+  if (!valid)
+    return (
+      <div className={s.page}>
+        <PageBar fallback={tab} />
+        <h1>Perfil no disponible</h1>
+      </div>
+    )
   if (requested === 'colecciones' && empty) return <Navigate replace to="?vista=resumen" />
   return (
     <Read
@@ -240,7 +255,13 @@ export function Profile({ target }: { target?: string }) {
       pending={<ProfileSkeleton summary={view === 'resumen'} friends={view === 'amigos'} mine={mine} />}
     >
       {(person) => {
-        if (!person) return <h1>Perfil no disponible</h1>
+        if (!person)
+          return (
+            <div className={s.page}>
+              <PageBar fallback={tab} />
+              <h1>Perfil no disponible</h1>
+            </div>
+          )
         if (mine && requested === 'editar')
           return (
             <ProfileEdit owner={owner} profile={person} close={() => navigate(base, { replace: true })} />
@@ -248,7 +269,10 @@ export function Profile({ target }: { target?: string }) {
         const xp = Number(person.xp) || 0
         const progress = levelProgress(xp)
         return (
-          <article className={s.page} data-bleed>
+          <article className={s.page + ' ' + p.profilePage} data-bleed>
+            {!mine && (
+              <PageBar className={p.publicBack} fallback={tab} overlay caption={person.display_name || person.username} />
+            )}
             <header className={p.hero} data-top-art>
               {httpUrl(person.banner_url) && (
                 <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />
@@ -266,7 +290,12 @@ export function Profile({ target }: { target?: string }) {
                 )}
               </div>
               <div className={p.identity}>
-                <StoryAvatar key={owner} name={person.display_name || person.username} target={owner}>
+                <StoryAvatar
+                  key={owner}
+                  name={person.display_name || person.username}
+                  target={owner}
+                  data={profileStories.data}
+                >
                   {httpUrl(person.avatar_url) ? (
                     <img className={p.avatar} src={httpUrl(person.avatar_url)} alt="" />
                   ) : (
@@ -301,39 +330,42 @@ export function Profile({ target }: { target?: string }) {
             ) : (
               person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>
             )}
-            <div className={p.layout}>
-              {view === 'resumen' && (
-                <About
-                  key={owner}
-                  history={history.data}
-                  bio={str(person.bio)}
-                  platforms={names(person.platforms)}
-                  list={lib.data ?? []}
-                />
-              )}
-              <div className={p.body}>
-                <SectionNav label="Secciones del perfil" current={view}>
+            <ProfileBar name={person.display_name || person.username} username={person.username}
+              avatar={httpUrl(person.avatar_url)} hasBack={!mine}>
+              <SectionNav label="Secciones del perfil" current={view}>
                   {Object.entries(sections).map(([v, label]) => (
                     <Link
                       key={v}
-                      to={v === 'logros' ? base + '/logros' : '?vista=' + v}
+                      to={'?vista=' + v}
                       aria-current={view === v ? 'page' : undefined}
                     >
                       {label}
                     </Link>
                   ))}
                 </SectionNav>
+            </ProfileBar>
+            <div className={p.layout}>
+              {view === 'resumen' && (
+                <About
+                  key={owner}
+                  bio={str(person.bio)}
+                  platforms={names(person.platforms)}
+                  list={lib.data ?? []}
+                />
+              )}
+              <div className={p.body}>
+
                 {view === 'resumen' && (
                   <>
                     <HallOfFame owner={owner} />
                     <Read query={lib} shape="strip">
-                      {(list) => <ProfileRows list={list} entries={history.data ?? []} />}
+                      {(list) => <ProfileRows list={list} />}
                     </Read>
                   </>
                 )}
                 {view === 'juegos' && (
                   <Read query={lib} shape="grid">
-                    {(list) => <LibraryGrid key={status} list={list} owner={owner} initialStatus={status} />}
+                    {(list) => <LibraryGrid key={status} list={list} initialStatus={status} />}
                   </Read>
                 )}
                 {(view === 'diario' || view === 'resenas') && (
@@ -352,7 +384,7 @@ export function Profile({ target }: { target?: string }) {
                           <ul className={p.friends}>
                             {list.map((friend) => (
                               <li key={friend.id}>
-                                <Person person={friend} id={friend.id} story />
+                                <Person person={friend} id={friend.id} stories={friendStories.data} />
                                 {friend.id !== user.id && (
                                   <details>
                                     <summary
@@ -377,7 +409,7 @@ export function Profile({ target }: { target?: string }) {
                   </section>
                 )}
                 {view === 'logros' && (
-                  <AwardList owner={owner} base={tab + (target ? '/' + target : '') + '/logros'} />
+                  <EarnedAwards key={owner} owner={owner} base={base + '/logros'} />
                 )}
               </div>
             </div>
@@ -390,7 +422,6 @@ export function Profile({ target }: { target?: string }) {
 export function ReviewPage() {
   const { reviewId = '' } = useParams()
   const { user } = useAccount()
-  const tab = useCatalogTab()
   const query = useRead(
     'review-page',
     [reviewId],
@@ -413,7 +444,7 @@ export function ReviewPage() {
       if (!row || !ids.length) return row
       const companions = await getBackend()
         .from('users')
-        .select('id,display_name,username')
+        .select('id,display_name,username,avatar_url')
         .in('id', ids)
         .abortSignal(signal)
       row.companions = companions.data ?? []
@@ -438,39 +469,16 @@ export function ReviewPage() {
             author = row.users as Row | null
           return (
             <article className={s.group + ' ' + p.review}>
-              <header>
+              <header data-review-author>
                 <Person id={str(row.user_id)} person={author ?? {}} />
                 <time>{printedDate(localDay(str(row.created_at)))}</time>
               </header>
-              <div className={p.reviewGame}>
-                {game && (
-                  <Link to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
-                    <Art src={game.cover} />
-                  </Link>
-                )}
-                <div>
-                  <strong>{reviewStatus(row)}</strong>
-                  <h1>{game ? <Link to={tab + '/' + game.id}>{game.title}</Link> : 'Reseña'}</h1>
-                  <ReviewSummary review={row} />
-                </div>
-              </div>
-              {str(row.comment) && <p>{str(row.comment)}</p>}
-              {Array.isArray(row.companions) && row.companions.length > 0 && (
-                <div className={s.row}>
-                  En compañía de{' '}
-                  {row.companions.map((friend) => (
-                    <Link key={friend.id} to={tab + '/' + friend.id}>
-                      {friend.display_name || friend.username}
-                    </Link>
-                  ))}
-                </div>
-              )}
-              <div className={p.gallery}>
-                {Array.isArray(row.image_urls) && (
-                  <Gallery urls={row.image_urls.map(httpUrl).filter(Boolean)} title="Foto de la reseña" />
-                )}
-              </div>
-
+              <ReviewBody
+                game={game}
+                review={row}
+                view="review"
+                partners={Array.isArray(row.companions) ? row.companions : undefined}
+              />
               <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />
             </article>
           )

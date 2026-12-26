@@ -72,7 +72,7 @@ export function steamEntries(response: Row, owner: string, entries: Map<number, 
       selected: false,
       review: {
         status: 'beaten',
-        platform: 'steam',
+        platform: 'Steam',
         play_time_hours: minutes > 0 ? Number((minutes / 60).toFixed(1)) : null,
       },
       steam: {

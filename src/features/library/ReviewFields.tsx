@@ -142,6 +142,7 @@ export function Photos({
   setFiles: (next: File[]) => void
   setImages: (next: string[]) => void
 }) {
+  const remaining = Math.max(0, 4 - images.length - files.length)
   return (
     <div className={r.photos}>
       {images.map((url, i) => (
@@ -160,18 +161,23 @@ export function Photos({
           remove={() => setFiles(files.filter((_, idx) => idx !== i))}
         />
       ))}
-      <label>
-        <IconPhotoPlus size={22} aria-hidden /> Añadir fotos
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={(e) => {
-            setFiles([...files, ...Array.from(e.target.files ?? [])])
-            e.target.value = ''
-          }}
-        />
-      </label>
+      {remaining > 0 ? (
+        <label>
+          <IconPhotoPlus size={22} aria-hidden /> Añadir fotos
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(e) => {
+              const picked = Array.from(e.target.files ?? []).slice(0, remaining)
+              if (picked.length) setFiles([...files, ...picked])
+              e.target.value = ''
+            }}
+          />
+        </label>
+      ) : (
+        <small>Máximo 4 fotos por reseña</small>
+      )}
     </div>
   )
 }

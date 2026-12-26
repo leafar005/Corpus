@@ -75,6 +75,7 @@
   align-items: end;
   margin-block: 0.8rem;
 }
+.tools input[name="name"] { height: var(--button-height) }
 .bar,
 .actions {
   display: flex;

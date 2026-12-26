@@ -195,3 +195,13 @@ export async function reorderItems(owner: string, group: Group, index: number, d
     await db.from('game_group_items').upsert(updates, { onConflict: 'id' }).throwOnError()
   })
 }
+export async function updateGroupItemNote(owner: string, group: string, itemId: string, note: string) {
+  await changeGroupItem(owner, group, async () => {
+    await getBackend()
+      .from('game_group_items')
+      .update({ note: note.trim() || null })
+      .eq('id', itemId)
+      .eq('group_id', group)
+      .throwOnError()
+  })
+}

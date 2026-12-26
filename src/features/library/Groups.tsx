@@ -1,7 +1,19 @@
+import { PageBar } from '../../ui/BackButton'
 import { DragHandle } from '../../ui/DragHandle'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { useCoverMarks } from '../catalog/useCoverMarks'
-import { IconStack2, IconChevronRight, IconChevronUp, IconChevronDown, IconDots, IconEdit, IconTrash } from '@tabler/icons-react'
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconChevronUp,
+  IconDots,
+  IconEdit,
+  IconNote,
+  IconPlus,
+  IconStack2,
+  IconTrash,
+  IconTrophy,
+} from '@tabler/icons-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -11,7 +23,7 @@ import { useAccount } from '../account/AccountLayout'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { parseGame, str } from '../catalog/model'
 import { library, useLibraryAction } from './data'
-import { changeGroupItem, groups, reorderGroups, reorderItems, storeGroup } from './collections'
+import { changeGroupItem, groups, reorderGroups, reorderItems, storeGroup, updateGroupItemNote } from './collections'
 import type { Group } from './collections'
 import { LibraryPicker } from './LibraryPicker'
 import s from './library.module.css'
@@ -69,6 +81,7 @@ export function Groups({ owner }: { owner: string }) {
   const [selection, setSelection] = useState<number[]>()
   const [menu, setMenu] = useState<Group>()
   const [ordering, setOrdering] = useState(false)
+  const [noteItem, setNoteItem] = useState<{ group: Group; itemId: string; title: string; note: string }>()
   const [confirm, setConfirm] = useState<{ group: Group; item?: string }>()
   const [groupSearch, setGroupSearch] = useState('')
   const groupNeedle = groupSearch.trim().toLowerCase()
@@ -94,8 +107,7 @@ export function Groups({ owner }: { owner: string }) {
   }
   return (
     <section className={s.group}>
-      <h2>{current?.name ?? 'Colecciones'}</h2>
-      {current?.description && <p>{current.description}</p>}
+      {!current && <h2>Colecciones</h2>}
       {action.issue && <p role="alert">{action.issue}</p>}
       <Read query={query} shape="offers">
         {(list) => {
@@ -104,28 +116,34 @@ export function Groups({ owner }: { owner: string }) {
               g.name.toLowerCase().includes(groupNeedle) || g.description.toLowerCase().includes(groupNeedle))
             return (
               <>
-                {mine && (
-                  <div>
+                <div className={s.groupToolbar}>
+                  {!!list.length && (
+                    <input
+                      type="search"
+                      aria-label="Buscar colecciones"
+                      placeholder="Buscar por nombre o descripción…"
+                      value={groupSearch}
+                      onChange={(event) => setGroupSearch(event.target.value)}
+                    />
+                  )}
+                  {mine && list.length > 1 && (
+                    <Button variant="outline" onClick={() => setOrdering(true)}>
+                      Reordenar colecciones
+                    </Button>
+                  )}
+                  {mine && (
                     <Button
                       onClick={() => {
                         setNewId(crypto.randomUUID())
                         setForm(null)
                       }}
                     >
+                      <IconPlus size={18} aria-hidden />
                       Crear colección
                     </Button>
-                  </div>
-                )}
+                  )}
+                </div>
                 {list.length === 0 && <p>Todavía no hay colecciones.</p>}
-                {!!list.length && (
-                  <div className={s.find}>
-                    <input type="search" aria-label="Buscar colecciones" placeholder="Buscar por nombre o descripción…"
-                      value={groupSearch} onChange={(event) => setGroupSearch(event.target.value)} />
-                    {mine && list.length > 1 && (
-                      <Button variant="outline" onClick={() => setOrdering(true)}>Reordenar colecciones</Button>
-                    )}
-                  </div>
-                )}
                 {!!list.length && !matches.length && <p>No hay colecciones que coincidan con la búsqueda.</p>}
                 <ol className={s.collections + ' ' + s.mosaics}>
                   {matches.map((g, i) => {
@@ -135,7 +153,7 @@ export function Groups({ owner }: { owner: string }) {
                     return (
                       <li key={g.id} data-order={i} className={s.card}>
                         <div className={s.collage}>
-                          <IconStack2 aria-hidden size={48} />
+                          <IconStack2 aria-hidden size={44} />
                           {[cover, ...g.items.map((item) => parseGame(item.games))]
                             .filter(
                               (game, index, all) =>
@@ -145,14 +163,27 @@ export function Groups({ owner }: { owner: string }) {
                             .map(
                               (game) => game && <img key={game.id} src={game.cover} alt="" loading="lazy" />,
                             )}
+                          {g.ranked && (
+                            <span className={s.rankedTag} aria-hidden>
+                              <IconTrophy size={13} /> Top
+                            </span>
+                          )}
+                          <span className={s.countTag} aria-hidden>
+                            {g.items.length} {g.items.length === 1 ? 'juego' : 'juegos'}
+                          </span>
                         </div>
                         <button type="button" onClick={() => select(g.id)}>
                           {g.name} <IconChevronRight size={19} aria-hidden />
                         </button>
                         {mine && (
                           <div className={s.groupOptions}>
-                            <Button variant="outline" aria-haspopup="dialog" aria-label={'Opciones de ' + g.name}
-                              disabled={action.busy} onClick={() => setMenu(g)}>
+                            <Button
+                              variant="outline"
+                              aria-haspopup="dialog"
+                              aria-label={'Opciones de ' + g.name}
+                              disabled={action.busy}
+                              onClick={() => setMenu(g)}
+                            >
                               <IconDots aria-hidden size={21} />
                             </Button>
                           </div>
@@ -160,10 +191,10 @@ export function Groups({ owner }: { owner: string }) {
                         <p>{g.description}</p>
                         <small>
                           {g.ranked ? 'Lista clasificada · ' : ''}
-                          {g.items.length} juegos
+                          {g.items.length} {g.items.length === 1 ? 'juego' : 'juegos'}
                         </small>
                         {mine && !groupNeedle && (
-                          <div className={s.row}>
+                          <div className={s.cardFooter}>
                             {list.length > 1 && (
                               <DragHandle
                                 label={g.name}
@@ -173,22 +204,24 @@ export function Groups({ owner }: { owner: string }) {
                               />
                             )}
                             <Button
-                              variant="outline"
+                              variant="ghost"
+                              className={s.iconBtn}
                               aria-label={'Subir ' + g.name}
+                              title={'Subir ' + g.name}
                               disabled={i === 0 || action.busy}
                               onClick={() => void action.run(() => reorderGroups(owner, list, i, -1))}
                             >
                               <IconChevronUp aria-hidden size={18} />
-                              <span>Subir</span>
                             </Button>
                             <Button
-                              variant="outline"
+                              variant="ghost"
+                              className={s.iconBtn}
                               aria-label={'Bajar ' + g.name}
+                              title={'Bajar ' + g.name}
                               disabled={i === list.length - 1 || action.busy}
                               onClick={() => void action.run(() => reorderGroups(owner, list, i, 1))}
                             >
                               <IconChevronDown aria-hidden size={18} />
-                              <span>Bajar</span>
                             </Button>
                           </div>
                         )}
@@ -205,22 +238,41 @@ export function Groups({ owner }: { owner: string }) {
           })
           return (
             <>
-              <div className={s.row}>
-                <Button variant="outline" onClick={() => select()}>
-                  Todas las colecciones
-                </Button>
-                {mine && (
-                  <>
-                    <Button onClick={() => setForm(current)}>Editar colección</Button>
-                    <Button variant="outline" onClick={() => setConfirm({ group: current })}>
-                      Eliminar colección
-                    </Button>
-                  </>
-                )}
+              <PageBar fallback="/mis-juegos?vista=colecciones" label="Colecciones" onClick={() => select()} caption={current.name} />
+              <div className={s.detailTitle}>
+                <h2 data-page-title>{current.name}</h2>
+                <div className={s.detailBadges}>
+                  <span>
+                    {current.items.length} {current.items.length === 1 ? 'juego' : 'juegos'}
+                  </span>
+                  {current.ranked && (
+                    <span className={s.rankedBadge}>
+                      <IconTrophy size={14} aria-hidden />
+                      Lista clasificada
+                    </span>
+                  )}
+                </div>
+                {current.description && <p>{current.description}</p>}
               </div>
               {mine && (
-                <div>
-                  <Button onClick={() => setSelection([])}>Añadir juego</Button>
+                <div className={s.detailActions}>
+                  <Button onClick={() => setSelection([])}>
+                    <IconPlus size={18} aria-hidden />
+                    Añadir juego
+                  </Button>
+                  <Button variant="outline" aria-label="Editar colección" title="Editar colección" onClick={() => setForm(current)}>
+                    <IconEdit size={17} aria-hidden />
+                    <span>Editar colección</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className={s.iconBtn}
+                    aria-label="Eliminar colección"
+                    title="Eliminar colección"
+                    onClick={() => setConfirm({ group: current })}
+                  >
+                    <IconTrash size={18} aria-hidden />
+                  </Button>
                 </div>
               )}
               {mine && selection && (
@@ -231,21 +283,19 @@ export function Groups({ owner }: { owner: string }) {
                         className={s.form}
                         onSubmit={(e) => {
                           e.preventDefault()
-                          const game = selection[0]
-                          if (!game) return
+                          if (!selection.length) return
+                          const base = 1 + Math.max(-1, ...current.items.map((item) => Number(item.sort_order)))
                           void action.run(
                             () =>
                               changeGroupItem(owner, current.id, () =>
                                 db()
                                   .from('game_group_items')
                                   .upsert(
-                                    {
+                                    selection.map((game_id, idx) => ({
                                       group_id: current.id,
-                                      game_id: game,
-                                      sort_order:
-                                        1 +
-                                        Math.max(-1, ...current.items.map((item) => Number(item.sort_order))),
-                                    },
+                                      game_id,
+                                      sort_order: base + idx,
+                                    })),
                                     { onConflict: 'group_id,game_id', ignoreDuplicates: true },
                                   )
                                   .throwOnError(),
@@ -255,6 +305,7 @@ export function Groups({ owner }: { owner: string }) {
                         }}
                       >
                         <LibraryPicker
+                          multiple
                           catalog={options
                             .filter((row) => !current.items.some((item) => item.game_id === row.game_id))
                             .flatMap((row) => parseGame(row.games) ?? [])}
@@ -281,33 +332,45 @@ export function Groups({ owner }: { owner: string }) {
                 )}
               </div>}
               {!visible.length && <p>{needle ? 'No hay juegos que coincidan con la búsqueda.' : 'Colección vacía.'}</p>}
-              <ol className={s.collections}>
+              <ol className={s.collections + ' ' + s.collectionItems}>
                 {visible.map(({row, i, game}) => {
                   const itemId = str(row.id)
                   return (
-                    <li key={itemId} data-order={i} className={s.card}>
+                    <li key={itemId} data-order={i} className={s.itemCard}>
                       <Link
                         to={tab + '/' + row.game_id}
+                        className={s.itemLink}
                         aria-label={(current.ranked ? i + 1 + '. ' : '') + (game?.title || 'Ver juego')}
                       >
-                        {game?.cover && (
-                          <span className={s.collectionGame}>
+                        <span className={s.collectionGame}>
+                          {game?.cover ? (
                             <img src={game.cover} loading="lazy" alt="" />
+                          ) : (
+                            <span className={s.collectionFallback} aria-hidden>
+                              <IconStack2 size={28} />
+                            </span>
+                          )}
+                          {current.ranked && (
+                            <span className={s.rankBadge} data-rank={i < 3 ? i + 1 : undefined} aria-hidden>
+                              #{i + 1}
+                            </span>
+                          )}
+                          {game && (
                             <CoverMarks
                               category={game.category}
                               badge={badges?.get(game.id)}
                               type={types?.get(game.id)}
                             />
-                          </span>
-                        )}
-                        {current.ranked && i + 1 + '. '}
-                        <span data-cover-title={game?.cover ? '' : undefined}>
-                          {game?.title || 'Ver juego'}
+                          )}
                         </span>
+                        <strong className={s.itemTitle} data-cover-title={game?.cover ? '' : undefined}>
+                          {current.ranked && i + 1 + '. '}
+                          {game?.title || 'Ver juego'}
+                        </strong>
                       </Link>
-                      {str(row.note) && <p>{str(row.note)}</p>}
+                      {str(row.note) && <p className={s.itemNote}>{str(row.note)}</p>}
                       {mine && (
-                        <div className={s.row}>
+                        <div className={s.itemTools}>
                           {!needle && current.items.length > 1 && (
                             <DragHandle
                               label={game?.title || 'juego'}
@@ -317,22 +380,49 @@ export function Groups({ owner }: { owner: string }) {
                             />
                           )}
                           <Button
-                            variant="outline"
+                            variant="ghost"
+                            className={s.iconBtn}
+                            aria-label="Subir"
+                            title="Subir"
                             disabled={action.busy || !!needle || i === 0}
                             onClick={() => void action.run(() => reorderItems(owner, current, i, -1))}
                           >
-                            Subir
+                            <IconChevronUp size={17} aria-hidden />
                           </Button>
                           <Button
-                            variant="outline"
+                            variant="ghost"
+                            className={s.iconBtn}
+                            aria-label="Bajar"
+                            title="Bajar"
                             disabled={action.busy || !!needle || i === current.items.length - 1}
                             onClick={() => void action.run(() => reorderItems(owner, current, i, 1))}
                           >
-                            Bajar
+                            <IconChevronDown size={17} aria-hidden />
                           </Button>
-
-                          <Button variant="outline" onClick={() => setConfirm({ group: current, item: itemId })}>
-                            Quitar juego
+                          <Button
+                            variant="ghost"
+                            className={s.iconBtn}
+                            aria-label={str(row.note) ? 'Editar nota' : 'Añadir nota'}
+                            title={str(row.note) ? 'Editar nota' : 'Añadir nota'}
+                            onClick={() =>
+                              setNoteItem({
+                                group: current,
+                                itemId,
+                                title: game?.title || 'Juego',
+                                note: str(row.note),
+                              })
+                            }
+                          >
+                            <IconNote size={17} aria-hidden />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className={s.iconBtn}
+                            aria-label="Quitar juego"
+                            title="Quitar juego"
+                            onClick={() => setConfirm({ group: current, item: itemId })}
+                          >
+                            <IconTrash size={17} aria-hidden />
                           </Button>
                         </div>
                       )}
@@ -412,6 +502,33 @@ export function Groups({ owner }: { owner: string }) {
               Guardar colección
             </Button>
             <Button variant="outline" onClick={() => setForm(undefined)}>
+              Cancelar
+            </Button>
+          </form>
+        </Dialog>
+      )}
+      {mine && noteItem && (
+        <Dialog title={'Nota · ' + noteItem.title} onCancel={() => setNoteItem(undefined)}>
+          <form
+            className={s.form}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const note = str(new FormData(e.currentTarget).get('note'))
+              void action.run(
+                () => updateGroupItemNote(owner, noteItem.group.id, noteItem.itemId, note),
+                () => setNoteItem(undefined),
+              )
+            }}
+          >
+            <label>
+              Nota en la colección
+              <textarea name="note" maxLength={500} defaultValue={noteItem.note} />
+            </label>
+            {action.issue && <p role="alert">{action.issue}</p>}
+            <Button type="submit" disabled={action.busy}>
+              Guardar nota
+            </Button>
+            <Button variant="outline" onClick={() => setNoteItem(undefined)}>
               Cancelar
             </Button>
           </form>

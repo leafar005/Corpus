@@ -1,3 +1,4 @@
+import { PageBar } from '../../ui/BackButton'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -99,7 +100,11 @@ function Form({ path }: { path: FormPath }) {
       form.reset()
     } catch (error) { setIssue(message(error)) } finally { setBusy(false) }
   }
-  return <div className={styles.auth}><h1>{forms[path]}</h1><form className={styles.card} onSubmit={submit}>
+  return <div className={styles.auth}>
+    <PageBar to={user ? '/cuenta' : '/inicio'} label={user ? 'Volver a mi cuenta' : 'Volver al inicio'}>
+      <h1>{forms[path]}</h1>
+    </PageBar>
+    <form className={styles.card} onSubmit={submit}>
     {login && sessionStorage.getItem('corpus.reauthenticate') && <p role="status">Tu sesión anterior ya no está disponible. Vuelve a iniciar sesión.</p>}
     {signup && <label>Nombre de usuario<input name="username" autoComplete="username" required /></label>}
     {!reset && <label>Correo electrónico<input name="email" type="email" autoComplete={emailChange || signup ? 'email' : 'username'} required /></label>}
@@ -110,7 +115,6 @@ function Form({ path }: { path: FormPath }) {
     <Button type="submit" disabled={busy || !configured}>{busy ? 'Enviando…' : forms[path]}</Button>
     {login && <><Link to="/cuenta/recuperar">He olvidado mi contraseña</Link><Link to="/cuenta/registro">Crear cuenta</Link></>}
     {(signup || path === '/cuenta/recuperar') && <Link to="/cuenta/entrar">Iniciar sesión</Link>}
-    <Link to={user ? '/cuenta' : '/inicio'}>{user ? 'Volver a mi cuenta' : 'Volver al inicio'}</Link>
   </form></div>
 }
 export function AccountForm() {

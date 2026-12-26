@@ -1,9 +1,10 @@
+import { PageBar } from '../../ui/BackButton'
 import { FavoritePlatforms } from './FavoritePlatforms'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
-import { IconCamera, IconArrowLeft } from '@tabler/icons-react'
+import { IconCamera } from '@tabler/icons-react'
 import { HallOfFame } from './HallOfFame'
 import p from './profile.module.css'
 import { names, str, httpUrl } from '../catalog/model'
@@ -152,12 +153,8 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
   }
   return (
     <article className={p.edit} data-bleed>
-      <header>
-        <Button variant="ghost" aria-label="Volver al perfil" onClick={close}>
-          <IconArrowLeft size={22} aria-hidden />
-        </Button>
-        <h1>Editar perfil</h1>
-      </header>
+      <PageBar label="Volver al perfil" onClick={close} />
+      <h1>Editar perfil</h1>
       <ImageField
         label="Banner"
         current={httpUrl(profile.banner_url)}

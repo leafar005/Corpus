@@ -69,21 +69,55 @@ export function reviewStatus(row: Row) {
   const code = displayStatus(row.status, row.completion_type)
   return code && statusLabels[code]
 }
-// Coincide con COALESCE(played_until, created_at) de la biblioteca.
-// En caso de empate se respeta el orden de la consulta, incluso si el tipo está vacío.
-export function completionByGame(entries: Row[]) {
-  const latest = new Map<number, number>()
-  const completion = new Map<number, string>()
-  for (const entry of entries) {
-    const id = Number(entry.game_id)
-    const time = Date.parse(str(entry.played_until) || str(entry.created_at))
-    const stamp = Number.isFinite(time) ? time : -Infinity
-    if (latest.has(id) && stamp <= latest.get(id)!) continue
-    latest.set(id, stamp)
-    completion.set(id, str(entry.completion_type))
-  }
-  return completion
+// PostgreSQL conserva microsegundos. Date.parse trunca los tres últimos dígitos.
+function createdAt(row: Row) {
+  const value = str(row.created_at)
+  const fraction = /\.(\d+)/.exec(value)?.[1] ?? ''
+  return Date.parse(value) * 1000 + Number(fraction.padEnd(6, '0').slice(3, 6))
 }
+
+// La fecha de la partida pertenece al diario. La referencia del juego es
+// una reseña completa, incluidos sus valores nulos. Desempate igual que en SQL.
+export function latestByGame(entries: Row[]) {
+  const latest = new Map<number, Row>()
+  for (const row of entries) {
+    const id = Number(row.game_id)
+    if (!Number.isSafeInteger(id)) continue
+    const previous = latest.get(id)
+    if (previous) {
+      const created = createdAt(row)
+      const prior = createdAt(previous)
+      if (!Number.isFinite(created) || created < prior ||
+        (created === prior && str(row.id) <= str(previous.id))) continue
+    }
+    latest.set(id, row)
+  }
+  return latest
+}
+
+export function referenceGames(list: Row[], entries: Row[]) {
+  const latest = latestByGame(entries)
+  return list.map((game): Row => {
+    const review = latest.get(Number(game.game_id))
+    if (!review) return game
+    return {
+      ...game,
+      status: review.status ?? game.status,
+      completion_type: review.completion_type,
+      rating: effectiveRating(review),
+      platform: review.platform,
+      play_time_hours: review.play_time_hours,
+      last_played_at: str(review.played_until) || str(review.created_at),
+      updated_at: review.created_at,
+    }
+  })
+}
+
+export function matchesStatus(code: Status | undefined, filter: string) {
+  return !filter || code === filter || (filter === 'beaten' && code === 'completed') ||
+    (filter === 'playing' && code === 'on_hold')
+}
+
 export function journalDate(row: Row) {
   return localDay(
     str(row.effective_date) || str(row.played_until) || str(row.played_from) || str(row.created_at),
@@ -144,6 +178,11 @@ function validateReview(
         : null
   const replay = !skip && input.is_replay === true
   const hours = clear ? null : bounded(input.play_time_hours, 'Horas', 0, Number.MAX_SAFE_INTEGER)
+  const imageUrls =
+    clear || !Array.isArray(input.image_urls) ? [] : input.image_urls.map(str).filter(Boolean)
+  if (!importing && imageUrls.length > maxReviewPhotos) {
+    throw new Error('Puedes adjuntar hasta ' + maxReviewPhotos + ' fotos por reseña.')
+  }
   return {
     user_id: owner,
     game_id: gameId,
@@ -168,7 +207,8 @@ function validateReview(
       clear || !Array.isArray(input.partner_ids)
         ? []
         : [...new Set(input.partner_ids.map(str).filter(Boolean))],
-    image_urls: clear || !Array.isArray(input.image_urls) ? [] : input.image_urls.map(str).filter(Boolean),
+    image_urls: imageUrls,
     ...(stamp ? { created_at: stamp, updated_at: stamp } : {}),
   }
 }
+export const maxReviewPhotos = 4

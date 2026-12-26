@@ -1,10 +1,11 @@
+import { PageBar } from '../../ui/BackButton'
 import { SagaTrophy, sagaStyle } from './SagaTrophy'
 import a from './awards.module.css'
 import {
   IconTrophy,
+  IconSearch,
   IconLock,
   IconCheck,
-  IconChevronLeft,
   IconRosetteDiscountCheck,
 } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
@@ -12,7 +13,7 @@ import { Link, useParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
-import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
+import { Read, printedDate, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { GameGrid } from '../catalog/GameGrid'
 import { catalogKey, igdb } from '../catalog/api'
 import { cardFields, bucketNow, pageSize } from '../catalog/queries'
@@ -183,7 +184,61 @@ function Level({ owner }: { owner: string }) {
     </Read>
   )
 }
-export function AwardList({ owner, base, selected }: { owner: string; base: string; selected?: string }) {
+const rarityOrder = Object.keys(rarityLabels)
+const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export function EarnedAwards({ owner, base }: { owner: string; base: string }) {
+  const data = useRead('awards', [owner], (signal) => awards(owner, signal))
+  const [search, setSearch] = useState('')
+  const term = normalize(search.trim())
+  return (
+    <section className={s.group}>
+      <h2>Logros</h2>
+      <label className={a.filter}>
+        <IconSearch size={19} aria-hidden />
+        <input type="search" aria-label="Buscar logro" placeholder="Buscar logro…"
+          value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
+      <Read query={data} shape="offers">
+        {({ definitions, unlocked }) => {
+          const earned = definitions.filter((item) => unlocked.has(item.id))
+          const matches = earned
+            .filter((item) => normalize([item.name, item.description, rarityLabels[str(item.rarity)]].join(' ')).includes(term))
+            .sort((x, y) =>
+              rarityOrder.indexOf(str(y.rarity)) - rarityOrder.indexOf(str(x.rarity)) ||
+              Number(y.xp_reward) - Number(x.xp_reward) ||
+              str(unlocked.get(y.id)).localeCompare(str(unlocked.get(x.id))),
+            )
+          if (!earned.length) return <p>Aún no hay logros desbloqueados.</p>
+          if (!matches.length) return <p>No hay logros que coincidan con la búsqueda.</p>
+          return (
+            <ul className={a.earned} aria-label="Logros obtenidos">
+              {matches.map((item) => {
+                const slug = slugOf(item.id)
+                const date = str(unlocked.get(item.id)).slice(0, 10)
+                return (
+                  <li key={item.id}>
+                    <Link to={base + '/' + encodeURIComponent(slug)} style={sagaStyle(slug)}>
+                      <SagaTrophy slug={slug} earned={1} total={1} />
+                      <div>
+                        <small>{rarityLabels[str(item.rarity)] ?? 'Logro'} · +{item.xp_reward}&nbsp;XP</small>
+                        <h3>{item.name}</h3>
+                        <p>{item.description}</p>
+                        {date && <time dateTime={date}>{printedDate(date)}</time>}
+                      </div>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )
+        }}
+      </Read>
+    </section>
+  )
+}
+
+function AwardList({ owner, base, selected }: { owner: string; base: string; selected?: string }) {
   const data = useRead('awards', [owner], (signal) => awards(owner, signal))
   const lib = useRead('library', [owner], (signal) => library(owner, signal))
   const journal = useRead('profile-reviews', [owner], (signal) => reviews(owner, signal))
@@ -373,18 +428,13 @@ export function Achievements() {
   const account = useAccount()
   const owner = userId ?? account.user.id
   if (!uuid.test(owner)) return <h1>Perfil no disponible</h1>
+  const base = tab + (userId ? '/' + userId : '') + '/logros'
   return (
     <div className={s.page}>
-      <Link className={a.back} to={tab + (userId ? '/' + userId : '')}>
-        <IconChevronLeft size={18} aria-hidden /> Volver al perfil
-      </Link>
+      <PageBar to={achievementId ? base : tab + (userId ? '/' + userId : '')} label={achievementId ? 'Volver a logros' : 'Volver al perfil'} />
       <h1>Progresión y logros</h1>
       {!achievementId && <Level owner={owner} />}
-      <AwardList
-        owner={owner}
-        selected={achievementId}
-        base={tab + (userId ? '/' + userId : '') + '/logros'}
-      />
+      <AwardList owner={owner} selected={achievementId} base={base} />
     </div>
   )
 }

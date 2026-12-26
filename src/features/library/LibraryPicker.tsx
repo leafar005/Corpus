@@ -29,6 +29,7 @@ export function LibraryPicker({
         Buscar en mi biblioteca
         <input
           type="search"
+          placeholder="Buscar en tu biblioteca…"
           value={needle}
           onChange={(event) => {
             if (!multiple && selected.length) onChange([])

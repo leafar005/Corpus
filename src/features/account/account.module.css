@@ -7,7 +7,7 @@
 .card label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: .5rem }
 .row { gap: .35rem; flex-wrap: nowrap }
 .row > label { flex: 1; min-width: 0; overflow-wrap: anywhere }
-.row button { min-width: 44px; min-height: 44px; background: var(--control); border: 0; border-radius: var(--small) }
+.row button { min-width: 44px; min-height: var(--button-height); background: var(--control); border: 0; border-radius: var(--button-radius)}
 .main [role="alert"] { color: var(--error) }
 .main[data-product="true"] { max-width: none; padding: 0 }
 .main[data-product="true"] h1 { margin-bottom: 0 }
@@ -90,6 +90,9 @@
 .links a:hover { background: var(--control); text-decoration: none }
 .links a > svg:last-child { margin-left: auto; color: var(--muted) }
 .auth { margin: clamp(2rem,8vh,6rem) auto; max-width: 26rem; text-align: center }
+.auth [data-page-bar] { justify-content: flex-start; text-align: left }
+.auth [data-page-bar] [data-caption] { display: none }
+.auth [data-page-bar] h1 { margin: 0; font-size: clamp(1.3rem, 4vw, 1.8rem) }
 .auth label { text-align: left }
 .auth button { justify-self: stretch }
 .auth a { justify-self: center; font-size: .94rem }
@@ -103,7 +106,7 @@
   display: grid;
   place-items: center;
   border: none;
-  border-radius: var(--small);
+  border-radius: var(--button-radius);
   background: transparent;
   color: var(--muted);
 }

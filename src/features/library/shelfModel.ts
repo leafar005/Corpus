@@ -51,7 +51,7 @@ export function compatible(releases: string[], id: string) {
     return system === id || (stores.has(id) && (system === 'PC' || system === 'Mac' || system === 'Linux'))
   })
 }
-export function shelfOptions(library: Row[], boxes: Row[], reviews: Row[]) {
+export function shelfOptions(library: Row[], boxes: Row[]) {
   const owned = new Map<number, Set<string>>()
   for (const box of boxes) {
     const id = Number(box.game_id)
@@ -59,17 +59,13 @@ export function shelfOptions(library: Row[], boxes: Row[], reviews: Row[]) {
     set.add(platformId(str(box.platform_name)) ?? str(box.platform_name))
     owned.set(id, set)
   }
-  const last = new Map<number, string>()
-  for (const row of reviews) {
-    if (row.platform && !last.has(Number(row.game_id))) last.set(Number(row.game_id), str(row.platform))
-  }
   return library.flatMap((row) => {
     if (!completed(row.status)) return []
     const g = parseGame(row.games)
     if (!g || g.id <= 0) return []
     const existing = owned.get(g.id) ?? new Set<string>()
     const suggested = new Set<string>()
-    const id = platformId(last.get(g.id) ?? '')
+    const id = platformId(str(row.platform))
     if (id) suggested.add(id)
     if (row.steam_owned) suggested.add('Steam')
     existing.forEach((system) => suggested.delete(system))

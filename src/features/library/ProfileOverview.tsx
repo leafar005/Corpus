@@ -10,34 +10,25 @@ import {
   IconArrowRight,
 } from '@tabler/icons-react'
 import { Art, useCatalogTab } from '../catalog/CatalogUI'
-import { PlatformLogo } from '../catalog/FilterChoices'
+import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
 import { number, type Row } from '../catalog/model'
 import { libraryIndex } from './Library'
 import { ProfileGenres } from './ProfileGenres'
-import { completionByGame } from './reviewModel'
+import { matchesStatus } from './reviewModel'
+import { histogram } from './profileModel'
 import p from './profile.module.css'
 
 export function About({
   bio,
   platforms,
   list,
-  history,
 }: {
-  history?: Row[]
   bio: string
   platforms: string[]
   list: Row[]
 }) {
-  const ratings = Array<number>(10).fill(0)
+  const ratings = histogram(list, [])
   const { data } = libraryIndex(list, false)
-  const seen = new Set<number>()
-  for (const row of history ?? list) {
-    const id = Number(row.game_id)
-    if (seen.has(id)) continue
-    const rating = number(row.rating)
-    if (rating != null) seen.add(id)
-    if (rating && rating >= 1 && rating <= 10) ratings[Math.round(rating) - 1]!++
-  }
   const hasGenres = data.some(({ game }) => game.genres.length > 0)
   const peak = Math.max(...ratings)
   if (!bio && !platforms.length && !peak && !hasGenres) return null
@@ -54,7 +45,7 @@ export function About({
           <h2>Plataformas</h2>
           <div className={p.tags}>
             {platforms.map((name) => (
-              <span key={name}>
+              <span key={name} data-platform style={platformStyle(name)}>
                 <PlatformLogo name={name} />
                 {name}
               </span>
@@ -87,18 +78,15 @@ const groups = {
   beaten: 'Terminados',
   completed: 'Platinos',
 }
-export function ProfileRows({ list, entries }: { list: Row[]; entries: Row[] }) {
+export function ProfileRows({ list }: { list: Row[] }) {
   const tab = useCatalogTab()
-  const { data } = libraryIndex(list, false)
-  const completion = completionByGame(entries)
+  const { data, completion } = libraryIndex(list, false)
   const rows = Object.entries(groups).map(([key, title]) => ({
     key,
     title,
     to: '?vista=juegos&estado=' + key,
-    items: data.filter(({ game, code, row }) =>
-      code === key || (key === 'beaten' && code === 'completed')
-        ? key !== 'wishlist' || !row.is_steam_only
-        : key === 'completed' && code === 'beaten' && completion.get(game.id) === '100_percent',
+    items: data.filter(({ code, row }) =>
+      matchesStatus(code, key) && (key !== 'wishlist' || !row.is_steam_only),
     ),
   }))
   return (

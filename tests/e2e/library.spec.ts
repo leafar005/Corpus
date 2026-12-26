@@ -128,7 +128,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   expect(state.objects.size).toBe(0)
   expect(state.problems).toEqual([])
 })
-test('el último platino se decide por fin de partida y el diario admite esquemas sin fecha efectiva', async ({
+test('el último platino se decide por creación y el diario admite esquemas sin fecha efectiva', async ({
   context,
   page,
 }) => {
@@ -140,13 +140,15 @@ test('el último platino se decide por fin de partida y el diario admite esquema
       id: '00000000-0000-4000-8000-000000000033',
       created_at: '2025-01-03',
       played_until: '2022-10-18',
-      completion_type: 'story',
+      rating: 9.5,
+      completion_type: '100_percent',
     },
     {
       ...common,
       id: '00000000-0000-4000-8000-000000000034',
       created_at: '2024-12-12',
-      completion_type: '100_percent',
+      rating: 2,
+      completion_type: 'story',
     },
   )
   let fallback = false
@@ -160,6 +162,13 @@ test('el último platino se decide por fin de partida y el diario admite esquema
   })
   await page.goto('/perfil')
   await expect(page.getByRole('heading', { name: 'Platinos' })).toBeVisible()
+  await page.getByRole('link', { name: 'Juegos', exact: true }).click()
+  const filter = page.getByLabel('Estado', { exact: true })
+  for (const status of ['completed', 'beaten']) {
+    await filter.selectOption(status)
+    await expect(page.locator('a[href="/perfil/43"] [title="9.5"]')).toBeVisible()
+    await expect(page.locator('a[href="/perfil/43"] [data-extra="100_percent"]')).toBeVisible()
+  }
   await page.getByRole('link', { name: 'Diario', exact: true }).click()
   await page.getByLabel('Año del diario').selectOption('2022')
   expect(fallback).toBe(true)
@@ -254,15 +263,21 @@ for (const legacy of [false, true])
       await click(page, 'Subir Pendientes')
       await expect(page.getByRole('button', { name: 'Subir Pendientes' })).toBeDisabled()
       await click(page, 'Favoritos')
-      for (const id of ['41', '43']) {
-        await click(page, 'Añadir juego')
-        await page.getByRole('radio', { name: id === '41' ? 'Horizonte II' : 'Final Fantasy VII' }).check()
-        await click(page, 'Añadir a la colección')
-        await closed(page)
-      }
+      await expect(page.getByText('Favoritos', { exact: true })).toHaveCount(1)
+      await expect(page.getByText('Mi selección', { exact: true })).toHaveCount(1)
+      await click(page, 'Añadir juego')
+      await page.getByRole('checkbox', { name: 'Horizonte II' }).check()
+      await page.getByRole('checkbox', { name: 'Final Fantasy VII' }).check()
+      await click(page, 'Añadir a la colección')
+      await closed(page)
       await page.getByRole('button', { name: 'Subir', exact: true }).last().click()
       await expect(page.getByRole('link', { name: '1. Final Fantasy VII' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Editar nota' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Añadir nota' }).first().click()
+      await page.getByLabel('Nota en la colección').fill('Obra maestra')
+      await click(page, 'Guardar nota')
+      await closed(page)
+      await expect(page.getByText('Obra maestra')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Editar nota' })).toHaveCount(1)
       await click(page, 'Editar colección')
       await page.getByLabel('Nombre de la colección').fill('Mis favoritos')
       await page.getByLabel('Portada').selectOption('43')
@@ -388,16 +403,18 @@ test('biblioteca grande paginada, filtros y regreso con caché', async ({ contex
   }
   await libraryFixture(context, first, state)
   await page.goto('/mis-juegos?vista=biblioteca')
-  await expect(page.getByText('1201 juegos', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Estado')).toHaveValue('beaten')
+  await expect(page.getByRole('link', { name: /Colección 1000/ })).toBeVisible()
   expect(state.pages).toEqual([0, 500, 1000])
   expect(await page.locator('a[href^="/mis-juegos/"]').count()).toBeLessThan(150)
+  await page.getByLabel('Estado').selectOption('to_play')
   await page.getByLabel('Filtrar por título').fill('2199')
   await expect(page.getByRole('link', { name: /Colección 2199/ })).toBeVisible()
   await page.getByRole('link', { name: 'Estantería', exact: true }).click()
   await expect(page.getByText('La estantería está vacía.')).toBeVisible()
   const start = await page.evaluate(() => performance.now())
   await page.getByRole('link', { name: 'Mi biblioteca' }).click()
-  await expect(page.getByText('1201 juegos', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Colección 1000/ })).toBeVisible()
   const elapsed = Math.round((await page.evaluate(() => performance.now())) - start)
   console.log(info.project.name + ' · regreso a 1.201 juegos: ' + elapsed + ' ms')
   expect(state.pages).toEqual([0, 500, 1000])
@@ -406,7 +423,8 @@ test('biblioteca grande paginada, filtros y regreso con caché', async ({ contex
     .getByRole('link', { name: 'Perfil' })
     .click()
   await page.getByRole('link', { name: 'Logros', exact: true }).click()
-  await expect(page.getByText('Progreso · 1 / 1')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Final Fantasy 1' })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Buscar logro' })).toBeVisible()
   expect(state.pages).toEqual([0, 500, 1000])
 })
 test('perfil, formulario y estantería accesibles a 320 píxeles', async ({ context, page }) => {

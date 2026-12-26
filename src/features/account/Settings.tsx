@@ -55,13 +55,11 @@ function Sections({
         {group === 'home_sections' ? 'Secciones de Inicio' : 'Secciones de Información'}
       </h2>
       <p>Marca las secciones visibles y elige su orden.</p>
-      {group === 'info_tab' && (
-        <button type="button" className={styles.restore}
-          disabled={!hidden.length && order.every((key, index) => key === defaults.info_tab_order[index])}
-          onClick={() => save({ info_tab_order: [...defaults.info_tab_order], info_tab_hidden: [] })}>
-          Restablecer por defecto
-        </button>
-      )}
+      <button type="button" className={styles.restore}
+        disabled={!hidden.length && order.every((key, index) => key === defaults[orderKey][index])}
+        onClick={() => save({ [orderKey]: [...defaults[orderKey]], [hiddenKey]: [] })}>
+        Restablecer por defecto
+      </button>
       <ol className={styles.sectionOrder}>
       {order.map((key, index) => (
         <li key={key} className={styles.row} data-order={index}>
@@ -294,8 +292,11 @@ export function Settings() {
                   value={values.home_bundles_ending_soon_days}
                   onChange={(e) => void change({ home_bundles_ending_soon_days: Number(e.target.value) })}
                 >
-                  {Array.from({ length: 30 }, (_, i) => (
-                    <option key={i + 1}>{i + 1}</option>
+                  {[
+                    ...[1, 2, 3, 4, 5],
+                    ...(values.home_bundles_ending_soon_days > 5 ? [values.home_bundles_ending_soon_days] : []),
+                  ].map((d) => (
+                    <option key={d}>{d}</option>
                   ))}
                 </select>
               </label>

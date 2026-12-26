@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } fro
 import type { Award } from '../library/Unlock'
 import { useLocalToggle } from './display'
 import { observePush } from '../../platform/push'
+import { isAndroid } from '../../platform/runtime'
 import type { RealtimeChannel, User } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Outlet, useLocation, useOutletContext } from 'react-router'
@@ -102,6 +103,9 @@ function useAppearance(owner: string, values?: Settings) {
       const background = getComputedStyle(root).getPropertyValue('--bg').trim()
       for (const { meta } of colors) meta.content = background
     }
+    if (isAndroid()) {
+      void import('../../platform/session').then(({ setNativeTheme }) => setNativeTheme(theme)).catch(() => {})
+    }
     return () => {
       delete root.dataset.theme
       for (const { meta, original } of colors) meta.content = original
@@ -142,8 +146,18 @@ export function AccountLayout() {
   const user = useSessionUser()
   const { pathname } = useLocation()
   useEffect(() => {
-    const heading = document.querySelector('#contenido h1')?.textContent
-    document.title = heading ? heading + ' · Corpus' : 'Corpus'
+    const applyTitle = () => {
+      const heading = document.querySelector('#contenido h1')?.textContent
+      document.title = heading ? heading + ' · Corpus' : 'Corpus'
+      return Boolean(heading)
+    }
+    if (applyTitle() || typeof MutationObserver === 'undefined') return
+    const target = document.getElementById('contenido') ?? document.body
+    const observer = new MutationObserver(() => {
+      if (applyTitle()) observer.disconnect()
+    })
+    observer.observe(target, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }, [pathname])
   return user ? <AccountScope key={user.id} user={user} /> : <GuestForms />
 }

@@ -5,24 +5,43 @@ import type { Crop } from './imageEncoding'
 export type { Crop } from './imageEncoding'
 export type Bucket = 'avatars' | 'banners' | 'user_uploads'
 
+let imageWorker: Worker | undefined
+let imageJobId = 1
+const imageJobs = new Map<number, (blob: Blob | null) => void>()
+
+function encodeInWorker(file: File, crop?: Crop) {
+  if (!imageWorker) {
+    imageWorker = new Worker(new URL('../../workers/image.worker.ts', import.meta.url), { type: 'module' })
+    imageWorker.onmessage = ({ data }: MessageEvent<{ id: number; blob: Blob | null }>) => {
+      const done = imageJobs.get(data.id)
+      if (!done) return
+      imageJobs.delete(data.id)
+      done(data.blob)
+    }
+    const failAll = () => {
+      for (const done of imageJobs.values()) done(null)
+      imageJobs.clear()
+      imageWorker?.terminate()
+      imageWorker = undefined
+    }
+    imageWorker.onerror = failAll
+    imageWorker.onmessageerror = failAll
+  }
+  const id = imageJobId++
+  return new Promise<Blob | null>((resolve) => {
+    imageJobs.set(id, resolve)
+    imageWorker!.postMessage({ id, file, crop })
+  })
+}
+
 export async function encodeImage(file: File, crop?: Crop) {
   if (
     typeof Worker !== 'undefined' &&
     typeof OffscreenCanvas !== 'undefined' &&
     typeof createImageBitmap === 'function'
   ) {
-    const worker = new Worker(new URL('../../workers/image.worker.ts', import.meta.url), { type: 'module' })
-    try {
-      const result = await new Promise<Blob | null>((resolve) => {
-        worker.onmessage = ({ data }) => resolve(data)
-        worker.onerror = () => resolve(null)
-        worker.onmessageerror = () => resolve(null)
-        worker.postMessage({ file, crop })
-      })
-      if (result) return result
-    } finally {
-      worker.terminate()
-    }
+    const result = await encodeInWorker(file, crop)
+    if (result) return result
   }
   // Algunos navegadores solo exponen ciertos decodificadores a HTMLImageElement.
   const url = URL.createObjectURL(file)

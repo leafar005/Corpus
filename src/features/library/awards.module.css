@@ -84,6 +84,20 @@
 }
 .back {
   width: fit-content;
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 99px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+  box-shadow: var(--shadow);
+  text-decoration: none;
+}
+.back:hover {
+  background: var(--tint);
+  color: var(--accent-ink);
   text-decoration: none;
 }
 .total progress {
@@ -102,6 +116,64 @@
 .search input[type='search'] {
   flex: 1;
   min-width: 8rem;
+}
+.filter {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.filter svg { position: absolute; left: .85rem; color: var(--muted); pointer-events: none }
+.filter input[type=search] { width: 100%; padding-left: 2.55rem }
+.earned {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.earned a {
+  display: grid;
+  grid-template-columns: clamp(2.5rem, 4.5cqw, 4rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  padding: 1.1rem;
+  height: 100%;
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: var(--large);
+  border: 1px solid var(--edge);
+  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--saga) 12%, transparent), transparent 15rem), var(--surface);
+  overflow-wrap: anywhere;
+}
+.earned a:hover { border-color: var(--accent-ink) }
+.earned .medal { width: 100% }
+.earned h3 { margin: .25rem 0; line-height: 1.3; text-wrap: balance }
+.earned small { color: var(--accent-ink); font-weight: 650 }
+.earned p { color: var(--muted); margin: 0; font-size: .92rem }
+.earned time { display: block; margin-top: .8rem; color: var(--muted); font-size: .82rem }
+@media (max-width: 799px) {
+  .earned { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem }
+}
+@container workspace (max-width: 940px) {
+  .earned a {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    padding: 1rem .5rem;
+    gap: .55rem;
+    background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--saga) 14%, transparent), transparent 82%), var(--surface);
+  }
+  .earned .medal { width: clamp(2.75rem, 12cqw, 3.75rem) }
+  .earned a > div { display: flex; align-self: stretch; flex-direction: column; min-width: 0 }
+  .earned h3 { font-size: clamp(.88rem, 3.9cqw, 1.05rem); margin-block: .35rem .5rem }
+  .earned p { display: none }
+  .earned small, .earned time { font-size: .76rem; line-height: 1.35; text-wrap: balance }
+  .earned time { margin-top: auto }
+}
+@container workspace (max-width: 365px) {
+  .earned small { min-height: 2lh; align-content: center }
+  .earned time { display: none }
 }
 .award {
   position: relative;

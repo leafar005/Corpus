@@ -70,7 +70,7 @@ function summary(entry: Entry) {
   const date = str(review.review_date) || entry.steam?.last || entry.date
   return [
     statusLabels[review.status],
-    score ? score.toLocaleString('es-ES') + '/10' : '',
+    score ? score.toLocaleString('es-ES') : '',
     str(review.platform),
     entry.steam ? entry.steam.minutes + ' min' : review.play_time_hours ? review.play_time_hours + ' h' : '',
     date ? new Date(date).toLocaleDateString('es-ES') : '',

@@ -97,6 +97,7 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
                   Buscar por título
                   <input
                     type="search"
+                    placeholder="Buscar juego por título…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     onKeyDown={(e) => {
