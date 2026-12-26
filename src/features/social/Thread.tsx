@@ -16,10 +16,10 @@ import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { Read, useCatalogTab, useRead, printedDate } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
-import { httpUrl, object, parseGame, str, type Row } from '../catalog/model'
+import { httpUrl, object, parseGame, str, type Game, type Row } from '../catalog/model'
 import { allPages } from '../library/data'
 import { uuid } from '../library/profileModel'
-import { threaded } from './model'
+import { splitMentions, threaded } from './model'
 import { statsFor } from './activity'
 import { useAction } from './sync'
 import { Person } from './Friends'
@@ -28,7 +28,7 @@ import { matchesPostStatus, like, removeComment, type Target } from './interacti
 import type { Stats } from './tables'
 import s from './social.module.css'
 
-export function Like({ owner, target, stats }: { owner: string; target: Target; stats?: Stats }) {
+export function Like({ owner, target, stats, compact }: { owner: string; target: Target; stats?: Stats; compact?: boolean }) {
   const { run, error, busy } = useAction(owner, 'threads')
   const liked = !!stats?.liked_by_me
   const Heart = liked ? IconHeartFilled : IconHeart
@@ -40,7 +40,7 @@ export function Like({ owner, target, stats }: { owner: string; target: Target; 
         aria-pressed={liked}
         onClick={() => void run(() => like(owner, target, liked))}
       >
-        <Heart size={20} aria-hidden /> Me gusta · {stats?.likes_count ?? 0}
+        <Heart size={20} aria-hidden /> <span className={compact ? 'srOnly' : undefined}>Me gusta · </span>{stats?.likes_count ?? 0}
       </Button>
       {error && <span role="alert">{error}</span>}
     </>
@@ -97,9 +97,9 @@ function Comments({
               </div>
               {str(c.content) && (
                 <p className={s.text}>
-                  {str(c.content)
-                    .split(/(@\w+)/)
-                    .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
+                  {splitMentions(str(c.content)).map((part, i) =>
+                    part.mention ? <strong key={i}>{part.text}</strong> : part.text,
+                  )}
                 </p>
               )}
               {game && (
@@ -148,7 +148,7 @@ function Comments({
     </>
   )
 }
-export function Thread({ owner, target }: { owner: string; target: Target }) {
+export function Thread({ owner, target, suggested }: { owner: string; target: Target; suggested?: Game[] }) {
   const { postId } = target
   const [reply, setReply] = useState<Reply>()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -203,6 +203,7 @@ export function Thread({ owner, target }: { owner: string; target: Target }) {
         input={input}
         target={target}
         owner={owner}
+        suggested={suggested}
         reply={reply && list.some((c) => c.id === reply.id) ? reply : undefined}
         cancel={() => setReply(undefined)}
       />

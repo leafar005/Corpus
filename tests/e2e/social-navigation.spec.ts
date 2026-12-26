@@ -2,7 +2,61 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expect, test } from './browser'
 import { earlier, historical, now, socialFixture, third } from '../fixtures/social'
-import { first } from '../fixtures/supabase'
+import { first, second } from '../fixtures/supabase'
+
+test('sin historias recientes se abre el perfil y el avatar queda sin aro', async ({ context, page }) => {
+  const { tables } = await socialFixture(context)
+  const old = new Date(Date.now() - 8 * 86400000).toISOString()
+  tables.activity_feed!.forEach((row) => { row.created_at = old })
+  await page.goto('/actividad')
+  const profile = page.getByRole('link', { name: 'Ver perfil de Luis', exact: true })
+  await expect(profile).toHaveAttribute('href', '/actividad/' + second)
+  await expect(profile.locator('[data-new]')).toHaveCount(0)
+  await expect(profile.locator('[data-story-avatar]')).toHaveCSS('outline-style', 'none')
+  await profile.click()
+  await expect(page).toHaveURL('/actividad/' + second)
+  await expect(page.getByRole('heading', { name: 'Luis', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const avatar = page.locator('header[data-top-art] [data-profile-avatar]')
+  await expect(avatar).toHaveCSS('border-top-style', 'none')
+  await expect(page.getByRole('button', { name: 'Historia de Luis' })).toHaveCount(0)
+  await page.goto('/actividad/amigos')
+  await expect(page.getByRole('link', { name: /Luis/ }).first()).toHaveAttribute('href', '/actividad/' + second)
+  await expect(page.getByRole('button', { name: 'Historia de Luis' })).toHaveCount(0)
+})
+
+test('el aro visto caduca al cumplirse siete días aunque la pestaña siga abierta', async ({ context, page }) => {
+  const { tables } = await socialFixture(context)
+  const clock = new Date()
+  await page.clock.install({ time: clock })
+  const last = tables.activity_feed![0]!
+  last.created_at = new Date(clock.getTime() - 7 * 86400000 + 60000).toISOString()
+  tables.activity_feed = [last]
+  tables.story_views!.push({ user_id: first, activity_id: last.id })
+  await page.goto('/actividad')
+  const seen = page.getByRole('button', { name: 'Historia de Luis vista' })
+  await expect(seen.locator('[data-new="false"]')).toBeVisible()
+  await page.clock.fastForward(61000)
+  await expect(seen).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ver perfil de Luis' })).toBeVisible()
+})
+
+test('las historias de otro amigo siguen visibles si uno llena la primera página', async ({ page, context }) => {
+  const { tables } = await socialFixture(context)
+  tables.v_friend_pairs!.push({ user_id: first, friend_id: third })
+  const recent = tables.activity_feed![0]!
+  for (let i = 0; i < 50; i++) {
+    tables.activity_feed!.push({ ...recent, id: randomUUID() })
+  }
+  tables.activity_feed!.push({
+    ...recent, id: randomUUID(), user_id: third, created_at: earlier, post_id: randomUUID(), review_id: null,
+  })
+  await page.goto('/actividad')
+  const story = page.getByRole('button', { name: 'Historia de Mar sin ver' })
+  await expect(story.locator('[data-new="true"]')).toBeVisible()
+  await story.click()
+  await expect(page.getByRole('dialog').getByRole('link', { name: /Mar/ })).toBeVisible()
+})
 
 test('una publicación grande muestra ocho juegos en portada y todos en detalle', async ({ context, page }) => {
   const { tables } = await socialFixture(context)

@@ -11,6 +11,7 @@ import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
+import { parseGame } from '../catalog/model'
 import { assertOwner } from '../library/data'
 import { uuid } from '../library/profileModel'
 import { activityPage, postById } from './activity'
@@ -129,6 +130,7 @@ export function PostPage() {
     <div className={s.page + ' ' + s.reader}>
       <ReviewToolbar
         owner={user.id}
+        caption={query.data?.items.length === 1 ? parseGame(query.data.items[0]?.games)?.title : 'Actividad'}
         review={query.data?.items.length === 1 ? query.data.items[0]?.review : undefined}
       />
       <Read query={query} pending={<FeedSkeleton detail />}>
@@ -137,7 +139,19 @@ export function PostPage() {
             <>
               <h1 className={s.hidden}>Publicación</h1>
               <PostCard post={post} detail owner={user.id} />
-              <Thread key={postId} owner={user.id} target={{ postId }} />
+              <Thread
+                key={postId}
+                owner={user.id}
+                target={{ postId }}
+                suggested={[
+                  ...new Map(
+                    post.items
+                      .map((it) => parseGame(it.games))
+                      .filter((g): g is NonNullable<typeof g> => g !== null)
+                      .map((g) => [g.id, g]),
+                  ).values(),
+                ]}
+              />
             </>
           ) : (
             <h1>Publicación no disponible</h1>

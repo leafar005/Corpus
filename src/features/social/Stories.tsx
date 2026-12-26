@@ -1,24 +1,39 @@
 import { usePlayingSync } from '../library/Playing'
 import { StorySkeleton } from './FeedSkeleton'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useLongPress } from '../../ui/useLongPress'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { httpUrl } from '../catalog/model'
 import { friends } from '../library/data'
-import { stories, viewSlide } from './activity'
+import { activeStories, stories, viewSlide } from './activity'
 import { nameOf, type Post } from './model'
 import { StorySlide } from './StorySlide'
 import s from './social.module.css'
 
-function useStoryPress() {
-  const navigate = useNavigate()
-  const press = useLongPress()
-  return (target: string, open: () => void) => press(() => void navigate('/actividad/' + target), open)
+export type StoryData = ReturnType<typeof activeStories>
+
+export function useStories(ids: string[]) {
+  const owner = useAccount().user.id
+  const { data, dataUpdatedAt, isError, refetch } = useRead(
+    'stories', [owner, ids], (signal) => stories(owner, ids, signal), ids.length > 0,
+  )
+  // Expire cached stories even if the screen stays open and no new posts arrive.
+  const [clock, setClock] = useState(Date.now)
+  const active = useMemo(
+    () => data && activeStories(data, Math.max(clock, dataUpdatedAt)),
+    [clock, data, dataUpdatedAt],
+  )
+  const expires = active?.expires
+  useEffect(() => {
+    if (!expires || !Number.isFinite(expires)) return
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.max(0, expires - Date.now()) + 1)
+    return () => clearTimeout(timer)
+  }, [expires])
+  return { data: active, isError, refetch }
 }
 function Viewer({
   owner,
@@ -101,62 +116,34 @@ export function StoryAvatar({
   target,
   name,
   children,
-  lazy = false,
-  strip = false,
+  data,
 }: {
   target: string
   name: string
   children: ReactNode
-  lazy?: boolean
-  strip?: boolean
+  data: StoryData | undefined
 }) {
-  const press = useStoryPress()
   const owner = useAccount().user.id
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const query = useRead(
-    'stories',
-    [owner, [target]],
-    (signal) => stories(owner, [target], signal),
-    !lazy || open,
-  )
-  const slides = query.data?.posts.get(target) ?? []
-  const unseen = slides.findIndex((post) => post.activities.some((id) => !query.data?.viewed.has(id)))
+  const slides = data?.posts.get(target)
+  if (!data || !slides?.length) return <span className={s.plainAvatar} data-profile-avatar>{children}</span>
+  const unseen = slides.findIndex((post) => post.activities.some((id) => !data.viewed.has(id)))
   return (
     <>
       <button
         type="button"
-        className={strip ? s.story : s.ring}
+        className={s.ring}
+        data-profile-avatar
         data-new={unseen >= 0}
         aria-label={'Historia de ' + name}
-        {...(strip ? press(target, () => setOpen(true)) : { onClick: () => setOpen(true) })}
+        onClick={() => setOpen(true)}
       >
         {children}
       </button>
-      {open &&
-        (query.data && slides.length ? (
-          <Viewer
-            owner={owner}
-            slides={slides}
-            start={Math.max(0, unseen)}
-            close={close}
-            seen={query.data.viewed}
-          />
-        ) : (
-          <Dialog title={'Historia de ' + name} onCancel={close}>
-            <div className={s.stack}>
-              <Read query={query} shape="stories">
-                {() => <p>Sin historias en los últimos 7 días.</p>}
-              </Read>
-              {owner !== target && (
-                <Link to={'/actividad/' + target} onClick={close}>
-                  Ver perfil
-                </Link>
-              )}
-              <Button onClick={close}>Cerrar</Button>
-            </div>
-          </Dialog>
-        ))}
+      {open && (
+        <Viewer owner={owner} slides={slides} start={Math.max(0, unseen)} close={close} seen={data.viewed} />
+      )}
     </>
   )
 }
@@ -164,8 +151,9 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
   const { online } = useAccount()
   const ids = people.map((p) => p.id)
   usePlayingSync(ids, owner)
-  const press = useStoryPress()
-  const query = useRead('stories', [owner, ids], (signal) => stories(owner, ids, signal))
+  const navigate = useNavigate()
+  const press = useLongPress()
+  const query = useStories(ids)
   const [viewer, setViewer] = useState<{ order: string[]; start: number }>()
   const close = useCallback(() => setViewer(undefined), [])
   return (
@@ -191,13 +179,14 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
               {ordered.map(({ person, list, unseen }) => {
                 const name = nameOf(person)
                 const url = httpUrl(person.avatar_url)
+                const avatar = url ? (
+                  <img className={s.avatar} data-story-avatar alt="" src={url} />
+                ) : (
+                  <span className={s.avatar} data-story-avatar>{name.slice(0, 1)}</span>
+                )
                 const body = (
                   <>
-                    {url ? (
-                      <img className={s.avatar} alt="" src={url} />
-                    ) : (
-                      <span className={s.avatar}>{name.slice(0, 1)}</span>
-                    )}
+                    {list.length ? <span className={s.ring} data-new={unseen >= 0}>{avatar}</span> : avatar}
                     <span>{name}</span>
                     {person.currently_playing_name ? (
                       <small title={person.currently_playing_name}>
@@ -212,10 +201,9 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
                   <button
                     type="button"
                     className={s.story}
-                    data-new={unseen >= 0}
                     key={person.id}
                     aria-label={'Historia de ' + name + (unseen >= 0 ? ' sin ver' : ' vista')}
-                    {...press(person.id, () =>
+                    {...press(() => void navigate('/actividad/' + person.id), () =>
                       setViewer({
                         order: slides.map((p) => p.id),
                         start: slides.indexOf(list[Math.max(0, unseen)]!),
@@ -225,9 +213,14 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
                     {body}
                   </button>
                 ) : (
-                  <StoryAvatar key={person.id} target={person.id} name={name} strip lazy>
+                  <Link
+                    key={person.id}
+                    className={s.story}
+                    to={'/actividad/' + person.id}
+                    aria-label={'Ver perfil de ' + name}
+                  >
                     {body}
-                  </StoryAvatar>
+                  </Link>
                 )
               })}
             </div>

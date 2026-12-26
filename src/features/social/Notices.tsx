@@ -1,3 +1,4 @@
+import { PageBar } from '../../ui/BackButton'
 import { PushSettings } from '../../platform/PushSettings'
 import { WindowList } from './WindowList'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -51,8 +52,17 @@ function description(item: Item) {
       return 'te ha enviado una solicitud de amistad'
     case 'friend_request_accepted':
       return 'ha aceptado tu solicitud de amistad'
+    case 'new_bundle':
+      return 'nuevo bundle disponible' + (str(meta.bundle_title) ? ': ' + str(meta.bundle_title) : '')
+    case 'bundle_expiring':
+      return 'últimas horas para ' + (str(meta.bundle_title) || 'un bundle activo')
+    case 'wishlist_release':
+    case 'game_release':
+      return 'ya disponible' + (str(meta.game_title) ? ': ' + str(meta.game_title) : '')
     default:
-      return 'ha compartido una novedad'
+      return !item.users && str(meta.game_title)
+        ? 'novedad sobre ' + str(meta.game_title)
+        : 'ha compartido una novedad'
   }
 }
 export function Inbox() {
@@ -110,9 +120,9 @@ export function Inbox() {
   }
   return (
     <div className={s.page}>
+      <PageBar fallback={tab} />
       <h1>Notificaciones</h1>
       <div className={s.row}>
-        <Link to={tab}>Volver</Link>
         <Link to="/ajustes/notificaciones">Preferencias de avisos</Link>
         {query.data?.pages.some((page) => page.items.some((item) => !item.read_at)) && (
           <Button
@@ -139,7 +149,13 @@ export function Inbox() {
               {!list.length && <p>No hay notificaciones.</p>}
               <WindowList items={list} id={(item) => item.id} estimate={195}>
                 {(item) => {
-                  const name = nameOf(item.users ?? {})
+                  const isSystem =
+                    item.type === 'new_bundle' ||
+                    item.type === 'bundle_expiring' ||
+                    item.type === 'wishlist_release' ||
+                    item.type === 'game_release' ||
+                    (!item.users && Boolean(item.metadata?.game_id || item.metadata?.bundle_title))
+                  const name = isSystem && !item.users ? 'Corpus' : nameOf(item.users ?? {})
                   const fresh = highlighted.has(item.id)
                   const path = destination(item, tab)
                   const avatar = httpUrl(item.users?.avatar_url)

@@ -107,7 +107,7 @@ body:has(.viewer) {
   outline-color: white;
 }
 .viewer button {
-  min-height: 44px;
+  min-height: var(--button-height);
   min-width: 44px;
   display: inline-flex;
   justify-content: center;
@@ -115,7 +115,7 @@ body:has(.viewer) {
   gap: 0.4rem;
   color: inherit;
   border: 0;
-  border-radius: 99px;
+  border-radius: var(--button-radius);
   padding: 0.4rem;
   background: transparent;
 }

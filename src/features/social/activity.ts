@@ -139,25 +139,41 @@ export async function postById(id: string, signal: AbortSignal) {
   }
   return { id, items: [fallback], activities: [], previous: [] }
 }
+const storyLifetime = 7 * 86400000
 export async function stories(owner: string, ids: string[], signal: AbortSignal) {
-  const since = new Date(Date.now() - 7 * 86400000).toISOString()
+  const now = Date.now()
+  const since = new Date(now - storyLifetime).toISOString()
   const db = getBackend()
-  const recent = await batches(ids, (batch) =>
-    db
-      .from('activity_feed')
-      .select(activityFields)
-      .in('user_id', batch)
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(Math.min(300, Math.max(50, batch.length * 10)))
-      .abortSignal(signal)
-      .throwOnError(),
-  )
+  const recent = await batches(ids, async (batch) => {
+    const data: Row[] = []
+    let remaining = batch
+    // A very active friend can fill the page before anyone else's stories appear.
+    while (remaining.length) {
+      const limit = Math.min(300, Math.max(50, remaining.length * 10))
+      const { data: page } = await db
+        .from('activity_feed')
+        .select(activityFields)
+        .in('user_id', remaining)
+        .gt('created_at', since)
+        .lte('created_at', new Date(now).toISOString())
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(limit)
+        .abortSignal(signal)
+        .throwOnError()
+      data.push(...page)
+      if (page.length < limit) break
+      const found = new Set(page.map((entry) => entry.user_id))
+      const missing = remaining.filter((id) => !found.has(id))
+      if (missing.length === remaining.length) break
+      remaining = missing
+    }
+    return { data }
+  })
   const [events, views] = await Promise.all([
     hydrate(recent, signal),
     batches(
-      rows(recent).map((e) => str(e.id)),
+      recent.map((e) => str(e.id)),
       (batch) =>
         db
           .from('story_views')
@@ -168,8 +184,16 @@ export async function stories(owner: string, ids: string[], signal: AbortSignal)
           .throwOnError(),
     ),
   ])
+  return { events, viewed: new Set(views.map((v) => v.activity_id)) }
+}
+
+export function activeStories(data: Awaited<ReturnType<typeof stories>>, now: number) {
   const grouped = new Map<string, Activity[]>()
-  for (const event of events) {
+  let expires = Infinity
+  for (const event of data.events) {
+    const created = Date.parse(event.created_at)
+    if (!(created <= now && created + storyLifetime > now)) continue
+    expires = Math.min(expires, created + storyLifetime)
     const list = grouped.get(event.user_id) ?? []
     list.push(event)
     grouped.set(event.user_id, list)
@@ -183,7 +207,8 @@ export async function stories(owner: string, ids: string[], signal: AbortSignal)
           .reverse(),
       ]),
     ),
-    viewed: new Set(views.map((v) => v.activity_id)),
+    viewed: data.viewed,
+    expires,
   }
 }
 export async function viewSlide(owner: string, ids: string[]) {

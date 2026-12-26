@@ -47,15 +47,22 @@ export function SocialSync({ owner }: { owner: string }) {
     const queued = new Set<Scope>()
     let connected = false
     let timer: number | undefined
+    let lastFlush = 0
+    function flush() {
+      timer = undefined
+      if (!active || document.visibilityState !== 'visible') return
+      lastFlush = Date.now()
+      void refresh(client, ...queued)
+      queued.clear()
+    }
     function schedule(...names: Scope[]) {
       if (!active) return
       names.forEach((name) => queued.add(name))
-      if (timer === undefined)
-        timer = window.setTimeout(() => {
-          timer = undefined
-          if (active) void refresh(client, ...queued)
-          queued.clear()
-        }, 120)
+      if (document.visibilityState !== 'visible') return
+      if (timer === undefined) {
+        const delay = Date.now() - lastFlush < 1500 ? 1200 : 120
+        timer = window.setTimeout(flush, delay)
+      }
     }
     function resume() {
       if (document.visibilityState === 'visible')
@@ -79,10 +86,14 @@ export function SocialSync({ owner }: { owner: string }) {
               schedule('friends', 'notices')
           },
         )
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, ({ eventType }) => {
-          schedule('notices')
-          if (eventType !== 'UPDATE') schedule('threads')
-        })
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + owner },
+          ({ eventType }) => {
+            schedule('notices')
+            if (eventType !== 'UPDATE') schedule('threads')
+          },
+        )
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
             if (connected) resume()

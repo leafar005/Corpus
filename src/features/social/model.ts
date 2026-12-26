@@ -1,6 +1,6 @@
 import type { TabPath } from '../../app/navigation'
 import type { Row } from '../catalog/model'
-import { object, str } from '../catalog/model'
+import { gameId, object, str } from '../catalog/model'
 import { uuid } from '../library/profileModel'
 import type { Cursor, Notice, Pair, Stats } from './tables'
 
@@ -38,6 +38,13 @@ export function relationships(owner: string, pairs: Pair[]) {
   return map
 }
 export function destination(item: Notice, tab: TabPath = '/actividad') {
+  const meta = object(item.metadata)
+  if (item.type === 'new_bundle' || item.type === 'bundle_expiring') {
+    const bundleId = str(meta.bundle_id)
+    if (/^[a-z0-9_-]{1,160}$/i.test(bundleId)) return '/buscar/bundle/' + encodeURIComponent(bundleId)
+    const bundleTitle = str(meta.bundle_title).slice(0, 256)
+    return bundleTitle ? '/buscar?' + new URLSearchParams({ oferta: bundleTitle }) : '/buscar'
+  }
   if (item.type === 'friend_request') return tab + '/amigos?ver=recibidas'
   if (item.type === 'friend_request_accepted' && item.actor_id && uuid.test(item.actor_id))
     return tab + '/' + item.actor_id
@@ -49,7 +56,12 @@ export function destination(item: Notice, tab: TabPath = '/actividad') {
       : review && uuid.test(review)
         ? tab + '/resena/' + review
         : ''
-  return path && item.comment_id && uuid.test(item.comment_id) ? path + '?comentario=' + item.comment_id : path
+  if (path) return item.comment_id && uuid.test(item.comment_id) ? path + '?comentario=' + item.comment_id : path
+  const gid = gameId(meta.game_id)
+  if (gid && (item.type === 'wishlist_release' || item.type === 'game_release' || gid > 0)) {
+    return '/buscar/' + gid
+  }
+  return ''
 }
 
 export type Activity = Cursor & {
@@ -67,6 +79,26 @@ export type Activity = Cursor & {
 }
 export const groupPreviewSize = 8
 export type Post = { id: string; items: Activity[]; activities: string[]; previous: string[] }
+export const verbs = {
+  playing: 'está jugando a',
+  beaten: 'ha completado',
+  completed: 'ha conseguido el platino de',
+  abandoned: 'ha dejado',
+  wishlist: 'ha añadido a su wishlist',
+  to_play: 'tiene pendiente',
+  on_hold: 'ha pausado',
+}
+
+const relativeTime = new Intl.RelativeTimeFormat('es', { numeric: 'always' })
+
+export function activityAge(value: string, now = Date.now()) {
+  const minutes = Math.floor((now - Date.parse(value)) / 60000)
+  if (!Number.isFinite(minutes) || minutes < 1) return 'ahora'
+  if (minutes < 60) return relativeTime.format(-minutes, 'minute')
+  if (minutes < 1440) return relativeTime.format(-Math.floor(minutes / 60), 'hour')
+  return relativeTime.format(-Math.floor(minutes / 1440), 'day')
+}
+
 export const statusOfEvent = (row: Activity) => str(row.metadata?.status) || str(row.review?.status)
 export function matchesReview(row: Activity, review: Row, current?: string) {
   return (
@@ -117,14 +149,29 @@ export function groupPosts(events: Activity[], mergeDay = true) {
   }
   return result
 }
+export function splitMentions(text: string): { text: string; mention: boolean }[] {
+  const parts: { text: string; mention: boolean }[] = []
+  const pattern = /(^|[^\w.@+-])(@[a-zA-Z0-9_.-]*[a-zA-Z0-9_-])/g
+  let last = 0
+  for (const match of text.matchAll(pattern)) {
+    const start = (match.index ?? 0) + match[1]!.length
+    if (start > last) parts.push({ text: text.slice(last, start), mention: false })
+    parts.push({ text: match[2]!, mention: true })
+    last = start + match[2]!.length
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), mention: false })
+  return parts
+}
 export function threaded(comments: Row[]) {
   const byId = new Map(comments.map((c) => [str(c.id), c]))
   const byAuthor = new Map<string, string>()
   const children = new Map<string, string[]>()
   for (const [id, c] of byId) {
-    const mention = /^@(\w+)/.exec(str(c.content))?.[1]?.toLowerCase()
+    const rawMention = /^@([a-zA-Z0-9_.-]+)/.exec(str(c.content))?.[1]?.toLowerCase()
+    const mentionId =
+      rawMention && (byAuthor.get(rawMention) ?? byAuthor.get(rawMention.replace(/\.+$/, '')))
     const direct = str(c.parent_comment_id)
-    const parent = direct !== id && byId.has(direct) ? direct : mention && byAuthor.get(mention)
+    const parent = direct !== id && byId.has(direct) ? direct : mentionId
     const key = parent && parent !== id && byId.has(parent) ? parent : ''
     const list = children.get(key) ?? []
     list.push(id)

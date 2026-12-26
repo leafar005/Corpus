@@ -8,6 +8,7 @@ import {
   destination,
   matchesReview,
   nameOf,
+  splitMentions,
   type Activity,
 } from '../../src/features/social/model'
 import type { Notice } from '../../src/features/social/tables'
@@ -111,5 +112,20 @@ describe('Identidad y orden de las publicaciones', () => {
     expect(pairs.get(b)?.status).toBe('accepted')
     expect(nameOf({ display_name: null, username: 'ana' })).toBe('ana')
     expect(nameOf({})).toBe('Perfil no disponible')
+  })
+  it('admite puntos y guiones en menciones sin resaltar correos electrónicos', () => {
+    const items = [
+      { id: 'one', users: { username: 'ana.garcia-1' } },
+      { id: 'two', content: '@ana.garcia-1 hola' },
+    ]
+    expect(threaded(items).map(({ comment, depth }) => [comment.id, depth])).toEqual([
+      ['one', 0],
+      ['two', 1],
+    ])
+    expect(splitMentions('Hola @ana.garcia-1. Escribe a user@domain.com')).toEqual([
+      { text: 'Hola ', mention: false },
+      { text: '@ana.garcia-1', mention: true },
+      { text: '. Escribe a user@domain.com', mention: false },
+    ])
   })
 })

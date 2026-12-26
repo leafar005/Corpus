@@ -1,5 +1,5 @@
 import { IconPhoto, IconSend, IconDeviceGamepad2 } from '@tabler/icons-react'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { Read, useRead } from '../catalog/CatalogUI'
@@ -19,7 +19,15 @@ function Attachment({ file }: { file: File }) {
   }, [file])
   return <img ref={image} alt="Vista previa de la foto" className={s.attachment} />
 }
-function GamePicker({ select, close }: { select: (game: Game) => void; close: () => void }) {
+function GamePicker({
+  suggested,
+  select,
+  close,
+}: {
+  suggested?: Game[]
+  select: (game: Game) => void
+  close: () => void
+}) {
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
   const result = useRead(
@@ -31,7 +39,7 @@ function GamePicker({ select, close }: { select: (game: Game) => void; close: ()
   return (
     <Dialog title="Citar un juego" onCancel={close}>
       <form
-        className={s.row}
+        className={s.row + ' ' + s.find}
         onSubmit={(e) => {
           e.preventDefault()
           setQuery(input.trim())
@@ -39,12 +47,28 @@ function GamePicker({ select, close }: { select: (game: Game) => void; close: ()
       >
         <label>
           Nombre del juego
-          <input type="search" maxLength={120} value={input} onChange={(e) => setInput(e.target.value)} />
+          <input
+            type="search"
+            placeholder="Título del juego…"
+            maxLength={120}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
         </label>
         <Button type="submit" disabled={!input.trim()}>
           Buscar
         </Button>
       </form>
+      {!query && !!suggested?.length && (
+        <div className={s.stack}>
+          <small>Juegos de esta publicación</small>
+          {suggested.map((game) => (
+            <Button variant="outline" key={game.id} onClick={() => select(game)}>
+              {game.title}
+            </Button>
+          ))}
+        </div>
+      )}
       {query && (
         <Read query={result}>
           {(list) => (
@@ -70,12 +94,14 @@ export function Composer({
   owner,
   target,
   reply,
+  suggested,
   cancel,
   input,
 }: {
   owner: string
   target: Target
   reply?: Reply
+  suggested?: Game[]
   cancel: () => void
   input: RefObject<HTMLTextAreaElement | null>
 }) {
@@ -84,6 +110,12 @@ export function Composer({
   const [game, setGame] = useState<Game | null>(null)
   const [picker, setPicker] = useState(false)
   const [text, setText] = useState('')
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = '0px'
+    el.style.height = Math.min(Math.max(el.scrollHeight, 38), 180) + 'px'
+  }, [text, input])
   return (
     <>
       <form
@@ -114,14 +146,14 @@ export function Composer({
           <span className="srOnly">Comentario</span>
           <textarea
             ref={input}
-            rows={3}
+            rows={1}
             maxLength={500}
             disabled={busy}
             placeholder="Escribe un comentario…"
             value={text}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229 ||
-                  !matchMedia('(width > 800px)').matches) return
+                  !matchMedia('(min-width: 800px)').matches) return
               e.preventDefault()
               if (!e.repeat && !busy && (text.trim() || game || photo)) e.currentTarget.form?.requestSubmit()
             }}
@@ -178,6 +210,7 @@ export function Composer({
       </form>
       {picker && (
         <GamePicker
+          suggested={suggested}
           close={() => setPicker(false)}
           select={(g) => {
             setGame(g)

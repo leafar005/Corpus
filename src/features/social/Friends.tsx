@@ -1,5 +1,6 @@
+import { PageBar } from '../../ui/BackButton'
 import { Bone } from '../../ui/Skeleton'
-import { StoryAvatar } from './Stories'
+import { StoryAvatar, useStories, type StoryData } from './Stories'
 import { WindowList } from './WindowList'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -16,7 +17,7 @@ import { useAction } from './sync'
 import type { Pair } from './tables'
 import s from './social.module.css'
 
-export function Person({ person, id, story = false }: { person: Row; id: string; story?: boolean }) {
+export function Person({ person, id, stories, compact }: { person: Row; id: string; stories?: StoryData; compact?: boolean }) {
   const tab = useCatalogTab()
   const { online } = useAccount()
   const url = httpUrl(person.avatar_url)
@@ -28,7 +29,7 @@ export function Person({ person, id, story = false }: { person: Row; id: string;
       {name.slice(0, 1).toUpperCase()}
     </span>
   )
-  const body = (
+  const body = compact ? <strong>{name}</strong> : (
     <span>
       <strong>{name}</strong>
       {str(person.username) && name !== person.username && <small> @{str(person.username)}</small>}
@@ -36,10 +37,10 @@ export function Person({ person, id, story = false }: { person: Row; id: string;
       {str(person.currently_playing_name) && <small> · Jugando a {str(person.currently_playing_name)}</small>}
     </span>
   )
-  if (story && uuid.test(id))
+  if (stories?.posts.has(id) && uuid.test(id))
     return (
       <div className={s.person}>
-        <StoryAvatar target={id} name={name} lazy>
+        <StoryAvatar target={id} name={name} data={stories}>
           {avatar}
         </StoryAvatar>
         <Link to={tab + '/' + id}>{body}</Link>
@@ -221,6 +222,7 @@ export function Friends() {
     (signal) => friends(owner, signal),
     view === 'lista',
   )
+  const stories = useStories(view === 'lista' ? accepted.data?.map((person) => person.id) ?? [] : [])
   const pending = useRead(
     'pending-users',
     [ids],
@@ -258,20 +260,24 @@ export function Friends() {
   )
   return (
     <div className={s.page}>
-      <div className={s.row}>
-        <h1>Amigos</h1>
-        <Link to={tab}>Volver</Link>
-      </div>
+      <PageBar fallback={tab} />
+      <h1>Amigos</h1>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           if (input.trim()) update({ ver: 'buscar', q: input.trim() })
         }}
-        className={s.row}
+        className={s.row + ' ' + s.find}
       >
         <label>
           Buscar usuario
-          <input type="search" value={input} maxLength={60} onChange={(e) => setInput(e.target.value)} />
+          <input
+            type="search"
+            placeholder="Buscar por nombre de usuario…"
+            value={input}
+            maxLength={60}
+            onChange={(e) => setInput(e.target.value)}
+          />
         </label>
         <Button type="submit" disabled={!input.trim()}>
           Buscar
@@ -320,7 +326,7 @@ export function Friends() {
                         {(person) => (
                           <article key={str(person.id)} className={s.panel}>
                             <div className={s.row}>
-                              <Person story={view === 'lista'} person={person} id={str(person.id)} />
+                              <Person stories={stories.data} person={person} id={str(person.id)} />
                               <Actions owner={owner} id={str(person.id)} pair={pairs.get(str(person.id))} />
                             </div>
                           </article>

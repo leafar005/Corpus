@@ -16,20 +16,11 @@ import { parseGame, statusLabels, str, httpUrl } from '../catalog/model'
 import { statusIcons } from '../catalog/CoverMarks'
 import { completionTypes, displayStatus, effectiveRating } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
-import { groupPreviewSize, nameOf, statusOfEvent, type Post } from './model'
+import { verbs, groupPreviewSize, nameOf, statusOfEvent, type Post } from './model'
 import { like, publish } from './interactions'
 import { useAction } from './sync'
 import s from './story.module.css'
 
-const verbs = {
-  playing: 'está jugando a',
-  beaten: 'ha terminado',
-  completed: 'ha conseguido el platino de',
-  abandoned: 'ha dejado',
-  wishlist: 'ha añadido a su wishlist',
-  to_play: 'tiene pendiente',
-  on_hold: 'ha pausado',
-}
 function age(value: string) {
   const mins = Math.floor((Date.now() - Date.parse(value)) / 60000)
   if (!Number.isFinite(mins) || mins < 1) return 'Ahora'
@@ -251,7 +242,7 @@ export function StorySlide({
             {!group && score != null && (
               <span>
                 <IconStarFilled size={17} />
-                {score}/10
+                {score}
               </span>
             )}
           </div>
