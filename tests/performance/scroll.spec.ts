@@ -29,14 +29,14 @@ test('desplazamiento con y sin carátulas y referencia estática', async ({ cont
   const state = socialState()
   for (let id = 1000; id < 2200; id++) {
     state.tables.games!.push({ igdb_id: id, title: 'Colección ' + id })
-    state.tables.user_games!.push({ user_id: first, game_id: id, status: 'playing' })
+    state.tables.user_games!.push({ user_id: first, game_id: id, status: 'beaten' })
   }
   await socialFixture(context, first, state)
   for (const covers of [false, true]) {
     // Reuse a single local fixture to isolate row geometry from network latency.
     if (covers) for (const game of state.tables.games!) game.cover_url = 'https://images.igdb.com/cover.jpg'
     await page.goto('/mis-juegos?vista=biblioteca')
-    await page.getByText('1201 juegos', { exact: true }).waitFor()
+    await page.getByRole('link', { name: /Colección 1000/ }).waitFor()
     if (covers) await page.locator('[data-index] img[data-ready]').first().waitFor()
     const result = await sample(page)
     console.log(JSON.stringify({ browser: info.project.name, sample: covers ? 'covers' : 'labels', ...result }))

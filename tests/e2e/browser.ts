@@ -2,7 +2,12 @@ import { expect, test as base } from '@playwright/test'
 
 // Un contrato sin fixture falla antes de que el navegador envíe tráfico externo.
 export const test = base.extend({
-  context: async ({ context }, use) => {
+  context: async ({ context, browserName, serviceWorkers }, use) => {
+    // Firefox puede rechazar el registro bloqueado por Playwright tras el primer render.
+    // Modelamos un navegador sin la API solo en los casos que ya la desactivan.
+    if (browserName === 'firefox' && serviceWorkers === 'block') {
+      await context.addInitScript(() => { Reflect.deleteProperty(Navigator.prototype, 'serviceWorker') })
+    }
     const unexpected: string[] = []
     await context.route(/^https?:\/\//, async route => {
       const { origin } = new URL(route.request().url())

@@ -133,7 +133,9 @@ Los navegadores de prueba utilizan los puertos locales 4173 y 4174. Las pruebas 
 
 `APP_REDIRECT_URL` permite cambiar el retorno HTTPS de Auth. Debe estar admitido en Supabase. Para los App Links, proporciona en `ANDROID_APP_LINKS_SHA256` las huellas SHA-256 de los certificados de distribución que firmaron los APK instalados, con pares hexadecimales separados por dos puntos y una coma entre huellas. Verifica la firma de distribución si usas Play App Signing. Si la variable falta, el build omite `/.well-known/assetlinks.json`.
 
-`npm run verify:build` analiza las funciones, el service worker, el precaché y el tamaño de entrada. Escribe las sumas fuera del directorio público en `artifacts/web-SHA256SUMS.txt`.
+`npm run verify:build` analiza las funciones, el service worker, el precaché, el tamaño de entrada y los archivos públicos de rastreo. Escribe las sumas fuera del directorio público en `artifacts/web-SHA256SUMS.txt`.
+
+Tras desplegar esa misma compilación, `npm run verify:build -- https://corpus-games.vercel.app` comprueba también la indexación de `/` e `/inicio` y contrasta el tipo y el contenido de `robots.txt`, `llms.txt`, `/.well-known/ard.json` y el manifiesto web con `dist/`. Para medir SEO en PageSpeed usa el dominio de producción. El túnel temporal de iPhone añade `X-Robots-Tag: none` y modifica `robots.txt`.
 
 ### Android
 

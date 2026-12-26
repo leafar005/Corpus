@@ -102,7 +102,7 @@ test('la portada de Inicio y la de la ficha conservan su caja al terminar la car
   )
   for (const [path, shape, name] of [
     ['/inicio', 'hero', 'Abrir Horizonte II'],
-    ['/buscar/41', 'detail', 'Ficha de Horizonte II'],
+    ['/buscar/41', 'detail', 'Ampliar portada de Horizonte II'],
   ] as const) {
     let release!: () => void
     const gate = new Promise<void>((resolve) => {
@@ -116,7 +116,7 @@ test('la portada de Inicio y la de la ficha conservan su caja al terminar la car
     await page.goto(path)
     const bone = page.locator('[data-skeleton=' + shape + '] [data-poster]')
     const before = await bone.boundingBox().finally(release)
-    const cover = page.getByRole('link', { name, exact: true })
+    const cover = page.getByRole(shape === 'detail' ? 'button' : 'link', { name, exact: true })
     await expect(cover).toBeVisible()
     const after = await cover.boundingBox()
     await context.unroute(pattern)
@@ -181,16 +181,70 @@ test('el avatar del perfil y la primera historia no desplazan el contenido al ca
     const before = await page.locator(marker).first().boundingBox().finally(release)
     const avatar =
       path === '/perfil'
-        ? page.getByRole('button', { name: 'Historia de Ana' })
+        ? page.locator('header[data-top-art] [data-profile-avatar]')
         : page
             .getByRole('button', { name: /Historia de Luis/ })
-            .locator('span')
-            .first()
+            .locator('[data-story-avatar]')
     await expect(avatar).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => true))
     const after = await avatar.boundingBox()
     await context.unroute(pattern)
     for (const key of ['x', 'y', 'width', 'height'] as const)
       expect(Math.abs(before![key] - after![key]), path + ' ' + key).toBeLessThan(5)
+  }
+})
+
+test('Inicio mantiene a la misma altura el saludo, el título y los botones entre títulos cortos y largos', async ({
+  page,
+  context,
+}) => {
+  await catalogFixture(context, true)
+  await context.route('**/rest/v1/user_games?*', (route) =>
+    route.request().url().includes('status=eq.playing')
+      ? route.fulfill({
+          json: [
+            {
+              game_id: 41,
+              games: { igdb_id: 41, title: 'Luz', cover_url: 'https://images.igdb.com/one.jpg' },
+            },
+            {
+              game_id: 45,
+              games: {
+                igdb_id: 45,
+                title: 'Crónicas del Horizonte Infinito: Edición Definitiva de Coleccionista',
+                cover_url: 'https://images.igdb.com/two.jpg',
+              },
+            },
+          ],
+        })
+      : route.fallback(),
+  )
+  await context.route('**/rest/v1/reviews?*', (route) =>
+    new URL(route.request().url()).searchParams.get('select')?.startsWith('id,game_id,status,rating,completion_type')
+      ? route.fulfill({ json: [] })
+      : route.fallback(),
+  )
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/inicio')
+    const hero = page.getByRole('region', { name: 'Destacados' })
+    const measure = async () => ({
+      welcome: (await hero.getByText('Bienvenido, Ana').boundingBox())!.y,
+      now: (await hero.getByText('Jugando actualmente').boundingBox())!.y,
+      title: (await hero.getByRole('heading', { level: 2 }).boundingBox())!.y,
+      edit: (await hero.getByRole('link', { name: 'Editar reseña' }).boundingBox())!.y,
+      view: (await hero.getByRole('link', { name: 'Ver ficha' }).boundingBox())!.y,
+    })
+    await expect(hero.getByRole('heading', { level: 2 })).toHaveText('Luz')
+    const shortPos = await measure()
+    await hero.getByRole('button', { name: 'Imagen siguiente' }).click({ position: { x: 18, y: 47 } })
+    await expect(hero.getByRole('heading', { level: 2 })).toContainText('Crónicas del Horizonte Infinito')
+    const longPos = await measure()
+    for (const key of ['welcome', 'now', 'title', 'edit', 'view'] as const) {
+      expect(Math.abs(shortPos[key] - longPos[key]), viewport.width + ':' + key).toBeLessThan(1)
+    }
   }
 })

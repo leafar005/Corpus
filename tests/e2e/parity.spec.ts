@@ -11,11 +11,12 @@ test('Quién lo tiene abre la reseña del amigo y explica los estados sin reseñ
 }) => {
   const state = await socialFixture(context)
   await page.goto('/buscar/41')
-  await page.getByRole('button', { name: /Luis.*Jugando/ }).click()
+  await page.getByRole('button', { name: /Luis.*Terminado/ }).click()
   await expect(page).toHaveURL('/buscar/resena/' + review)
   await expect(page.getByText('Partida en equipo')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Eliminar reseña' })).toHaveCount(0)
   state.tables.activity_feed = []
+  state.tables.reviews = []
   await page.goto('/buscar/41')
   await page.getByRole('button', { name: /Luis.*Jugando/ }).click()
   await expect(page.getByText('Este estado no tiene una reseña asociada.')).toBeVisible()
@@ -89,6 +90,7 @@ test('estantería inteligente oculta duplicados, limita estados y añade varias 
     id: review,
     user_id: first,
     game_id: 43,
+    status: 'beaten',
     platform: 'PlayStation 5',
     created_at: now,
   })
@@ -127,20 +129,21 @@ test('visor a pantalla completa con zoom, arrastre y teclado', async ({ context,
   await page.goto('/buscar/41?vista=medios')
   await page.getByRole('button', { name: 'Ampliar imagen 1' }).click()
   const viewer = page.getByRole('dialog')
-  const zoom = viewer.getByRole('button', { name: 'Ampliar', exact: true })
-  for (let i = 0; i < 4; i++) await zoom.click()
-  await expect(viewer.getByText('400%')).toBeVisible()
-  await expect(zoom).toBeDisabled()
   const { width, height } = page.viewportSize()!
+  const zoom = () => page.mouse.click(width / 2, height / 2)
+  await zoom()
+  await expect(viewer.locator('[data-zoomed]')).toHaveAttribute('data-zoomed', 'true')
+  await expect(viewer.getByRole('button', {name: /Ampliar|Reducir/})).toHaveCount(0)
   const swipe = async () => {
-    await page.mouse.move(width * 0.75, height / 2)
+    await page.mouse.move(width * 0.65, height / 2)
     await page.mouse.down()
     await page.mouse.move(width * 0.25, height / 2, { steps: 4 })
     await page.mouse.up()
   }
   await swipe()
   await expect(viewer).toHaveAccessibleName(/1 \/ 2/)
-  await viewer.getByRole('button', { name: 'Restablecer zoom' }).click()
+  await zoom()
+  await expect(viewer.locator('[data-zoomed]')).toHaveAttribute('data-zoomed', 'false')
   await swipe()
   await expect(viewer).toHaveAccessibleName(/2 \/ 2/)
   await page.keyboard.press('ArrowLeft')
@@ -368,4 +371,75 @@ test('dos logros en una partida se muestran de uno en uno y enlazan con su saga'
   await banner.click()
   await expect(page).toHaveURL('/perfil/logros/final_fantasy_1')
   await expect(page.getByRole('heading', { name: 'Progreso de la saga' })).toBeVisible()
+})
+
+test('ficha resume Mis reseñas, enlaces con nombre, géneros en español y oculta Quién lo tiene vacío', async ({
+  context,
+  page,
+}) => {
+  const state = await libraryFixture(context)
+  state.tables.friendships = []
+  state.tables.reviews!.push({
+    id: review,
+    user_id: first,
+    game_id: 41,
+    status: 'playing',
+    platform: 'PS5',
+    play_time_hours: 18,
+    progress_percent: 65,
+    is_replay: true,
+    replay_number: 2,
+    played_from: '2026-01-01',
+    played_until: '2026-01-10',
+    rating_gameplay: 9,
+    rating_narrative: 8,
+    comment: 'Gran partida',
+    image_urls: ['http://127.0.0.1:4173/icons/Icon-192.png'],
+    created_at: now,
+  })
+  await page.goto('/mis-juegos/41')
+  await expect(page.getByRole('heading', { name: 'Quién lo tiene' })).toHaveCount(0)
+  await expect(page.getByText('18 h')).toBeVisible()
+  await expect(page.getByRole('meter', { name: 'Jugabilidad' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ampliar imagen 1' })).toHaveCount(0)
+  await page.getByText('Gran partida').click()
+  for (const text of ['18 h', '65 %', 'Rejugada 2']) await expect(page.getByText(text, { exact: true })).toBeVisible()
+  await expect(page.getByRole('meter', { name: 'Jugabilidad' })).toHaveAttribute('value','9')
+  await expect(page.getByRole('button', { name: 'Ampliar imagen 1' })).toBeVisible()
+  await page.getByRole('button', { name: 'Volver', exact: true }).click()
+  await expect(page.locator('[data-tag="genre"]', { hasText: 'Aventura' })).toBeVisible()
+  await page.getByRole('link', { name: 'Enlaces', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Steam.*store\.steampowered\.com/ })).toBeVisible()
+})
+
+test('Inicio permite restablecer secciones, avisos de sistema muestran Corpus y el compositor sugiere juegos del grupo', async ({
+  context,
+  page,
+}) => {
+  const state = await socialFixture(context)
+  const postId = state.tables.activity_feed![0]!.post_id as string
+  state.tables.notifications!.push({
+    id: randomUUID(),
+    recipient_id: first,
+    actor_id: null,
+    type: 'new_bundle',
+    metadata: { bundle_id: 'pack', bundle_title: 'Paquete de aventuras' },
+    created_at: now,
+    read_at: null,
+  })
+  await page.goto('/ajustes?seccion=inicio')
+  await page.getByRole('checkbox', { name: 'Más anticipados' }).uncheck()
+  const reset = page.getByRole('button', { name: 'Restablecer por defecto' })
+  await expect(reset).toBeEnabled()
+  await reset.click()
+  await expect(reset).toBeDisabled()
+
+  await page.goto('/actividad/notificaciones')
+  await expect(page.getByText(/Corpus nuevo bundle disponible: Paquete de aventuras/i)).toBeVisible()
+
+  await page.goto('/actividad/post/' + postId)
+  await page.getByRole('button', { name: 'Citar juego' }).click()
+  await expect(page.getByText('Juegos de esta publicación')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Horizonte II' }).click()
+  await expect(page.getByText('Horizonte II').first()).toBeVisible()
 })

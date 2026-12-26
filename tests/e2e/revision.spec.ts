@@ -152,9 +152,19 @@ test('en curso, por jugar y wishlist mantienen las columnas de la biblioteca', a
     state.tables.user_games!.push({ user_id: first, game_id: id, status })
     state.tables.hall_of_fame!.push({ user_id: first, game_id: id, pin_order: i + 1 })
   }
+  state.tables.reviews!.push({
+    id: '00000000-0000-4000-8000-000000000450',
+    user_id: first,
+    game_id: 450,
+    status: 'playing',
+    completion_type: 'on_hold',
+    created_at: '2026-01-01T12:00:00Z',
+  })
   await page.goto('/mis-juegos')
   for (const title of ['En curso', 'Por jugar', 'Wishlist'])
     await expect(page.getByRole('heading', { name: title + ' 1' })).toBeVisible()
+  await expect(page.locator('[title="Jugando"], [title="Por jugar"], [title="Wishlist"]')).toHaveCount(0)
+  await expect(page.locator('a[href="/mis-juegos/450"] [data-extra="on_hold"]')).toHaveCount(1)
   const columns = () =>
     page
       .locator('a[href="/mis-juegos/450"]')
@@ -163,6 +173,7 @@ test('en curso, por jugar y wishlist mantienen las columnas de la biblioteca', a
   const before = await columns()
   expect(before).toBeGreaterThan(1)
   await page.getByRole('link', { name: 'Mi biblioteca' }).click()
+  await page.getByLabel('Estado', { exact: true }).selectOption('playing')
   await expect.poll(columns).toBe(before)
   await page.goto('/perfil')
   await expect(page.getByRole('heading', { name: 'Hall of Fame' })).toBeVisible()
@@ -264,7 +275,12 @@ test('la ficha llega a los bordes, gira entre capturas y mantiene el resumen sob
   await expect(mine).toBeVisible()
   await expect(who).toBeVisible()
   const y = (await mine.boundingBox())!.y
-  expect(y).toBeCloseTo((await who.boundingBox())!.y, 0)
+  // Las reseñas detalladas necesitan el ancho completo en móvil.
+  expect((await mine.boundingBox())!.width).toBeGreaterThan(300)
+  expect(y).toBeLessThan((await who.boundingBox())!.y)
+  expect((await who.boundingBox())!.y).toBeLessThan(
+    (await page.getByRole('link', { name: 'Información', exact: true }).boundingBox())!.y,
+  )
   expect(y).toBeGreaterThan(
     (await page.getByRole('button', { name: 'Registrar o editar partida' }).boundingBox())!.y,
   )

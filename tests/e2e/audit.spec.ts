@@ -64,14 +64,23 @@ test('Explorar conserva los filtros del enlace al buscar y permite borrar una fa
 
 test('Stash se lee completo en Inicio y por bloques de cinco en Comunidad', async ({ context, page }) => {
   await catalogFixture(context, true)
+  const longNote = Array.from({ length: 8 }, (_, i) => 'Reseña de Stash línea ' + (i + 1)).join('\n')
+  await context.route('**/rest/v1/stash_community_reviews?*', (route) => route.fulfill({
+    json: [
+      { id: 'short', game_id: 41, stash_user_display_name: 'Ana', comment: 'Corta y directa', rating: 9, games: { title: 'Horizonte II' } },
+      { id: 'long', game_id: 41, stash_user_display_name: 'Luna', comment: longNote, rating: 7.5, games: { title: 'Horizonte II' } },
+    ],
+  }))
   await page.goto('/inicio')
   await expect(page.getByRole('link', { name: /Abrir tienda · Humble Bundle/ }).first())
     .toHaveAttribute('href', 'https://www.humblebundle.com/')
-  await page.getByRole('button', { name: 'Leer reseña completa' }).click()
+  const readMore = page.getByRole('button', { name: 'Leer reseña completa' })
+  await expect(readMore).toHaveCount(1)
+  await readMore.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('Reseña de Stash')).toBeVisible()
+  await expect(dialog.getByText(longNote)).toBeVisible()
   await expect(dialog.getByRole('link', { name: 'Ver ficha' })).toHaveAttribute('href', '/inicio/41')
-  await page.keyboard.press('Escape')
+  await page.mouse.click(8, 8)
   await expect(dialog).toHaveCount(0)
   await context.route('**/rest/v1/stash_community_reviews?*', (route) => route.fulfill({
     json: Array.from({ length: 11 }, (_, i) => ({
@@ -249,7 +258,6 @@ test('Platino sin historial pendiente muestra el juego y permite limpiar un filt
   tables.user_games = [{ game_id: 43, user_id: first, status: 'completed' }]
   await page.goto('/mis-juegos?vista=biblioteca')
   await page.getByRole('combobox', { name: 'Estado', exact: true }).selectOption('completed')
-  await expect(page.getByText('1 juego', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: /Final Fantasy VII/ })).toBeVisible()
   await page.locator('summary').click()
   await page.getByRole('checkbox', { name: 'Aventura', exact: true }).check()

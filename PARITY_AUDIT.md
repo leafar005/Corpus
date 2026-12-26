@@ -1,4 +1,4 @@
-# Corpus · Auditoría de paridad del cliente
+    # Corpus · Auditoría de paridad del cliente
 
 17 de diciembre de 2026 · Flutter 1.3.2+12 en `dc37f8b` · Punto de partida de la web en `bbbab37`. Revisión de diferencias el 20 de diciembre sobre `fbd05f9`.
 

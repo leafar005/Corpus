@@ -7,6 +7,8 @@ test('los atajos laterales se pliegan, abren destinos directos y conservan la se
   context,
   page,
 }) => {
+  // Esta ruta incluye tres auditorías de accesibilidad y una recarga completa.
+  test.setTimeout(60_000)
   await libraryFixture(context)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/inicio')
@@ -22,10 +24,15 @@ test('los atajos laterales se pliegan, abren destinos directos y conservan la se
   const profile = sidebar.getByRole('button', { name: 'Atajos de Perfil' })
   const games = sidebar.getByRole('button', { name: 'Atajos de Mis juegos' })
   const achievements = sidebar.getByRole('link', { name: 'Logros' })
+  await expect(sidebar).toHaveCSS('width', '76px')
+  await expect(games).toBeHidden()
+  await checkSidebar()
+  await sidebar.getByRole('button', { name: 'Desplegar barra lateral' }).click()
+  await expect(sidebar).toHaveCSS('width', '244px')
   await expect(profile).toHaveAttribute('aria-expanded', 'false')
   await profile.click()
   await achievements.click()
-  await expect(page).toHaveURL('/perfil/logros')
+  await expect(page).toHaveURL('/perfil?vista=logros')
   await expect(page.getByRole('heading', { name: 'Logros', exact: true })).toBeVisible()
   await expect(achievements).toHaveAttribute('aria-current', 'page')
   await checkSidebar()
@@ -34,9 +41,16 @@ test('los atajos laterales se pliegan, abren destinos directos y conservan la se
   await sidebar.getByRole('link', { name: 'Mi biblioteca' }).click()
   await expect(page).toHaveURL('/mis-juegos?vista=biblioteca')
   await expect(page.getByLabel('Filtrar por título')).toBeVisible()
+  const logo = sidebar.getByRole('link', { name: 'Corpus', exact: true })
+  const homeIcon = sidebar.getByRole('link', { name: 'Inicio' }).locator('svg')
+  const openLogo = (await logo.boundingBox())!
   await sidebar.getByRole('button', { name: 'Plegar barra lateral' }).click()
   await expect(sidebar).toHaveCSS('width', '76px')
   await expect(games).toBeHidden()
+  const closedLogo = (await logo.boundingBox())!
+  const iconBox = (await homeIcon.boundingBox())!
+  expect(Math.abs(openLogo.x - closedLogo.x)).toBeLessThan(0.5)
+  expect(Math.abs((closedLogo.x + closedLogo.width * (67.3 / 140)) - (iconBox.x + iconBox.width / 2))).toBeLessThan(1.5)
   await checkSidebar()
   await page.reload()
   await expect(sidebar).toHaveCSS('width', '76px')
@@ -98,6 +112,8 @@ test('Explorar enlaza las ofertas y los juegos desde la barra lateral', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/inicio')
   const sidebar = page.getByRole('complementary', { name: 'Barra lateral' })
+  await expect(sidebar).toHaveCSS('width', '76px')
+  await sidebar.getByRole('button', { name: 'Desplegar barra lateral' }).click()
   await expect(sidebar.getByRole('button', { name: 'Atajos de Perfil' })).toBeVisible()
   await sidebar.getByRole('button', { name: 'Atajos de Explorar' }).click()
   await sidebar.getByRole('link', { name: 'Juegos populares' }).click()

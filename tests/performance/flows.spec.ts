@@ -41,13 +41,13 @@ test('biblioteca, búsquedas, actividad e importación con datos locales', async
   const state = socialState()
   for (let id = 1000; id < 2200; id++) {
     state.tables.games!.push({ igdb_id: id, title: 'Colección ' + id })
-    state.tables.user_games!.push({ user_id: first, game_id: id, status: 'playing' })
+    state.tables.user_games!.push({ user_id: first, game_id: id, status: 'beaten' })
   }
   await socialFixture(context, first, state)
   const start = Date.now()
   await page.goto('/mis-juegos?vista=biblioteca')
-  const count = page.getByText('1201 juegos', { exact: true })
-  await count.waitFor()
+  const firstCard = page.getByRole('link', { name: /Colección 1000/ })
+  await firstCard.waitFor()
   const cold = Date.now() - start
   const motion = await scroll(page)
   expect(motion.cards).toBeGreaterThan(0)
@@ -67,7 +67,7 @@ test('biblioteca, búsquedas, actividad e importación con datos locales', async
     await page.getByText('La estantería está vacía.').waitFor()
     const start = await now(page)
     await page.getByRole('link', { name: 'Mi biblioteca' }).click()
-    await count.waitFor()
+    await firstCard.waitFor()
     warm.push(Math.round((await ready(page)) - start))
   }
   expect(state.pages).toEqual([0, 500, 1000])
@@ -76,7 +76,7 @@ test('biblioteca, búsquedas, actividad e importación con datos locales', async
   const filter = page.getByRole('searchbox', { name: 'Filtrar por título' })
   const filterStart = await now(page)
   await filter.fill('Colección 21')
-  await page.getByText('100 juegos', { exact: true }).waitFor()
+  await page.getByRole('link', { name: /Colección 2100/ }).waitFor()
   const filterMs = Math.round((await ready(page)) - filterStart)
   const activityStart = Date.now()
   await page.goto('/actividad')

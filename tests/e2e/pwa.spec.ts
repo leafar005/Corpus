@@ -92,6 +92,9 @@ test('actualizar espera al salir de la importación y conserva un solo registro'
   await socialFixture(context)
   await page.goto('/ajustes/integraciones')
   await ready(page)
+  // clientsClaim puede dar el control mientras el primer worker aún se está activando.
+  // Simula una actualización sobre una instalación que ya ha terminado de arrancar.
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/firebase-messaging-sw.js?revision=2', { scope: '/' })
   })

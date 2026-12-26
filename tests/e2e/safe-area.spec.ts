@@ -17,6 +17,13 @@ test.beforeEach(async ({ page }) => {
   }, inset)
 })
 
+async function checkFullHeight(element: Locator) {
+  const box = (await element.boundingBox())!
+  expect(box.y).toBe(0)
+  // Firefox puede calcular 100dvh como 843,5833px para un viewport de 844px.
+  expect(box.height).toBeCloseTo(viewport.height, 0)
+}
+
 async function checkControl(control: Locator) {
   await expect(control).toBeVisible()
   await expect
@@ -48,7 +55,7 @@ test('el banner cubre la barra de estado y Perfil y Ajustes respetan el área se
   await checkControl(edit)
   await checkControl(settings)
   for (const control of [edit, settings]) {
-    expect((await control.boundingBox())!.y).toBeCloseTo(inset + 21, 0)
+    expect((await control.boundingBox())!.y).toBeCloseTo(inset + 29, 0)
   }
   const banner = page.locator('header img[src$="/profile.jpg"]')
   await expect(banner).toBeVisible()
@@ -95,7 +102,7 @@ test('Actividad y el visor de historias mantienen sus controles bajo la barra', 
   const dialog = page.getByRole('dialog')
   const close = dialog.getByRole('button', { name: 'Cerrar' })
   await checkControl(close)
-  expect(await dialog.boundingBox()).toMatchObject({ y: 0, height: viewport.height })
+  await checkFullHeight(dialog)
   await close.click()
   await expect(dialog).not.toBeVisible()
 })
@@ -110,7 +117,7 @@ test('Inicio de invitado se adapta al cambiar el área segura sin añadir despla
   await expect(hero).toBeVisible()
   for (const top of [inset, 0]) {
     if (!top) await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '0px'))
-    expect(await hero.boundingBox()).toMatchObject({ y: 0, height: viewport.height })
+    await checkFullHeight(hero)
     const logo = hero.getByRole('img', { name: 'Corpus' })
     expect((await logo.boundingBox())!.y).toBeGreaterThanOrEqual(top)
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(viewport.height)
@@ -121,7 +128,7 @@ test('las barras de Inicio dejan espacio bajo la hora sin desplazar el fondo', a
   await catalogFixture(context, true)
   // Keep both fixture games active so the progress bars are visible.
   await context.route('**/rest/v1/reviews?*', (route) =>
-    new URL(route.request().url()).searchParams.has('completion_type')
+    new URL(route.request().url()).searchParams.get('select')?.startsWith('id,game_id,status,rating,completion_type')
       ? route.fulfill({ json: [] })
       : route.fallback(),
   )
@@ -129,11 +136,11 @@ test('las barras de Inicio dejan espacio bajo la hora sin desplazar el fondo', a
   const hero = page.getByRole('region', { name: 'Destacados' })
   const bars = hero.getByRole('img', { name: /^Destacado \d de 2$/ })
   await expect(bars).toBeVisible()
-  expect((await bars.boundingBox())!.y).toBe(inset + 24)
+  expect((await bars.boundingBox())!.y).toBe(inset + 32)
   expect((await hero.boundingBox())!.y).toBe(0)
   await hero.getByRole('button', { name: 'Imagen siguiente' }).click({ position: { x: 18, y: 47 } })
   await expect(bars).toHaveAccessibleName('Destacado 2 de 2')
-  expect((await bars.boundingBox())!.y).toBe(inset + 24)
+  expect((await bars.boundingBox())!.y).toBe(inset + 32)
   await page.evaluate(() => document.documentElement.style.setProperty('--safe-top', '0px'))
   await page.setViewportSize({ width: 1280, height: 800 })
   expect((await bars.boundingBox())!.y).toBe(16)
@@ -153,7 +160,7 @@ test('la imagen de Inicio y el fondo de la ficha llegan al borde superior', asyn
   const image = detail.locator('> div:first-child img[data-ready]')
   await expect(image).toBeVisible()
   expect((await image.boundingBox())!.y).toBe(-inset)
-  await checkControl(detail.getByRole('link', { name: /^Ficha de / }))
+  await checkControl(detail.getByRole('button', { name: /^Ampliar portada de / }))
 })
 
 test('Inicio conserva la captura hasta arriba al refrescar y al volver desde otra pestaña', async ({

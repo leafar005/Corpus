@@ -41,12 +41,32 @@ it('Vercel y la PWA solo recuperan el HTML de navegación para rutas del cliente
     '/inicio/error.css',
     '/design/style.css',
     '/icon.png',
+    '/robots.txt',
+    '/llms.txt',
+    '/manifest.webmanifest',
+    '/.well-known/ard.json',
     '/.well-known/assetlinks.json',
   ]) {
     expect(matches(rewrite.src, path)).toBe(false)
     expect(appPath(path)).toBe(false)
   }
 })
+
+it('la portada permite la indexación y los archivos de descubrimiento conservan su formato', () => {
+  const headers = (path: string) => rules
+    .filter((rule) => rule.headers && matches(rule.src, path))
+    .flatMap((rule) => Object.entries(rule.headers!))
+  for (const path of ['/', '/inicio', '/index.html']) {
+    for (const [name, value] of headers(path)) {
+      if (name.toLowerCase() === 'x-robots-tag') expect(value).not.toMatch(/\b(noindex|none)\b/i)
+    }
+  }
+  for (const path of ['/robots.txt', '/llms.txt']) {
+    expect(headers(path)).toContainEqual(['Content-Type', 'text/plain; charset=utf-8'])
+  }
+  expect(headers('/.well-known/ard.json')).toContainEqual(['Content-Type', 'application/json; charset=utf-8'])
+})
+
 it('solo los recursos con hash son inmutables', () => {
   const header = (path: string) => rules.find((r) => r.headers && matches(r.src, path))?.headers?.['Cache-Control']
   for (const path of ['/', '/index.html', '/ajustes', '/firebase-messaging-sw.js', '/manifest.webmanifest'])

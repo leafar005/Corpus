@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { appPath, nativeTarget, notification, pushTarget } from '../../src/platform/targets'
+import { appPath, foregroundNotificationId, nativeTarget, notification, pushTarget } from '../../src/platform/targets'
 import { legacySettings } from '../../src/platform/session'
 import { nativePermission, nativeToken, startAndroid, unregisterNative } from '../../src/platform/android'
 import { webToken } from '../../src/platform/webPush'
@@ -190,4 +190,13 @@ it('Android gestiona arranque, primer plano, clic, permisos, token, botón Atrá
   expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'corpus:token', detail: 'rotated' }))
   await unregisterNative()
   expect(mocks.unregister).toHaveBeenCalledOnce()
+})
+it('asigna y deduplica identificadores de aviso en primer plano incluso sin message.id', () => {
+  const seen = new Set<string>()
+  expect(foregroundNotificationId(undefined, seen, 1234)).toBe(1234)
+  expect(foregroundNotificationId('', seen, 5678)).toBe(5678)
+  expect(seen.size).toBe(0)
+  const firstId = foregroundNotificationId('msg-1', seen, 1)
+  expect(firstId).toBeGreaterThan(0)
+  expect(foregroundNotificationId('msg-1', seen, 2)).toBeNull()
 })
