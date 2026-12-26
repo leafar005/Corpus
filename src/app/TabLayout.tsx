@@ -14,6 +14,7 @@ import { useAccount } from '../features/account/AccountLayout'
 import type { TabPath } from './navigation'
 import { useCounts } from '../features/social/sync'
 import { PageBar } from '../ui/BackButton'
+import { useTabIndicator } from '../ui/SectionNav'
 import { Sidebar } from './Sidebar'
 import styles from './layout.module.css'
 
@@ -76,7 +77,7 @@ export function TabLayout() {
     : ['/inicio', '/buscar', '/mis-juegos'].includes(pathname)
       ? pathname
       : undefined
-  const nav = useRef<HTMLElement>(null)
+  const nav = useTabIndicator(screen === 'mobile' ? active : undefined)
   useLayoutEffect(() => {
     if (screen !== 'mobile' && active) {
       try {
@@ -111,7 +112,7 @@ export function TabLayout() {
       element.removeAttribute('data-compact')
       window.removeEventListener('scroll', scroll)
     }
-  }, [screen, active, floating, pathname, search])
+  }, [screen, active, floating, pathname, search, nav])
   const lastLocation = useRef(new Map<TabPath, string>())
   useLayoutEffect(() => {
     if (active) lastLocation.current.set(active, pathname + search + hash)
@@ -146,7 +147,7 @@ export function TabLayout() {
       {screen === 'mobile' ? (
         <nav ref={nav} aria-label="Pestañas de Corpus" className={styles.tabNav} data-floating={floating}>
           {tabs.map(({ path, label, active, icon, to, onClick }) => (
-            <Link key={path} to={to} aria-current={active ? 'page' : undefined} onClick={onClick}>
+            <Link key={path} to={to} state={{ tabFrom: location.key }} aria-current={active ? 'page' : undefined} onClick={onClick}>
               {icon}
               <span>{label}</span>
             </Link>

@@ -15,7 +15,8 @@ export function SectionPanel({ current, order, children, className }: Omit<Props
     const last = previous.current
     previous.current = { current, offset }
     if (last.current === current || !panel?.animate || reduceMotion()) return
-    const direction = last.offset < offset ? 1 : -1
+    // The incoming panel travels from the opposite side towards the selected tab.
+    const direction = last.offset < offset ? -1 : 1
     const distance = Math.min(innerWidth * .5, 192) * direction
     const slide = panel.animate(
       [{ transform: 'translateX(' + distance + 'px)', opacity: .15 }, { transform: 'translateX(0)', opacity: 1 }],
@@ -26,21 +27,31 @@ export function SectionPanel({ current, order, children, className }: Omit<Props
   return <div ref={ref} className={className} data-section-panel>{children}</div>
 }
 
-export function SectionNav({ label, current, className, children }: Props) {
+export function useTabIndicator(current: string | undefined) {
   const ref = useRef<HTMLElement>(null)
   const previous = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     const strip = ref.current
-    const link = strip?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!strip || !link) return
-
-    // Animate the selection behind the links, leaving the labels and hit areas still.
+    const link = strip?.querySelector<HTMLElement>('[aria-current="page"]') ?? null
     const from = previous.current
     previous.current = link
-    if (from && from !== link && strip.contains(from) && link.offsetWidth) {
-      link.style.setProperty('--from-x', from.offsetLeft - link.offsetLeft + 'px')
-      link.style.setProperty('--from-scale', String(from.offsetWidth / link.offsetWidth))
+    if (!strip || !link || !from || from === link || !strip.contains(from) || !link.offsetWidth) return
+    link.style.setProperty('--from-x', from.offsetLeft - link.offsetLeft + 'px')
+    link.style.setProperty('--from-scale', String(from.offsetWidth / link.offsetWidth))
+    return () => {
+      link.style.removeProperty('--from-x')
+      link.style.removeProperty('--from-scale')
     }
+  }, [current])
+  return ref
+}
+
+export function SectionNav({ label, current, className, children }: Props) {
+  const ref = useTabIndicator(current)
+  useLayoutEffect(() => {
+    const strip = ref.current
+    const link = strip?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!strip || !link) return
 
     // Keep deep links visible without scrolling the whole page on tab restoration.
     const reveal = () => {
@@ -61,10 +72,8 @@ export function SectionNav({ label, current, className, children }: Props) {
     return () => {
       active = false
       observer.disconnect()
-      link.style.removeProperty('--from-x')
-      link.style.removeProperty('--from-scale')
     }
-  }, [current])
+  }, [current, ref])
 
   return (
     <nav ref={ref} data-segments aria-label={label} className={className}>

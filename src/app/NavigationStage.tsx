@@ -24,7 +24,9 @@ function direction(from: Location, to: Location, back: boolean) {
   }
   const startTab = tabForPath(a)
   const endTab = tabForPath(b)
-  if (startTab && endTab && startTab !== endTab && b === endTab) {
+  // The mobile bar can restore a nested page, such as a game left open in Explore.
+  const viaTab = to.state?.tabFrom === from.key || from.state?.tabFrom === to.key
+  if (startTab && endTab && startTab !== endTab && (b === endTab || viaTab)) {
     const index = (name: string) => corpusTabs.findIndex(tab => tab.path === name)
     return index(startTab) < index(endTab) ? 'next' : 'previous'
   }
@@ -147,8 +149,9 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
       return
     }
     const tab = motion === 'next' || motion === 'previous'
-    const sign = motion === 'back' || motion === 'previous' ? -1 : 1
-    const offset = sign * (tab ? 9 : innerWidth < 800 ? 55 : 12)
+    const offset = tab
+      ? (motion === 'next' ? -9 : 9)
+      : (motion === 'back' ? -1 : 1) * (innerWidth < 800 ? 55 : 12)
     const slide = stage.animate([
       { transform: 'translateX(' + offset + '%)' },
       { transform: 'translateX(0)' },

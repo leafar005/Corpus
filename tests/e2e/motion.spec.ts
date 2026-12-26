@@ -1,4 +1,5 @@
 import { expect, test } from './browser'
+import type { Locator } from '@playwright/test'
 import { catalogFixture } from '../fixtures/catalog'
 import { libraryFixture } from '../fixtures/library'
 import { first } from '../fixtures/supabase'
@@ -13,13 +14,52 @@ test.beforeEach(async ({ page }) => {
       if (!animation.id) return animation
       const root = document.documentElement
       root.dataset.testMotion = animation.id
+      root.dataset.testStart = String((animation.effect as KeyframeEffect).getKeyframes()[0]?.transform)
       if (animation.id === 'game-cover') {
         root.dataset.testTarget = document.querySelector('[data-carousel] [data-cover-target]') ? 'strip' : document.querySelector('[data-index] [data-cover-target]') ? 'grid' : 'detail'
-        root.dataset.testStart = String((animation.effect as KeyframeEffect).getKeyframes()[0]?.transform)
       }
       return animation
     }
   })
+})
+
+async function selectTab(nav: Locator, name: string, direction: 'left' | 'right', motion = 'section-slide') {
+  const link = nav.getByRole('link', { name, exact: true })
+  const root = nav.page().locator('html')
+  await root.evaluate(el => { delete el.dataset.testMotion })
+  await link.click()
+  await expect(link).toHaveAttribute('aria-current', 'page')
+  await expect(root).toHaveAttribute('data-test-motion', motion)
+  // Both the panel and the highlight end at zero, so a rightward slide starts at a negative X.
+  await expect(root).toHaveAttribute('data-test-start', direction === 'right' ? /^translateX\(-[1-9]/ : /^translateX\([1-9]/)
+  const start = await link.evaluate(el => parseFloat(getComputedStyle(el, '::before').getPropertyValue('--from-x')))
+  expect(Math.sign(start)).toBe(direction === 'right' ? -1 : 1)
+}
+
+test('el panel y el indicador siguen la posición elegida en Perfil y Mis juegos', async ({ context, page }) => {
+  await libraryFixture(context)
+  await page.goto('/perfil')
+  const profile = page.getByRole('navigation', { name: 'Secciones del perfil' })
+  await selectTab(profile, 'Reseñas', 'right')
+  await selectTab(profile, 'Juegos', 'left')
+  const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  await selectTab(tabs, 'Mis juegos', 'left', 'page-previous')
+  const library = page.getByRole('navigation', { name: 'Secciones de Mis juegos' })
+  await selectTab(library, 'Mi biblioteca', 'right')
+  await selectTab(library, 'En curso y por jugar', 'left')
+  await selectTab(tabs, 'Perfil', 'right', 'page-next')
+})
+
+test('la ficha y la barra móvil mantienen el sentido al recuperar una pestaña abierta', async ({ context, page }) => {
+  await catalogFixture(context, true)
+  await page.goto('/buscar/41')
+  const game = page.getByRole('navigation', { name: 'Secciones de la ficha' })
+  await selectTab(game, 'Medios', 'right')
+  await selectTab(game, 'Información', 'left')
+  const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  await selectTab(tabs, 'Inicio', 'left', 'page-previous')
+  await selectTab(tabs, 'Explorar', 'right', 'page-next')
+  await expect(game).toBeVisible()
 })
 
 test('la portada sigue al juego mientras carga y vuelve a la fila correcta si está repetido', async ({ context, page }) => {

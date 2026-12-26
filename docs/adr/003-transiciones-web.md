@@ -11,7 +11,9 @@ Se revisó la grabación de Stash de 20 segundos a 60 fps. Los tiempos indican m
 | 11,0–14,1 s | Juegos, Colecciones y Reseñas se desplazan horizontalmente bajo una cabecera fija. | Las secciones de Perfil, Mis juegos, la ficha y Amigos deslizan el panel entrante durante 260 ms según el orden de las pestañas. |
 | 15,8–16,4 s y 18,3–18,7 s | «Ver todo» abre una pantalla desde la derecha. La salida descubre el perfil en sentido inverso. | Las páginas secundarias entran por la derecha y el regreso por la izquierda en 275 ms. Los cambios de pestaña principal recorren una distancia menor en 190 ms. En Corpus «Ver todo» cambia el panel de Perfil y conserva su cabecera. |
 
-Las carátulas participan desde destacados de Inicio, ofertas, resultados de Explorar, biblioteca, estantería con portadas, colecciones, perfil, logros, publicaciones, reseñas y juegos relacionados. Los cambios de búsqueda, filtros y diálogos mantienen su posición. La barra de navegación queda fuera de la animación.
+Al elegir una pestaña situada a la derecha, el panel empieza a la izquierda y se desplaza hacia la derecha junto con el indicador. Al elegir una a la izquierda, ambos recorren el sentido inverso. La barra inferior permanece fija y sigue esta regla incluso al recuperar una ficha abierta.
+
+Las carátulas participan desde destacados de Inicio, ofertas, resultados de Explorar, biblioteca, estantería con portadas, colecciones, perfil, logros, publicaciones, reseñas y juegos relacionados. Los cambios de búsqueda, filtros y diálogos mantienen su posición.
 
 ## Decisión técnica
 

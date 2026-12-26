@@ -65,7 +65,8 @@
   white-space: nowrap;
 }
 .tabNav a:hover { color: var(--ink); background: var(--control) }
-.tabNav a[aria-current] { color: var(--accent-ink); background: var(--tint); font-weight: 700 }
+.tabNav a[aria-current] { position: relative; color: var(--accent-ink); background: transparent; font-weight: 700 }
+.tabNav a[aria-current]::before { background: var(--tint) }
 .tabNav a[aria-current] svg { stroke-width: 2.4 }
 @media (max-width: 979px) {
   .tabNav a { font-size: .84rem; padding-inline: .5rem; gap: .3rem }

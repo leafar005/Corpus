@@ -167,19 +167,25 @@ nav[data-segments] a {
 nav[data-segments] a:hover { color: var(--ink); background: var(--edge) }
 nav[data-segments] a:focus-visible { outline-offset: -3px }
 nav[data-segments] a[aria-current] { position: relative; color: var(--ink); font-weight: 650 }
-nav[data-segments] a[aria-current]::before {
+:is(nav[data-segments], nav[data-floating]) a[aria-current]::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
+  transform-origin: left center;
+  pointer-events: none;
+}
+nav[data-segments] a[aria-current]::before {
   background: var(--surface);
   box-shadow: var(--shadow);
-  transform-origin: left center;
 }
 @media (prefers-reduced-motion: no-preference) {
   nav[data-segments] a { transition: color .18s, background-color .18s }
-  nav[data-segments] a[aria-current]::before { animation: slide-selection .24s cubic-bezier(.22,.76,.2,1) }
+  :is(nav[data-segments], nav[data-floating]) a[aria-current]::before {
+    animation: slide-selection .26s cubic-bezier(.22,.72,.18,1);
+  }
+  nav[data-floating] a[aria-current]::before { animation-duration: .19s }
 }
 @keyframes slide-selection {
   from { transform: translateX(var(--from-x, 0px)) scaleX(var(--from-scale, 1)) }
