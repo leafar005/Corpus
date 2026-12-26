@@ -1,0 +1,120 @@
+.bar, .profile {
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 4;
+  align-self: start;
+  min-width: 0;
+  isolation: isolate;
+}
+.bar, .identity {
+  display: flex;
+  align-items: center;
+  height: var(--page-bar-height);
+  gap: .75rem;
+}
+.bar::before, .profile::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: calc(0px - var(--safe-top));
+  bottom: 0;
+  width: 100cqw;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0;
+  background: var(--bg);
+  box-shadow: 0 1px var(--edge);
+}
+.bar[data-pinned]::before, .profile[data-pinned]::before { opacity: 1 }
+.back {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--button-height);
+  height: var(--button-height);
+  padding: 0;
+  background: var(--control);
+  color: var(--ink);
+  border: none;
+  border-radius: var(--button-radius);
+}
+.back[data-overlay] { background: #10101bc9; color: white; box-shadow: inset 0 0 0 1px #fff3 }
+.bar[data-pinned] .back { background: transparent; color: var(--ink); box-shadow: none }
+.back:hover, .bar[data-pinned] .back:hover { color: var(--accent-ink); background: var(--tint) }
+.caption, .identity > div { flex: 1; min-width: 0 }
+.caption, .identity strong, .identity small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.caption, .identity strong {
+  font: 700 1.12rem/1.2 var(--display);
+  letter-spacing: -.025em;
+  color: var(--ink);
+}
+.caption, .identity {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(7px);
+}
+.bar[data-compact] .caption, .profile[data-pinned] .identity {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+.profile {
+  display: grid;
+  align-items: center;
+  height: var(--page-bar-height);
+  /* The identity appears on scroll, while the tabs keep their column. */
+  grid-template-columns: minmax(0, min(30%, 12rem)) minmax(0, 1fr);
+  column-gap: .8rem;
+}
+.profile[data-public] {
+  grid-template-columns: minmax(0, min(42%, 15rem)) minmax(0, 1fr);
+}
+.profileLabel { display: none }
+.profile nav[data-segments] { grid-column: 2; grid-row: 1; scrollbar-width: none }
+.identity { grid-area: 1 / 1; min-width: 0; gap: .65rem }
+.identity[data-back] { padding-left: calc(var(--button-height) + .65rem) }
+@container workspace (min-width: 950px) {
+  .profile, .profile[data-public] {
+    grid-template-columns: var(--profile-columns);
+    column-gap: var(--profile-gap);
+  }
+}
+@container workspace (max-width: 699px) {
+  .profile { column-gap: .5rem }
+  .profileLabel {
+    display: block;
+    grid-area: 1 / 1;
+    font: 700 1.1rem var(--display);
+    letter-spacing: -.025em;
+  }
+  .profile[data-pinned] .identity { gap: .35rem }
+  .profile[data-pinned] .identity[data-back] { padding-left: var(--button-height) }
+  .profile[data-pinned] .identity strong { font-size: .92rem }
+  .profile[data-pinned] .identity small { font-size: .74rem }
+  .profile[data-pinned] .identity :is(img,b) { width: 30px; height: 30px }
+  .profile nav[data-segments] a { padding-inline: .62rem }
+}
+.identity small { color: var(--muted); font-size: .82rem }
+.identity img, .identity > b {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  color: var(--accent-ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .identity { animation: settle .18s ease-out }
+  .caption { transition: transform .18s ease-out, opacity .18s }
+  .bar::before, .profile::before { transition: opacity .16s }
+}
+@keyframes settle { from { opacity: 0; transform: translateY(7px) } }

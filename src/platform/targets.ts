@@ -61,6 +61,16 @@ export function nativeTarget(raw: string) {
     return '/auth/confirmar' + url.search + url.hash
   return path + url.search + url.hash
 }
+export function foregroundNotificationId(rawId: unknown, seen: Set<string>, now = Date.now()): number | null {
+  const key = typeof rawId === 'string' ? rawId.trim() : ''
+  if (key) {
+    if (seen.has(key)) return null
+    seen.add(key)
+    if (seen.size > 100) seen.delete(seen.values().next().value!)
+    return Array.from(key).reduce((n, c) => (n * 31 + c.charCodeAt(0)) & 0x7fffffff, 7) || 1
+  }
+  return (now & 0x7fffffff) || 1
+}
 export function notification(input: unknown) {
   const payload = object(input)
   const data = object(payload.data),

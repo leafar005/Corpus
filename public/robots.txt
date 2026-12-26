@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /$
 Allow: /inicio$
+Allow: /llms.txt$
+Allow: /.well-known/ard.json$
+Allow: /manifest.webmanifest$
 Allow: /assets/
 Allow: /icons/
 Disallow: /

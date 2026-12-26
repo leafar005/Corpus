@@ -1,7 +1,7 @@
 import { App } from '@capacitor/app'
 import { PushNotifications as push } from '@capacitor/push-notifications'
 import { LocalNotifications as local } from '@capacitor/local-notifications'
-import { nativeTarget, pushTarget } from './targets'
+import { foregroundNotificationId, nativeTarget, pushTarget } from './targets'
 
 const channelId = 'corpus_default'
 let registering: ((value: string) => void) | undefined
@@ -98,10 +98,9 @@ export async function startAndroid(navigate: (url: string, replace?: boolean) =>
   })
   await push.addListener('registrationError', () => failed?.())
   await push.addListener('pushNotificationReceived', (message) => {
-    if (!active || foreground.has(message.id)) return
-    foreground.add(message.id)
-    if (foreground.size > 100) foreground.delete(foreground.values().next().value!)
-    const id = Array.from(message.id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) & 0x7fffffff, 7) || 1
+    if (!active) return
+    const id = foregroundNotificationId(message.id, foreground)
+    if (id === null) return
     void local
       .schedule({
         notifications: [

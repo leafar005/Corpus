@@ -1,4 +1,5 @@
-import { Link, Navigate, replace, useLocation } from 'react-router'
+import { PageBar } from '../ui/BackButton'
+import { Navigate, replace, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
 import { bundleDestination, corpusTabs } from './navigation'
 import type { TabPath } from './navigation'
@@ -31,9 +32,9 @@ function LegacyBundle() {
 
 export function MissingPage() {
   return <main className="missing" id="contenido" tabIndex={-1}>
+    <PageBar to="/inicio" label="Volver a Inicio" />
     <h1>Página no disponible</h1>
     <p>Este enlace no tiene una pantalla disponible en esta versión de Corpus.</p>
-    <Link to="/inicio">Volver a Inicio</Link>
   </main>
 }
 

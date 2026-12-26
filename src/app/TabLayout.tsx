@@ -2,7 +2,6 @@ import { PullRefresh } from '../features/social/PullRefresh'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, Outlet, useLocation, useMatches } from 'react-router'
 import {
-  IconArrowLeft,
   IconUsers,
   IconDeviceGamepad2,
   IconHome,
@@ -13,6 +12,7 @@ import { corpusTabs, inSettings, tabForPath } from './navigation'
 import { useAccount } from '../features/account/AccountLayout'
 import type { TabPath } from './navigation'
 import { useCounts } from '../features/social/sync'
+import { PageBar } from '../ui/BackButton'
 import { Sidebar } from './Sidebar'
 import styles from './layout.module.css'
 
@@ -54,7 +54,7 @@ export function TabLayout() {
   const { activity, notices, requests } = useCounts(account.user.id)
   const screen = useSyncExternalStore(subscribe, mode)
   const [preference, setPreference] = useState(storedPreference)
-  const expanded = preference ?? screen === 'wide'
+  const expanded = preference ?? false
   function toggle() {
     setPreference(!expanded)
     try {
@@ -162,10 +162,8 @@ export function TabLayout() {
         {refresh && <PullRefresh key={refresh} section={refresh} />}
         <div className={styles.tabContent} data-settings={settings} data-layout={route?.layout}>
           {settings && (
-            <Link className={styles.back} to={rootSettings ? '/perfil' : '/ajustes'}>
-              <IconArrowLeft size={20} aria-hidden />
-              {rootSettings ? 'Volver al perfil' : 'Volver a ajustes'}
-            </Link>
+            <PageBar to={rootSettings ? '/perfil' : '/ajustes'}
+              label={rootSettings ? 'Volver al perfil' : 'Volver a ajustes'} />
           )}
           <Outlet context={account} />
         </div>

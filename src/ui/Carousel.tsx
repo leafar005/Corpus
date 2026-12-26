@@ -13,23 +13,29 @@ export function Carousel({
 }) {
   const ref = useRef<HTMLUListElement>(null)
   const [edges, setEdges] = useState(0)
+  const update = () => {
+    const list = ref.current
+    if (!list) return
+    const before = list.scrollLeft > 2
+    const after = list.scrollLeft + list.clientWidth < list.scrollWidth - 2
+    list.toggleAttribute('data-start', before)
+    list.toggleAttribute('data-end', after)
+    const next = Number(before) + 2 * Number(after)
+    setEdges((prev) => (prev === next ? prev : next))
+  }
   useLayoutEffect(() => {
     const list = ref.current!
-    function update() {
-      const before = list.scrollLeft > 2
-      const after = list.scrollLeft + list.clientWidth < list.scrollWidth - 2
-      list.toggleAttribute('data-start', before)
-      list.toggleAttribute('data-end', after)
-      setEdges(Number(before) + 2 * Number(after))
-    }
     const observer = new ResizeObserver(update)
     observer.observe(list)
-    list.addEventListener('scroll', update)
+    list.addEventListener('scroll', update, { passive: true })
     update()
     return () => {
       observer.disconnect()
       list.removeEventListener('scroll', update)
     }
+  }, [])
+  useLayoutEffect(() => {
+    update()
   }, [children])
   function move(direction: number) {
     const list = ref.current!

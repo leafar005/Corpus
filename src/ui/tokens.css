@@ -32,6 +32,11 @@
   --gutter: clamp(1rem, 4vw, 3.25rem);
   --left: max(var(--gutter),env(safe-area-inset-left));
   --right: max(var(--gutter),env(safe-area-inset-right));
+  --button-radius: 10px;
+  --button-height: 44px;
+  --page-bar-height: 56px;
+  --button-compact: 36px;
+  --button-large: 52px;
   --small: 8px;
   --medium: 12px;
   --large: 16px;
@@ -65,6 +70,9 @@
 @media (min-width: 800px) { main[data-product="false"] :focus-visible { scroll-margin-block-start: 5rem } }
 @media (max-width: 799px) { main :focus-visible:not(header *) { scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom)) } }
 @media (max-height: 18rem) { main[data-product="false"] input:focus-visible { scroll-margin-block: .5rem } }
+html:has([data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--page-bar-height) + 4px) }
+html:has([data-profile-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--page-bar-height) + 4px) }
+html:has([data-profile-bar] ~ * [data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + 2 * var(--page-bar-height) + 4px) }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
 /* Keep the document flush with the viewport, including while routes change.
    The first row of controls consumes the inset inside its own background. */
@@ -73,6 +81,16 @@ body { margin: 0; min-height: 100vh; min-height: 100dvh }
 a { color: var(--accent-ink); text-underline-offset: .22em }
 button, select, input, textarea { font: inherit; color: inherit; accent-color: var(--accent-ink) }
 button, select, summary { cursor: pointer }
+button, summary { border-radius: var(--button-radius) }
+button[data-variant], button[aria-pressed], button[aria-haspopup] {
+  min-height: var(--button-height);
+  border-radius: var(--button-radius);
+}
+:root span[data-platform] {
+  background: color-mix(in srgb, var(--platform) 15%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--platform) 27%, var(--edge));
+  color: var(--ink);
+}
 button:disabled, input:disabled { cursor: default }
 :focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px }
 :where(h1,h2,h3,p,figure,fieldset) { margin: 0 }
@@ -129,9 +147,9 @@ nav[data-segments] a {
   gap: .45rem;
   justify-content: center;
   white-space: nowrap;
-  min-height: 40px;
+  min-height: var(--button-height);
   padding: .48rem .9rem;
-  border-radius: var(--small);
+  border-radius: var(--button-radius);
   text-decoration: none;
   font-size: .91rem;
   font-weight: 550;

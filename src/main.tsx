@@ -1,12 +1,17 @@
-import { Capacitor } from '@capacitor/core'
-import { startWeb } from './platform/pwa'
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, RouterProvider } from 'react-router'
-import { corpusRoutes } from './app/routes'
+import { publicStart } from './app/entry'
+import { Startup } from './app/Startup'
+import { GuestHome } from './features/catalog/GuestHome'
+import { isAndroid } from './platform/runtime'
+import { startWeb } from './platform/pwa'
+import './ui/tokens.css'
+
+const RouterApp = lazy(async () => ({ default: (await import('./app/routerApp')).RouterApp }))
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Falta el contenedor de Corpus.')
+
 const url = new URL(window.location.href)
 const fragment = new URLSearchParams(url.hash.slice(1))
 const callbackPath = new URL(import.meta.env.VITE_APP_REDIRECT_URL).pathname
@@ -19,18 +24,77 @@ if (
 ) {
   window.history.replaceState(window.history.state, '', '/auth/confirmar' + url.search + url.hash)
 }
-const router = createBrowserRouter(corpusRoutes())
-createRoot(root).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
-)
+
+const guestLanding = publicStart()
+if (guestLanding && window.location.pathname === '/') {
+  window.history.replaceState(window.history.state, '', '/inicio')
+}
+
+let pendingPath: string | undefined
 function open(path: string, replace = false) {
   if (path === location.pathname + location.search + location.hash) return
-  // Email confirmation reads the hash as well as the query before the router commits the navigation.
   if (path.startsWith('/auth/confirmar')) history.replaceState(history.state, '', path)
-  void router.navigate(path, { replace })
+  pendingPath = path
+  void import('./app/routerApp').then(({ navigateApp }) => navigateApp(path, replace))
 }
-if (Capacitor.getPlatform() === 'android')
-  void import('./platform/android').then(({ startAndroid }) => startAndroid(open))
+
+function Bootstrap() {
+  const [bootRouter, setBootRouter] = useState(!guestLanding)
+  const [initialPath, setInitialPath] = useState<string | undefined>(pendingPath)
+
+  useEffect(() => {
+    if (bootRouter) return
+    const check = () => {
+      if (!publicStart()) {
+        setInitialPath(pendingPath)
+        setBootRouter(true)
+      }
+    }
+    const onPop = () => {
+      if (!['/', '/inicio'].includes(location.pathname)) {
+        setBootRouter(true)
+      }
+    }
+    window.addEventListener('storage', check)
+    window.addEventListener('pageshow', check)
+    window.addEventListener('popstate', onPop)
+    check()
+    return () => {
+      window.removeEventListener('storage', check)
+      window.removeEventListener('pageshow', check)
+      window.removeEventListener('popstate', onPop)
+    }
+  }, [bootRouter])
+
+  function handleLogin(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.shiftKey
+    )
+      return
+    event.preventDefault()
+    window.history.pushState(null, '', '/cuenta/entrar')
+    setInitialPath('/cuenta/entrar')
+    setBootRouter(true)
+  }
+
+  if (!bootRouter) return <GuestHome onLogin={handleLogin} />
+  return (
+    <Suspense fallback={<Startup />}>
+      <RouterApp initialPath={initialPath} />
+    </Suspense>
+  )
+}
+
+createRoot(root).render(
+  <StrictMode>
+    <Bootstrap />
+  </StrictMode>,
+)
+
+if (isAndroid()) void import('./platform/android').then(({ startAndroid }) => startAndroid(open))
 else startWeb(open)

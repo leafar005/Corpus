@@ -1,0 +1,10 @@
+# Corpus
+
+> Corpus permite organizar una biblioteca de videojuegos, registrar partidas y compartir reseñas y recomendaciones con amigos.
+
+La portada es pública. Para gestionar la biblioteca, escribir reseñas o consultar la actividad de amigos hace falta iniciar sesión.
+
+## Recursos públicos
+
+- [Inicio de Corpus](https://corpus-games.vercel.app/): presentación de la aplicación y acceso a la cuenta.
+- [Manifiesto de la aplicación web](https://corpus-games.vercel.app/manifest.webmanifest): nombre, iconos y página de inicio de la aplicación instalable.

@@ -56,13 +56,36 @@ async function catalog(req, res, next) {
   }
 }
 
+function staticHeaders(req, res, next) {
+  const path = (req.url || '/').split('?')[0]
+  if (/^\/assets\/[\w.-]+-[\w-]{8,}\.[\w]+$/.test(path)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  } else if (path.startsWith('/icons/')) {
+    res.setHeader('Cache-Control', 'public, max-age=86400, must-revalidate')
+  } else if (path === '/manifest.webmanifest') {
+    res.setHeader('Content-Type', 'application/manifest+json')
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate')
+  } else if (path === '/.well-known/ard.json') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate')
+  } else if (path === '/robots.txt' || path === '/llms.txt') {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate')
+  } else if (path === '/' || !path.includes('.')) {
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate')
+  }
+  next()
+}
+
 await preview({
   configFile: false,
   build: { outDir: 'scratch/iphone-pwa/dist' },
-  preview: { host: '127.0.0.1', port, strictPort: true, cors: false },
+  preview: { host: '127.0.0.1', port, strictPort: true, cors: false, allowedHosts: [new URL(origin).hostname] },
   plugins: [{
     name: 'corpus-preview-catalog',
     configurePreviewServer(server) {
+      server.middlewares.use(staticHeaders)
       server.middlewares.use(catalog)
     },
   }],

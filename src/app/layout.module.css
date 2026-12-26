@@ -14,7 +14,7 @@
 .sections a[aria-current] { color: var(--accent-ink); background: var(--tint) }
 .sections a:hover { background: var(--tint) }
 .pageTitle { font-size: clamp(2.15rem, 5vw, 3.75rem); letter-spacing: -.065em; margin-bottom: 1.5rem }
-.stage { min-width: 0; container: workspace / inline-size }
+.stage { isolation: isolate; min-width: 0; container: workspace / inline-size }
 @media (min-width: 800px) {
   .shell { display: flex; align-items: flex-start }
   .stage {
@@ -95,12 +95,11 @@
 .tabIcon { display: inline-flex; position: relative }
 .badge { position: absolute; top: -.5rem; left: 70%; font-size: .68rem; min-width: 1rem; text-align:center; border-radius:1rem; padding-inline:.2rem; background:#c52647; color:white; box-shadow:0 0 0 2px var(--surface) }
 .tabContent[data-settings="true"] { max-width: 48rem; padding-top: calc(1rem + var(--page-top)) }
-.back {
-  display: inline-flex; gap: .55rem; align-items: center; padding: .6rem 1rem .6rem .8rem;
-  min-height: 44px; margin-bottom: 1rem; border-radius: 99px; font-size: .94rem;
-  color: var(--ink); background: var(--control); text-decoration: none; font-weight: 600;
+/* Even in a narrow form, the pinned controls follow the workspace gutters. */
+.stage [data-page-bar][data-pinned] {
+  margin-inline: calc(50% - 50cqw + var(--left)) calc(50% - 50cqw + var(--right));
 }
-.back:hover { background: var(--tint) }
+.tabContent[data-settings] > [data-page-bar] { margin-bottom: 1rem }
 @media (max-width:799px) {
   .tabNav[data-floating=true] a > span:last-child { overflow: hidden; max-height: 2.5rem }
   .tabNav[data-compact] { max-width: 21rem; padding: .12rem }

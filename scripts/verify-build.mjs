@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { join, sep } from 'node:path'
+import process from 'node:process'
+import { URL } from 'node:url'
 import { Script } from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
@@ -23,6 +25,60 @@ for (const icon of manifest.icons) {
   assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), icon.sizes)
 }
 const html = (await read('index.html')).toString()
+const blocked = /\b(?:none|noindex)\b/i
+function checkIndexing(document, source) {
+  for (const [meta] of document.matchAll(/<meta\b[^>]*>/gi)) {
+    if (/\bname\s*=\s*["']?(?:robots|googlebot)\b/i.test(meta)) {
+      assert.doesNotMatch(meta, blocked, source + ' bloquea la indexación mediante ' + meta)
+    }
+  }
+}
+checkIndexing(html, 'index.html')
+const robots = (await read('robots.txt')).toString().split(/\r?\n/)
+for (const path of ['/', '/inicio', '/llms.txt', '/.well-known/ard.json', '/manifest.webmanifest']) {
+  assert.ok(robots.includes('Allow: ' + path + '$'), 'Falta permiso de rastreo para ' + path)
+}
+assert.ok(robots.includes('Disallow: /'))
+const summary = (await read('llms.txt')).toString()
+assert.match(summary, /^# Corpus\r?\n/)
+assert.match(summary, /\[[^\]\r\n]+\]\(https:\/\/corpus-games\.vercel\.app\/\)/)
+const ard = JSON.parse((await read('.well-known/ard.json')).toString())
+const app = ard.entries.find((entry) => entry.type === 'application/manifest+json')
+assert.ok(app && !('data' in app), 'Falta la referencia al manifiesto web en ARD')
+assert.equal(app.displayName, manifest.name)
+assert.equal(app.url, 'https://corpus-games.vercel.app/manifest.webmanifest')
+assert.match(app.identifier, /^urn:air:corpus-games\.vercel\.app:[\w-]+(:[\w-]+)?$/)
+assert.ok(app.representativeQueries.length >= 2 && app.representativeQueries.length <= 5)
+
+async function checkOrigin(origin) {
+  for (const [path, type] of Object.entries({
+    '/': 'text/html',
+    '/inicio': 'text/html',
+    '/robots.txt': 'text/plain',
+    '/llms.txt': 'text/plain',
+    '/.well-known/ard.json': 'application/json',
+    '/manifest.webmanifest': 'application/manifest+json',
+  })) {
+    const url = origin + path
+    const response = await globalThis.fetch(url, {
+      headers: { Accept: type },
+      signal: globalThis.AbortSignal.timeout(15000),
+    })
+    assert.ok(response.status === 200, url + ' devolvió HTTP ' + response.status)
+    const received = response.headers.get('content-type')?.split(';')[0]
+    assert.ok(received === type, url + ' devolvió ' + received + '. Se esperaba ' + type)
+    const body = await response.text()
+    if (type === 'text/html') {
+      const directive = response.headers.get('x-robots-tag') ?? ''
+      assert.doesNotMatch(directive, blocked, url + ' X-Robots-Tag: ' + directive)
+      checkIndexing(body, url)
+    } else {
+      const expected = (await read(path.slice(1))).toString()
+      assert.ok(body.replaceAll('\r\n', '\n') === expected.replaceAll('\r\n', '\n'), url + ' difiere de dist/')
+    }
+  }
+}
+
 const main = html.match(/<script[^>]+src="\/(assets\/index-[\w-]+\.js)"/)?.[1]
 assert.ok(main && worker.includes(main), 'Falta la entrada de la aplicación en el precaché')
 const size = gzipSync(await read(main)).length
@@ -33,7 +89,7 @@ const precache = []
 for (const file of files) {
   const path = join(file.parentPath, file.name).split(sep).slice(1).join('/')
   assert.ok(
-    /^(?:index\.html|robots\.txt|manifest\.webmanifest|firebase-messaging-sw\.js|\.well-known\/assetlinks\.json|icons\/[\w-]+\.png|assets\/[\w.-]+-[\w-]{8,}\.[\w]+)$/.test(
+    /^(?:index\.html|(?:robots|llms)\.txt|manifest\.webmanifest|firebase-messaging-sw\.js|\.well-known\/(?:assetlinks|ard)\.json|icons\/[\w-]+\.png|assets\/[\w.-]+-[\w-]{8,}\.[\w]+)$/.test(
       path,
     ),
     'Salida inesperada: ' + path,
@@ -59,3 +115,15 @@ assert.ok(precache.some((name) => name.startsWith('assets/logo_full_light-') && 
 await mkdir('artifacts', { recursive: true })
 await writeFile('artifacts/web-SHA256SUMS.txt', sums.sort().join('\n') + '\n')
 console.log({ functions: entryPoints.length, files: files.length, entryGzipBytes: size, precache })
+
+// An optional deployed origin also checks changes made by the CDN after the build.
+if (process.argv[2]) {
+  try {
+    const origin = new URL(process.argv[2]).origin
+    await checkOrigin(origin)
+    console.log('Archivos de rastreo y cabeceras verificados en ' + origin)
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
+}

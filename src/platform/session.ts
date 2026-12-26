@@ -9,7 +9,12 @@ const session = registerPlugin<{
     key: string
     value?: string
   }): Promise<{ value?: string; owner?: string; fields?: Record<string, unknown> }>
+  setTheme(request: { theme: string }): Promise<void>
 }>('CorpusSession')
+
+export async function setNativeTheme(theme: string) {
+  if (android) await session.setTheme({ theme })
+}
 
 export async function pendingPush(key: string) {
   return (await session.storage({ op: 'pendingPush', key })).owner

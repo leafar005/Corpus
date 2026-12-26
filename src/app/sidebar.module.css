@@ -24,20 +24,49 @@
   flex: none;
   display: flex;
   align-items: center;
-  height: clamp(4.6rem, 11vh, 6.25rem);
+  height: var(--page-bar-height);
 }
 .logo {
-  margin-left: .72rem;
-  width: 9.3rem;
-  overflow: hidden;
+  position: relative;
+  margin-left: 1.328rem;
+  width: 9.1rem;
+  height: 2.5rem;
+  flex: none;
   border-radius: var(--small);
+}
+[data-expanded='false'] .logo {
+  width: 2.17rem;
+}
+.logo::before,
+.logo::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 3.565rem;
+  transform: translateY(calc(-50% - 0.089rem));
+  pointer-events: none;
 }
 .logo::before {
   width: 9.3rem;
+  background: linear-gradient(90deg, var(--seed) 17.4%, var(--ink) 17.4%);
+  -webkit-mask: url('../../assets/images/logo_full/logo_full_light.png') left center / 100% 100% no-repeat;
+  mask: url('../../assets/images/logo_full/logo_full_light.png') left center / 100% 100% no-repeat;
+  clip-path: inset(0 0 0 0);
 }
-[data-expanded='false'] .logo {
-  width: 3rem;
-  margin-left: .54rem;
+.logo::after {
+  width: 2.17rem;
+  background: linear-gradient(90deg, var(--seed) 74.57%, var(--ink) 74.57%);
+  -webkit-mask: url('../../assets/images/logo_c/c_mask.png') left center / 100% 100% no-repeat;
+  mask: url('../../assets/images/logo_c/c_mask.png') left center / 100% 100% no-repeat;
+  opacity: 0;
+}
+[data-expanded='false'] .logo::before {
+  clip-path: inset(0 calc(100% - 1.74rem) 0 0);
+  opacity: 0;
+}
+[data-expanded='false'] .logo::after {
+  opacity: 1;
 }
 .sidebar button {
   display: grid;
@@ -50,19 +79,19 @@
 }
 .sidebar .toggle {
   position: absolute;
-  right: -1rem;
-  width: 2rem;
-  height: 2rem;
+  right: calc(var(--button-compact) / -2);
+  width: var(--button-compact);
+  height: var(--button-compact);
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--edge), 0 2px 6px #0001;
-  border-radius: 50%;
+  border-radius: var(--button-radius);
   color: var(--ink);
 }
 .toggle::before {
   content: '';
   position: absolute;
   inset: -5px;
-  border-radius: 50%;
+  border-radius: var(--button-radius);
 }
 .toggle[aria-expanded='false'] svg {
   transform: rotate(180deg);
@@ -223,8 +252,20 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar, .logo {
-    transition: width var(--slide), margin-left var(--slide);
+  .sidebar {
+    transition: width var(--slide);
+  }
+  .logo::before {
+    transition: clip-path var(--slide), opacity 80ms ease;
+  }
+  .logo::after {
+    transition: opacity 80ms ease 40ms;
+  }
+  [data-expanded='false'] .logo::before {
+    transition: clip-path var(--slide), opacity 70ms ease 210ms;
+  }
+  [data-expanded='false'] .logo::after {
+    transition: opacity 70ms ease 190ms;
   }
   .label {
     transition: opacity 160ms ease 65ms, transform var(--slide);
@@ -234,7 +275,7 @@
     transition-delay: 0ms;
   }
   .drawer {
-    transition: grid-template-rows 240ms ease, opacity 180ms ease, visibility 240ms;
+    transition: grid-template-rows 240ms ease, opacity 180ms ease;
   }
   .row, .links a, .card a, .sidebar button {
     transition: background-color 140ms, color 140ms, opacity 140ms, transform 180ms;
@@ -253,9 +294,9 @@
   from { transform: translateX(-7px); opacity: 0 }
 }
 @media (max-height: 480px) {
-  .top { height: 4rem }
   .bottom { padding-block: .35rem; margin-top: 0 }
 }
 @media (forced-colors: active) {
   .row[data-current='true'], .card, .sidebar .toggle { outline: 1px solid CanvasText }
+  .logo::before, .logo::after { background: CanvasText; forced-color-adjust: none }
 }

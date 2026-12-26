@@ -1,5 +1,13 @@
+import { useEffect, useState } from 'react'
+
 // Keep the initial layout in index.html while the router loads and the session is restored.
 export function Startup({ session, failed }: { session?: boolean; failed?: boolean }) {
+  const [showRetry, setShowRetry] = useState(false)
+  useEffect(() => {
+    if (failed) return
+    const timer = setTimeout(() => setShowRetry(true), 12000)
+    return () => clearTimeout(timer)
+  }, [failed])
   return (
     <main id="contenido" tabIndex={-1} className="startup">
       <span className="wordmark" role="img" aria-label="Corpus" />
@@ -11,9 +19,11 @@ export function Startup({ session, failed }: { session?: boolean; failed?: boole
       ) : (
         <p role="status">{session ? 'Cargando la sesión…' : 'Cargando Corpus…'}</p>
       )}
-      <button type="button" className="startup-retry" onClick={() => window.location.reload()}>
-        Reintentar
-      </button>
+      {(failed || showRetry) && (
+        <button type="button" className="startup-retry" onClick={() => window.location.reload()}>
+          Reintentar
+        </button>
+      )}
     </main>
   )
 }

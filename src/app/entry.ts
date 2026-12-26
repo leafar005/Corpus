@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core'
+import { isNative } from '../platform/runtime'
 import { lazy, type ComponentType } from 'react'
 import { deviceKey, sessionKey } from '../data/sessionKey'
 
@@ -6,7 +6,7 @@ import { deviceKey, sessionKey } from '../data/sessionKey'
 // through SessionLayout, including recovery links and native storage.
 export function publicStart() {
   if (
-    typeof location === 'undefined' || Capacitor.isNativePlatform() ||
+    typeof location === 'undefined' || isNative() ||
     !['/', '/inicio'].includes(location.pathname) || location.search || location.hash
   )
     return false

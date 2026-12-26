@@ -59,6 +59,15 @@ public class CorpusSessionPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setTheme(PluginCall call) {
+        String theme = call.getString("theme", "system");
+        if (getActivity() instanceof MainActivity activity) {
+            activity.runOnUiThread(() -> activity.applyThemeMode(theme));
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public synchronized void storage(PluginCall call) {
         String name = call.getString("key", "");
         String op = call.getString("op", "");

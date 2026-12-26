@@ -21,7 +21,7 @@ const shortcuts: Partial<Record<TabPath, readonly Shortcut[]>> = {
     ['Colecciones', '/mis-juegos?vista=colecciones'],
   ],
   '/perfil': [
-    ['Logros', '/perfil/logros'],
+    ['Logros', '/perfil?vista=logros'],
     ['Diario', '/perfil?vista=diario'],
     ['Reseñas', '/perfil?vista=resenas'],
     ['Amigos', '/perfil?vista=amigos'],
@@ -42,7 +42,7 @@ function ShortcutLinks({ items, close, onKeyDown }: {
       to={to}
       onClick={close}
       onKeyDown={onKeyDown}
-      aria-current={current === to || (to === '/perfil/logros' && pathname.startsWith(to + '/')) ||
+      aria-current={current === to || (to === '/perfil?vista=logros' && pathname.startsWith('/perfil/logros')) ||
         (to === '/mis-juegos?vista=activos' && current === '/mis-juegos') ? 'page' : undefined}
     >
       {name}
@@ -215,7 +215,7 @@ export function Sidebar({ tabs, settings, expanded, toggle }: Props) {
   return (
     <aside className={s.sidebar} data-expanded={expanded} aria-label="Barra lateral">
       <div className={s.top}>
-        <Link className={s.logo + ' wordmark'} to="/inicio" aria-label="Corpus" />
+        <Link className={s.logo} to="/inicio" aria-label="Corpus" />
         <button
           type="button"
           className={s.toggle}

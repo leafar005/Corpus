@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core'
+import { isNative } from './runtime'
 import { pushTarget } from './targets'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -66,7 +66,7 @@ export function webRegistration() {
 }
 
 export function startWeb(navigate: (url: string) => void) {
-  if (Capacitor.isNativePlatform()) return
+  if (isNative()) return
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault()
     install = event as InstallPrompt
@@ -87,19 +87,30 @@ export function startWeb(navigate: (url: string) => void) {
       first = false
       // The first page may already have loaded its route before the worker took control.
       // Replay only public JS and CSS through the cache policy, using the HTTP cache.
-      for (const resource of performance.getEntriesByType('resource')) {
-        const url = new URL(resource.name, location.href)
-        if (
-          url.origin === location.origin &&
-          !url.search &&
-          /^\/assets\/[\w.-]+-[\w-]{8,}\.(?:js|css)$/.test(url.pathname)
-        )
-          void fetch(url, { cache: 'force-cache', credentials: 'omit' }).catch(() => {})
-      }
+      void (async () => {
+        for (const resource of performance.getEntriesByType('resource')) {
+          const url = new URL(resource.name, location.href)
+          if (
+            url.origin === location.origin &&
+            !url.search &&
+            /^\/assets\/[\w.-]+-[\w-]{8,}\.(?:js|css)$/.test(url.pathname)
+          ) {
+            if (await caches.match(url.href, { ignoreVary: true }).catch(() => undefined)) continue
+            void fetch(url, { cache: 'force-cache', credentials: 'omit' }).catch(() => {})
+          }
+        }
+      })()
     }
     waiting = undefined
     if (applying) location.reload()
     else change()
   })
-  void webRegistration().catch(() => window.dispatchEvent(new Event('corpus:worker-error')))
+  const register = () => {
+    const start = () =>
+      void webRegistration().catch(() => window.dispatchEvent(new Event('corpus:worker-error')))
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 1200 })
+    else window.setTimeout(start, 250)
+  }
+  if (document.readyState === 'complete') register()
+  else window.addEventListener('load', register, { once: true })
 }

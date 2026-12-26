@@ -1,7 +1,7 @@
 import { encoding, sourceRect } from '../features/library/imageEncoding'
 import type { Crop } from '../features/library/imageEncoding'
 
-self.onmessage = async ({ data }: MessageEvent<{ file: File; crop?: Crop }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ id: number; file: File; crop?: Crop }>) => {
   let image: ImageBitmap | undefined
   try {
     image = await createImageBitmap(data.file)
@@ -10,9 +10,9 @@ self.onmessage = async ({ data }: MessageEvent<{ file: File; crop?: Crop }>) => 
     const context = canvas.getContext('2d')
     if (!context) throw new Error()
     context.drawImage(image, area.x, area.y, area.w, area.h, 0, 0, canvas.width, canvas.height)
-    self.postMessage(await canvas.convertToBlob(await encoding(data.file)))
+    self.postMessage({ id: data.id, blob: await canvas.convertToBlob(await encoding(data.file)) })
   } catch {
-    self.postMessage(null)
+    self.postMessage({ id: data.id, blob: null })
   } finally {
     image?.close()
   }

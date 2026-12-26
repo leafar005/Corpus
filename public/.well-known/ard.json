@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:corpus-games.vercel.app:corpus:pwa",
+      "displayName": "Corpus",
+      "description": "Manifiesto público de la aplicación web de Corpus para organizar videojuegos y compartir reseñas.",
+      "type": "application/manifest+json",
+      "url": "https://corpus-games.vercel.app/manifest.webmanifest",
+      "representativeQueries": [
+        "¿Cuál es la página de inicio de la aplicación web de Corpus?",
+        "¿Qué iconos y tamaños ofrece Corpus para instalar la aplicación?"
+      ]
+    }
+  ]
+}

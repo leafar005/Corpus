@@ -1,7 +1,9 @@
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import { loadEnv } from 'vite'
 import { fileURLToPath } from 'node:url'
 import process from 'node:process'
@@ -82,9 +84,58 @@ function publicConfig(mode: string) {
   }
 }
 
+function inlineEntryCss(): Plugin {
+  let entryJs: string | undefined
+  let inlined: string[] = []
+  return {
+    name: 'corpus-inline-entry-css',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      const htmlAsset = bundle['index.html']
+      if (!htmlAsset || htmlAsset.type !== 'asset' || typeof htmlAsset.source !== 'string') return
+      entryJs = Object.values(bundle).find((item) => item.type === 'chunk' && item.isEntry)?.fileName
+      inlined = []
+      htmlAsset.source = htmlAsset.source.replace(
+        /<link rel="stylesheet"[^>]+href="\/(assets\/index-[\w-]+\.css)"[^>]*>/g,
+        (tag, path: string) => {
+          const cssAsset = bundle[path]
+          if (!cssAsset || cssAsset.type !== 'asset') return tag
+          const css =
+            typeof cssAsset.source === 'string'
+              ? cssAsset.source
+              : Buffer.from(cssAsset.source).toString('utf8')
+          if (css.includes('</style')) return tag
+          delete bundle[path]
+          inlined.push(path)
+          return `<style>${css.trim()}</style>`
+        },
+      )
+    },
+    writeBundle(options) {
+      if (!entryJs || !inlined.length || !options.dir) return
+      const assetsDir = join(options.dir, 'assets')
+      if (!existsSync(assetsDir)) return
+      for (const file of readdirSync(assetsDir)) {
+        if (!file.endsWith('.js')) continue
+        const full = join(assetsDir, file)
+        let code = readFileSync(full, 'utf8')
+        let changed = false
+        for (const path of inlined) {
+          if (code.includes(path)) {
+            code = code.replaceAll(path, entryJs)
+            changed = true
+          }
+        }
+        if (changed) writeFileSync(full, code)
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    inlineEntryCss(),
     mode !== 'android' &&
       VitePWA({
         strategies: 'injectManifest',
@@ -99,7 +150,6 @@ export default defineConfig(({ mode }) => ({
             'manifest.webmanifest',
             'icons/Icon-192.png',
             'assets/index-*.js',
-            'assets/index-*.css',
             'assets/favicon-*.png',
             'assets/logo_full_light-*.png',
           ],
