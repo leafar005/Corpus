@@ -21,6 +21,10 @@ export function imageUrl(item: unknown, size: string) {
   const id = str(object(item).image_id) || str(item)
   return /^[a-zA-Z0-9_-]+$/.test(id) ? 'https://images.igdb.com/igdb/image/upload/t_' + size + '/' + id + '.jpg' : ''
 }
+// Las portadas guardadas ya incluyen el tamaño. Conserva intactas las de otros proveedores.
+export function igdbImageSize(url: string, size: 'original' | '1080p') {
+  return url.replace(/^(https?:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_\w+\//, '$1t_' + size + '/')
+}
 // Clientes anteriores guardaban algunos campos JSON como texto dentro de la fila.
 function fieldItems(value: unknown): unknown[] {
   let parsed = value
@@ -44,7 +48,7 @@ export function category(raw: Row, title: string) {
     (raw.version_parent && /\b(royal|golden)\b/i.test(title))) return 10
   if (raw.version_parent) return 11
   if (/dlc|expansion pass/i.test(title)) return 1
-  if (/\bmod\b/i.test(title + ' ' + str(raw.summary))) return 5
+  if (/\bmod\b/i.test(title) || (raw.parent_game != null && /\bmod\b/i.test(str(raw.summary)))) return 5
   return raw.parent_game ? 1 : 0
 }
 export function parseGame(value: unknown) {
@@ -57,9 +61,18 @@ export function parseGame(value: unknown) {
   const releaseAt = Number.isFinite(new Date(date).getTime()) ? new Date(date).toISOString() : ''
   const companies = rows(fieldItems(raw.involved_companies))
   const collections = refs(raw.collections)
+  const unknownCompany = /^(desconocido|desarrollador desconocido|unknown)$/i
+  const cleanCompany = (v: unknown) => {
+    const s = str(v)
+    return unknownCompany.test(s) ? '' : s
+  }
   const company = (role: 'developer' | 'publisher') => {
-    const info = object(companies.find(c => c[role])?.company)
-    return { name: str(info.name) || str(raw[role]), id: gameId(info.id ?? raw[role + '_id']) }
+    const entry = companies.find((c) => c[role]) ?? (role === 'developer' ? companies[0] : undefined)
+    const info = object(entry?.company)
+    return {
+      name: cleanCompany(info.name) || cleanCompany(raw[role]),
+      id: gameId(info.id ?? raw[role + '_id']),
+    }
   }
   return { id, title, raw, cover: httpUrl(raw.cover_url) || imageUrl(raw.cover, 'cover_big'),
     release: releaseAt.slice(0,10), releaseAt,
@@ -98,8 +111,12 @@ export function localizedUrl(value: unknown, localize: boolean) {
   if (host === 'store.steampowered.com') {
     url.searchParams.set('l', 'spanish'); url.searchParams.set('cc', 'es')
   } else if (/(^|\.)(playstation|xbox|microsoft|epicgames)\.com$/.test(host)) {
-    url.pathname = url.pathname.replace(/^\/[a-z]{2}-[a-z]{2}\//i, host.endsWith('epicgames.com') ? '/es-ES/' : '/es-es/')
+    url.pathname = url.pathname.replace(
+      /(^|\/)(en|es|fr|de|it|pt|ja|ko|zh)-[a-z]{2}(\/|$)/i,
+      '$1' + (host.endsWith('epicgames.com') ? 'es-ES' : 'es-es') + '$3',
+    )
   } else if (/(^|\.)nintendo\.com$/.test(host)) url.pathname = url.pathname.replace(/^\/(en-us|en-gb|us|uk)\//i, '/es-es/')
-  else if (host === 'apps.apple.com' || /(^|\.)gog\.com$/.test(host)) url.pathname = url.pathname.replace(/^\/[a-z]{2}\//i, '/es/')
+  else if (host === 'apps.apple.com') url.pathname = url.pathname.replace(/^\/[a-z]{2}\//i, '/es/')
+  else if (/(^|\.)gog\.com$/.test(host)) url.pathname = url.pathname.replace(/^\/(en|de|fr|pl|ru|zh)(\/|$)/i, '/es$2')
   return url.href
 }

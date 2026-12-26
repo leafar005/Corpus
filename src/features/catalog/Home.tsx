@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { reviewReferences } from '../library/data'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CatalogError, catalogKey } from './api'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
 import { Carousel } from '../../ui/Carousel'
 import { Bone } from '../../ui/Skeleton'
 import { Link } from 'react-router'
-import { IconCalendarEvent, IconClockHour4, IconHeart, IconMessage2, IconTicket } from '@tabler/icons-react'
+import { IconCalendarEvent, IconClockHour4, IconHeart, IconMessage2, IconStarFilled, IconTicket } from '@tabler/icons-react'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
 import { useAccount } from '../account/AccountLayout'
 import {
@@ -24,8 +25,18 @@ import { anticipated, globalReviews, playing, playingScenes } from './homeReposi
 import { gameId, httpUrl, object, str } from './model'
 import s from './home.module.css'
 
+function useReferences() {
+  const client = useQueryClient()
+  return (owner: string) => client.fetchQuery({
+    queryKey: catalogKey('completions', owner),
+    queryFn: ({ signal }) => reviewReferences(owner, signal),
+    staleTime: 30000,
+  })
+}
+
 function Hero({ owner }: { owner: string }) {
-  const query = useRead('playing', [owner], (signal) => playing(owner, signal))
+  const references = useReferences()
+  const query = useRead('playing', [owner], (signal) => playing(owner, signal, references(owner)))
   const ids = query.data?.list.map((g) => g.id).filter((id) => id > 0) ?? []
   const scenes = useQuery({
     queryKey: catalogKey('playing-scenes', ids),
@@ -71,32 +82,44 @@ const icons = {
   anticipated_games: IconCalendarEvent,
 }
 
-function Releases({ owner, full }: { owner?: string; full: boolean }) {
-  const query = useRead('anticipated', [owner], (signal) => anticipated(signal, owner))
+function Releases({
+  owner,
+  full,
+  heading,
+}: {
+  owner?: string
+  full: boolean
+  heading: ReactNode
+}) {
+  const references = useReferences()
+  const query = useRead('anticipated', [owner], (signal) =>
+    anticipated(signal, owner, owner ? references(owner) : undefined))
   const now = useClock()
+  if (query.data && !query.data.length) return null
   return (
-    <Read
-      query={query}
-      pending={
-        <div
-          className={s.releases}
-          role="status"
-          data-skeleton="releases"
-          aria-busy="true"
-          aria-label="Cargando lanzamientos"
-        >
-          {[1, 2].map((n) => (
-            <div key={n}>
-              <Bone width="64%" height="1.5rem" />
-              <Bone width="43%" height=".95rem" />
-              <Bone width="53%" height=".95rem" />
-            </div>
-          ))}
-        </div>
-      }
-    >
-      {(list) =>
-        list.length ? (
+    <section className={s.section}>
+      {heading}
+      <Read
+        query={query}
+        pending={
+          <div
+            className={s.releases}
+            role="status"
+            data-skeleton="releases"
+            aria-busy="true"
+            aria-label="Cargando lanzamientos"
+          >
+            {[1, 2].map((n) => (
+              <div key={n}>
+                <Bone width="64%" height="1.5rem" />
+                <Bone width="43%" height=".95rem" />
+                <Bone width="53%" height=".95rem" />
+              </div>
+            ))}
+          </div>
+        }
+      >
+        {(list) => (
           <div className={s.releases}>
             {list.map((g) => (
               <Link key={g.id} to={'/inicio/' + g.id}>
@@ -121,85 +144,162 @@ function Releases({ owner, full }: { owner?: string; full: boolean }) {
               </Link>
             ))}
           </div>
-        ) : (
-          <p>No hay lanzamientos próximos.</p>
-        )
-      }
-    </Read>
+        )}
+      </Read>
+    </section>
   )
 }
 
-function Activity() {
+function StashNote({
+  row,
+  selected,
+  onOpen,
+  onClose,
+}: {
+  row: Record<string, unknown>
+  selected: boolean
+  onOpen: () => void
+  onClose: () => void
+}) {
+  const game = object(row.games)
+  const id = gameId(row.game_id)
+  const avatar = httpUrl(row.stash_user_avatar_url)
+  const comment = str(row.comment)
+  const textRef = useRef<HTMLParagraphElement>(null)
+  const [truncated, setTruncated] = useState(false)
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el || !comment) {
+      setTruncated(false)
+      return
+    }
+    const measure = () => setTruncated(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [comment])
+  return (
+    <li>
+      {id && httpUrl(game.cover_url) && (
+        <Link to={'/inicio/' + id} aria-label={'Abrir ficha de ' + str(game.title)}>
+          <Art src={httpUrl(game.cover_url)} />
+        </Link>
+      )}
+      <div>
+        <div className={s.author}>
+          <span className={s.authorName}>
+            {avatar && (
+              <img
+                className={s.authorAvatar}
+                src={avatar}
+                alt=""
+                width="24"
+                height="24"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.hidden = true
+                }}
+              />
+            )}
+            <strong>{str(row.stash_user_display_name)}</strong>
+          </span>
+          {row.rating != null && (
+            <span className={s.ratingBadge}>
+              <IconStarFilled size={12} aria-hidden />
+              {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 1 })}
+            </span>
+          )}
+        </div>
+        {id && <Link to={'/inicio/' + id}>{str(game.title) || 'Ver juego'}</Link>}
+        {comment && <p ref={textRef}>{comment}</p>}
+        {comment && truncated && (
+          <button className={s.readMore} type="button" onClick={onOpen}>
+            Leer reseña completa
+          </button>
+        )}
+        {selected && (
+          <Dialog title={str(game.title) || 'Reseña de Stash'} onCancel={onClose}>
+            <div className={s.author}>
+              <span className={s.authorName}>
+                {avatar && (
+                  <img
+                    className={s.authorAvatar}
+                    src={avatar}
+                    alt=""
+                    width="24"
+                    height="24"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.hidden = true
+                    }}
+                  />
+                )}
+                <strong>{str(row.stash_user_display_name) || 'Usuario de Stash'}</strong>
+              </span>
+              {row.rating != null && (
+                <span className={s.ratingBadge}>
+                  <IconStarFilled size={12} aria-hidden />
+                  {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 1 })}
+                </span>
+              )}
+            </div>
+            <time className={s.reviewDate}>{printedDate(str(row.stash_created_at))}</time>
+            <div className={s.fullNote}>{comment}</div>
+            {id && <Link to={'/inicio/' + id}>Ver ficha</Link>}
+            <Button variant="outline" onClick={onClose}>Cerrar</Button>
+          </Dialog>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function Activity({ heading }: { heading: ReactNode }) {
   const query = useRead('global-reviews', [], globalReviews)
   const [selected, setSelected] = useState<string>()
+  if (query.data && !query.data.length) return null
   return (
-    <Read
-      query={query}
-      pending={
-        <div role="status" aria-label="Cargando actividad" aria-busy="true" data-skeleton="notes">
-          <ul className={s.notes} aria-hidden>
-            {[1, 2, 3, 4].map((n) => (
-              <li key={n}>
-                <Bone width="4rem" height="5.33rem" />
-                <div>
-                  <Bone width="45%" height="1rem" />
-                  <Bone width="74%" height="1rem" />
-                  <Bone height="1rem" />
-                  <Bone width="60%" height="1rem" />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      }
-    >
-      {(list) =>
-        list.length ? (
-          <Carousel label="Actividad de Stash" className={s.notes}>
-            {list.map((row) => {
-              const game = object(row.games)
-              const id = gameId(row.game_id)
-              return (
-                <li key={String(row.id)}>
-                  {id && httpUrl(game.cover_url) && (
-                    <Link to={'/inicio/' + id} aria-label={'Abrir ficha de ' + str(game.title)}>
-                      <Art src={httpUrl(game.cover_url)} />
-                    </Link>
-                  )}
+    <section className={s.section}>
+      {heading}
+      <Read
+        query={query}
+        pending={
+          <div role="status" aria-label="Cargando actividad" aria-busy="true" data-skeleton="notes">
+            <ul className={s.notes} aria-hidden>
+              {[1, 2, 3, 4].map((n) => (
+                <li key={n}>
+                  <Bone width="4rem" height="5.33rem" />
                   <div>
-                    <div className={s.author}>
-                      <strong>{str(row.stash_user_display_name)}</strong>
-                      {row.rating != null && <span>{String(row.rating)}/10</span>}
-                    </div>
-                    {id && <Link to={'/inicio/' + id}>{str(game.title) || 'Ver juego'}</Link>}
-                    <p>{str(row.comment)}</p>
-                    {!!str(row.comment) && (
-                      <button className={s.readMore} type="button" onClick={() => setSelected(String(row.id))}>
-                        Leer reseña completa
-                      </button>
-                    )}
-                    {selected === String(row.id) && (
-                      <Dialog title={str(game.title) || 'Reseña de Stash'} onCancel={() => setSelected(undefined)}>
-                        <div className={s.author}>
-                          <strong>{str(row.stash_user_display_name) || 'Usuario de Stash'}</strong>
-                          {row.rating != null && <span>{String(row.rating)}/10</span>}
-                        </div>
-                        <time>{printedDate(str(row.stash_created_at))}</time>
-                        <div className={s.fullNote}>{str(row.comment)}</div>
-                        {id && <Link to={'/inicio/' + id}>Ver ficha</Link>}
-                        <Button variant="outline" onClick={() => setSelected(undefined)}>Cerrar</Button>
-                      </Dialog>
-                    )}
+                    <Bone width="45%" height="1rem" />
+                    <Bone width="74%" height="1rem" />
+                    <Bone height="1rem" />
+                    <Bone width="60%" height="1rem" />
                   </div>
                 </li>
-              )
-            })}
+              ))}
+            </ul>
+          </div>
+        }
+      >
+        {(list) => (
+          <Carousel label="Actividad de Stash" className={s.notes}>
+            {list.map((row) => (
+              <StashNote
+                key={String(row.id)}
+                row={row}
+                selected={selected === String(row.id)}
+                onOpen={() => setSelected(String(row.id))}
+                onClose={() => setSelected(undefined)}
+              />
+            ))}
           </Carousel>
-        ) : (
-          <p>No hay reseñas recientes.</p>
-        )
-      }
-    </Read>
+        )}
+      </Read>
+    </section>
   )
 }
 
@@ -217,27 +317,26 @@ export function Home() {
         if (key === 'hero') return <Hero key={key} owner={user.id} />
         if (!preferences.record && !preferences.issue) return null
         const Icon = icons[key as keyof typeof icons]
+        const heading = (
+          <h2>
+            <Icon size={23} stroke={1.9} aria-hidden />
+            {sectionLabels[key]}
+          </h2>
+        )
+        if (key === 'bundles_ending_soon')
+          return <Bundles key={key} days={settings.home_bundles_ending_soon_days} heading={heading} />
+        if (key === 'stash_activity') return <Activity key={key} heading={heading} />
         return (
-          <section className={s.section} key={key}>
-            <h2>
-              <Icon size={23} stroke={1.9} aria-hidden />
-              {sectionLabels[key]}
-            </h2>
-            {key === 'bundles_ending_soon' ? (
-              <Bundles days={settings.home_bundles_ending_soon_days} />
-            ) : key === 'stash_activity' ? (
-              <Activity />
-            ) : (
-              <Releases
-                owner={key === 'wishlist_anticipated' ? user.id : undefined}
-                full={
-                  (key === 'wishlist_anticipated'
-                    ? settings.wishlist_countdown_style
-                    : settings.anticipated_countdown_style) === 'full'
-                }
-              />
-            )}
-          </section>
+          <Releases
+            key={key}
+            heading={heading}
+            owner={key === 'wishlist_anticipated' ? user.id : undefined}
+            full={
+              (key === 'wishlist_anticipated'
+                ? settings.wishlist_countdown_style
+                : settings.anticipated_countdown_style) === 'full'
+            }
+          />
         )
       })}
     </div>

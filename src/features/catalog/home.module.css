@@ -131,6 +131,9 @@
   font: 600 clamp(1.35rem, 2.7vw, 2.35rem) / 1.15 var(--display);
   letter-spacing: -0.035em;
   margin-bottom: 1.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .now {
   display: flex;
@@ -139,29 +142,38 @@
   margin-bottom: 0.45rem;
   font-size: 0.94rem;
   font-weight: 550;
+  line-height: 1.35;
 }
-.now::before {
-  content: '';
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 100%;
-  background: #76e3a9;
+.lead :is(.gameTitle, .name) {
+  line-height: 1.14;
+  height: calc(2 * 1.14em + 0.08em);
+  margin-bottom: 1.25rem;
+}
+.gameTitle a {
+  width: fit-content;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding-bottom: 0.08em;
 }
 .actions {
   display: flex;
   align-items: center;
   gap: 0.8rem;
   flex-wrap: wrap;
+  min-height: 46px;
 }
 .primary,
 .secondary {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 46px;
+  min-height: var(--button-height);
   padding: 0.7rem 1.35rem;
   font-weight: 650;
-  border-radius: 99px;
+  border-radius: var(--button-radius);
   font-size: 0.98rem;
 }
 .primary {
@@ -221,7 +233,7 @@
 }
 .progress,
 .pause {
-  margin-top: min(0.5rem, var(--hero-inset, 0px));
+  margin-top: min(1rem, var(--hero-inset, 0px));
 }
 .half:focus-visible {
   outline-offset: -5px;
@@ -235,7 +247,7 @@
   color: white;
   border: 0;
   padding: 0.7rem;
-  border-radius: 1rem;
+  border-radius: var(--button-radius);
 }
 .pause:not(:focus-visible) {
   clip-path: inset(100%);
@@ -272,20 +284,17 @@
   animation: advance 10s linear both;
 }
 .scene {
-  width: 103%;
-  left: -3%;
+  width: calc(100% + clamp(48px, 6vw, 100px));
+  left: clamp(-100px, -6vw, -48px);
+  will-change: transform, opacity;
   opacity: 0;
 }
 .scene[data-ready] {
   animation:
     fadeIn 0.6s ease-out both,
-    pan 10.6s linear both;
+    pan 10.6s linear infinite alternate both;
 }
-.scene[data-prev] {
-  opacity: 1;
-  transform: translateX(2.91%);
-  animation: none;
-}
+
 .hero[data-paused='true'] .progress i {
   animation-play-state: paused;
 }
@@ -310,15 +319,15 @@
 }
 @keyframes pan {
   from {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translateX(2.91%);
+    transform: translate3d(clamp(48px, 6vw, 100px), 0, 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .scene[data-ready],
-  .scene[data-prev] {
+  .scene[data-ready] {
+    will-change: auto;
     animation: none;
     opacity: 1;
     transform: none;
@@ -398,7 +407,7 @@
   align-items: flex-start;
   gap: 0.9rem;
   flex: 0 0 min(90%, 23rem);
-  padding: 1rem;
+  padding: 0.85rem 0.95rem;
   scroll-snap-align: start;
   border-radius: var(--medium);
   background: var(--surface);
@@ -415,26 +424,83 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
+.notes li > div > a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.15rem;
+}
 .notes p {
-  margin-top: 0.5rem;
-  font-size: 0.93rem;
+  margin-top: 0.38rem;
+  font-size: 0.92rem;
+  line-height: 1.44;
   white-space: pre-line;
-  max-height: 7em;
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.readMore { border: 0; background: none; padding: .5rem 0; font-weight: 600; color: var(--accent-ink) }
+.readMore {
+  display: inline-block;
+  border: 0;
+  background: none;
+  margin-top: 0.3rem;
+  padding: 0.1rem 0 0;
+  line-height: 1.25;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
 .fullNote { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 1rem; text-align: start }
 .author {
   display: flex;
   gap: 0.6rem;
   justify-content: space-between;
+  align-items: center;
+}
+.authorName {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.author .authorAvatar {
+  width: 1.5rem;
+  height: 1.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
 }
 .author span {
   font-weight: 700;
   font-size: 0.88rem;
+  color: var(--muted);
+}
+.author .ratingBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 99px;
+  background: var(--tint);
+  color: var(--accent-ink);
+  font-size: 0.82rem;
+  font-weight: 750;
+  line-height: 1.2;
+  flex: none;
+}
+.author .ratingBadge small {
+  font-weight: 550;
+  opacity: 0.78;
+}
+.reviewDate {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
   color: var(--muted);
 }
 @container workspace (max-width: 699px) {
@@ -456,10 +522,15 @@
     margin-bottom: 1.35rem;
     line-height: 1.16;
   }
+  .lead :is(.gameTitle, .name) {
+    line-height: 1.16;
+    height: calc(2 * 1.16em + 0.08em);
+    margin-bottom: 1.05rem;
+  }
   .lead br {
     display: none;
   }
-  .inner:has(.poster) {
+  .inner:is(:has(.poster), [data-playing]) {
     padding-top: 4rem;
     padding-bottom: 2.2rem;
   }

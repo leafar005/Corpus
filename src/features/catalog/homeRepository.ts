@@ -1,3 +1,5 @@
+import { latestByGame, displayStatus } from '../library/reviewModel'
+import type { Row } from './model'
 import { getBackend } from '../../data/backend'
 import { igdb } from './api'
 import { bucketNow, cardFields } from './queries'
@@ -29,15 +31,27 @@ export async function userBadges(owner: string, signal: AbortSignal) {
     if (data.length < 500) return result
   }
 }
-export async function playing(owner: string, signal: AbortSignal) {
+export async function playing(owner: string, signal: AbortSignal, references: Promise<Row[]>) {
   const db = getBackend()
-  const [profile, items, paused] = await Promise.all([
+  const [profile, items, history] = await Promise.all([
     db.from('users').select('display_name,username').eq('id',owner).abortSignal(signal).maybeSingle().throwOnError(),
     db.from('user_games').select('game_id,games(igdb_id,title,cover_url,release_date,genres,platforms,developer)').eq('user_id',owner).eq('status','playing').limit(100).abortSignal(signal).throwOnError(),
-    db.from('reviews').select('game_id').eq('user_id',owner).eq('status','playing').eq('completion_type','on_hold').abortSignal(signal).throwOnError(),
+    references,
   ])
-  const hidden = new Set(paused.data.map(r => r.game_id))
-  const list = games(rows(items.data).filter(r => !hidden.has(Number(r.game_id))).map(r => r.games))
+  const latest = latestByGame(history)
+  const active = (row: Row) => displayStatus(row.status, row.completion_type) === 'playing'
+  const records = new Map(rows(items.data).map((row) => [Number(row.game_id), row.games]))
+  const missing: number[] = []
+  for (const [id, row] of latest) {
+    if (!active(row)) records.delete(id)
+    else if (!records.has(id) && missing.length < 100) missing.push(id)
+  }
+  if (missing.length) {
+    const { data } = await db.from('games').select('igdb_id,title,cover_url,release_date,genres,platforms,developer')
+      .in('igdb_id', missing).abortSignal(signal).throwOnError()
+    for (const game of data) records.set(game.igdb_id, game)
+  }
+  const list = games([...records.values()].slice(0, 100))
   return { name: str(profile.data?.display_name) || str(profile.data?.username), list }
 }
 export async function playingScenes(ids: number[], signal: AbortSignal) {
@@ -56,11 +70,19 @@ export async function playingScenes(ids: number[], signal: AbortSignal) {
   }
   return captures
 }
-export async function anticipated(signal: AbortSignal, owner?: string) {
+export async function anticipated(signal: AbortSignal, owner?: string, references?: Promise<Row[]>) {
   const fields = cardFields + ',artworks.image_id'
   if (!owner) return games(await igdb('fields ' + fields + '; where first_release_date > ' + bucketNow() + ' & hypes != null; sort hypes desc; limit 4;', signal))
-  const { data } = await getBackend().from('user_games').select('game_id').eq('user_id', owner).eq('status','wishlist').abortSignal(signal).throwOnError()
-  const ids = [...new Set(data.map(row => row.game_id).filter(id => id > 0))]
+  const [{ data }, history] = await Promise.all([
+    getBackend().from('user_games').select('game_id').eq('user_id', owner).eq('status','wishlist').abortSignal(signal).throwOnError(),
+    references,
+  ])
+  const wishes = new Set(data.map(row => row.game_id))
+  for (const [id, row] of latestByGame(history ?? [])) {
+    if (displayStatus(row.status, row.completion_type) === 'wishlist') wishes.add(id)
+    else wishes.delete(id)
+  }
+  const ids = [...wishes].filter(id => id > 0)
   const result = []
   for (let i = 0; i < ids.length; i += 500) {
     const batch = ids.slice(i, i + 500)
@@ -69,7 +91,7 @@ export async function anticipated(signal: AbortSignal, owner?: string) {
   return result.sort((a,b) => a.release.localeCompare(b.release))
 }
 export async function globalReviews(signal: AbortSignal) {
-  const { data } = await getBackend().from('stash_community_reviews').select('id,game_id,stash_user_display_name,comment,rating,stash_created_at,games(title,cover_url)')
+  const { data } = await getBackend().from('stash_community_reviews').select('id,game_id,stash_user_display_name,stash_user_avatar_url,comment,rating,stash_created_at,games(title,cover_url)')
     .eq('source_context','recent_activity_feed').order('stash_created_at',{ ascending:false }).limit(25).abortSignal(signal).throwOnError()
   return rows(data)
 }

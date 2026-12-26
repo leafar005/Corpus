@@ -6,10 +6,13 @@ import {
   IconChecks,
   IconMessageCircle,
 } from '@tabler/icons-react'
+import { translateGenre, translateMode, translatePerspective, translateTheme } from './filterOptions'
 import { PlatformLogo, platformStyle } from './FilterChoices'
 import d from './detail.module.css'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { defaults, normalizedOrder, sectionLabels } from '../../data/settingsModel'
+import { catalogKey } from './api'
 import { meta, stashStats, timeToBeat } from './detailRepository'
 import { Read, useCatalogSettings, useRead } from './CatalogUI'
 import { httpUrl, number } from './model'
@@ -74,75 +77,106 @@ function Score({ game }: { game: Game }) {
 }
 function Time({ game, source }: { game: Game; source: string }) {
   const query = useRead('time', [game.id, source], (signal) => timeToBeat(game, source, signal))
+  if (query.data === null) return null
   return (
-    <Read query={query}>
-      {(time) =>
-        time ? (
-          <div>
-            <p>{time.source}</p>
-            <ul className={d.metrics}>
-              {time.values.map(
-                (v, i) =>
-                  number(v) !== undefined && (
-                    <li key={i}>
-                      <IconClock size={23} aria-hidden />
-                      {['Historia principal', 'Historia y extras', 'Completar todo'][i]} ·{' '}
-                      {Number(v).toLocaleString('es-ES', { maximumFractionDigits: 1 })} h
-                    </li>
-                  ),
-              )}
-            </ul>
-          </div>
-        ) : (
-          <p>Sin estimación disponible.</p>
-        )
-      }
-    </Read>
+    <section className={s.section} data-field="hltb">
+      <h2>{sectionLabels.hltb}</h2>
+      <Read query={query}>
+        {(time) =>
+          time ? (
+            <div>
+              <p>{time.source}</p>
+              <ul className={d.metrics}>
+                {time.values.map(
+                  (v, i) =>
+                    number(v) !== undefined && (
+                      <li key={i}>
+                        <IconClock size={23} aria-hidden />
+                        {['Historia principal', 'Historia y extras', 'Completar todo'][i]} ·{' '}
+                        {Number(v).toLocaleString('es-ES', { maximumFractionDigits: 1 })} h
+                      </li>
+                    ),
+                )}
+              </ul>
+            </div>
+          ) : null
+        }
+      </Read>
+    </section>
   )
 }
 function Stats({ id }: { id: number }) {
-  const query = useRead('stash-stats', [id], (signal) => stashStats(id, signal))
+  const client = useQueryClient()
+  const query = useRead('stash-stats', [id], (signal) =>
+    stashStats(id, signal, (fresh) => client.setQueryData(catalogKey('stash-stats', id), fresh)),
+  )
+  const metricsFor = (data: Awaited<ReturnType<typeof stashStats>>) =>
+    (
+      [
+        ['stash_rating', 'Nota de Stash', IconStar],
+        ['want_count', 'Lo quieren', IconHeart],
+        ['playing_count', 'Jugando', IconDeviceGamepad2],
+        ['played_count', 'Han jugado', IconChecks],
+        ['reviews_count', 'Reseñas', IconMessageCircle],
+      ] as const
+    ).filter(([key]) => number(data?.[key]) !== undefined)
+  if (query.data !== undefined && metricsFor(query.data).length === 0) return null
   return (
-    <Read query={query}>
-      {(data) =>
-        data ? (
-          <ul className={d.metrics}>
-            {(
-              [
-                ['stash_rating', 'Nota de Stash'],
-                ['want_count', 'Lo quieren'],
-                ['playing_count', 'Jugando'],
-                ['played_count', 'Han jugado'],
-                ['reviews_count', 'Reseñas'],
-              ] as const
-            ).map(([key, label], i) => {
-              const Icon = [IconStar, IconHeart, IconDeviceGamepad2, IconChecks, IconMessageCircle][i]!
-              return (
-                data[key] != null && (
+    <section className={s.section} data-field="stash_stats">
+      <h2>{sectionLabels.stash_stats}</h2>
+      <Read query={query}>
+        {(data) => {
+          const metrics = metricsFor(data)
+          return metrics.length > 0 ? (
+            <ul className={d.metrics}>
+              {metrics.map(([key, label, Icon]) => {
+                const raw = data?.[key]
+                const formatted =
+                  key === 'stash_rating'
+                    ? Number(raw).toLocaleString('es-ES', { maximumFractionDigits: 1 })
+                    : String(raw)
+                return (
                   <li key={key}>
                     <Icon size={23} aria-hidden />
-                    {label} · {String(data[key])}
+                    {label} · {formatted}
                   </li>
                 )
-              )
-            })}
-          </ul>
-        ) : (
-          <p>Sin estadísticas disponibles.</p>
-        )
-      }
-    </Read>
+              })}
+            </ul>
+          ) : null
+        }}
+      </Read>
+    </section>
   )
+}
+type TagChip = { label: string; kind: 'genre' | 'theme' | 'mode' | 'perspective' }
+function detailTags(game: Game): TagChip[] {
+  const raw: TagChip[] = [
+    ...game.genres.map((v) => ({ label: translateGenre(v), kind: 'genre' as const })),
+    ...game.themes.map((v) => ({ label: translateTheme(v), kind: 'theme' as const })),
+    ...game.modes.map((v) => ({ label: translateMode(v), kind: 'mode' as const })),
+    ...game.perspectives.map((v) => ({ label: translatePerspective(v), kind: 'perspective' as const })),
+  ]
+  const seen = new Set<string>()
+  const unique: TagChip[] = []
+  for (const tag of raw) {
+    if (!tag.label || seen.has(tag.label)) continue
+    seen.add(tag.label)
+    unique.push(tag)
+  }
+  return unique
 }
 export function DetailInfo({ game }: { game: Game }) {
   const settings = useCatalogSettings()
   const order = normalizedOrder(settings.info_tab_order, defaults.info_tab_order).filter(
     (key) => !settings.info_tab_hidden.includes(key),
   )
-  const tags = [...game.genres, ...game.themes, ...game.modes, ...game.perspectives]
+  const tags = detailTags(game)
   return (
     <div className={s.info}>
       {order.map((key) => {
+        if (key === 'hltb') return game.id > 0 ? <Time key={key} game={game} source={settings.time_source_pref} /> : null
+        if (key === 'stash_stats') return game.id > 0 ? <Stats key={key} id={game.id} /> : null
         let content
         switch (key) {
           case 'franchise':
@@ -161,8 +195,10 @@ export function DetailInfo({ game }: { game: Game }) {
           case 'genres_themes':
             content = tags.length > 0 && (
               <div className={d.chips}>
-                {[...new Set(tags)].map((tag) => (
-                  <span key={tag}>{tag}</span>
+                {tags.map((tag) => (
+                  <span key={tag.label} data-tag={tag.kind}>
+                    {tag.label}
+                  </span>
                 ))}
               </div>
             )
@@ -183,16 +219,10 @@ export function DetailInfo({ game }: { game: Game }) {
             content = game.engines.join(' · ')
             break
           case 'summary':
-            content = <p className={s.copy}>{game.summary || 'Sin sinopsis disponible.'}</p>
+            content = game.summary.trim() ? <p className={s.copy}>{game.summary}</p> : null
             break
           case 'metacritic':
             content = <Score game={game} />
-            break
-          case 'hltb':
-            content = game.id > 0 && <Time game={game} source={settings.time_source_pref} />
-            break
-          case 'stash_stats':
-            content = game.id > 0 && <Stats id={game.id} />
             break
         }
         return content ? (

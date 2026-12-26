@@ -5,11 +5,14 @@
 .section legend {
   font: 700 1.08rem var(--display);
 }
-.clear {
+.section .clear {
+  min-height: var(--button-compact);
+  height: var(--button-compact);
+  border-radius: var(--button-radius);
   margin-inline-start: .55rem;
   background: none;
   border: none;
-  padding: .5rem;
+  padding: 0 .65rem;
   font: 600 .85rem system-ui, sans-serif;
   color: var(--accent-ink);
 }
@@ -38,10 +41,10 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  border-radius: 12px;
+  border-radius: var(--button-radius);
   background: var(--control);
   padding: 0.55rem 0.75rem;
-  min-height: 44px;
+  min-height: var(--button-height);
   cursor: pointer;
   font-size: 0.9rem;
   font-weight: 500;
@@ -76,16 +79,24 @@
   content: '✓';
   font-weight: 750;
 }
+.generic, .logo {
+  color: #fff;
+  filter: drop-shadow(0 0 1px #111b) drop-shadow(0 1px 1px #1117);
+}
 .logo {
   display: inline-block;
-  object-fit: contain;
-  width: 23px;
-  height: 23px;
+  width: 19px;
+  height: 19px;
   vertical-align: middle;
   flex: none;
-  background: #35353d;
-  padding: 3px;
-  border-radius: 5px;
+}
+.logo::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background-color: currentColor;
+  -webkit-mask: var(--logo-url) center / contain no-repeat;
+  mask: var(--logo-url) center / contain no-repeat;
 }
 @media (min-width: 850px) {
   .line:has(strong) {
@@ -94,12 +105,9 @@
   }
 }
 .choices label[data-platform]:has(:checked) {
-  background: color-mix(in srgb, var(--platform) 21%, var(--surface));
-  color: var(--ink);
+  background: color-mix(in srgb, var(--platform) 68%, #070819);
+  color: white;
   outline-color: color-mix(in srgb, var(--platform) 68%, var(--ink));
-}
-.choices label[data-platform]:has(:checked) .logo {
-  background: color-mix(in srgb, var(--platform) 75%, #161622);
 }
 .choices label[data-platform]:focus-within {
   outline: 2px solid var(--ink);

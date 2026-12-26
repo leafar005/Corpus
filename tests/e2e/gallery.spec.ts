@@ -1,0 +1,109 @@
+import { expect, test } from './browser'
+import { catalogFixture, sample } from '../fixtures/catalog'
+
+test.beforeEach(async ({ context }) => {
+  await catalogFixture(context, true)
+  await context.route('https://images.igdb.com/**', (route) => route.fulfill({ path: 'public/icons/Icon-192.png' }))
+})
+
+test('Inicio amplía la carátula guardada y recupera su URL si falla el original', async ({ context, page }) => {
+  const cover = 'https://images.igdb.com/igdb/image/upload/t_cover_big/co41.jpg'
+  await context.route('**/rest/v1/user_games?*', (route) => {
+    if (new URL(route.request().url()).searchParams.get('status') !== 'eq.playing') return route.fallback()
+    return route.fulfill({ json: [{ game_id: 41, games: { igdb_id: 41, title: sample.name, cover_url: cover } }] })
+  })
+  await page.goto('/inicio')
+  const poster = page.getByRole('link', { name: 'Abrir ' + sample.name, exact: true }).locator('img')
+  await expect(poster).toHaveAttribute('src', /\/t_original\/co41\.jpg$/)
+  await context.route('**/t_original/co41.jpg', (route) => route.fulfill({ status: 404 }))
+  await page.reload()
+  await expect(poster).toHaveAttribute('src', cover)
+  await expect(poster).toBeVisible()
+})
+
+test('el visor pide solo el original abierto y recupera la vista previa si falla', async ({ context, page }) => {
+  const originals: string[] = []
+  await context.route('**/t_original/**', (route) => {
+    const url = route.request().url()
+    originals.push(url.split('/').at(-1)!)
+    return url.endsWith('/art41.jpg') ? route.fulfill({ status: 404 }) : route.fallback()
+  })
+  await page.goto('/buscar/41?vista=medios')
+  const thumbnail = page.getByRole('button', { name: 'Ampliar imagen 1' })
+  await expect(thumbnail.locator('img')).toHaveAttribute('src', /\/t_screenshot_big\/sc41\.jpg$/)
+  expect(originals).toEqual([])
+  await thumbnail.click()
+  const viewer = page.getByRole('dialog')
+  const image = viewer.getByRole('img')
+  await expect(image).toHaveAttribute('src', /\/t_original\/sc41\.jpg$/)
+  await image.evaluate((img: HTMLImageElement) => img.decode())
+  expect(originals).toEqual(['sc41.jpg'])
+  await viewer.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(image).toHaveAttribute('src', /\/t_1080p\/art41\.jpg$/)
+  await image.evaluate((img: HTMLImageElement) => img.decode())
+  expect(originals).toEqual(['sc41.jpg', 'art41.jpg'])
+})
+
+test('solo un clic o toque fuera de la foto cierra el visor, también con zoom', async ({ page, hasTouch }) => {
+  if (hasTouch) await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/buscar/41?vista=medios')
+  const thumbnail = page.getByRole('button', { name: 'Ampliar imagen 1' })
+  await thumbnail.click()
+  const viewer = page.getByRole('dialog')
+  const image = viewer.getByRole('img')
+  await image.evaluate((img: HTMLImageElement) => img.decode())
+  const { x, y, width, height } = (await image.boundingBox())!
+  const cx = x + width / 2
+  const cy = y + height / 2
+  const viewport = page.viewportSize()!
+  expect(cx).toBeCloseTo(viewport.width / 2, 0)
+  expect(cy).toBeCloseTo(viewport.height / 2, 0)
+  expect(y).toBeGreaterThan(0)
+  expect(x).toBeGreaterThan(0)
+  const tap = (x: number, y: number) => hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)
+  // La imagen de prueba es cuadrada. En móvil quedan franjas arriba y abajo, en escritorio a los lados.
+  const checkMargin = async () => {
+    const pos = (await image.boundingBox())!
+    const { width: w, height: h } = page.viewportSize()!
+    const margins = [
+      {x: pos.x - 4, y: cy}, {x: pos.x + pos.width + 4, y: cy},
+      {x: cx, y: pos.y - 4}, {x: cx, y: pos.y + pos.height + 4},
+    ].filter(p => p.x > 0 && p.x < w && p.y > 0 && p.y < h)
+    for (const point of margins) {
+      const cursor = await page.evaluate(({x,y}) => getComputedStyle(document.elementFromPoint(x,y)!).cursor, point)
+      expect(cursor).not.toMatch(/zoom/)
+    }
+  }
+  await checkMargin()
+  await expect(viewer.locator('output')).toHaveCount(0)
+  for (const name of ['Anterior', 'Siguiente']) {
+    const arrow = (await viewer.getByRole('button', { name }).boundingBox())!
+    expect(arrow.y + arrow.height / 2).toBeCloseTo(cy, 0)
+    expect(arrow.x < cx).toBe(name === 'Anterior')
+  }
+  await tap(cx, cy)
+  await expect(viewer.locator('[data-zoomed]')).toHaveAttribute('data-zoomed', 'true')
+  await expect(image).toHaveCSS('cursor','zoom-out')
+  await expect.poll(async () => (await image.boundingBox())!.width / width).toBeCloseTo(2, 2)
+  await page.keyboard.press('-')
+  await expect(viewer.locator('[data-zoomed]')).toHaveAttribute('data-zoomed', 'true')
+  await tap(cx, cy)
+  await expect(viewer.locator('[data-zoomed]')).toHaveAttribute('data-zoomed', 'false')
+  await expect(image).toHaveCSS('cursor','zoom-in')
+  const vertical = page.viewportSize()!.height > page.viewportSize()!.width
+  if (vertical) await tap(cx, y - 10)
+  else await tap(x - 10, cy)
+  await expect(viewer).toHaveCount(0)
+  await thumbnail.click()
+  await tap(cx, cy)
+  await expect(viewer.locator('header span')).toBeHidden()
+  const zoomed = (await image.boundingBox())!
+  if (zoomed.y <= 0) {
+    // At 200%, even the pixels formerly reserved for the header belong to the photo.
+    expect(await image.evaluate(el => document.elementFromPoint(innerWidth / 2, 10) === el)).toBe(true)
+    await viewer.getByRole('button', { name: 'Cerrar' }).click()
+  } else {
+    await tap(cx, zoomed.y / 2)
+  }
+  await expect(viewer).toHaveCount(0)
+})

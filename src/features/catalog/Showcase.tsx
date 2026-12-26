@@ -1,25 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { IconChevronRight, IconCompass, IconEdit, IconLogin } from '@tabler/icons-react'
 import type { playing, playingScenes } from './homeRepository'
+import { igdbImageSize } from './model'
 import firstWide from './cyberpunk-wide.webp'
 import firstPortrait from './cyberpunk-portrait.webp'
+import { SceneLayers } from './SceneLayers'
 import s from './home.module.css'
 
-const assets = import.meta.glob<string>(
-  ['../../../assets/guest_showcase/*.jpg', '!../../../assets/guest_showcase/cyberpunk01.jpg'],
-  { eager: true, import: 'default', query: '?url' },
-)
-const slides = ['01', '02', '03']
-  .flatMap((index) =>
-    ['cyberpunk', 'rdr2', 'eldenring', 'tlou2', 'ghostoftsushima', 'deathstranding', 'godofwar'].map(
-      (name) =>
-        name === 'cyberpunk' && index === '01'
-          ? firstWide
-          : assets['../../../assets/guest_showcase/' + name + index + '.jpg'],
-    ),
-  )
-  .filter((url): url is string => Boolean(url))
+export { GuestHome } from './GuestHome'
 
 type Playing = Awaited<ReturnType<typeof playing>>
 type Scenes = Awaited<ReturnType<typeof playingScenes>>
@@ -27,31 +16,55 @@ const portrait = '(max-aspect-ratio: 3/4)'
 
 export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scenes }) {
   const [index, setIndex] = useState(0)
+  const [slides, setSlides] = useState<string[]>()
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [hidden, setHidden] = useState(document.hidden)
   const [focused, setFocused] = useState(false)
+  const [offscreen, setOffscreen] = useState(false)
+  const heroRef = useRef<HTMLElement>(null)
+  const useSlides = !library || library.list.length === 0
   // Select before assigning src. WebKit starts loading the fallback of a
   // dynamically mounted picture before it sees the matching source.
   const [narrow, setNarrow] = useState(() => matchMedia(portrait).matches)
   useEffect(() => {
-    if (library) return
+    if (!useSlides) return
     const media = matchMedia(portrait)
     const update = () => setNarrow(media.matches)
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
-  }, [library])
-  const count = library ? library.list.length : slides.length
+  }, [useSlides])
+  useEffect(() => {
+    const el = heroRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => setOffscreen(!(entries[0]?.isIntersecting ?? true)),
+      { threshold: 0 },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!useSlides || slides) return
+    let cancelled = false
+    void import('./guestSlides').then(({ guestExtraSlides }) => {
+      if (!cancelled) setSlides(guestExtraSlides)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [useSlides, slides])
+  const count = useSlides ? (slides?.length ?? 1) : library.list.length
   const position = index % Math.max(1, count)
   const game = library?.list[position]
   const sceneAt = (i: number) => {
     const item = library?.list[i]
     if (item) return scenes?.get(item.id)
-    const slide = i === 0 && narrow ? firstPortrait : slides[i]
+    const slide = i === 0 && narrow ? firstPortrait : i === 0 ? firstWide : slides?.[i]
     return slide ? [slide] : undefined
   }
   const image = sceneAt(position)
   const next = count > 1 ? sceneAt((position + 1) % count)?.[0] : undefined
-  const stopped = paused || hidden || focused
+  const stopped = paused || hidden || focused || offscreen
   useEffect(() => {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
     if (!next || stopped || connection?.saveData) return
@@ -70,10 +83,10 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
     return () => document.removeEventListener('visibilitychange', update)
   }, [])
   useEffect(() => {
-    if (library || paused || hidden || focused || count < 2) return
+    if (library || stopped || count < 2) return
     const timer = setInterval(() => setIndex((i) => (i + 1) % count), 10000)
     return () => clearInterval(timer)
-  }, [library, paused, hidden, focused, count])
+  }, [library, stopped, count])
   const move = (delta: number) => setIndex((position + delta + count) % count)
   function navigate(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'ArrowRight') move(1)
@@ -81,12 +94,18 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
   }
   return (
     <section
+      ref={heroRef}
       className={s.hero}
       data-hero
       aria-label="Destacados"
       data-paused={stopped}
-      onFocus={(e) => setFocused(e.target.tagName === 'A')}
-      onBlur={() => setFocused(false)}
+      onPointerDownCapture={() => setFocused(false)}
+      onFocus={(e) => {
+        setFocused(e.target.matches('a:focus-visible'))
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
+      }}
     >
       <Scene images={image} />
       {!library && <span className={s.logo + ' wordmark'} role="img" aria-label="Corpus" />}
@@ -126,7 +145,7 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
           </button>
         </>
       )}
-      <div className={s.inner}>
+      <div className={s.inner} data-playing={Boolean(library && game) || undefined}>
         <div className={s.lead}>
           {library ? (
             <>
@@ -141,7 +160,7 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
               {game ? (
                 <>
                   <span className={s.now}>Jugando actualmente</span>
-                  <h2>
+                  <h2 className={s.gameTitle}>
                     <Link to={url}>{game.title}</Link>
                   </h2>
                   <div className={s.actions}>
@@ -185,10 +204,11 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
             <img
               key={game.cover}
               fetchPriority="high"
-              src={game.cover}
+              src={igdbImageSize(game.cover, 'original')}
               alt=""
               onError={(e) => {
-                e.currentTarget.hidden = true
+                if (e.currentTarget.src !== game.cover) e.currentTarget.src = game.cover
+                else e.currentTarget.hidden = true
               }}
             />
           </Link>
@@ -200,43 +220,8 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
 
 // The last decoded image stays underneath while the new scene fades in.
 function Scene({ images }: { images?: string[] }) {
-  const [shown, setShown] = useState<string>()
   const [failed, setFailed] = useState(() => new Set<string>())
   const source = images?.find((url) => !failed.has(url))
-  return (
-    <>
-      {source && shown && shown !== source && (
-        <img src={shown} key={shown} alt="" className={s.scene} data-prev />
-      )}
-      {source && (
-        <img
-          key={source}
-          src={source}
-          alt=""
-          fetchPriority="high"
-          className={s.scene}
-          onError={(e) => {
-            setFailed((previous) => new Set(previous).add(source))
-            e.currentTarget.hidden = true
-          }}
-          onLoad={(e) => {
-            e.currentTarget.dataset.ready = 'true'
-            if (matchMedia('(prefers-reduced-motion: reduce)').matches) setShown(source)
-          }}
-          onAnimationEnd={(e) => {
-            if (e.elapsedTime < 1) setShown(source)
-          }}
-        />
-      )}
-    </>
-  )
-}
-
-export function GuestHome() {
-  useEffect(() => { document.title = 'Inicio · Corpus' }, [])
-  return (
-    <main id="contenido" className={s.guest} data-top-art>
-      <Showcase />
-    </main>
-  )
+  return <SceneLayers source={source} className={s.scene}
+    onError={(url) => setFailed((previous) => new Set(previous).add(url))} />
 }

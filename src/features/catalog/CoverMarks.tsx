@@ -24,7 +24,7 @@ export const statusIcons = {
   completed: IconTrophyFilled,
   on_hold: IconPlayerPauseFilled,
 }
-const subIcons = {
+export const subIcons = {
   story: IconBook,
   story_extras: IconPuzzleFilled,
   endless: IconInfinity,
@@ -32,10 +32,19 @@ const subIcons = {
   '100_percent': IconTrophyFilled,
 }
 export type Badge = { status: string; rating?: number }
-export function CoverMarks({ category, badge, type }: { category?: number; badge?: Badge; type?: string }) {
+export function CoverMarks({
+  category,
+  badge,
+  type,
+  showStatus = false,
+}: {
+  category?: number
+  badge?: Badge
+  type?: string
+  showStatus?: boolean
+}) {
   const code = statusOf(badge?.status)
   const rating = badge?.rating
-  const State = code && !['beaten', 'completed', 'on_hold'].includes(code) ? statusIcons[code] : undefined
   const sub =
     code === 'completed'
       ? '100_percent'
@@ -49,6 +58,14 @@ export function CoverMarks({ category, badge, type }: { category?: number; badge
   const Extra = sub && subIcons[sub as keyof typeof subIcons]
   const label = category && filterOptions.game_type.find(([n]) => n === category)?.[1]
   const score = rating && rating > 0 ? Number(rating.toFixed(1)) : undefined
+  const State =
+    showStatus && code
+      ? !['beaten', 'completed', 'on_hold'].includes(code)
+        ? statusIcons[code]
+        : code === 'beaten' && !score && !Extra
+          ? statusIcons.beaten
+          : undefined
+      : undefined
   return (
     <>
       {Boolean(label) && (
@@ -58,7 +75,7 @@ export function CoverMarks({ category, badge, type }: { category?: number; badge
       )}
       {(score || State || Extra) && (
         <span className={s.marks} aria-hidden>
-          {score && <b title={score + '/10'}>{score}</b>}
+          {score && <b title={String(score)}>{score}</b>}
           {State && code && (
             <span title={statusLabels[code]}>
               <State size={15} stroke={2.25} />

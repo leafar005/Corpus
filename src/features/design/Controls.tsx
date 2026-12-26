@@ -78,7 +78,7 @@ export function Selection() {
     <Section title="Interruptor"><label className={s.choice}><input type="checkbox" role="switch" defaultChecked />Notificaciones push</label></Section>
     <Section title="Puntuación"><label className={s.field}>Puntuación global
       <input type="range" min="0" max="10" step=".5" value={rating} onChange={event => setRating(event.target.value)} />
-      <output>{rating} / 10</output>
+      <output>{rating}</output>
     </label></Section>
   </>
 }

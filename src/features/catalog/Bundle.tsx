@@ -1,40 +1,57 @@
+import { IconClockHour4, IconExternalLink, IconTicket } from '@tabler/icons-react'
+import { PageBar } from '../../ui/BackButton'
 import { CoverMarks } from './CoverMarks'
 import { useCoverMarks } from './useCoverMarks'
 import { Skeleton } from '../../ui/Skeleton'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
-import { Art, printedDate, Read, remaining, useCatalogTab, useClock, useRead } from './CatalogUI'
+import { Art, printedDate, Read, remaining, storeLogo, useCatalogTab, useClock, useRead } from './CatalogUI'
 import { loadBundle } from './homeRepository'
 import { igdb } from './api'
 import { catalogFilters, listQuery } from './queries'
 import { bundleGame, games, httpUrl, str } from './model'
+import type { Game } from './model'
 import s from './catalog.module.css'
+
+const entities: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' }
+export function decodeEntities(value: string) {
+  return value.replace(/&(?:(amp|quot|apos|lt|gt)|#(\d+)|#x([0-9a-f]+));/gi, (full, named, dec, hex) => {
+    if (named) return entities[named.toLowerCase()] ?? full
+    const code = Number.parseInt(dec ?? hex, dec ? 10 : 16)
+    return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full
+  })
+}
 
 // Algunos paquetes antiguos solo guardaron el nombre y la imagen. Se resuelven al abrirlos.
 function LegacyItem({ title, cover, store }: { title: string; cover: string; store: string }) {
   const tab = useCatalogTab()
-  const filters = catalogFilters(new URLSearchParams({ q: title }))
+  const clean = decodeEntities(title).trim()
+  const filters = catalogFilters(new URLSearchParams({ q: clean }))
   const result = useRead(
     'bundle-title',
-    [title],
+    [clean],
     async (signal) => {
-      const candidates = games(await igdb(listQuery(filters, 0), signal))
-      const exact = candidates.filter((game) => game.title.toLowerCase() === title.toLowerCase())
-      return exact.length === 1 ? exact[0]!.id : null
+      const query = listQuery(filters, 0)
+      const match = (list: Game[]) =>
+        list.find((game) => decodeEntities(game.title).trim().toLowerCase() === clean.toLowerCase())?.id
+      const primary = match(games(await igdb(query, signal)))
+      if (primary) return primary
+      const fallback = match(games(await igdb(query.replace('cover != null & ', ''), signal)))
+      return fallback ?? null
     },
-    Boolean(title),
+    Boolean(clean),
   )
   if (result.data) return <Navigate replace to={tab + '/' + result.data} />
   return (
     <section className={s.section}>
-      <Link to={{ search: '' }}>Volver al bundle</Link>
-      <h1>{title || 'Juego sin título'}</h1>
+      <PageBar to={{ search: "" }} label="Volver al bundle" />
+      <h1>{clean || 'Juego sin título'}</h1>
       <Art className={s.legacyCover} src={cover} />
-      {title && result.isPending ? (
+      {clean && result.isPending ? (
         <Skeleton label="Buscando la ficha…" />
       ) : (
         <>
           <p>La tienda no incluyó el identificador de este juego.</p>
-          {title && <Link to={'/buscar?q=' + encodeURIComponent(title)}>Buscar en Explorar</Link>}
+          {clean && <Link to={'/buscar?q=' + encodeURIComponent(clean)}>Buscar en Explorar</Link>}
           {store && (
             <a href={store} target="_blank" rel="noreferrer">
               Abrir tienda
@@ -60,7 +77,7 @@ export function Bundle() {
           return (
             <section className={s.section}>
               <h1>Bundle no disponible</h1>
-              <Link to="/buscar">Volver a Explorar</Link>
+              <PageBar to="/buscar" label="Volver a Explorar" />
             </section>
           )
         const flat = /fanatical/i.test(bundle.store) || /humble choice/i.test(bundle.title)
@@ -77,24 +94,37 @@ export function Bundle() {
               store={bundle.url}
             />
           )
+        const logo = storeLogo(bundle.store)
         return (
           <article className={s.stack}>
-            <div>
-              <p>{bundle.store}</p>
+            <PageBar fallback={tab} />
+            <div className={s.bundleHead}>
+              {logo ? (
+                <img className={s.bundleLogo} src={logo} alt={bundle.store} />
+              ) : (
+                bundle.store && (
+                  <span className={s.bundleStoreTag}>
+                    <IconTicket size={18} aria-hidden />
+                    {bundle.store}
+                  </span>
+                )
+              )}
               <h1>{bundle.title}</h1>
             </div>
-            <div className={s.row}>
+            <div className={s.bundleMeta}>
               {bundle.end && (
-                <span>
-                  Termina el {printedDate(bundle.end)} ·{' '}
+                <span className={s.bundleTimer}>
+                  <IconClockHour4 size={17} aria-hidden />
+                  <span>Termina el {printedDate(bundle.end)}</span>
                   <time className={s.ends} dateTime={bundle.end}>
                     {remaining(bundle.end, true, now)}
                   </time>
                 </span>
               )}
               {bundle.url && (
-                <a href={bundle.url} target="_blank" rel="noreferrer">
+                <a className={s.storeButton} href={bundle.url} target="_blank" rel="noreferrer">
                   Abrir tienda
+                  <IconExternalLink size={17} aria-hidden />
                 </a>
               )}
             </div>

@@ -1,5 +1,5 @@
 import { getBackend } from '../../data/backend'
-import { edge, igdb } from './api'
+import { CatalogError, edge, igdb } from './api'
 import { gameId, games, number, object, rows, str } from './model'
 import type { Game, Row } from './model'
 import { cardFields } from './queries'
@@ -73,7 +73,7 @@ export async function meta(game: Game, signal: AbortSignal) {
   }
   if (
     game.id <= 0 ||
-    (cached.metascore != null && cached.user_score != null && recent(raw.metacritic_updated_at, 720))
+    ((cached.metascore != null || cached.user_score != null) && recent(raw.metacritic_updated_at, 720))
   )
     return cached as Row
   try {
@@ -97,9 +97,10 @@ export async function meta(game: Game, signal: AbortSignal) {
       user_rating_count: number(fresh.user_rating_count) ?? cached.user_rating_count,
     }
   } catch (error) {
-    if (cached.metascore == null && cached.user_score == null) throw error
     signal.throwIfAborted()
-    return cached
+    if (cached.metascore != null || cached.user_score != null) return cached
+    if (error instanceof CatalogError && (error.status === 400 || error.status === 404)) return cached
+    throw error
   }
 }
 export async function timeToBeat(game: Game, source: string, signal: AbortSignal) {
@@ -145,10 +146,12 @@ export async function timeToBeat(game: Game, source: string, signal: AbortSignal
 export async function ownReviews(id: number, owner: string, signal: AbortSignal) {
   const { data } = await getBackend()
     .from('reviews')
-    .select('id,comment,rating,platform,play_time_hours,status,completion_type,created_at,image_urls')
+    .select(
+      'id,comment,rating,platform,play_time_hours,status,completion_type,created_at',
+    )
     .eq('user_id', owner)
     .eq('game_id', id)
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false, nullsFirst: false })
     .order('id', { ascending: false })
     .limit(200)
     .abortSignal(signal)
@@ -199,38 +202,38 @@ export async function friendsWithGame(id: number, owner: string, signal: AbortSi
     .limit(500)
     .abortSignal(signal)
     .throwOnError()
-  return rows(data).filter((row) => row.status !== 'wishlist' && row.status !== 'abandoned')
+  const owners = rows(data)
+  const latest = new Map<string, Row>()
+  for (let offset = 0; offset < owners.length; offset += 75) {
+    const batch = owners.slice(offset, offset + 75).map((row) => str(object(row.users).id)).filter(Boolean)
+    if (!batch.length) continue
+    for (let start = 0; ; start += 500) {
+      const result = await getBackend().from('reviews')
+        .select('user_id,status,rating,completion_type')
+        .eq('game_id', id).in('user_id', batch)
+        .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false })
+        .range(start, start + 499).abortSignal(signal).throwOnError()
+      for (const row of result.data) if (!latest.has(row.user_id)) latest.set(row.user_id, row)
+      if (result.data.length < 500) break
+    }
+  }
+  return owners.map((row): Row => ({ ...row, ...latest.get(str(object(row.users).id)) }))
+    .filter((row) => row.status !== 'wishlist' && row.status !== 'abandoned')
 }
 export async function friendReview(game: number, friend: string, signal: AbortSignal) {
-  const db = getBackend()
-  const { data } = await db
-    .from('activity_feed')
-    .select('action_type,review_id,metadata')
-    .eq('user_id', friend)
-    .eq('game_id', game)
-    .order('created_at', { ascending: false })
-    .limit(10)
-    .abortSignal(signal)
-    .throwOnError()
-  const events = rows(data)
-  const best =
-    events.find(
-      (e) =>
-        e.action_type === 'reviewed' || object(e.metadata).rating != null || str(object(e.metadata).content),
-    ) ?? events[0]
-  if (!best) return null
-  const id = str(best.review_id) || str(object(best.metadata).review_id)
-  let query = db.from('reviews').select('id').eq('user_id', friend).eq('game_id', game)
-  if (id) query = query.eq('id', id)
-  const result = await query
-    .order('created_at', { ascending: false })
+  const result = await getBackend().from('reviews').select('id').eq('user_id', friend).eq('game_id', game)
+    .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false })
     .limit(1)
     .abortSignal(signal)
     .maybeSingle()
     .throwOnError()
   return result.data?.id ?? null
 }
-export async function stashStats(id: number, signal: AbortSignal) {
+export async function stashStats(
+  id: number,
+  signal: AbortSignal,
+  onFresh?: (fresh: Row | null) => void,
+) {
   const read = () =>
     getBackend()
       .from('stash_game_stats')
@@ -241,16 +244,26 @@ export async function stashStats(id: number, signal: AbortSignal) {
       .throwOnError()
   const { data } = await read()
   if (recent(data?.last_stats_checked_at, 6)) return data
-  try {
-    await edge('fetch-stash-game-stats', { igdb_id: id }, signal)
-    return (await read()).data
-  } catch (error) {
-    if (!data) throw error
-    signal.throwIfAborted()
+  if (data) {
+    void (async () => {
+      try {
+        await edge('fetch-stash-game-stats', { igdb_id: id }, signal)
+        const fresh = (await read()).data
+        if (fresh) onFresh?.(fresh)
+      } catch {
+        /* Keep cached stats on background refresh failure. */
+      }
+    })()
     return data
   }
+  await edge('fetch-stash-game-stats', { igdb_id: id }, signal)
+  return (await read()).data
 }
-export async function stashReviews(id: number, signal: AbortSignal) {
+export async function stashReviews(
+  id: number,
+  signal: AbortSignal,
+  onFresh?: (fresh: Row[]) => void,
+) {
   const db = getBackend()
   const read = () =>
     db
@@ -272,12 +285,17 @@ export async function stashReviews(id: number, signal: AbortSignal) {
       .throwOnError(),
   ])
   if (recent(sync.data?.last_checked_at, 7 * 24)) return rows(cached.data)
-  try {
-    await edge('fetch-stash-reviews', { igdb_id: id }, signal)
-    return rows((await read()).data)
-  } catch (error) {
-    if (!cached.data.length) throw error
-    signal.throwIfAborted()
+  if (cached.data.length) {
+    void (async () => {
+      try {
+        await edge('fetch-stash-reviews', { igdb_id: id }, signal)
+        onFresh?.(rows((await read()).data))
+      } catch {
+        /* Keep cached reviews on background refresh failure. */
+      }
+    })()
     return rows(cached.data)
   }
+  await edge('fetch-stash-reviews', { igdb_id: id }, signal)
+  return rows((await read()).data)
 }

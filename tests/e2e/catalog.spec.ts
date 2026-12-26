@@ -191,7 +191,7 @@ test('cuenta simulada, juegos en curso, wishlist, badges, backfill y frescura de
   await expect(page.getByText('Reseña de Stash')).toBeVisible()
   await expect(page.getByText(/\d+ d · \d+ h · \d+ min/).first()).toBeVisible()
   await page.getByRole('link',{name:'Explorar',exact:true}).click()
-  await expect(page.getByRole('link',{name:/Horizonte II Jugando · 9\/10/})).toBeVisible()
+  await expect(page.getByRole('link',{name:/Horizonte II Jugando · 9/})).toBeVisible()
   await page.getByRole('link',{name:/Horizonte II Jugando/}).click()
   await expect(page.getByText('Historia principal · 14,5 h')).toBeVisible()
   await expect(page.getByText('Han jugado · 16')).toBeVisible()

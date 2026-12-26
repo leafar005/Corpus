@@ -68,7 +68,7 @@ export async function catalogFixture(context: BrowserContext, signed = false) {
       if (params.get('status')==='eq.playing') return ok(state.emptyPlaying ? [] : [{game_id:41,games:{igdb_id:41,title:sample.name}},{game_id:45,games:{igdb_id:45,title:'Juego en pausa'}}])
       return ok([{game_id:41,status:'playing',rating:9}])
     }
-    if (path==='reviews') return ok(params.has('completion_type') ? [{game_id:45}] : [{id:1,comment:'Mi reseña de prueba',rating:9}])
+    if (path==='reviews') return ok(params.get('select')?.startsWith('id,game_id,status,rating,completion_type') ? [{game_id:45,status:'playing',completion_type:'on_hold'}] : [{id:1,comment:'Mi reseña de prueba',rating:9}])
     if (path==='v_friend_pairs') return ok([{friend_id:'amigo'}])
     if (path==='stash_game_stats') return ok([{stash_rating:8.2,played_count:16,last_stats_checked_at:state.stale ? '2020-01-01' : now}])
     if (path==='stash_sync_metadata') return ok([{last_checked_at:state.stale ? '2020-01-01' : now}])

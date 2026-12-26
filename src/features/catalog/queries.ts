@@ -37,7 +37,9 @@ export function listQuery(filters: ReturnType<typeof catalogFilters>, offset: nu
     if (group.kind === 'coleccion') conditions.push('((collection = (' + id + ')) | (collections = (' + id + ')))')
     else if (group.kind === 'franquicia') conditions.push('(franchise = ' + id + ' | franchises = (' + id + '))')
     else {
-      conditions.push('involved_companies.company = (' + id + ')', 'game_type = (0,8,9,10,11)', 'first_release_date <= ' + now)
+      conditions.push('involved_companies.company = (' + id + ')')
+      if (!selected.some(f => f.key === 'game_type')) conditions.push('game_type = (0,8,9,10,11)')
+      conditions.push('first_release_date <= ' + now)
       if (group.kind === 'editor') conditions.push('involved_companies.publisher = true')
       else if ([37,129,1012,26,56,305,401,908,170,769].includes(id)) conditions.push('involved_companies.developer = true')
     }

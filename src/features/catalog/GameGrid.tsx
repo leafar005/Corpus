@@ -19,6 +19,7 @@ type Props = {
   types?: Map<number, string>
   onSelect?: (game: Game) => void
   caption?: (game: Game) => ReactNode
+  showStatus?: boolean
 }
 // Scrolling changes the visible rows, but most cards stay in the same row.
 const GameCard = memo(function GameCard({
@@ -28,12 +29,13 @@ const GameCard = memo(function GameCard({
   types,
   caption,
   onSelect,
+  showStatus = false,
 }: Omit<Props, 'list'> & { game: Game; tab: string }) {
   const badge = badges?.get(game.id)
   const status = badge && (statusLabels[badge.status] || badge.status)
   const type = types?.get(game.id)
   // Use the status as the empty cover itself, without drawing a second gamepad.
-  const placeholder = !game.cover && !badge?.rating && (!type || type === 'none') && statusOf(badge?.status)
+  const placeholder = showStatus && !game.cover && !badge?.rating && (!type || type === 'none') && statusOf(badge?.status)
   const contents = (
     <>
       <span className={s.frame}>
@@ -43,14 +45,19 @@ const GameCard = memo(function GameCard({
           placeholder={placeholder ? statusIcons[placeholder] : undefined}
         />
         {(!placeholder || !!game.category) && (
-          <CoverMarks category={game.category} badge={placeholder ? undefined : badge} type={type} />
+          <CoverMarks
+            category={game.category}
+            badge={placeholder ? undefined : badge}
+            type={type}
+            showStatus={showStatus}
+          />
         )}
       </span>
       <strong data-cover-title={game.cover ? '' : undefined}>{game.title}</strong>
-      {badge && (
+      {showStatus && badge && (
         <small data-cover-title="" className={s.gameStatus}>
           {status}
-          {badge.rating !== undefined && <span className="srOnly">{' · ' + badge.rating + '/10'}</span>}
+          {badge.rating !== undefined && <span className="srOnly">{' · ' + badge.rating}</span>}
         </small>
       )}
       {caption && (
@@ -60,24 +67,41 @@ const GameCard = memo(function GameCard({
       )}
     </>
   )
-  const tile = (
+  return onSelect ? (
+    <div className={s.pick}>
+      <button
+        type="button"
+        aria-label={game.title}
+        className={s.game}
+        style={{ background: 'none', border: 0, padding: 0, textAlign: 'start', font: 'inherit' }}
+        onClick={() => onSelect(game)}
+      >
+        {contents}
+        <span
+          aria-hidden="true"
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            background: 'var(--control)',
+            borderRadius: 'var(--small)',
+            minHeight: 44,
+            fontSize: '0.86rem',
+            width: '100%',
+            marginTop: '0.17rem',
+          }}
+        >
+          Seleccionar
+        </span>
+      </button>
+    </div>
+  ) : (
     <Link title={game.title} to={tab + '/' + game.id} className={s.game}>
       {contents}
     </Link>
   )
-  return onSelect ? (
-    <div className={s.pick}>
-      {tile}
-      <button type="button" aria-label={game.title} onClick={() => onSelect(game)}>
-        Seleccionar
-      </button>
-    </div>
-  ) : (
-    tile
-  )
 })
 
-export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
+export function GameGrid({ list, badges, types, onSelect, caption, showStatus = false }: Props) {
   const personal = useCoverMarks(!badges)
   const tab = useCatalogTab()
   const mobile = useCatalogSettings().mobile_grid_columns
@@ -85,25 +109,25 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const rowHeight = useRef(0)
   const [geometry, setGeometry] = useState({ width: 0, top: 0 })
+  const columns = desktopColumns(geometry.width) ?? mobile
+  const virtual = list.length >= 35
+  const ready = virtual && geometry.width > 0
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
     const measure = () => {
       const bounds = el.getBoundingClientRect()
-      const top = Math.round(window.scrollY + bounds.top)
+      const top = virtual ? Math.round(window.scrollY + bounds.top) : 0
       setGeometry((old) =>
         old.width === bounds.width && old.top === top ? old : { width: bounds.width, top },
       )
     }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    observer.observe(document.body)
+    if (virtual) observer.observe(document.body)
     measure()
     return () => observer.disconnect()
-  }, [])
-  const columns = desktopColumns(geometry.width) ?? mobile
-  const virtual = list.length >= 35
-  const ready = virtual && geometry.width > 0
+  }, [virtual])
   const windowRows = useWindowVirtualizer<HTMLDivElement>({
     observeElementOffset: windowOffset,
     // Reserve the scroll range on the first commit. The router restores the
@@ -121,6 +145,11 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
     windowRows.shouldAdjustScrollPositionOnItemSizeChange = (row, _, instance) =>
       row.end <= (instance.scrollOffset ?? 0) && instance.scrollDirection !== 'backward'
   }, [windowRows])
+  const hasCaption = Boolean(caption)
+  const hasSelect = Boolean(onSelect)
+  useLayoutEffect(() => {
+    rowHeight.current = 0
+  }, [geometry.width, columns, titles, hasCaption, hasSelect])
   useLayoutEffect(() => {
     if (!ready) return
     // Sample the rendered layout once per width or title preference. A fixed
@@ -132,7 +161,7 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
     rowHeight.current = median
     windowRows.measure()
     mounted.forEach(windowRows.measureElement)
-  }, [ready, geometry.width, columns, titles, windowRows])
+  }, [ready, geometry.width, columns, titles, hasCaption, hasSelect, windowRows])
   const card = (game: Game) => (
     <GameCard
       key={game.id}
@@ -142,6 +171,7 @@ export function GameGrid({ list, badges, types, onSelect, caption }: Props) {
       types={types ?? personal.types}
       caption={caption}
       onSelect={onSelect}
+      showStatus={showStatus}
     />
   )
   return (

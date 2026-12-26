@@ -1,6 +1,8 @@
+import { PageBar } from '../../ui/BackButton'
 import { ProfileSkeleton } from '../library/ProfileSkeleton'
 import { Bone, Skeleton } from '../../ui/Skeleton'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAccount } from '../account/AccountLayout'
 import { Button } from '../../ui/Primitives'
@@ -9,7 +11,7 @@ import { Gallery } from '../../ui/Gallery'
 import { SectionNav } from '../../ui/SectionNav'
 import { Art, printedDate, Read, useCatalogSettings, useCatalogTab, useRead } from './CatalogUI'
 import { GameGrid } from './GameGrid'
-import { catalogRow, igdb } from './api'
+import { catalogKey, catalogRow, igdb } from './api'
 import {
   backfill,
   friendReview,
@@ -20,9 +22,10 @@ import {
 } from './detailRepository'
 import { DetailInfo, GroupLink } from './DetailInfo'
 import { filterOptions } from './filterOptions'
-import { bundleGame, gameId, httpUrl, localizedUrl, object, parseGame, statusLabels, str } from './model'
+import { bundleGame, gameId, httpUrl, igdbImageSize, localizedUrl, object, parseGame, str } from './model'
 import { loadBundle } from './homeRepository'
-import { localDay, reviewStatus } from '../library/reviewModel'
+import { ReviewSummary, ReviewState } from '../library/ReviewSummary'
+import { localDay, reviewStatus, statusOf } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
 const ReviewEditor = lazy(async () => ({ default: (await import('../library/ReviewEditor')).ReviewEditor }))
 const PublicProfile = lazy(async () => ({ default: (await import('../library/Profile')).Profile }))
@@ -30,9 +33,33 @@ import type { Game, Row } from './model'
 import { detailFields } from './queries'
 import s from './catalog.module.css'
 import d from './detail.module.css'
-import { IconStarFilled, IconArrowUpRight, IconCalendarEvent, IconUsers, IconPlayerPlayFilled } from '@tabler/icons-react'
+import {
+  IconArrowUpRight,
+  IconBook,
+  IconBrandAndroid,
+  IconBrandApple,
+  IconBrandDiscord,
+  IconBrandFacebook,
+  IconBrandInstagram,
+  IconBrandReddit,
+  IconBrandSteam,
+  IconBrandTwitch,
+  IconBrandTwitter,
+  IconBrandYoutube,
+  IconCalendarEvent,
+  IconDeviceGamepad2,
+  IconDeviceMobile,
+  IconDeviceTablet,
+  IconExternalLink,
+  IconLink,
+  IconPlayerPlayFilled,
+  IconShoppingBag,
+  IconStarFilled,
+  IconUsers,
+  IconWorld,
+} from '@tabler/icons-react'
 
-function Media({ game }: { game: Game }) {
+function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
   const [mode, setMode] = useState('Todo')
   const gallery =
     mode === 'Capturas'
@@ -60,9 +87,11 @@ function Media({ game }: { game: Game }) {
           ))}
         </div>
       )}
-      {!gallery.length && !game.videos.length && <p>No hay medios disponibles.</p>}
+      {!gallery.length && !game.videos.length && (
+        enriching ? <Skeleton shape="grid" /> : <p>No hay medios disponibles.</p>
+      )}
       <div className={s.gallery}>
-        <Gallery urls={gallery} title={game.title} />
+        <Gallery urls={gallery} title={game.title} fullSize={(url) => igdbImageSize(url, 'original')} />
         {(mode === 'Todo' || mode === 'Tráilers') &&
           game.videos.map((id, i) => (
             <a key={id} className={d.trailer} href={'https://www.youtube.com/watch?v=' + id}
@@ -77,12 +106,61 @@ function Media({ game }: { game: Game }) {
     </section>
   )
 }
-function Links({ game }: { game: Game }) {
-  const localize = useCatalogSettings().localize_links
+type LinkEntry = {
+  url: string
+  name: string
+  hostname: string
+  icon: typeof IconLink
+  color?: string
+}
+const linkMeta: Record<number, { name: string; icon: typeof IconLink; group: string; color?: string }> = {
+  1: { name: 'Sitio Oficial', icon: IconWorld, group: 'Información oficial' },
+  2: { name: 'Wikia', icon: IconBook, group: 'Información oficial', color: '#fa005a' },
+  3: { name: 'Wikipedia', icon: IconBook, group: 'Información oficial' },
+  4: { name: 'Facebook', icon: IconBrandFacebook, group: 'Sociales y comunidad', color: '#1877f2' },
+  5: { name: 'Twitter', icon: IconBrandTwitter, group: 'Sociales y comunidad', color: '#1da1f2' },
+  6: { name: 'Twitch', icon: IconBrandTwitch, group: 'Sociales y comunidad', color: '#9146ff' },
+  8: { name: 'Instagram', icon: IconBrandInstagram, group: 'Sociales y comunidad', color: '#e1306c' },
+  9: { name: 'YouTube', icon: IconBrandYoutube, group: 'Sociales y comunidad', color: '#ff0000' },
+  10: { name: 'iPhone', icon: IconBrandApple, group: 'Móvil' },
+  11: { name: 'iPad', icon: IconDeviceTablet, group: 'Móvil' },
+  12: { name: 'Android', icon: IconBrandAndroid, group: 'Móvil', color: '#3ddc84' },
+  13: { name: 'Steam', icon: IconBrandSteam, group: 'Tiendas', color: '#1b9fff' },
+  14: { name: 'Reddit', icon: IconBrandReddit, group: 'Sociales y comunidad', color: '#ff4500' },
+  15: { name: 'Itch.io', icon: IconDeviceGamepad2, group: 'Tiendas', color: '#fa5c5c' },
+  16: { name: 'Epic Games', icon: IconShoppingBag, group: 'Tiendas' },
+  17: { name: 'GOG', icon: IconShoppingBag, group: 'Tiendas', color: '#a855f7' },
+  18: { name: 'Discord', icon: IconBrandDiscord, group: 'Sociales y comunidad', color: '#5865f2' },
+}
+const linkGroupIcons: Record<string, typeof IconLink> = {
+  Tiendas: IconShoppingBag,
+  'Sociales y comunidad': IconUsers,
+  'Información oficial': IconWorld,
+  Móvil: IconDeviceMobile,
+  Otros: IconLink,
+}
+function describeLink(category: number, hostname: string) {
+  const known = linkMeta[category]
+  if (known) return known
+  const host = hostname.toLowerCase()
+  if (/(^|\.)steampowered\.com$/.test(host)) return linkMeta[13]!
+  if (/(^|\.)playstation\.com$/.test(host))
+    return { name: 'PlayStation Store', icon: IconDeviceGamepad2, group: 'Tiendas', color: '#0070d1' }
+  if (/(^|\.)(xbox|microsoft)\.com$/.test(host))
+    return { name: 'Xbox Store', icon: IconDeviceGamepad2, group: 'Tiendas', color: '#107c10' }
+  if (/(^|\.)nintendo\.com$/.test(host))
+    return { name: 'Nintendo eShop', icon: IconDeviceGamepad2, group: 'Tiendas', color: '#e60012' }
+  if (/(^|\.)epicgames\.com$/.test(host)) return linkMeta[16]!
+  if (/(^|\.)gog\.com$/.test(host)) return linkMeta[17]!
+  if (/(^|\.)itch\.io$/.test(host)) return linkMeta[15]!
+  if (/(^|\.)igdb\.com$/.test(host)) return { name: 'IGDB', icon: IconWorld, group: 'Otros', color: '#9147ff' }
+  return { name: hostname.replace(/^www\./, '') || 'Enlace', icon: IconLink, group: 'Otros' }
+}
+function collectLinks(game: Game, localize: boolean) {
   const steam = game.steam ?? (game.id < 0 ? -game.id : undefined)
   const websites: Row[] = [...game.websites, { url: game.raw.url }]
   if (steam) websites.push({ url: 'https://store.steampowered.com/app/' + steam + '/', category: 13 })
-  const groups = new Map<string, string[]>()
+  const groups = new Map<string, LinkEntry[]>()
   const seen = new Set<string>()
   for (const website of websites) {
     const url = localizedUrl(website.url, localize)
@@ -90,51 +168,75 @@ function Links({ game }: { game: Game }) {
     seen.add(url)
     const category = Number(website.category ?? website.type)
     const hostname = new URL(url).hostname
-    let label = 'Otros'
-    if (
-      [13, 15, 16, 17].includes(category) ||
-      /(^|\.)(steampowered|playstation|xbox|nintendo)\.com$/.test(hostname)
+    const { name, icon, group, color } = describeLink(category, hostname)
+    const list = groups.get(group) ?? []
+    list.push({ url, name, hostname, icon, color })
+    groups.set(group, list)
+  }
+  return groups
+}
+function Links({ game, enriching }: { game: Game; enriching?: boolean }) {
+  const localize = useCatalogSettings().localize_links
+  const groups = collectLinks(game, localize)
+  if (groups.size === 0) {
+    return (
+      <section className={s.section}>
+        <h2>Enlaces</h2>
+        {enriching ? <Skeleton shape="lines" /> : <p>No hay enlaces disponibles.</p>}
+      </section>
     )
-      label = 'Tiendas'
-    else if ([4, 5, 6, 8, 9, 14, 18].includes(category)) label = 'Sociales y comunidad'
-    else if ([1, 2, 3].includes(category)) label = 'Información oficial'
-    else if ([10, 11, 12].includes(category)) label = 'Móvil'
-    const list = groups.get(label) ?? []
-    list.push(url)
-    groups.set(label, list)
   }
   return (
-    <section className={s.section}>
-      <h2>Enlaces</h2>
-      {groups.size === 0 && <p>No hay enlaces disponibles.</p>}
+    <div className={d.linkSections}>
       {['Tiendas', 'Sociales y comunidad', 'Información oficial', 'Móvil', 'Otros'].map((label) => {
         const list = groups.get(label)
+        if (!list) return null
+        const GroupIcon = linkGroupIcons[label] ?? IconLink
         return (
-          list && (
-            <div key={label}>
-              <h3>{label}</h3>
-              <ul>
-                {list.map((url) => (
-                  <li key={url}>
-                    <a href={url} target="_blank" rel="noreferrer">
-                      {new URL(url).hostname}
+          <section key={label} className={d.linkGroup}>
+            <h2 className={d.linkHeading}>
+              <GroupIcon size={20} aria-hidden />
+              {label}
+            </h2>
+            <ul className={d.linkGrid}>
+              {list.map((item) => {
+                const Icon = item.icon
+                return (
+                  <li key={item.url}>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={d.linkCard}
+                      style={item.color ? ({ '--link-brand': item.color } as CSSProperties) : undefined}
+                    >
+                      <i className={d.linkIcon} aria-hidden>
+                        <Icon size={20} />
+                      </i>
+                      <span className={d.linkMeta}>
+                        <strong>{item.name}</strong>
+                        <small>{item.hostname}</small>
+                      </span>
+                      <IconExternalLink size={16} aria-hidden className={d.linkArrow} />
                     </a>
                   </li>
-                ))}
-              </ul>
-            </div>
-          )
+                )
+              })}
+            </ul>
+          </section>
         )
       })}
-    </section>
+    </div>
   )
 }
-function Related({ game }: { game: Game }) {
-  const query = useRead('related', [game.id], (signal) => related(game, signal), game.id > 0)
+function Related({ game, enriching }: { game: Game; enriching?: boolean }) {
+  const query = useRead('related', [game.id], (signal) => related(game, signal), game.id > 0 && !enriching)
   return (
     <section className={s.section}>
       <h2>Juegos relacionados</h2>
-      {game.id > 0 ? (
+      {enriching ? (
+        <Skeleton shape="grid" />
+      ) : game.id > 0 ? (
         <Read query={query} shape="grid">
           {(list) =>
             list.length ? (
@@ -157,10 +259,14 @@ function Related({ game }: { game: Game }) {
                 ...new Set(list.map((g) => g.category).filter((c) => c > 14)),
               ].map((category) => {
                 const group = list.filter((g) => g.category === category)
+                const label = filterOptions.game_type.find(([code]) => code === category)?.[1] || 'Otros'
                 return group.length ? (
                   <section key={category} className={s.section}>
-                    <h3>{filterOptions.game_type.find(([code]) => code === category)?.[1] || 'Otros'}</h3>
-                    <GameGrid list={group} />
+                    <h3>{group.length > 1 ? `${label} (${group.length})` : label}</h3>
+                    <GameGrid
+                      list={group}
+                      caption={(g) => (g.release ? <small>{g.release.slice(0, 4)}</small> : null)}
+                    />
                   </section>
                 ) : null
               })
@@ -180,22 +286,39 @@ function Reviews({ list }: { list: Row[] }) {
   return list.length ? (
     <>
     <ul className={s.notes}>
-      {list.slice(0, limit).map((row) => (
-        <li key={String(row.id)}>
-          <strong className={d.stashAuthor}>
-            {httpUrl(row.stash_user_avatar_url) && (
-              <img src={httpUrl(row.stash_user_avatar_url)} alt="" width="32" height="32"
-                loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true }} />
-            )}
-            {str(row.stash_user_display_name) || 'Usuario de Stash'}
-          </strong>
-          <p>
-            {printedDate(str(row.stash_created_at) || str(row.created_at))}
-            {row.rating != null && ' · ' + String(row.rating) + '/10'}
-          </p>
-          <p className={s.copy}>{str(row.comment)}</p>
-        </li>
-      ))}
+      {list.slice(0, limit).map((row) => {
+        const author = str(row.stash_user_display_name) || 'Usuario de Stash'
+        const avatar = httpUrl(row.stash_user_avatar_url)
+        const rawDate = str(row.stash_created_at) || str(row.created_at)
+        const date = printedDate(rawDate)
+        return (
+          <li key={String(row.id)} className={d.stashCard}>
+            <div className={d.stashHeader}>
+              <strong className={d.stashAuthor}>
+                {avatar ? (
+                  <img src={avatar} alt="" width="32" height="32"
+                    loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true }} />
+                ) : (
+                  <b aria-hidden>{author.slice(0, 1).toUpperCase()}</b>
+                )}
+                <span>{author}</span>
+              </strong>
+              {row.rating != null && (
+                <span className={d.stashRating}>
+                  <IconStarFilled size={13} aria-hidden />
+                  {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 1 })}
+                </span>
+              )}
+              {date && (
+                <time className={d.stashDate} dateTime={rawDate}>
+                  {date}
+                </time>
+              )}
+            </div>
+            {str(row.comment) && <p className={d.stashCopy}>{str(row.comment)}</p>}
+          </li>
+        )
+      })}
     </ul>
     {limit < list.length && (
       <Button variant="outline" onClick={() => setLimit((value) => value + 5)}>Ver más reseñas</Button>
@@ -206,10 +329,14 @@ function Reviews({ list }: { list: Row[] }) {
   )
 }
 function Community({ game }: { game: Game }) {
+  const client = useQueryClient()
   const stash = useRead(
     'stash-reviews',
     [game.id],
-    (signal) => stashReviews(game.id, signal),
+    (signal) =>
+      stashReviews(game.id, signal, (fresh) =>
+        client.setQueryData(catalogKey('stash-reviews', game.id), fresh),
+      ),
     game.id > 0,
   )
   return (
@@ -260,27 +387,24 @@ function OwnReviews({ list, game }: { list: Row[]; game: number }) {
       </h2>
       <ul>
         {list.map((row) => {
-          const content = (
+          const contents = (
             <>
-              <strong>
-                {reviewStatus(row) || 'Partida'} {row.rating != null && ' · ' + String(row.rating) + '/10'}
-              </strong>
-              <small>
-                {[str(row.platform), printedDate(localDay(str(row.created_at)))].filter(Boolean).join(' · ')}
-              </small>
-              {str(row.comment) && <span>{str(row.comment)}</span>}
+              <ReviewSummary review={row} variant="compact" />
+              {str(row.comment) && <p>{str(row.comment)}</p>}
+              <time className={d.published}>{printedDate(localDay(str(row.created_at)))}</time>
             </>
           )
           return (
             <li key={String(row.id)} className={d.entry}>
+              <div className={d.entryHead}>
+                <ReviewState review={row} />
+                <ReviewToolbar owner={owner} review={{ ...row, game_id: game, user_id: owner }} inline />
+              </div>
               {uuid.test(str(row.id)) ? (
-                <Link className={d.mine} to={tab + '/resena/' + row.id}>
-                  {content}
-                </Link>
+                <Link className={d.mine} to={tab + '/resena/' + row.id}>{contents}</Link>
               ) : (
-                <div className={d.mine}>{content}</div>
+                <div className={d.mine}>{contents}</div>
               )}
-              <ReviewToolbar owner={owner} review={{ ...row, game_id: game, user_id: owner }} inline />
             </li>
           )
         })}
@@ -310,6 +434,7 @@ function Owners({ game }: { game: Game }) {
     [game.id, owner],
     (signal) => friendsWithGame(game.id, owner, signal),
   )
+  if (friends.data !== undefined && friends.data.length === 0) return null
   return (
     <section className={d.owners}>
       <h2>
@@ -324,47 +449,45 @@ function Owners({ game }: { game: Game }) {
           </p>
         ))}
       <Read query={friends} pending={<PeoplePreview />}>
-        {(list) =>
-          list.length ? (
-            <ul>
-              {list.map((row) => {
-                const profile = object(row.users)
-                const name = str(profile.display_name) || str(profile.username)
-                const avatar = httpUrl(profile.avatar_url)
-                return (
-                  <li key={str(profile.id)}>
-                    {uuid.test(str(profile.id)) ? (
-                      <button
-                        type="button"
-                        className={d.friend}
-                        onClick={() =>
-                          selected === profile.id ? void review.refetch() : select(str(profile.id))
-                        }
-                      >
-                        {avatar ? (
-                          <img src={avatar} alt="" width="34" height="34" loading="lazy" />
-                        ) : (
-                          <b aria-hidden>{name.slice(0, 1)}</b>
-                        )}
-                        <span>
-                          {name}
-                          <small>
-                            {statusLabels[str(row.status)] || str(row.status)}
-                            {row.rating != null && ' · ' + String(row.rating) + '/10'}
-                          </small>
-                        </span>
-                      </button>
-                    ) : (
-                      name + ' · ' + (statusLabels[str(row.status)] || str(row.status))
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p>Ningún amigo lo tiene.</p>
-          )
-        }
+        {(list) => (
+          <ul>
+            {list.map((row) => {
+              const profile = object(row.users)
+              const name = str(profile.display_name) || str(profile.username)
+              const avatar = httpUrl(profile.avatar_url)
+              const showRating =
+                row.rating != null && ['beaten', 'completed'].includes(statusOf(row.status) ?? '')
+              return (
+                <li key={str(profile.id)}>
+                  {uuid.test(str(profile.id)) ? (
+                    <button
+                      type="button"
+                      className={d.friend}
+                      onClick={() =>
+                        selected === profile.id ? void review.refetch() : select(str(profile.id))
+                      }
+                    >
+                      {avatar ? (
+                        <img src={avatar} alt="" width="34" height="34" loading="lazy" />
+                      ) : (
+                        <b aria-hidden>{name.slice(0, 1)}</b>
+                      )}
+                      <span>
+                        {name}
+                        <small>
+                          {reviewStatus(row) || str(row.status)}
+                          {showRating && ' · ' + String(row.rating)}
+                        </small>
+                      </span>
+                    </button>
+                  ) : (
+                    name + ' · ' + (reviewStatus(row) || str(row.status))
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </Read>
     </section>
   )
@@ -377,10 +500,16 @@ const sections = {
   comunidad: 'Comunidad',
 }
 function Backdrop({ game }: { game: Game }) {
-  const first = game.art[0] || game.screens[0] || game.cover
+  const captures = game.screens.map((url) => igdbImageSize(url, '1080p'))
+  const first = game.art[0] || captures[0] || game.cover
+  const [lastFirst, setLastFirst] = useState(first)
   const [src, setSrc] = useState(first)
   const [previous, setPrevious] = useState(first)
-  const screens = game.screens.join('\n')
+  if (first !== lastFirst) {
+    setLastFirst(first)
+    if (first) setSrc(first)
+  }
+  const screens = captures.join('\n')
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     if (!screens) return
@@ -416,7 +545,15 @@ function Backdrop({ game }: { game: Game }) {
 function useOwnReviews(id: number, owner: string) {
   return useRead('own-reviews', [id, owner], (signal) => ownReviews(id, owner, signal))
 }
-function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews> }) {
+function Sheet({
+  game,
+  own,
+  enriching,
+}: {
+  game: Game
+  own: ReturnType<typeof useOwnReviews>
+  enriching?: boolean
+}) {
   const [params] = useSearchParams()
   const tab = useCatalogTab()
   const selected = params.get('vista') ?? ''
@@ -430,15 +567,33 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
     else next.set('vista', id)
     return { search: next.toString() }
   }
-  const original = game.parent || game.version
-  const category = filterOptions.game_type.find(([id]) => id === game.category)?.[1]
+  const localize = useCatalogSettings().localize_links
+  const original =
+    game.parent || game.version || gameId(game.raw.remake_of) || gameId(game.raw.remaster_of)
+  const category = game.category ? filterOptions.game_type.find(([id]) => id === game.category)?.[1] : undefined
+  const showPublisher =
+    Boolean(game.publisher.name) &&
+    game.publisher.name.toLowerCase() !== game.developer.name.toLowerCase()
+  const visibleSections = Object.entries(sections).filter(([id]) => {
+    if (id === view) return true
+    if (id === 'medios')
+      return Boolean(enriching || game.screens.length || game.videos.length || game.art.length)
+    if (id === 'enlaces') return Boolean(enriching || collectLinks(game, localize).size > 0)
+    if (id === 'relacionados' || id === 'comunidad') return game.id > 0
+    return true
+  })
   return (
     <article data-bleed data-top-art className={d.sheet}>
       <Backdrop game={game} />
+      <PageBar className={d.topBar} fallback={tab} caption={game.title} overlay />
       <aside className={d.side}>
-        <Link to={panel('informacion')} aria-label={'Ficha de ' + game.title} className={d.cover}>
-          <Art src={game.cover} lazy={false} />
-        </Link>
+        {game.cover ? (
+          <Gallery urls={[game.cover]} title={game.title}
+            fullSize={(url) => igdbImageSize(url, 'original')}
+            cover={{ className: d.cover, art: <Art src={game.cover} lazy={false} /> }} />
+        ) : (
+          <div className={d.cover}><Art src="" /></div>
+        )}
         <div className={d.actions}>
           <Suspense fallback={<Skeleton shape="button" />}>
             <ReviewEditor game={game} latest={own.data?.[0]} />
@@ -481,7 +636,7 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
               Estudio · <GroupLink item={game.developer} kind="estudio" />
             </span>
           )}
-          {game.publisher.name && (
+          {showPublisher && (
             <span>
               Distribuidora · <GroupLink item={game.publisher} kind="editor" />
             </span>
@@ -490,7 +645,7 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
       </header>
       <div className={d.panels}>
         <SectionNav className={s.switcher} current={view} label="Secciones de la ficha">
-          {Object.entries(sections).map(([id, label]) => (
+          {visibleSections.map(([id, label]) => (
             <Link key={id} aria-current={id === view ? 'page' : undefined} preventScrollReset to={panel(id)}>
               {label}
             </Link>
@@ -499,11 +654,11 @@ function Sheet({ game, own }: { game: Game; own: ReturnType<typeof useOwnReviews
         {view === 'informacion' ? (
           <DetailInfo game={game} />
         ) : view === 'medios' ? (
-          <Media game={game} />
+          <Media game={game} enriching={enriching} />
         ) : view === 'enlaces' ? (
-          <Links game={game} />
+          <Links game={game} enriching={enriching} />
         ) : view === 'relacionados' ? (
-          <Related game={game} />
+          <Related game={game} enriching={enriching} />
         ) : (
           <Community game={game} />
         )}
@@ -545,7 +700,7 @@ function LoadGame({ id }: { id: number }) {
   )
   if (
     stored.isPending ||
-    (id > 0 && remote.isPending) ||
+    (id > 0 && remote.isPending && !stored.data) ||
     (id < 0 && bundleId && !stored.data && bundle.isPending)
   )
     return (
@@ -623,11 +778,11 @@ function LoadGame({ id }: { id: number }) {
         </div>
       )}
       {game ? (
-        <Sheet game={game} own={own} />
+        <Sheet game={game} own={own} enriching={id > 0 && remote.isPending} />
       ) : (
         <div>
           <h1>{failed ? 'Ficha pendiente de cargar' : 'Juego no disponible'}</h1>
-          <Link to="/buscar">Volver a Explorar</Link>
+          <PageBar fallback="/buscar" label="Volver a Explorar" />
         </div>
       )}
     </div>

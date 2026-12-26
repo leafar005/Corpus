@@ -33,22 +33,28 @@ function brand(name: string): [string, string] {
       /mac/i.test(name) ? 'mac' : /linux/i.test(name) ? 'linux' : /steam/i.test(name) ? 'steam' : 'windows',
     ]
   if (/ios|android/i.test(name)) return ['Móvil', /android/i.test(name) ? 'android' : '']
+  if (/sega|dreamcast|saturn|mega ?drive|genesis|master system|game gear/i.test(name)) return ['SEGA', '']
   return ['Otras plataformas', /vr/i.test(name) ? 'vr' : '']
 }
 export function platformStyle(name: string) {
   const key = name.toLowerCase()
+  const family = brand(name)[0].toLowerCase()
   const platform =
     systems.find((p) => [p.id, p.label, p.short].some((n) => n.toLowerCase() === key)) ??
-    systems.find((p) => p.family === brand(name)[0] || (p.id === 'PC' && /windows|^pc\b/i.test(name)))
+    systems.find((p) => p.family.toLowerCase() === family || (p.id === 'PC' && /windows|^pc\b/i.test(name)))
   return { '--platform': platform?.color ?? 'var(--seed)' } as CSSProperties
 }
 export function PlatformLogo({ name }: { name: string }) {
   const [, file] = brand(name)
   const src = file && assets['../../../assets/images/' + file + '.png']
   return src ? (
-    <img className={s.logo} loading="lazy" src={src} width="20" height="20" alt="" />
+    <span
+      className={s.logo}
+      aria-hidden
+      style={{ '--logo-url': `url("${src}")` } as CSSProperties}
+    />
   ) : (
-    <IconDeviceGamepad2 size={18} aria-hidden />
+    <IconDeviceGamepad2 className={s.generic} size={18} aria-hidden />
   )
 }
 export function Choices({
@@ -74,7 +80,11 @@ export function Choices({
     <fieldset className={s.section} aria-label={title}>
       <legend>{title}
         <button type="button" className={s.clear} aria-label={'Borrar filtro de ' + title}
-          onClick={(event) => clear(event.currentTarget.closest('fieldset')!)}>Borrar</button>
+          onClick={(event) => {
+            const fieldset = event.currentTarget.closest('fieldset')!
+            clear(fieldset)
+            fieldset.dispatchEvent(new Event('change', { bubbles: true }))
+          }}>Borrar</button>
       </legend>
       {[...groups].map(([group, names]) => (
         <div className={s.line} key={group}>

@@ -41,55 +41,75 @@ export function Art({ src, alt = '', lazy = true, className, placeholder: Placeh
 }
 const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeZone: 'UTC' })
 export function printedDate(value: string) { return Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value)) : '' }
+export function storeLogo(store: string) {
+  return /humble/i.test(store) ? humble : /fanatical/i.test(store) ? fanatical : ''
+}
 export function remaining(end: string, full: boolean, now: number) {
   const delta = Date.parse(end) - now
   if (!Number.isFinite(delta)) return ''
   if (delta <= 0) return 'Finalizado'
-  if (!full) { const days = Math.floor(delta / 86400000); return days + (days === 1 ? ' día' : ' días') }
+  const days = Math.floor(delta / 86400000)
+  if (!full) return days === 0 ? 'Menos de 1 día' : days + (days === 1 ? ' día' : ' días')
   const minutes = Math.floor(delta / 60000)
-  return Math.floor(minutes / 1440) + ' d · ' + (Math.floor(minutes / 60) % 24) + ' h · ' + (minutes % 60) + ' min'
+  const hours = Math.floor(minutes / 60) % 24
+  const mins = minutes % 60
+  return (days > 0 ? days + ' d · ' : '') + hours + ' h · ' + mins + ' min'
 }
 export function useClock() {
   const [now, setNow] = useState(Date.now)
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer) }, [])
   return now
 }
-export function Bundles({ days, offer }: { days?: number; offer?: string | null }) {
+export function Bundles({
+  days,
+  offer,
+  heading,
+}: {
+  days?: number
+  offer?: string | null
+  heading?: ReactNode
+}) {
   const tab = useCatalogTab()
   const query = useRead('bundles', [days], signal => activeBundles(signal, days))
   const now = useClock()
-  return <Read query={query} pending={
+  const activeCount = query.data?.filter(b => !b.end || Date.parse(b.end) > now).length ?? 0
+  if (heading && !offer && query.data !== undefined && activeCount === 0) return null
+  const pending = (
     <div role="status" aria-busy="true" aria-label="Cargando ofertas" data-skeleton="bundles">
       <ul className={s.bundles} aria-hidden>{[1,2].map(n=><li key={n}>
         <div className={s.offerInfo}><Bone width="45%" height=".9rem"/><Bone width="91%" height="1.25rem"/><Bone width="62%" height=".8rem"/></div>
         <div className={s.montage}><Bone /></div>
       </li>)}</ul>
     </div>
-  }>{list => {
-    const active = list.filter(b => !b.end || Date.parse(b.end) > now)
-    const matches = offer ? active.filter(b => b.title.trim() === offer) : []
-    if (matches.length === 1 && matches[0])
-      return <Navigate replace to={tab + '/bundle/' + encodeURIComponent(matches[0].id)} />
-    const current = matches.length ? matches : active
-    return <>{offer && !matches.length && <p role="status">La oferta del aviso ya no está disponible.</p>}
-    {current.length ? <Carousel label="Ofertas" className={s.bundles}>{current.map(b => {
-      const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
-      const covers = b.tiers.flatMap(t=>t.items.map(bundleGame)).filter(g=>g!==null).filter(g=>g.cover)
-      const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,3)
-      const store = <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
-      return <li key={b.id}>
-        <div className={s.offerInfo}>
-          {b.url ? <a className={s.store} href={b.url} target="_blank" rel="noreferrer" aria-label={'Abrir tienda · ' + b.store}>
-            {store}<IconExternalLink size={15} aria-hidden />
-          </a> : store}
-          <Link className={s.offer} to={tab + '/bundle/' + encodeURIComponent(b.id)}>
-          <strong>{b.title}</strong>
-          {b.end && <time dateTime={b.end}><IconClockHour4 size={15} aria-hidden />Quedan {remaining(b.end,true,now)}</time>}
-          </Link>
-        </div>
-      {unique.length>0 && <span className={s.montage}>
-        {unique.map(g=><Link aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></Link>)}
-      </span>}</li>
-    })}</Carousel> : <p>No hay ofertas activas en este periodo.</p>}</>
-  }}</Read>
+  )
+  const content = (
+    <Read query={query} pending={pending}>{list => {
+      const active = list.filter(b => !b.end || Date.parse(b.end) > now)
+      const matches = offer ? active.filter(b => b.title.trim() === offer) : []
+      if (matches.length === 1 && matches[0])
+        return <Navigate replace to={tab + '/bundle/' + encodeURIComponent(matches[0].id)} />
+      const current = matches.length ? matches : active
+      return <>{offer && !matches.length && <p role="status">La oferta del aviso ya no está disponible.</p>}
+      {current.length ? <Carousel label="Ofertas" className={s.bundles}>{current.map(b => {
+        const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
+        const covers = b.tiers.flatMap(t=>t.items.map(bundleGame)).filter(g=>g!==null).filter(g=>g.cover)
+        const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,3)
+        const store = <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
+        return <li key={b.id}>
+          <div className={s.offerInfo}>
+            {b.url ? <a className={s.store} href={b.url} target="_blank" rel="noreferrer" aria-label={'Abrir tienda · ' + b.store}>
+              {store}<IconExternalLink size={15} aria-hidden />
+            </a> : store}
+            <Link className={s.offer} to={tab + '/bundle/' + encodeURIComponent(b.id)}>
+            <strong>{b.title}</strong>
+            {b.end && <time dateTime={b.end}><IconClockHour4 size={15} aria-hidden />Quedan {remaining(b.end,true,now)}</time>}
+            </Link>
+          </div>
+        {unique.length>0 && <span className={s.montage}>
+          {unique.map(g=><Link aria-label={'Abrir ficha de '+g.title} key={g.id} to={tab+'/'+g.id+(g.id<0?'?bundle='+encodeURIComponent(b.id):'')}><Art src={g.cover}/></Link>)}
+        </span>}</li>
+      })}</Carousel> : <p>No hay ofertas activas en este periodo.</p>}</>
+    }}</Read>
+  )
+  return heading ? <section className={s.section}>{heading}{content}</section> : content
 }

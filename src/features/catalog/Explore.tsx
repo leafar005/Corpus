@@ -1,3 +1,4 @@
+import { PageBar } from '../../ui/BackButton'
 import { Skeleton } from '../../ui/Skeleton'
 import { Choices } from './FilterChoices'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -20,10 +21,16 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
   const values = catalogFilters(params, group)
   const initial = catalogFilters(new URLSearchParams(), group)
   const input = useRef<HTMLInputElement>(null)
+  const details = useRef<HTMLDetailsElement>(null)
   const [opened, setOpened] = useState(false)
+  const [dismissed, setDismissed] = useState(0)
   const navigation = useNavigationType()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const q = params.get('q') ?? ''
+  const facetParams = new URLSearchParams(params)
+  facetParams.delete('q')
+  facetParams.delete('oferta')
+  const facetKey = facetParams.toString() + '#' + dismissed
   // Restore history before the first paint so it cannot overwrite a quick search.
   useLayoutEffect(() => {
     if (input.current && input.current.value !== q) input.current.value = q
@@ -35,26 +42,32 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
     const frame = navigation === 'POP' && form
       ? requestAnimationFrame(() => {
           form.removeEventListener('input', cancelRestore)
+          form.removeEventListener('change', cancelRestore)
           form.reset()
         })
       : undefined
     function cancelRestore() {
       if (frame !== undefined) cancelAnimationFrame(frame)
     }
-    if (frame !== undefined) form?.addEventListener('input', cancelRestore, { once: true })
+    if (frame !== undefined && form) {
+      form.addEventListener('input', cancelRestore, { once: true })
+      form.addEventListener('change', cancelRestore, { once: true })
+    }
     return () => {
       cancelRestore()
       form?.removeEventListener('input', cancelRestore)
+      form?.removeEventListener('change', cancelRestore)
       clearTimeout(timer.current)
     }
   }, [q, params, navigation])
-  function apply(form: HTMLFormElement) {
+  function apply(form: HTMLFormElement, includeFilters: boolean) {
     clearTimeout(timer.current)
     const next = new URLSearchParams(params)
     next.delete('oferta')
     const data = new FormData(form)
     // Until the first expansion the URL owns the filters, including deep links.
-    for (const key of data.has('orden') ? ['q', 'orden', 'dir', ...filterKeys] : ['q']) {
+    // Debounced query input updates only `q` so unapplied facet edits never leak.
+    for (const key of includeFilters && data.has('orden') ? ['q', 'orden', 'dir', ...filterKeys] : ['q']) {
       next.delete(key)
       for (const item of data.getAll(key)) {
         const value = String(item).trim()
@@ -65,13 +78,24 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
     }
     if (next.toString() !== params.toString()) update(next)
   }
-  return <form className={s.form} role="search" onSubmit={event => { event.preventDefault(); apply(event.currentTarget) }}>
+  return <form className={s.form} role="search" onSubmit={event => {
+    event.preventDefault()
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const fromFilters = Boolean(
+      (submitter && details.current?.contains(submitter)) ||
+      details.current?.contains(document.activeElement),
+    )
+    apply(event.currentTarget, fromFilters)
+  }}>
     <div className={s.search}><IconSearch size={20} aria-hidden /><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
-      onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form), 450) }} />
+      onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form, false), 450) }} />
       <Button type="submit">Buscar</Button></div>
-    <details className={s.filters} onToggle={event => { if (event.currentTarget.open) setOpened(true) }}><summary title="Filtros y orden" aria-label="Filtros y orden"><IconAdjustmentsHorizontal size={20} aria-hidden /><span>Filtros y orden</span>{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
+    <details ref={details} className={s.filters} onToggle={event => {
+      if (event.currentTarget.open) setOpened(true)
+      else setDismissed(n => n + 1)
+    }}><summary title="Filtros y orden" aria-label="Filtros y orden"><IconAdjustmentsHorizontal size={20} aria-hidden /><span>Filtros y orden</span>{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
       {opened && <>
-      <div key={params.toString()} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
+      <div key={facetKey} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
         {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
         <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
       {values.filters.map(({key,ids}) => <Choices key={key} platforms={key==='platforms'} title={filterLabels[key]}
@@ -84,7 +108,7 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
         const form = event.currentTarget.form
         if (!form) return
         form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box=>{ box.checked = false })
-        apply(form)
+        apply(form, true)
       }}>Limpiar filtros</Button></div>
       </>}
     </details>
@@ -153,15 +177,23 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
     return ()=>observer.disconnect()
   },[fetchNextPage,hasNextPage,isFetchingNextPage,isFetchNextPageError])
   const title = group ? groupNames[group.kind] + ' · ' + (params.get('nombre') || group.id) : selector ? 'Seleccionar juego' : 'Explorar'
-  if (kind && !group) return <h1>Agrupación no disponible</h1>
+  if (kind && !group)
+    return (
+      <div className={s.stack}>
+        <PageBar fallback="/buscar" />
+        <h1>Agrupación no disponible</h1>
+      </div>
+    )
   const popular = !selector && !group && !filters.text && !filters.filters.some(f=>f.ids.length)
-  return <div className={s.stack}><h1>{title}</h1>
+  return <div className={s.stack}>
+    {group && <PageBar fallback="/buscar" />}
+    <h1>{title}</h1>
     {selector && <Link to={destination + (gameId(params.get('origen')) ? '/' + gameId(params.get('origen')) : '')}>Cancelar selección</Link>}
     <SearchForm params={params} group={group} update={update} />
     {popular && <section id="bundles" className={s.section}><h2>Bundles activos</h2><Bundles offer={params.get('oferta')} /></section>}
     <section id={popular ? 'populares' : undefined} className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query} shape="grid">{data => {
       const list = [...new Map(data.pages.flatMap(p=>p.list).map(g=>[g.id,g])).values()]
-      return <>{list.length ? <GameGrid list={list} onSelect={onSelect} /> : <p>No se encontraron juegos.</p>}
+      return <>{list.length ? <GameGrid list={list} onSelect={onSelect} showStatus /> : <p>No se encontraron juegos.</p>}
         {query.isFetchingNextPage && <Skeleton shape="strip" />}
         {query.isFetchNextPageError && <p role="alert">No se pudo cargar la siguiente página.</p>}
         {query.hasNextPage && <div ref={more}><Button variant="outline" disabled={query.isFetchingNextPage} onClick={()=>void query.fetchNextPage({ cancelRefetch:false })}>

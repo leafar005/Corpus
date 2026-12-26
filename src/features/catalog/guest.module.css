@@ -1,0 +1,191 @@
+:root:has(.guest) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.guest {
+  container: workspace / inline-size;
+  height: 100vh;
+  height: 100dvh;
+  --bg: #1c1c20;
+  --gutter: clamp(1.5rem, 3vw, 3.5rem);
+  --left: max(var(--gutter), env(safe-area-inset-left));
+  --right: max(var(--gutter), env(safe-area-inset-right));
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background: #000;
+  --highlight: color-mix(in srgb, var(--seed) 50%, white);
+}
+.guest .hero,
+.guest .inner {
+  height: 100%;
+}
+.scene,
+.hero::after {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+.hero::after {
+  content: '';
+  z-index: -2;
+  background:
+    linear-gradient(90deg, #0d0b1bea, #100e20a8 40%, #13112414 81%),
+    linear-gradient(0deg, #0d0a19a1, transparent 52%);
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 24%;
+  z-index: -1;
+  background: linear-gradient(transparent, var(--bg));
+}
+.hero:not(:has(.scene[data-ready]))::after,
+.hero:not(:has(.scene[data-ready]))::before {
+  background: none;
+}
+/* Leave a little more of the photo above the document for iOS overscroll.
+   Clip the horizontal pan, but keep the part behind the status bar visible. */
+.guest .hero {
+  overflow: clip visible;
+}
+.guest .scene,
+.guest .hero::after {
+  top: calc(0px - var(--page-top));
+  height: calc(100% + var(--page-top));
+}
+.scene {
+  z-index: -3;
+  width: calc(100% + clamp(48px, 6vw, 100px));
+  left: clamp(-100px, -6vw, -48px);
+  will-change: transform, opacity;
+  opacity: 0;
+}
+.scene[data-ready] {
+  animation:
+    fadeIn 0.6s ease-out both,
+    pan 10.6s linear infinite alternate both;
+}
+
+.hero[data-paused='true'] .scene[data-ready] {
+  animation-play-state: running, paused;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pan {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(clamp(48px, 6vw, 100px), 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene[data-ready] {
+    will-change: auto;
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+.hero :focus-visible {
+  outline-color: white;
+}
+.logo {
+  position: absolute;
+  top: calc(2dvh + var(--safe-top));
+  left: calc(var(--left) - 0.3rem);
+  width: min(clamp(8rem, 12vw, 11rem), 32dvh);
+  --ink: white;
+}
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--left) var(--right);
+  max-width: none;
+  min-height: 0;
+  flex-direction: row;
+  padding-block: calc(4rem + var(--safe-top)) max(1rem, env(safe-area-inset-bottom));
+  gap: 2rem;
+  pointer-events: none;
+}
+.inner a {
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
+}
+.lead {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lead h1 {
+  font-family: var(--display);
+  font-size: clamp(2.5rem, 4.2vw, 3.65rem);
+  font-weight: 550;
+  letter-spacing: -0.037em;
+  line-height: 1.12;
+  max-width: 21ch;
+  text-wrap: balance;
+  margin-bottom: 1.8rem;
+}
+.lead a {
+  color: #fff;
+  text-decoration: none;
+}
+.lead h1 em {
+  font-style: normal;
+  color: var(--highlight);
+  font-weight: 700;
+}
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--button-height);
+  padding: 0.7rem 1.35rem;
+  font-weight: 650;
+  border-radius: var(--button-radius);
+  font-size: 0.98rem;
+  background: var(--action);
+  box-shadow:
+    inset 0 1px 0 #ffffff25,
+    0 1px 5px #0002;
+}
+.primary:hover {
+  box-shadow: inset 0 0 0 2px #ffffff50;
+}
+@container workspace (max-width: 699px) {
+  .hero::after {
+    background:
+      linear-gradient(120deg, #0b0a15d6, #14142052 85%),
+      linear-gradient(0deg, #0e0b1df5 0%, #100d1e26 72%);
+  }
+  .lead h1 {
+    font-size: clamp(2rem, 10vw, 3rem);
+    max-width: 17ch;
+    margin-bottom: 1.35rem;
+    line-height: 1.16;
+  }
+  .lead br {
+    display: none;
+  }
+  .primary {
+    font-size: 0.92rem;
+    padding-inline: 1rem;
+  }
+}
+@media (max-height: 26rem) {
+  .guest h1 {
+    font-size: min(7vw, 10dvh, 2.5rem);
+    margin-bottom: 4dvh;
+  }
+}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { catalogFilters, filterKeys, listQuery } from '../../src/features/catalog/queries'
 import { filterOptions } from '../../src/features/catalog/filterOptions'
-import { category, gameId, games, httpUrl, localizedUrl, parseGame } from '../../src/features/catalog/model'
+import { category, gameId, games, httpUrl, igdbImageSize, localizedUrl, parseGame } from '../../src/features/catalog/model'
+import { decodeEntities } from '../../src/features/catalog/Bundle'
 
 describe('contratos del catálogo',()=>{
   it('conserva alias numéricos, versiones y filtros reconocidos en orden estable',()=>{
@@ -47,6 +48,16 @@ describe('contratos del catálogo',()=>{
       collections:[{name:'Serie',id:3}], screens:['https://images.igdb.com/igdb/image/upload/t_screenshot_big/sc123.jpg'], videos:['abcdefghijk'] })
     expect(gameId(0)).toBeUndefined()
   })
+  it('cambia el tamaño solo en las rutas de imágenes de IGDB',()=>{
+    const root = 'https://images.igdb.com/igdb/image/upload/'
+    const file = '/co123.webp?v=2'
+    for (const size of ['thumb', 'cover_big', 'cover_big_2x', 'original']) {
+      expect(igdbImageSize(root + 't_' + size + file, 'original')).toBe(root + 't_original' + file)
+    }
+    const external = 'https://example.com/igdb/image/upload/t_cover_big' + file
+    expect(igdbImageSize(external, 'original')).toBe(external)
+    expect(igdbImageSize('', 'original')).toBe('')
+  })
   it('interpreta filas antiguas, campos parciales y enlaces de tienda',()=>{
     expect(gameId('5.5')).toBeUndefined()
     expect(games([null,{}, {igdb_id:-73,title:'Steam',genres:['Puzzle']}])[0]).toMatchObject({id:-73,genres:['Puzzle'],cover:''})
@@ -56,5 +67,14 @@ describe('contratos del catálogo',()=>{
     expect(httpUrl('javascript:void(0)')).toBe('')
     expect(localizedUrl('https://store.steampowered.com/app/42/',true)).toContain('l=spanish')
     expect(localizedUrl('https://store.steampowered.com/app/42/',false)).toBe('https://store.steampowered.com/app/42/')
+  })
+  it('permite filtrar por game_type en estudio/editor, evita falsos Mod y decodifica entidades HTML', () => {
+    const q = listQuery(catalogFilters(new URLSearchParams('game_type=1')), 0, { kind: 'estudio', id: 37 })
+    expect(q).toContain('game_type = (1)')
+    expect(q).not.toContain('game_type = (0,8,9,10,11)')
+    expect(category({ game_type: 0, summary: 'Includes full PC mod support' }, 'Juego Principal')).toBe(0)
+    expect(category({ game_type: 0, parent_game: 10, summary: 'Total conversion mod' }, 'Expansión')).toBe(5)
+    expect(category({ game_type: 0 }, "Garry's Mod")).toBe(5)
+    expect(decodeEntities('Tom &amp; Jerry&#039;s &quot;Quest&quot;')).toBe('Tom & Jerry\'s "Quest"')
   })
 })
