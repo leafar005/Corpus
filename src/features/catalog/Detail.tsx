@@ -545,6 +545,24 @@ function Backdrop({ game }: { game: Game }) {
 function useOwnReviews(id: number, owner: string) {
   return useRead('own-reviews', [id, owner], (signal) => ownReviews(id, owner, signal))
 }
+function DetailCover({ cover, title }: { cover: string; title: string }) {
+  const large = igdbImageSize(cover, 'cover_big_2x')
+  const [ready, setReady] = useState('')
+  // Keep the cached card visible during the flight and if the larger image fails.
+  useEffect(() => {
+    if (large === cover) return
+    const image = new Image()
+    image.onload = () => setReady(large)
+    image.src = large
+    return () => { image.onload = null }
+  }, [large, cover])
+  const src = ready === large ? large : cover
+  return (
+    <Gallery urls={[src]} title={title}
+      fullSize={(url) => igdbImageSize(url, 'original')}
+      cover={{ className: d.cover, art: <Art src={src} lazy={false} /> }} />
+  )
+}
 function Sheet({
   game,
   cover,
@@ -590,9 +608,7 @@ function Sheet({
       <PageBar className={d.topBar} fallback={tab} caption={game.title} overlay />
       <aside className={d.side}>
         {cover ? (
-          <Gallery urls={[cover]} title={game.title}
-            fullSize={(url) => igdbImageSize(url, 'original')}
-            cover={{ className: d.cover, art: <Art src={cover} lazy={false} /> }} />
+          <DetailCover cover={cover} title={game.title} />
         ) : (
           <div className={d.cover}><Art src="" /></div>
         )}

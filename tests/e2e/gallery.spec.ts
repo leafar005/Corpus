@@ -21,6 +21,71 @@ test('Inicio amplía la carátula guardada y recupera su URL si falla el origina
   await expect(poster).toBeVisible()
 })
 
+test('la ficha mejora la portada y mantiene la miniatura si la versión 2x falla', async ({ page, context }) => {
+  const cover = page.locator('[data-detail-cover] img')
+  await page.goto('/buscar/41')
+  await expect(cover).toHaveAttribute('src', /\/t_cover_big_2x\/co41\.jpg$/)
+  await context.route('**/t_cover_big_2x/co41.jpg', route => route.fulfill({ status: 404 }))
+  const failed = page.waitForResponse(response => response.url().includes('t_cover_big_2x/co41.jpg') && response.status() === 404)
+  await page.reload()
+  await failed
+  await expect(cover).toHaveAttribute('src', /\/t_cover_big\/co41\.jpg$/)
+  await expect(cover).toHaveAttribute('data-ready', 'true')
+})
+
+test('la portada se mueve al centro sobre la ficha oscurecida y regresa al cerrar', async ({ page }) => {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options)
+      if (animation.id === 'photo-open' || animation.id === 'photo-close') {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      return animation
+    }
+  })
+  await page.goto('/buscar/41')
+  const thumbnail = page.locator('[data-detail-cover]')
+  await expect(thumbnail.locator('img')).toHaveAttribute('src', /t_cover_big_2x/)
+  await thumbnail.locator('img').evaluate((img: HTMLImageElement) => img.decode())
+  await thumbnail.click()
+  const viewer = page.getByRole('dialog')
+  const photo = viewer.getByRole('img')
+  const source = (await thumbnail.boundingBox())!
+  const start = (await photo.boundingBox())!
+  expect(start.x + start.width / 2).toBeCloseTo(source.x + source.width / 2, 0)
+  expect(start.y + start.height / 2).toBeCloseTo(source.y + source.height / 2, 0)
+  await expect(viewer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  expect(await viewer.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toMatch(/rgba\(.*0\.6/)
+  const finish = (id: string) => page.evaluate(name => document.getAnimations().find(a => a.id === name)!.finish(), id)
+  await finish('photo-open')
+  const end = (await photo.boundingBox())!
+  const viewport = page.viewportSize()!
+  expect(end.x + end.width / 2).toBeCloseTo(viewport.width / 2, 0)
+  expect(end.y + end.height / 2).toBeCloseTo(viewport.height / 2, 0)
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveAttribute('data-closing', '')
+  await finish('photo-close')
+  await expect(viewer).toHaveCount(0)
+  await expect(thumbnail).toHaveCSS('opacity', '1')
+})
+
+test('sin movimiento se abre la portada directamente y se conserva la versión 2x si falla el original', async ({ page, context }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await context.route('**/t_original/co41.jpg', route => route.fulfill({ status: 404 }))
+  await page.goto('/buscar/41')
+  const thumbnail = page.locator('[data-detail-cover]')
+  await expect(thumbnail.locator('img')).toHaveAttribute('src', /t_cover_big_2x/)
+  await thumbnail.click()
+  const viewer = page.getByRole('dialog')
+  await expect(viewer.getByRole('img')).toHaveAttribute('src', /t_cover_big_2x/)
+  expect(await page.evaluate(() => document.getAnimations().some(a => a.id === 'photo-open'))).toBe(false)
+  await page.keyboard.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await expect(thumbnail).not.toHaveAttribute('data-viewing')
+})
+
 test('el visor pide solo el original abierto y recupera la vista previa si falla', async ({ context, page }) => {
   const originals: string[] = []
   await context.route('**/t_original/**', (route) => {
@@ -39,6 +104,8 @@ test('el visor pide solo el original abierto y recupera la vista previa si falla
   await image.evaluate((img: HTMLImageElement) => img.decode())
   expect(originals).toEqual(['sc41.jpg'])
   await viewer.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(thumbnail).not.toHaveAttribute('data-viewing')
+  await expect(page.locator('[data-viewing] img')).toHaveAttribute('src', /art41\.jpg$/)
   await expect(image).toHaveAttribute('src', /\/t_1080p\/art41\.jpg$/)
   await image.evaluate((img: HTMLImageElement) => img.decode())
   expect(originals).toEqual(['sc41.jpg', 'art41.jpg'])
@@ -52,6 +119,7 @@ test('solo un clic o toque fuera de la foto cierra el visor, también con zoom',
   const viewer = page.getByRole('dialog')
   const image = viewer.getByRole('img')
   await image.evaluate((img: HTMLImageElement) => img.decode())
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.id === 'photo-open').map(a => a.finished)))
   const { x, y, width, height } = (await image.boundingBox())!
   const cx = x + width / 2
   const cy = y + height / 2

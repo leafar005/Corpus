@@ -55,6 +55,10 @@ describe('contratos del catálogo',()=>{
       expect(igdbImageSize(root + 't_' + size + file, 'original')).toBe(root + 't_original' + file)
     }
     const external = 'https://example.com/igdb/image/upload/t_cover_big' + file
+    expect(igdbImageSize(root + 't_cover_big' + file, 'cover_big_2x')).toBe(root + 't_cover_big_2x' + file)
+    for (const url of [root + 't_original' + file, root + 't_1080p' + file, external]) {
+      expect(igdbImageSize(url, 'cover_big_2x')).toBe(url)
+    }
     expect(igdbImageSize(external, 'original')).toBe(external)
     expect(igdbImageSize('', 'original')).toBe('')
   })

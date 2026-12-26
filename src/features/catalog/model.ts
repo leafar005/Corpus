@@ -22,7 +22,9 @@ export function imageUrl(item: unknown, size: string) {
   return /^[a-zA-Z0-9_-]+$/.test(id) ? 'https://images.igdb.com/igdb/image/upload/t_' + size + '/' + id + '.jpg' : ''
 }
 // Las portadas guardadas ya incluyen el tamaño. Conserva intactas las de otros proveedores.
-export function igdbImageSize(url: string, size: 'original' | '1080p') {
+export function igdbImageSize(url: string, size: 'original' | '1080p' | 'cover_big_2x') {
+  // Don't downsize an existing high-resolution cover.
+  if (size === 'cover_big_2x' && !/\/t_(?:thumb|micro|cover_small(?:_2x)?|cover_big)\//.test(url)) return url
   return url.replace(/^(https?:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_\w+\//, '$1t_' + size + '/')
 }
 // Clientes anteriores guardaban algunos campos JSON como texto dentro de la fila.
