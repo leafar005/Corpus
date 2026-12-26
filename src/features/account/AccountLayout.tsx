@@ -20,7 +20,16 @@ import { SocialSync } from '../social/sync'
 import styles from './account.module.css'
 
 const Unlock = lazy(async () => ({ default: (await import('../library/Unlock')).Unlock }))
-type Account = { unlock: (items: Award[]) => void; black: ReturnType<typeof useLocalToggle>; titles: ReturnType<typeof useLocalToggle>; user: User; preferences: ReturnType<typeof useSettings>; online: ReadonlySet<string>; notify:(message:string)=>void }
+type Account = {
+  unlock: (items: Award[]) => void
+  black: ReturnType<typeof useLocalToggle>
+  titles: ReturnType<typeof useLocalToggle>
+  disableTransitions: ReturnType<typeof useLocalToggle>
+  user: User
+  preferences: ReturnType<typeof useSettings>
+  online: ReadonlySet<string>
+  notify: (message: string) => void
+}
 export function useAccount() { return useOutletContext<Account>() }
 function AccountScope({ user }: { user: User }) {
   const { id } = user
@@ -43,6 +52,12 @@ function AccountScope({ user }: { user: User }) {
   const unlock = useCallback((items: Award[]) => setAwards((queue) => [...queue, ...items]), [])
   const dismiss = useCallback(() => setAwards((queue) => queue.slice(1)), [])
   const titles = useLocalToggle(id, 'coverTitles')
+  const disableTransitions = useLocalToggle(id, 'disableTransitions')
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-no-motion', disableTransitions.visible)
+    return () => root.removeAttribute('data-no-motion')
+  }, [disableTransitions.visible])
   useLayoutEffect(() => {
     document.documentElement.dataset.coverTitles = String(titles.visible)
     return () => { delete document.documentElement.dataset.coverTitles }
@@ -84,7 +99,7 @@ function AccountScope({ user }: { user: User }) {
     {!withTabs && <AppBar />}
     <Container id={withTabs ? undefined : 'contenido'} tabIndex={withTabs ? undefined : -1} className={styles.main} data-product={withTabs}>
       {notice && <div className={styles.notice} role="status">{notice} <Button variant="outline" onClick={()=>notify('')}>Cerrar aviso</Button></div>}
-      <Outlet context={{ unlock, black, titles, user, preferences, online,notify } satisfies Account} />
+      <Outlet context={{ unlock, black, titles, disableTransitions, user, preferences, online, notify } satisfies Account} />
     </Container>
   </QueryClientProvider>
 }

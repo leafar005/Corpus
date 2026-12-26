@@ -5,7 +5,7 @@ export function canViewDesign(email?: string) {
 }
 
 // The remote settings table has no field for this display preference.
-export function useLocalToggle(owner: string, setting: 'coverTitles' | 'pureBlack') {
+export function useLocalToggle(owner: string, setting: 'coverTitles' | 'pureBlack' | 'disableTransitions') {
   const key = 'corpus.' + setting + '.' + owner
   const [visible, setVisible] = useState(() => {
     try {

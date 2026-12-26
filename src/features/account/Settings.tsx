@@ -112,6 +112,7 @@ export function Settings() {
   const {
     user,
     titles,
+    disableTransitions,
     black,
     preferences: { record, syncing, issue, change, retry },
   } = useAccount()
@@ -253,6 +254,16 @@ export function Settings() {
                 />
                 Barra flotante en móvil
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={disableTransitions.visible}
+                  onChange={(e) => disableTransitions.toggle(e.target.checked)}
+                  aria-describedby="motion-hint"
+                />
+                Desactivar transiciones
+              </label>
+              <p id="motion-hint">Se aplica en este dispositivo. Corpus también respeta la opción de reducir movimiento del sistema.</p>
             </section>
           )}
           {current === 'juegos' && (
