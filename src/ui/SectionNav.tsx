@@ -1,26 +1,58 @@
 import { Component, createRef, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { Link, type LinkProps } from 'react-router'
 import { reduceMotion } from './motion'
 import { captureTab, slideTab, type TabSnapshot } from './tabSlide'
 
 type Props = { label: string; current: string; className?: string; children: ReactNode }
 
 type PanelProps = Omit<Props, 'label'> & { order: string[] }
+type PanelSnapshot = { y: number; slide: TabSnapshot } | null
 
-export class SectionPanel extends Component<PanelProps, object, TabSnapshot> {
+// A selector click keeps the current viewport. Back/Forward may still restore
+// the position of that exact history entry.
+export function SectionLink(props: LinkProps) {
+  return <Link {...props} preventScrollReset state={{ sectionSwitch: true }} />
+}
+
+export class SectionPanel extends Component<PanelProps, object, PanelSnapshot> {
   private panel = createRef<HTMLDivElement>()
   private stop?: () => void
 
   getSnapshotBeforeUpdate(previous: PanelProps) {
-    if (previous.current === this.props.current || !this.panel.current?.animate || reduceMotion()) return null
+    const panel = this.panel.current
+    if (previous.current === this.props.current || !panel) return null
     this.stop?.()
-    return captureTab(this.panel.current)
+    const y = window.scrollY
+    const snapshot = typeof panel.animate === 'function' && !reduceMotion() ? captureTab(panel) : null
+    // Reserve the visible part of the old panel before React removes its rows.
+    // Otherwise a short or still-loading section clamps the window's scroll.
+    const top = snapshot?.box.top ?? panel.getBoundingClientRect().top
+    if (snapshot && panel.hasAttribute('data-reserved')) {
+      // The outgoing layer has its own scroll container. Freeze the visible
+      // offset of a short section before it loses its sticky positioning.
+      snapshot.copy.style.paddingTop = panel.firstElementChild!.getBoundingClientRect().top - top + 'px'
+      snapshot.copy.style.minHeight = snapshot.box.height + 'px'
+    }
+    panel.style.minHeight = y > 0 ? Math.max(0, innerHeight - top) + 'px' : ''
+    const bar = panel.previousElementSibling
+    const pinned = !!bar?.hasAttribute('data-pinned')
+    panel.toggleAttribute('data-reserved', pinned)
+    if (pinned) {
+      const gap = parseFloat(getComputedStyle(panel.parentElement!).rowGap) || 0
+      panel.style.setProperty('--section-gap', gap + 'px')
+    } else panel.style.removeProperty('--section-gap')
+    return { y, slide: snapshot }
   }
 
-  componentDidUpdate(previous: PanelProps, _: object, snapshot: TabSnapshot) {
+  componentDidUpdate(previous: PanelProps, _: object, snapshot: PanelSnapshot) {
     if (!snapshot) return
+    // WebKit can move the viewport while replacing a long list, even with
+    // enough space reserved. Restore it before paint and router restoration.
+    if (window.scrollY !== snapshot.y) window.scrollTo(0, snapshot.y)
+    if (!snapshot.slide) return
     const right = previous.order.indexOf(previous.current) < this.props.order.indexOf(this.props.current)
-    this.stop = slideTab(this.panel.current!, snapshot, right, 'section-slide')
+    this.stop = slideTab(this.panel.current!, snapshot.slide, right, 'section-slide')
   }
 
   componentWillUnmount() {
@@ -28,7 +60,11 @@ export class SectionPanel extends Component<PanelProps, object, TabSnapshot> {
   }
 
   render() {
-    return <div ref={this.panel} className={this.props.className} data-section-panel>{this.props.children}</div>
+    return (
+      <div ref={this.panel} data-section-panel>
+        <div className={this.props.className} data-section-body>{this.props.children}</div>
+      </div>
+    )
   }
 }
 

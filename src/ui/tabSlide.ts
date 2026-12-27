@@ -23,7 +23,7 @@ export function captureTab(panel: HTMLElement) {
 
 export type TabSnapshot = ReturnType<typeof captureTab>
 
-export function slideTab(panel: HTMLElement, snapshot: TabSnapshot, right: boolean, id: string) {
+export function slideTab(panel: HTMLElement, snapshot: TabSnapshot, fromRight: boolean, id: string) {
   const timing = { duration: 280, easing: slideEasing }
   const layer = document.createElement('div')
   let exit: Animation | undefined
@@ -46,13 +46,13 @@ export function slideTab(panel: HTMLElement, snapshot: TabSnapshot, right: boole
     copy.querySelectorAll(strips).forEach((strip, i) => { strip.scrollLeft = scroll[i] ?? 0 })
     exit = copy.animate([
       { transform: 'translateX(0)' },
-      { transform: `translateX(${right ? 100 : -100}%)` },
+      { transform: `translateX(${fromRight ? -100 : 100}%)` },
     ], { ...timing, id: 'tab-exit', fill: 'forwards' })
   }
 
   // Clip the moving edge at the panel boundary to leave adjacent columns still.
   const enter = panel.animate([
-    { transform: `translateX(${right ? -100 : 100}%)`, clipPath: right ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' },
+    { transform: `translateX(${fromRight ? 100 : -100}%)`, clipPath: fromRight ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)' },
     { transform: 'translateX(0)', clipPath: 'inset(0 0 0 0)' },
   ], { ...timing, id })
   const stop = () => {

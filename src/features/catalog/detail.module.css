@@ -223,6 +223,15 @@
   grid-area: 2 / 2;
   gap: 1.25rem;
 }
+@media (min-width: 800px) {
+  .sheet:has([data-game-tabs][data-pinned]) .topBar [data-caption] {
+    max-width: calc(min(34%, 16rem) - var(--button-height) - 1rem);
+  }
+  /* The sidebar can make the game sheet use its narrow layout on desktop. */
+  @container workspace (max-width: 799px) {
+    .sheet [data-game-tabs][data-pinned] { margin-left: min(34%, 16rem) }
+  }
+}
 .panels ul.metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));

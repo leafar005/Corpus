@@ -35,6 +35,7 @@
   --button-radius: 10px;
   --button-height: 44px;
   --page-bar-height: 56px;
+  --profile-bar-height: var(--page-bar-height);
   --button-compact: 36px;
   --button-large: 52px;
   --small: 8px;
@@ -71,8 +72,11 @@
 @media (max-width: 799px) { main :focus-visible:not(header *) { scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom)) } }
 @media (max-height: 18rem) { main[data-product="false"] input:focus-visible { scroll-margin-block: .5rem } }
 html:has([data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--page-bar-height) + 4px) }
-html:has([data-profile-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--page-bar-height) + 4px) }
-html:has([data-profile-bar] ~ * [data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + 2 * var(--page-bar-height) + 4px) }
+@media (max-width: 799px) {
+  :root { --profile-bar-height: calc(2 * var(--page-bar-height)) }
+}
+html:has([data-profile-bar], [data-game-tabs]) { scroll-padding-top: calc(var(--safe-top) + var(--profile-bar-height) + 4px) }
+html:has([data-profile-bar] ~ * [data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--profile-bar-height) + var(--page-bar-height) + 4px) }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
 /* Keep the document flush with the viewport, including while routes change.
    The first row of controls consumes the inset inside its own background. */
@@ -146,6 +150,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
   transition: none !important;
 }
 /* Compact view switchers shared by game sheets, the library and profiles. */
+[data-section-panel] { min-width: 0; overflow-anchor: none }
+[data-reserved] > [data-section-body] {
+  position: sticky;
+  top: calc(var(--safe-top) + var(--profile-bar-height) + var(--section-gap));
+}
 nav[data-segments] {
   position: relative;
   isolation: isolate;

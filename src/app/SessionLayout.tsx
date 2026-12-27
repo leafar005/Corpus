@@ -50,6 +50,8 @@ export function SessionLayout() {
     <a className="skip" href="#contenido">Saltar al contenido</a>
     {user && <SystemNotice />}
     <Outlet context={{ user }} />
-    <ScrollRestoration getKey={location => location.pathname + location.search + location.hash} />
+    <ScrollRestoration getKey={location => location.state?.sectionSwitch
+      ? location.key
+      : location.pathname + location.search + location.hash} />
   </>
 }

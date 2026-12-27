@@ -1,4 +1,4 @@
-import { PageBar } from '../../ui/BackButton'
+import { GameTabs, PageBar } from '../../ui/BackButton'
 import { reduceMotion } from '../../ui/motion'
 import { ProfileSkeleton } from '../library/ProfileSkeleton'
 import { Bone, Skeleton } from '../../ui/Skeleton'
@@ -9,7 +9,7 @@ import { useAccount } from '../account/AccountLayout'
 import { Button } from '../../ui/Primitives'
 import { ReviewToolbar } from '../library/ReviewToolbar'
 import { Gallery } from '../../ui/Gallery'
-import { SectionNav, SectionPanel } from '../../ui/SectionNav'
+import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { Art, printedDate, Read, useCatalogSettings, useCatalogTab, useRead } from './CatalogUI'
 import { GameGrid } from './GameGrid'
 import { catalogKey, catalogRow, igdb } from './api'
@@ -663,13 +663,15 @@ function Sheet({
         </div>
       </header>
       <div className={d.panels}>
-        <SectionNav className={s.switcher} current={view} label="Secciones de la ficha">
-          {visibleSections.map(([id, label]) => (
-            <Link key={id} aria-current={id === view ? 'page' : undefined} preventScrollReset to={panel(id)}>
-              {label}
-            </Link>
-          ))}
-        </SectionNav>
+        <GameTabs>
+          <SectionNav className={s.switcher} current={view} label="Secciones de la ficha">
+            {visibleSections.map(([id, label]) => (
+              <SectionLink key={id} aria-current={id === view ? 'page' : undefined} to={panel(id)}>
+                {label}
+              </SectionLink>
+            ))}
+          </SectionNav>
+        </GameTabs>
         <SectionPanel current={view} order={Object.keys(sections)}>
           {view === 'informacion' ? (
             <DetailInfo game={game} />

@@ -85,6 +85,11 @@ export function PageBar({ caption, children, className = '', ...back }: BackProp
   )
 }
 
+export function GameTabs({ children }: { children: ReactNode }) {
+  const ref = usePinned()
+  return <div ref={ref} className={s.gameTabs} data-game-tabs>{children}</div>
+}
+
 export function ProfileBar({ name, username, avatar, hasBack, children }: {
   name: string
   username: string

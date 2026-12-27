@@ -1,4 +1,4 @@
-.bar, .profile {
+.bar, .profile, .gameTabs {
   position: sticky;
   top: var(--safe-top);
   z-index: 4;
@@ -12,7 +12,7 @@
   height: var(--page-bar-height);
   gap: .75rem;
 }
-.bar::before, .profile::before {
+.bar::before, .profile::before, .gameTabs::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -67,7 +67,7 @@
 .profile {
   display: grid;
   align-items: center;
-  height: var(--page-bar-height);
+  height: var(--profile-bar-height);
   /* The identity appears on scroll, while the tabs keep their column. */
   grid-template-columns: minmax(0, min(30%, 12rem)) minmax(0, 1fr);
   column-gap: .8rem;
@@ -76,7 +76,15 @@
   grid-template-columns: minmax(0, min(42%, 15rem)) minmax(0, 1fr);
 }
 .profileLabel { display: none }
-.profile nav[data-segments] { grid-column: 2; grid-row: 1; scrollbar-width: none }
+.profile nav[data-segments], .gameTabs nav[data-segments] { scrollbar-width: none }
+.profile nav[data-segments] { grid-column: 2; grid-row: 1 }
+.gameTabs {
+  z-index: 5;
+  height: var(--page-bar-height);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
 .identity { grid-area: 1 / 1; min-width: 0; gap: .65rem }
 .identity[data-back] { padding-left: calc(var(--button-height) + .65rem) }
 @container workspace (min-width: 950px) {
@@ -85,20 +93,23 @@
     column-gap: var(--profile-gap);
   }
 }
-@container workspace (max-width: 699px) {
-  .profile { column-gap: .5rem }
+@media (max-width: 799px) {
+  .profile, .profile[data-public] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, var(--page-bar-height));
+  }
+  .profile nav[data-segments] { grid-area: 2 / 1 }
+  .profile nav[data-segments], .gameTabs nav[data-segments] { width: 100% }
+  .gameTabs { top: calc(var(--safe-top) + var(--page-bar-height)) }
+  .gameTabs::before { top: 0 }
+  .gameTabs[data-pinned]::before { opacity: 1 }
   .profileLabel {
     display: block;
     grid-area: 1 / 1;
     font: 700 1.1rem var(--display);
     letter-spacing: -.025em;
   }
-  .profile[data-pinned] .identity { gap: .35rem }
-  .profile[data-pinned] .identity[data-back] { padding-left: var(--button-height) }
-  .profile[data-pinned] .identity strong { font-size: .92rem }
-  .profile[data-pinned] .identity small { font-size: .74rem }
-  .profile[data-pinned] .identity :is(img,b) { width: 30px; height: 30px }
-  .profile nav[data-segments] a { padding-inline: .62rem }
+  .profile nav[data-segments] a, .gameTabs nav[data-segments] a { padding-inline: .72rem }
 }
 .identity small { color: var(--muted); font-size: .82rem }
 .identity img, .identity > b {

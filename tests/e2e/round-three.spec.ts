@@ -71,6 +71,59 @@ test('Logros se limita al perfil consultado y ordena los desbloqueos por rareza 
   await expect(names).toHaveText(['Final Fantasy 1'])
 })
 
+async function switchInPlace(bar: Locator, name: string) {
+  const page = bar.page()
+  const y = await page.evaluate(() => scrollY)
+  const before = await centerY(bar)
+  const link = bar.getByRole('link', { name, exact: true })
+  // Locator.click can scroll sticky links into the middle before dispatching.
+  const box = (await link.boundingBox())!
+  const x = box.x + box.width / 2
+  const cy = box.y + box.height / 2
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await page.touchscreen.tap(x, cy)
+  else await page.mouse.click(x, cy)
+  await expect(link).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-tab-exit]')).toHaveCount(0)
+  expect(await page.evaluate(() => scrollY)).toBe(y)
+  expect(await centerY(bar)).toBeCloseTo(before, 0)
+}
+
+test('el perfil mantiene la altura al repetir una sección y al pasar de muchas reseñas a pocos juegos', async ({ context, page }) => {
+  const { tables } = await socialFixture(context, second)
+  for (let i = 0; i < 16; i++) tables.reviews!.push({ ...tables.reviews![0], id: randomUUID() })
+  await page.goto('/perfil?vista=resenas')
+  const bar = page.locator('[data-profile-bar]')
+  await expect(bar).toBeVisible()
+  await page.evaluate(() => scrollTo(0, 120))
+  await switchInPlace(bar, 'Juegos')
+  await switchInPlace(bar, 'Reseñas')
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(1800)
+  await page.evaluate(() => scrollTo(0, 900))
+  await expect(bar).toHaveAttribute('data-pinned', '')
+  await switchInPlace(bar, 'Juegos')
+  await expect(page.locator('[data-section-body]')).toBeInViewport()
+  await switchInPlace(bar, 'Reseñas')
+  await page.getByRole('navigation', { name: 'Pestañas de Corpus' }).getByRole('link', { name: 'Perfil', exact: true }).click()
+  await expect(page).toHaveURL('/perfil?vista=resenas')
+  expect(await page.evaluate(() => scrollY)).toBe(900)
+})
+
+test('la ficha fija las secciones junto al título en escritorio y debajo en móvil', async ({ context, page }) => {
+  await catalogFixture(context, true)
+  await page.goto('/buscar/41')
+  const bar = page.locator('[data-game-tabs]')
+  const title = page.locator('[data-page-bar]').first()
+  await expect(bar).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await bar.evaluate(el => scrollBy(0, el.getBoundingClientRect().top + 80))
+  await expect(bar).toHaveAttribute('data-pinned', '')
+  const gap = page.viewportSize()!.width < 800 ? 56 : 0
+  expect(await centerY(bar)).toBeCloseTo(await centerY(title) + gap, 0)
+  await switchInPlace(bar, 'Medios')
+  await switchInPlace(bar, 'Información')
+  await title.getByRole('button').first().click({ trial: true })
+})
+
 test('las barras comparten posición y dejan operables las pestañas y el menú', async ({
   context, page, hasTouch,
 }) => {
@@ -103,8 +156,8 @@ test('las barras comparten posición y dejan operables las pestañas y el menú'
   }
   await scroll()
   await expect(profile.getByText('@luis')).toBeVisible()
-  await expect(profile).toHaveCSS('height', '56px')
-  expect(await centerY(profile.getByRole('navigation'))).toBeCloseTo(await centerY(profile), 0)
+  await expect(profile).toHaveCSS('height', hasTouch ? '112px' : '56px')
+  expect(await centerY(tabs)).toBeCloseTo(await centerY(profile) + (hasTouch ? 28 : 0), 0)
   expect((await tabs.boundingBox())!.x).toBeCloseTo(tabStart, 0)
   if (!hasTouch) {
     const logo = sidebar.getByRole('link', { name: 'Corpus', exact: true })

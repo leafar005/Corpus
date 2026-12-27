@@ -34,9 +34,9 @@ async function selectTab(nav: Locator, name: string, direction: 'left' | 'right'
   await link.click()
   await expect(link).toHaveAttribute('aria-current', 'page')
   await expect(root).toHaveAttribute('data-test-motion', motion)
-  // Both the panel and the highlight end at zero, so a rightward slide starts at a negative X.
-  await expect(root).toHaveAttribute('data-test-start', direction === 'right' ? 'translateX(-100%)' : 'translateX(100%)')
-  await expect(root).toHaveAttribute('data-test-exit', direction === 'right' ? 'translateX(100%)' : 'translateX(-100%)')
+  // The new page enters from the selected side. The indicator moves toward that side.
+  await expect(root).toHaveAttribute('data-test-start', direction === 'right' ? 'translateX(100%)' : 'translateX(-100%)')
+  await expect(root).toHaveAttribute('data-test-exit', direction === 'right' ? 'translateX(-100%)' : 'translateX(100%)')
   const start = await link.evaluate(el => parseFloat(getComputedStyle(el, '::before').getPropertyValue('--from-x')))
   expect(Math.sign(start)).toBe(direction === 'right' ? -1 : 1)
 }
@@ -94,15 +94,15 @@ test('a mitad del cambio las dos vistas comparten el borde y solo la nueva admit
   await expect(exit.locator('[id]')).toHaveCount(0)
   const oldSection = (await exit.locator(':scope > div').boundingBox())!
   const section = (await page.locator('[data-section-panel]').boundingBox())!
-  expect(section.x).toBeLessThan(0)
-  expect(section.x + section.width).toBeCloseTo(oldSection.x, 0)
+  expect(oldSection.x).toBeLessThan(0)
+  expect(oldSection.x + oldSection.width).toBeCloseTo(section.x, 0)
   // Interrupt a section slide with a main tab change.
   await tabs.getByRole('link', { name: 'Mis juegos', exact: true }).click()
   await expect(exit).toHaveCount(1)
   const oldPage = (await exit.locator(':scope > div').boundingBox())!
   const main = (await page.locator('main#contenido').boundingBox())!
-  expect(oldPage.x).toBeLessThan(0)
-  expect(oldPage.x + oldPage.width).toBeCloseTo(main.x, 0)
+  expect(main.x).toBeLessThan(0)
+  expect(main.x + main.width).toBeCloseTo(oldPage.x, 0)
   expect(await tabs.boundingBox()).toEqual(before)
   await page.evaluate(() => document.getAnimations().filter(a => a.id).forEach(a => a.finish()))
   await expect(exit).toHaveCount(0)

@@ -19,7 +19,7 @@ import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/Catal
 import { httpUrl, names, parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
-import { SectionNav, SectionPanel } from '../../ui/SectionNav'
+import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { library, reviews, readProfile, friends } from './data'
 import { localDay, effectiveRating, journalDate, statusOf } from './reviewModel'
 import { LibraryGrid } from './Library'
@@ -335,13 +335,13 @@ export function Profile({ target }: { target?: string }) {
               avatar={httpUrl(person.avatar_url)} hasBack={!mine}>
               <SectionNav label="Secciones del perfil" current={view}>
                   {Object.entries(sections).map(([v, label]) => (
-                    <Link
+                    <SectionLink
                       key={v}
                       to={'?vista=' + v}
                       aria-current={view === v ? 'page' : undefined}
                     >
                       {label}
-                    </Link>
+                    </SectionLink>
                   ))}
                 </SectionNav>
             </ProfileBar>

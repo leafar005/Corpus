@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEventHandler, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { IconChevronDown, IconChevronLeft, IconSettings } from '@tabler/icons-react'
 import type { TabPath } from './navigation'
@@ -55,7 +55,7 @@ type EntryProps = {
   icon: ReactNode
   to: string
   active: boolean
-  onClick?: () => void
+  onClick?: MouseEventHandler<HTMLAnchorElement>
 }
 
 type RowProps = EntryProps & {
@@ -125,9 +125,9 @@ function Row({ label, icon, to, active, onClick, items, expanded, open, toggle, 
           aria-current={active ? 'page' : undefined}
           aria-expanded={!expanded && items ? visible : undefined}
           aria-controls={!expanded && visible && items ? id : undefined}
-          onClick={() => {
+          onClick={(event) => {
             show()
-            onClick?.()
+            onClick?.(event)
           }}
           onFocus={(event) => {
             if (!expanded && event.currentTarget.matches(':focus-visible')) show(label)

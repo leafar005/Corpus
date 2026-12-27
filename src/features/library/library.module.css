@@ -590,7 +590,7 @@
   margin-left: -13%;
 }
 [data-bleed]:has(> [data-profile-bar]) .group > [data-page-bar] {
-  top: calc(var(--safe-top) + var(--page-bar-height));
+  top: calc(var(--safe-top) + var(--profile-bar-height));
 }
 .detailActions {
   display: flex;

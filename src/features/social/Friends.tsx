@@ -4,7 +4,7 @@ import { StoryAvatar, useStories, type StoryData } from './Stories'
 import { WindowList } from './WindowList'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SectionPanel } from '../../ui/SectionNav'
+import { SectionLink, SectionPanel } from '../../ui/SectionNav'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -300,9 +300,9 @@ export function Friends() {
                   recibidas: 'Recibidas · ' + received,
                   enviadas: 'Enviadas · ' + sent,
                 }).map(([key, title]) => (
-                  <Link aria-current={key === view ? 'page' : undefined} key={key} to={'?ver=' + key}>
+                  <SectionLink aria-current={key === view ? 'page' : undefined} key={key} to={'?ver=' + key}>
                     {title}
-                  </Link>
+                  </SectionLink>
                 ))}
               </nav>
               <SectionPanel current={view} order={['lista', 'recibidas', 'enviadas', 'buscar']} className={s.stack}>

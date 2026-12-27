@@ -11,8 +11,8 @@ import {
   IconLayoutGrid,
 } from '@tabler/icons-react'
 import { useCallback, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { SectionNav, SectionPanel } from '../../ui/SectionNav'
+import { useSearchParams } from 'react-router'
+import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { GameGrid } from '../catalog/GameGrid'
@@ -276,10 +276,10 @@ export function Library() {
       <h1>Mis juegos</h1>
       <SectionNav label="Secciones de Mis juegos" current={view}>
         {views.map(([k, label, Icon]) => (
-          <Link key={k} to={'?vista=' + k} aria-current={view === k ? 'page' : undefined}>
+          <SectionLink key={k} to={'?vista=' + k} aria-current={view === k ? 'page' : undefined}>
             <Icon size={18} aria-hidden />
             {label}
-          </Link>
+          </SectionLink>
         ))}
       </SectionNav>
       <SectionPanel current={view} order={views.map(([key]) => key)}>

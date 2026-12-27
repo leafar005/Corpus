@@ -11,7 +11,9 @@ Se revisó la grabación de Stash de 20 segundos a 60 fps. Los tiempos indican m
 | 11,0–14,1 s | Juegos, Colecciones y Reseñas se desplazan horizontalmente bajo una cabecera fija. | En Perfil, Mis juegos, la ficha y Amigos, el panel actual sale mientras entra el siguiente por el lado opuesto. Ambos recorren el ancho del panel en 280 ms. |
 | 15,8–16,4 s y 18,3–18,7 s | «Ver todo» abre una pantalla desde la derecha. La salida descubre el perfil en sentido inverso. | Las páginas secundarias entran por la derecha y el regreso por la izquierda en 275 ms. En Corpus «Ver todo» cambia el panel de Perfil y conserva su cabecera. |
 
-Al elegir una pestaña situada a la derecha, la vista anterior sale por la derecha y la nueva entra por la izquierda. Al elegir una a la izquierda, ambas recorren el sentido inverso. La barra inferior permanece fija y su indicador acompaña a las dos páginas durante los mismos 280 ms, incluso al recuperar una ficha abierta.
+Al elegir una pestaña situada a la derecha, la vista anterior sale por la izquierda y la nueva entra por la derecha. Al elegir una a la izquierda, ambas recorren el sentido inverso. La barra inferior permanece fija y su indicador acompaña a las dos páginas durante los mismos 280 ms, incluso al recuperar una ficha abierta.
+
+Al cambiar de sección se conserva la posición vertical y se reserva el espacio visible mientras carga el contenido. En el perfil y la ficha, las pestañas se fijan debajo del título en móvil y en su misma fila en escritorio. El visor mantiene la vista previa hasta que el navegador ha decodificado el original y termina el fundido.
 
 En el visor, cada foto se amplía desde su miniatura sobre la pantalla atenuada. Al avanzar, las dos fotos se deslizan hacia la izquierda durante 280 ms. Al retroceder se mueven hacia la derecha. Cada una conserva sus proporciones. El visor espera a que se pueda mostrar la vista previa o el original antes de desplazar la foto anterior.
 

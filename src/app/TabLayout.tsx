@@ -1,5 +1,5 @@
 import { PullRefresh } from '../features/social/PullRefresh'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Link, Outlet, useLocation, useMatches } from 'react-router'
 import { NavigationStage } from './NavigationStage'
 import {
@@ -120,14 +120,15 @@ export function TabLayout() {
 
   const tabs = corpusTabs.map(({ path, label }) => {
     const Icon = icons[path]
+    const here = pathname === path
     const total = path === '/actividad' ? activity + notices : path === '/perfil' ? requests : 0
     return {
       path,
       label,
       active: active === path,
-      to: active === path ? path : (lastLocation.current.get(path) ?? path),
-      onClick: () => {
-        if (pathname === path) window.scrollTo(0, 0)
+      to: here ? pathname + search + hash : active === path ? path : (lastLocation.current.get(path) ?? path),
+      onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+        if (here && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) event.preventDefault()
       },
       icon: (
         <span className={styles.tabIcon}>
