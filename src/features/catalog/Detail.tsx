@@ -552,9 +552,10 @@ function DetailCover({ cover, title }: { cover: string; title: string }) {
   useEffect(() => {
     if (large === cover) return
     const image = new Image()
-    image.onload = () => setReady(large)
+    let active = true
     image.src = large
-    return () => { image.onload = null }
+    void image.decode().then(() => { if (active) setReady(large) }, () => {})
+    return () => { active = false }
   }, [large, cover])
   const src = ready === large ? large : cover
   return (

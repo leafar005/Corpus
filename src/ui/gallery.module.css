@@ -121,3 +121,10 @@ html:has(.viewer[open]) {
 .frame[data-zoomed='true'] img { cursor: zoom-out }
 .frame[data-dragging='true'] img { cursor: grabbing }
 .frame .preview { pointer-events: none }
+.photo .preview + img { opacity: 0 }
+.photo[data-loaded="true"] .preview + img { opacity: 1 }
+.photo[data-loaded="true"] .preview { visibility: hidden }
+@media (prefers-reduced-motion: no-preference) {
+  .photo[data-loaded="true"] .preview + img { transition: opacity .16s ease-out }
+  .photo[data-loaded="true"] .preview { transition: visibility 0s .16s }
+}

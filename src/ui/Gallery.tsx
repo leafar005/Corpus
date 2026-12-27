@@ -5,7 +5,7 @@ import { reduceMotion, slideEasing } from './motion'
 import s from './gallery.module.css'
 
 type Point = { x: number; y: number }
-type ViewerPhoto = { index: number; src: string; preview?: string }
+type ViewerPhoto = { index: number; src: string; preview?: string; ready: boolean }
 type GalleryProps = {
   urls: string[]
   title: string
@@ -100,7 +100,7 @@ function Viewer({
   const preview = urls[current]!
   const original = fullSize?.(preview) ?? preview
   const src = original === failedSrc ? preview : original
-  const active: ViewerPhoto = { index: current, src, preview: src !== preview && loadedSrc !== src ? preview : undefined }
+  const active: ViewerPhoto = { index: current, src, preview: src !== preview ? preview : undefined, ready: loadedSrc === src }
   const direction = leaving ? Math.sign(current - leaving.index) : 0
   useLayoutEffect(() => {
     const dialog = ref.current!
@@ -122,8 +122,18 @@ function Viewer({
   }, [current, preview, thumbnails])
   useLayoutEffect(() => {
     fit()
-    if (image.current?.complete && image.current.naturalWidth > 0) setLoadedSrc(src)
-  }, [src, current])
+    const img = image.current!
+    // Loading the bytes doesn't guarantee the browser can paint the next frame.
+    // Keep the preview underneath until the original has decoded and faded in.
+    const reveal = () => {
+      if (img !== image.current || !img.naturalWidth) return
+      fit()
+      setLoadedSrc(src)
+    }
+    void img.decode().then(reveal, () => {
+      if (img === image.current && src !== preview) setFailedSrc(src)
+    })
+  }, [src, current, preview])
   useLayoutEffect(() => {
     motion.current = movePhoto(photo.current!, thumb.current)
   }, [])
@@ -313,7 +323,7 @@ function Viewer({
           {(leaving && direction ? [leaving, active] : [active]).map(item => {
             const outgoing = item === leaving
             return (
-              <div key={item.index} ref={outgoing ? null : photo} className={s.photo} aria-hidden={outgoing}
+              <div key={item.index} ref={outgoing ? null : photo} className={s.photo} aria-hidden={outgoing} data-loaded={item.ready}
                 style={{ transform: outgoing
                   ? `translateX(${-direction * 100}vw)`
                   : `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
@@ -326,7 +336,6 @@ function Viewer({
                   key={item.src}
                   src={item.src}
                   fetchPriority="high"
-                  onLoad={outgoing ? undefined : () => { fit(); setLoadedSrc(src) }}
                   onError={outgoing ? undefined : () => {
                     if (src !== preview) setFailedSrc(src)
                   }}

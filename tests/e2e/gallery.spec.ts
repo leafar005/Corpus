@@ -86,6 +86,29 @@ test('sin movimiento se abre la portada directamente y se conserva la versión 2
   await expect(thumbnail).not.toHaveAttribute('data-viewing')
 })
 
+test('el visor conserva la vista previa hasta que el original se puede pintar', async ({ page }) => {
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode
+    const ready = new Promise<void>(resolve => window.addEventListener('show-original', () => resolve(), { once: true }))
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this)
+      if (this.src.includes('/t_original/')) await ready
+    }
+  })
+  await page.goto('/buscar/41?vista=medios')
+  await page.getByRole('button', { name: 'Ampliar imagen 1' }).click()
+  const viewer = page.getByRole('dialog')
+  const original = viewer.getByRole('img')
+  const preview = viewer.locator('img[aria-hidden]')
+  await expect.poll(() => original.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await expect(original).toHaveCSS('opacity', '0')
+  await expect(preview).toBeVisible()
+  await expect(preview).toHaveCSS('opacity', '1')
+  await page.evaluate(() => window.dispatchEvent(new Event('show-original')))
+  await expect(original).toHaveCSS('opacity', '1')
+  await expect(preview).toHaveCSS('visibility', 'hidden')
+})
+
 test('el visor pide solo el original abierto y recupera la vista previa si falla', async ({ context, page }) => {
   const originals: string[] = []
   await context.route('**/t_original/**', (route) => {
