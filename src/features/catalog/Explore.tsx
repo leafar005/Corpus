@@ -164,6 +164,9 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
     }, getNextPageParam:page=>page.next })
   const more = useRef<HTMLDivElement>(null)
   const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = query
+  // A fast response can finish between two renders. Re-arm the observer for
+  // the new last page even if the loading flag never appeared on screen.
+  const pageCount = query.data?.pages.length
   useEffect(() => {
     if (!more.current || !hasNextPage || isFetchingNextPage || isFetchNextPageError) return
     const observer = new IntersectionObserver(([entry])=>{
@@ -171,7 +174,7 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
     })
     observer.observe(more.current)
     return ()=>observer.disconnect()
-  },[fetchNextPage,hasNextPage,isFetchingNextPage,isFetchNextPageError])
+  },[fetchNextPage,hasNextPage,isFetchingNextPage,isFetchNextPageError,pageCount])
   const title = group ? groupNames[group.kind] + ' · ' + (params.get('nombre') || group.id) : selector ? 'Seleccionar juego' : 'Explorar'
   if (kind && !group)
     return (
