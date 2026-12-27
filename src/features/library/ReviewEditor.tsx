@@ -8,9 +8,10 @@ import { str } from '../catalog/model'
 import type { Game, Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
+import { usePhotoPaste } from '../../ui/PhotoPaste'
 import { friends, useLibraryAction } from './data'
 import { gameReviews, removeReview, saveReview } from './reviewRepository'
-import { StartReview, StatePicker, Ratings, Photos } from './ReviewFields'
+import { StartReview, StatePicker, Ratings, Photos, maxReviewPhotos } from './ReviewFields'
 import r from './review.module.css'
 import { IconPencil, IconPlus, IconCalendar } from '@tabler/icons-react'
 import { platforms } from './platforms'
@@ -138,6 +139,9 @@ export function Form({
   const action = useLibraryAction(owner)
   const rated = !!onDraft || (status !== 'wishlist' && status !== 'to_play')
   const details = rated || (status === 'to_play' && Boolean(previous))
+  const paste = usePhotoPaste(photos => {
+    setFiles(current => [...current, ...photos].slice(0, Math.max(0, maxReviewPhotos - images.length)))
+  }, !!onDraft || !details || action.busy)
   const scoreKeys =
     status === 'playing'
       ? ['none', 'endless', 'on_hold']
@@ -151,6 +155,8 @@ export function Form({
   return (
     <form
       className={s.form + ' ' + r.editor}
+      onPaste={paste.onPaste}
+      onChange={paste.clearMessage}
       onSubmit={(event) => {
         event.preventDefault()
         const draft: Row = {
@@ -294,7 +300,8 @@ export function Form({
           </div>
           {!onDraft && (
             <>
-              <Photos images={images} files={files} setImages={setImages} setFiles={setFiles} />
+              <Photos images={images} files={files} setImages={setImages} setFiles={setFiles} paste={paste.button} />
+              {paste.message}
               <Companions owner={owner} partners={partners} setPartners={setPartners} />
             </>
           )}

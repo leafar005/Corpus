@@ -1,4 +1,5 @@
 import { IconPhoto, IconSend, IconDeviceGamepad2 } from '@tabler/icons-react'
+import { usePhotoPaste } from '../../ui/PhotoPaste'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
@@ -107,6 +108,7 @@ export function Composer({
 }) {
   const { busy, run, error } = useAction(owner, 'threads')
   const [photo, setPhoto] = useState<File | null>(null)
+  const paste = usePhotoPaste(photos => setPhoto(photos[0]!), busy)
   const [game, setGame] = useState<Game | null>(null)
   const [picker, setPicker] = useState(false)
   const [text, setText] = useState('')
@@ -120,6 +122,8 @@ export function Composer({
     <>
       <form
         className={s.stack + ' ' + s.composer}
+        onPaste={paste.onPaste}
+        onChange={paste.clearMessage}
         onSubmit={(e) => {
           e.preventDefault()
           const message = (reply?.username ? '@' + reply.username + ' ' : '') + text.trim()
@@ -129,6 +133,7 @@ export function Composer({
               setText('')
               setGame(null)
               setPhoto(null)
+              paste.clearMessage?.()
               cancel()
             },
           )
@@ -188,7 +193,7 @@ export function Composer({
           >
             <IconDeviceGamepad2 size={18} aria-hidden /> <span>Citar juego</span>
           </Button>
-          <label className={s.file} title="Adjuntar foto">
+          <label className={s.file} title="Adjuntar foto o pegarla en el comentario">
             <IconPhoto size={18} aria-hidden /> <span>Adjuntar foto</span>
             <input
               type="file"
@@ -201,11 +206,13 @@ export function Composer({
               }}
             />
           </label>
+          {paste.button}
           <Button type="submit" disabled={busy || (!text.trim() && !game && !photo)}>
             <IconSend size={17} aria-hidden />
             {busy ? 'Publicando…' : 'Publicar'}
           </Button>
         </div>
+        {paste.message}
         {error && <p role="alert">{error}</p>}
       </form>
       {picker && (

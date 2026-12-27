@@ -131,18 +131,21 @@ function Preview({ image, index, remove }: { image: File | string; index: number
     </div>
   )
 }
+export const maxReviewPhotos = 4
 export function Photos({
   files,
   images,
   setFiles,
   setImages,
+  paste,
 }: {
   files: File[]
   images: string[]
   setFiles: (next: File[]) => void
   setImages: (next: string[]) => void
+  paste: React.ReactNode
 }) {
-  const remaining = Math.max(0, 4 - images.length - files.length)
+  const remaining = Math.max(0, maxReviewPhotos - images.length - files.length)
   return (
     <div className={r.photos}>
       {images.map((url, i) => (
@@ -162,7 +165,7 @@ export function Photos({
         />
       ))}
       {remaining > 0 ? (
-        <label>
+        <label title="Añadir fotos o pegarlas en la reseña">
           <IconPhotoPlus size={22} aria-hidden /> Añadir fotos
           <input
             type="file"
@@ -176,8 +179,9 @@ export function Photos({
           />
         </label>
       ) : (
-        <small>Máximo 4 fotos por reseña</small>
+        <small>Máximo {maxReviewPhotos} fotos por reseña</small>
       )}
+      {remaining > 0 && paste}
     </div>
   )
 }

@@ -201,7 +201,11 @@ dialog:has(.editor) > h3 {
   border-radius: var(--small);
   object-fit: cover;
 }
-.photos button {
+.photos > button {
+  width: 44px;
+  padding: 0;
+}
+.photos div button {
   border: 0;
   border-radius: var(--button-radius);
   width: 2rem;
