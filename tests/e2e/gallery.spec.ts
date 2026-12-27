@@ -111,6 +111,60 @@ test('el visor pide solo el original abierto y recupera la vista previa si falla
   expect(originals).toEqual(['sc41.jpg', 'art41.jpg'])
 })
 
+test('las dos fotos se deslizan juntas en ambos sentidos sin cambiar de tamaño', async ({ context, page }) => {
+  await context.route('**/sc41.jpg', route => route.fulfill({ path: 'src/features/catalog/cyberpunk-portrait.webp' }))
+  await context.route('**/art41.jpg', route => route.fulfill({ path: 'src/features/catalog/cyberpunk-wide.webp' }))
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options)
+      if (animation.id === 'photo-slide') {
+        animation.playbackRate = 0
+        animation.currentTime = 48
+      }
+      return animation
+    }
+  })
+  await page.goto('/buscar/41?vista=medios')
+  await page.getByRole('button', { name: 'Ampliar imagen 1' }).click()
+  const viewer = page.getByRole('dialog')
+  const photo = viewer.getByRole('img')
+  const outgoing = viewer.locator('div[aria-hidden="true"] > img:not([aria-hidden])')
+  const width = page.viewportSize()!.width
+  const checkSlide = async (direction: 1 | -1) => {
+    await expect(photo).toHaveCount(1)
+    await photo.evaluate((img: HTMLImageElement) => img.decode())
+    const from = (await outgoing.boundingBox())!
+    const to = (await photo.boundingBox())!
+    const oldCenter = from.x + from.width / 2
+    const newCenter = to.x + to.width / 2
+    expect(direction * (oldCenter - width / 2)).toBeLessThan(0)
+    expect(direction * (newCenter - width / 2)).toBeGreaterThan(0)
+    expect(newCenter - oldCenter).toBeCloseTo(direction * width, 0)
+    expect(from.width > from.height).toBe(direction < 0)
+    expect(to.width > to.height).toBe(direction > 0)
+    await page.evaluate(() => {
+      const slide = document.getAnimations().find(a => a.id === 'photo-slide')!
+      slide.playbackRate = 1
+      slide.finish()
+    })
+    await expect(outgoing).toHaveCount(0)
+    const final = (await photo.boundingBox())!
+    expect(final.x + final.width / 2).toBeCloseTo(width / 2, 0)
+    expect(final.width).toBeCloseTo(to.width, 0)
+  }
+  await photo.evaluate((img: HTMLImageElement) => img.decode())
+  await viewer.getByRole('button', { name: 'Siguiente' }).click()
+  await checkSlide(1)
+  await page.keyboard.press('ArrowLeft')
+  await checkSlide(-1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.keyboard.press('ArrowRight')
+  await expect(viewer).toHaveAccessibleName(/2 \/ 2/)
+  await expect(outgoing).toHaveCount(0)
+  expect(await page.evaluate(() => document.getAnimations().some(a => a.id === 'photo-slide'))).toBe(false)
+})
+
 test('solo un clic o toque fuera de la foto cierra el visor, también con zoom', async ({ page, hasTouch }) => {
   if (hasTouch) await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/buscar/41?vista=medios')

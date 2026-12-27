@@ -98,19 +98,17 @@ html:has(.viewer[open]) {
   position: relative;
   touch-action: none;
   overflow: hidden;
-  display: grid;
-  place-items: center;
   padding: var(--gutter-y) var(--gutter-x);
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   user-select: none;
   cursor: default;
 }
-.photo {
+.track, .photo {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  width: var(--photo-width);
-  height: var(--photo-height);
 }
+.track { position: absolute; inset: 0; place-items: center }
+.photo { grid-area: 1 / 1 }
+.photo[aria-hidden="true"] { pointer-events: none }
 .frame img {
   grid-area: 1 / 1;
   width: 100%;

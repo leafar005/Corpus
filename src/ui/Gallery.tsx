@@ -5,6 +5,7 @@ import { reduceMotion, slideEasing } from './motion'
 import s from './gallery.module.css'
 
 type Point = { x: number; y: number }
+type ViewerPhoto = { index: number; src: string; preview?: string }
 type GalleryProps = {
   urls: string[]
   title: string
@@ -65,6 +66,9 @@ function Viewer({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const frame = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const slide = useRef<Animation | null>(null)
+  const [leaving, setLeaving] = useState<ViewerPhoto & { start: number }>()
   const photo = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLImageElement | null>(null)
   const motion = useRef<Animation | undefined>(undefined)
@@ -85,8 +89,9 @@ function Viewer({
       width: bounds.clientWidth - 2 * parseFloat(style.paddingLeft),
       height: bounds.clientHeight - 2 * parseFloat(style.paddingTop),
     })
-    frame.current!.style.setProperty('--photo-width', size.width + 'px')
-    frame.current!.style.setProperty('--photo-height', size.height + 'px')
+    // Keep the outgoing photo's dimensions when the next one has a different aspect ratio.
+    photo.current!.style.width = size.width + 'px'
+    photo.current!.style.height = size.height + 'px'
   }
   const swipe = useRef<Point | null>(null)
   const tapStart = useRef<{ point: Point; moved: boolean } | null>(null)
@@ -95,11 +100,12 @@ function Viewer({
   const preview = urls[current]!
   const original = fullSize?.(preview) ?? preview
   const src = original === failedSrc ? preview : original
-  const showPreviewBackdrop = src !== preview && loadedSrc !== src
+  const active: ViewerPhoto = { index: current, src, preview: src !== preview && loadedSrc !== src ? preview : undefined }
+  const direction = leaving ? Math.sign(current - leaving.index) : 0
   useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
-    const reset = () => { motion.current?.finish(); setView(center); fit() }
+    const reset = () => { slide.current?.finish(); motion.current?.finish(); setView(center); fit() }
     window.addEventListener('resize', reset)
     return () => {
       window.removeEventListener('resize', reset)
@@ -117,13 +123,38 @@ function Viewer({
   useLayoutEffect(() => {
     fit()
     if (image.current?.complete && image.current.naturalWidth > 0) setLoadedSrc(src)
-  }, [src])
+  }, [src, current])
   useLayoutEffect(() => {
     motion.current = movePhoto(photo.current!, thumb.current)
   }, [])
+  useLayoutEffect(() => {
+    if (!leaving || !direction) return
+    // Move both photos on one track so their spacing stays constant throughout the slide.
+    const animation = track.current!.animate(
+      [{ transform: `translateX(${leaving.start}px)` }, { transform: 'translateX(0)' }],
+      { id: 'photo-slide', duration: 280, easing: slideEasing },
+    )
+    slide.current = animation
+    animation.onfinish = () => setLeaving(undefined)
+    // Keep the old photo in place until either the preview or the original can be shown.
+    const images = previewRef.current ? [image.current!, previewRef.current] : [image.current!]
+    if (!images.some(img => img.naturalWidth)) {
+      animation.pause()
+      const resume = () => {
+        if (slide.current === animation && animation.playState === 'paused') animation.play()
+      }
+      void Promise.any(images.map(img => img.decode())).then(resume, resume)
+    }
+    return () => {
+      animation.onfinish = null
+      animation.cancel()
+      slide.current = null
+    }
+  }, [leaving, direction])
   function close() {
     const dialog = ref.current!
     if (dialog.hasAttribute('data-closing')) return
+    slide.current?.finish()
     const opening = motion.current
     if (opening?.playState === 'running') opening.reverse()
     else motion.current = movePhoto(photo.current!, thumb.current, true)
@@ -132,10 +163,21 @@ function Viewer({
     motion.current.onfinish = dismiss
   }
   function step(dir: number) {
-    if (ref.current?.hasAttribute('data-closing')) return
+    const next = current + dir
+    if (next < 0 || next >= urls.length || ref.current?.hasAttribute('data-closing')) return
+    // At either end the pressed arrow becomes disabled. Keep key events in the dialog.
+    if ((next === 0 || next === urls.length - 1) && document.activeElement?.closest('.' + s.arrows)) {
+      ref.current?.focus({ preventScroll: true })
+    }
     motion.current?.cancel()
     motion.current = undefined
-    setIndex(Math.max(0, Math.min(urls.length - 1, current + dir)))
+    const strip = track.current
+    if (strip?.animate && !reduceMotion()) {
+      // Reversing mid-slide starts where the two photos are already visible.
+      const offset = leaving?.index === next ? strip.getBoundingClientRect().left : 0
+      setLeaving({ ...active, start: dir * strip.clientWidth + offset })
+    } else setLeaving(undefined)
+    setIndex(next)
     setView(center)
     setDragging(false)
     pointer.current = null
@@ -185,8 +227,10 @@ function Viewer({
       aria-label={title + ' · ' + (current + 1) + ' / ' + urls.length}
       onPointerDownCapture={(e) => {
         // A quick tap to zoom should target the centered image, even mid-flight.
-        if (frame.current?.contains(e.target as Node) && !ref.current?.hasAttribute('data-closing') &&
-          motion.current?.playState === 'running') motion.current.finish()
+        if (frame.current?.contains(e.target as Node) && !ref.current?.hasAttribute('data-closing')) {
+          slide.current?.finish()
+          if (motion.current?.playState === 'running') motion.current.finish()
+        }
       }}
       onPointerDown={(e) => {
         const point = { x: e.clientX, y: e.clientY }
@@ -265,23 +309,33 @@ function Viewer({
           setDragging(false)
         }}
       >
-        <div ref={photo} className={s.photo}
-          style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')' }}>
-          {showPreviewBackdrop && (
-            <img ref={previewRef} onLoad={fit} src={preview} alt="" aria-hidden className={s.preview} draggable={false} />
-          )}
-          <img
-            ref={image}
-            key={src}
-            src={src}
-            fetchPriority="high"
-            onLoad={() => { fit(); setLoadedSrc(src) }}
-            onError={() => {
-              if (src !== preview) setFailedSrc(src)
-            }}
-            draggable={false}
-            alt={title + ' · Imagen ' + (current + 1)}
-          />
+        <div ref={track} className={s.track}>
+          {(leaving && direction ? [leaving, active] : [active]).map(item => {
+            const outgoing = item === leaving
+            return (
+              <div key={item.index} ref={outgoing ? null : photo} className={s.photo} aria-hidden={outgoing}
+                style={{ transform: outgoing
+                  ? `translateX(${-direction * 100}vw)`
+                  : `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
+                {item.preview && (
+                  <img ref={outgoing ? null : previewRef} onLoad={outgoing ? undefined : fit} src={item.preview}
+                    alt="" aria-hidden className={s.preview} draggable={false} />
+                )}
+                <img
+                  ref={outgoing ? null : image}
+                  key={item.src}
+                  src={item.src}
+                  fetchPriority="high"
+                  onLoad={outgoing ? undefined : () => { fit(); setLoadedSrc(src) }}
+                  onError={outgoing ? undefined : () => {
+                    if (src !== preview) setFailedSrc(src)
+                  }}
+                  draggable={false}
+                  alt={title + ' · Imagen ' + (item.index + 1)}
+                />
+              </div>
+            )
+          })}
         </div>
       </div>
       {urls.length > 1 && (
