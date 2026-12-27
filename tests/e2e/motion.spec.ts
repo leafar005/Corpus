@@ -126,11 +126,20 @@ test('los filtros se despliegan, invierten el movimiento y se recogen en las tre
     const body = page.locator('details[open] > div').first()
     await toggle.press('Enter')
     await expect(page.locator('html')).toHaveAttribute('data-test-motion', 'filters-open')
+    const opening = await body.evaluate(el => {
+      const animation = el.getAnimations().find(a => a.id === 'filters-open')!
+      animation.currentTime = 120
+      return { duration: animation.effect!.getTiming().duration, visible: el.clientHeight / el.scrollHeight }
+    })
+    expect(opening.duration).toBeGreaterThanOrEqual(380)
+    expect(opening.visible).toBeGreaterThan(.1)
+    expect(opening.visible).toBeLessThan(.6)
     const height = await body.evaluate(el => [el.clientHeight, el.scrollHeight])
     expect(height[0]).toBeGreaterThan(0)
     expect(height[0]).toBeLessThan(height[1]!)
     await toggle.click()
     await expect(page.locator('html')).toHaveAttribute('data-test-motion', 'filters-close')
+    expect(await body.evaluate(el => el.getAnimations().find(a => a.id === 'filters-close')!.effect!.getTiming().duration)).toBe(220)
     expect(await body.evaluate(el => el.clientHeight)).toBeLessThan(height[0]!)
     await toggle.click()
     await finishMotion(page, 'filters-open')

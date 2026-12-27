@@ -23,7 +23,12 @@ export function FilterPanel({ ref, count, children }: Props) {
     const animation = panel.animate([
       { height: from + 'px', overflow: 'hidden' },
       { height: (closing ? 0 : height) + 'px', overflow: 'hidden' },
-    ], { id: closing ? 'filters-close' : 'filters-open', duration: closing ? 220 : 280, easing: slideEasing, fill: 'both' })
+    ], {
+      id: closing ? 'filters-close' : 'filters-open',
+      duration: closing ? 220 : 420,
+      easing: closing ? slideEasing : 'cubic-bezier(.32,.08,.28,1)',
+      fill: 'both',
+    })
     motion.current = animation
     animation.onfinish = () => {
       if (motion.current !== animation) return
