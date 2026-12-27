@@ -272,10 +272,14 @@
 .filters summary::-webkit-details-marker {
   display: none;
 }
-.filters[open] {
+.filterPanel {
+  display: flow-root;
+  overflow-anchor: none;
+}
+.filterCard {
+  margin-top: 1rem;
   background: var(--surface);
   padding: 1.25rem;
-  margin-top: 1rem;
   box-shadow: var(--shadow);
   border-radius: var(--large);
 }
@@ -400,7 +404,7 @@
   .filters summary span {
     display: none;
   }
-  .filters[open] {
+  .filterCard {
     padding: 0.85rem;
   }
   .info {

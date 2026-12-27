@@ -1,10 +1,11 @@
 import { PageBar } from '../../ui/BackButton'
 import { Skeleton } from '../../ui/Skeleton'
 import { Choices } from './FilterChoices'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FilterPanel } from './FilterPanel'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react'
+import { IconSearch } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
 import { tabForPath } from '../../app/navigation'
 import { Bundles, Read } from './CatalogUI'
@@ -22,15 +23,13 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
   const initial = catalogFilters(new URLSearchParams(), group)
   const input = useRef<HTMLInputElement>(null)
   const details = useRef<HTMLDetailsElement>(null)
-  const [opened, setOpened] = useState(false)
-  const [dismissed, setDismissed] = useState(0)
   const navigation = useNavigationType()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const q = params.get('q') ?? ''
   const facetParams = new URLSearchParams(params)
   facetParams.delete('q')
   facetParams.delete('oferta')
-  const facetKey = facetParams.toString() + '#' + dismissed
+  const facetKey = facetParams.toString()
   // Restore history before the first paint so it cannot overwrite a quick search.
   useLayoutEffect(() => {
     if (input.current && input.current.value !== q) input.current.value = q
@@ -90,11 +89,8 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
     <div className={s.search}><IconSearch size={20} aria-hidden /><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
       onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form, false), 450) }} />
       <Button type="submit">Buscar</Button></div>
-    <details ref={details} className={s.filters} onToggle={event => {
-      if (event.currentTarget.open) setOpened(true)
-      else setDismissed(n => n + 1)
-    }}><summary title="Filtros y orden" aria-label="Filtros y orden"><IconAdjustmentsHorizontal size={20} aria-hidden /><span>Filtros y orden</span>{values.filters.some(f=>f.ids.length) && ' · ' + values.filters.reduce((sum,f)=>sum+f.ids.length,0)}</summary>
-      {opened && <>
+    <FilterPanel ref={details} count={values.filters.reduce((sum, f) => sum + f.ids.length, 0)}>
+      {() => <>
       <div key={facetKey} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
         {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
         <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
@@ -111,7 +107,7 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
         apply(form, true)
       }}>Limpiar filtros</Button></div>
       </>}
-    </details>
+    </FilterPanel>
   </form>
 }
 

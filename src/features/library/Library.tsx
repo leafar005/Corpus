@@ -1,10 +1,10 @@
 import { Bone, Skeleton } from '../../ui/Skeleton'
 import { Choices } from '../catalog/FilterChoices'
+import { FilterPanel } from '../catalog/FilterPanel'
 import { IconSearch } from '@tabler/icons-react'
 import catalog from '../catalog/catalog.module.css'
 import { Button } from '../../ui/Primitives'
 import {
-  IconAdjustmentsHorizontal,
   IconBooks,
   IconDeviceGamepad2,
   IconLibrary,
@@ -110,7 +110,6 @@ export function LibraryGrid({
   const [status, setStatus] = useState(defaultStatus)
   const [sort, setSort] = useState(defaultSort)
   const [reverse, setReverse] = useState(false)
-  const [opened, setOpened] = useState(false)
   const [selected, setSelected] = useState<Partial<Record<keyof typeof filters, string[]>>>({})
   const { data, badges, completion, facets } = libraryIndex(list, active)
   const text = needle.trim().toLowerCase()
@@ -191,13 +190,8 @@ export function LibraryGrid({
             ))}
           </select>
         </div>
-        <details className={catalog.filters} onToggle={(event) => { if (event.currentTarget.open) setOpened(true) }}>
-          <summary aria-label="Filtros y orden" title="Filtros y orden">
-            <IconAdjustmentsHorizontal size={20} aria-hidden />
-            <span>Filtros y orden</span>
-            {Object.values(selected).flat().length > 0 && ' · ' + Object.values(selected).flat().length}
-          </summary>
-          {opened && <>
+        <FilterPanel count={Object.values(selected).flat().length}>
+          {() => <>
           <div className={catalog.facets}>
             <div className={catalog.row}>
               <label>
@@ -254,7 +248,7 @@ export function LibraryGrid({
             Limpiar filtros
           </Button>
           </>}
-        </details>
+        </FilterPanel>
       </div>
       {results}
     </div>
