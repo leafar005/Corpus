@@ -1,5 +1,8 @@
-import { useId, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import {
+  IconLock,
+  IconTrophy,
+  IconTrophyFilled,
   IconRosette,
   IconFingerprint,
   IconMoon,
@@ -94,45 +97,13 @@ export function sagaStyle(slug: string) {
 }
 
 export function SagaTrophy({ slug, earned, total }: { slug: string; earned: number; total: number }) {
-  const id = useId()
-  const Icon = emblems[slug]?.[0] ?? IconRosette
-  const metal =
-    earned === 0
-      ? ['#d2dee9', '#768298', '#4b5669']
-      : earned === total
-        ? ['#fff8c7', '#ffcf54', '#a45014']
-        : earned * 2 >= total
-          ? ['#f9ffff', '#cee2fa', '#657d99']
-          : ['#ffe2ae', '#ef995a', '#903e28']
-  const fill = 'url(#' + id + ')'
+  const Emblem = emblems[slug]?.[0] ?? IconRosette
+  const state = earned === 0 ? 'locked' : earned === total ? 'complete' : 'progress'
+  const Mark = state === 'locked' ? IconLock : state === 'complete' ? IconTrophyFilled : IconTrophy
   return (
-    <div className={s.medal} data-saga={slug} aria-hidden>
-      <svg viewBox="0 0 96 96" fill={fill}>
-        <defs>
-          <linearGradient id={id} x2="1" y2=".38">
-            <stop stopColor={metal[2]} />
-            <stop offset=".32" stopColor={metal[0]} />
-            <stop offset=".67" stopColor={metal[1]} />
-            <stop offset="1" stopColor={metal[2]} />
-          </linearGradient>
-        </defs>
-        <path
-          d="M25 19H6Q7 48 35 50M71 19H90Q89 48 61 50"
-          fill="none"
-          stroke={fill}
-          strokeLinejoin="round"
-          strokeWidth="6"
-        />
-        <path d="M44 56H52L55 72L67 77V82H29V77L41 72Z" />
-        <path d="M20 12H76C75 48 64 62 48 66C32 62 21 48 20 12Z" />
-        <rect x="17" y="8" width="62" height="7" rx="3.5" />
-        <path fill="#fff" opacity=".5" d="M22 9H73L70 10.5H22Z" />
-        <rect x="25" y="79" width="46" height="9" rx="3" fill="#263045" stroke={metal[1]} strokeWidth="2" />
-        <path fill="var(--saga)" d="M36 82H60V85H36Z" />
-        <circle cx="48" cy="37" r="20" fill="#151a29" stroke={metal[0]} strokeWidth="2" />
-        <circle cx="48" cy="37" r="17" fill="var(--saga)" fillOpacity=".15" />
-        <Icon x={35} y={24} size={26} color="var(--saga)" stroke={2.2} />
-      </svg>
-    </div>
+    <span className={s.medal} data-saga={slug} data-award-state={state} aria-hidden>
+      <Emblem stroke={1.85} />
+      <span><Mark stroke={2.2} /></span>
+    </span>
   )
 }

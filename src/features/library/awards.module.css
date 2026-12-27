@@ -11,7 +11,6 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 1.2rem;
-  background: linear-gradient(125deg, var(--tint), var(--surface));
 }
 .badge {
   width: clamp(4rem, 9vw, 6.6rem);
@@ -20,10 +19,9 @@
   place-content: center;
   justify-items: center;
   gap: 0.2rem;
-  border-radius: 50%;
-  background: var(--action);
-  color: white;
-  box-shadow: inset 0 0 0 4px #ffffff38;
+  border-radius: 28%;
+  background: var(--tint);
+  color: var(--accent-ink);
 }
 .badge strong {
   font: 750 1.35rem var(--display);
@@ -143,7 +141,7 @@
   text-decoration: none;
   border-radius: var(--large);
   border: 1px solid var(--edge);
-  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--saga) 12%, transparent), transparent 15rem), var(--surface);
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .earned a:hover { border-color: var(--accent-ink) }
@@ -162,7 +160,6 @@
     text-align: center;
     padding: 1rem .5rem;
     gap: .55rem;
-    background: radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--saga) 14%, transparent), transparent 82%), var(--surface);
   }
   .earned .medal { width: clamp(2.75rem, 12cqw, 3.75rem) }
   .earned a > div { display: flex; align-self: stretch; flex-direction: column; min-width: 0 }
@@ -192,27 +189,41 @@
 .award h3 a:hover:after {
   box-shadow: inset 0 0 0 1px var(--accent-ink);
 }
-.section .award {
-  background:
-    radial-gradient(ellipse at 2rem 0, color-mix(in srgb, var(--saga) 13%, transparent), transparent 14rem),
-    var(--surface);
-}
 .medal {
-  width: 5rem;
-  filter: drop-shadow(0 4px 5px #0002);
+  --emblem: color-mix(in srgb, var(--saga) 62%, var(--ink));
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.75rem;
+  aspect-ratio: 1;
+  border-radius: 28%;
+  color: var(--emblem);
+  background: color-mix(in srgb, var(--saga) 15%, var(--surface));
 }
-.medal > svg {
-  display: block;
-  width: 100%;
+.medal > svg { width: 59%; height: 59% }
+.medal > span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  width: 44%;
+  aspect-ratio: 1;
+  bottom: -6%;
+  right: -6%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+  background: var(--emblem);
+  color: var(--surface);
+}
+.medal > span svg { width: 66%; height: 66% }
+.medal[data-award-state='locked'] {
+  background: var(--control);
+  color: var(--muted);
+}
+.medal[data-award-state='locked'] > span {
+  background: var(--muted);
 }
 .award[data-detail='true'] .medal {
-  width: 6.8rem;
-}
-.award[data-earned='false'] .medal {
-  filter: saturate(0.75);
-}
-.award[data-earned='true'] .medal {
-  filter: drop-shadow(0 3px 8px color-mix(in srgb, var(--saga) 34%, transparent));
+  width: 5rem;
 }
 .award progress::-webkit-progress-value {
   background: color-mix(in srgb, var(--saga) 75%, var(--ink));
@@ -238,11 +249,6 @@
   padding: clamp(0.85rem, 2.4vw, 2rem);
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--saga) 18%, var(--surface)),
-    var(--surface) 17rem
-  );
 }
 .award[data-detail='true'] .top {
   justify-content: flex-start;
@@ -288,9 +294,7 @@
   width: min(23rem, 94vw);
   display: flex;
   align-items: center;
-  background:
-    radial-gradient(circle at 2rem 0, color-mix(in srgb, var(--saga) 22%, transparent), transparent 75%),
-    var(--surface);
+  background: var(--surface);
   color: var(--ink);
   border-radius: var(--large);
   border: 1px solid var(--edge);
