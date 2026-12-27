@@ -425,6 +425,8 @@
 }
 .collage {
   position: relative;
+  isolation: isolate;
+  pointer-events: none;
   min-height: 10rem;
   border-radius: var(--medium);
   display: flex;

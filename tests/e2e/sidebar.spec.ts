@@ -33,7 +33,7 @@ test('los atajos laterales se pliegan, abren destinos directos y conservan la se
   await profile.click()
   await achievements.click()
   await expect(page).toHaveURL('/perfil?vista=logros')
-  await expect(page.getByRole('heading', { name: 'Logros', exact: true })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Buscar logro' })).toBeVisible()
   await expect(achievements).toHaveAttribute('aria-current', 'page')
   await checkSidebar()
   await games.click()

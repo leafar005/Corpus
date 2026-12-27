@@ -75,7 +75,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
   if (diary) filtered.sort((a, b) => journalDate(b).localeCompare(journalDate(a)))
   return (
     <section className={s.group}>
-      <h2>{diary ? 'Diario' : 'Reseñas'}</h2>
+      <h2 className="srOnly">{diary ? 'Diario' : 'Reseñas'}</h2>
       <div className={s.fields + ' ' + p.searchFields}>
         <label>
           <span className="srOnly">Buscar juego</span>
@@ -377,7 +377,7 @@ export function Profile({ target }: { target?: string }) {
                 {view === 'colecciones' && <Groups key={owner} owner={owner} />}
                 {view === 'amigos' && (
                   <section>
-                    <h2>Amigos</h2>
+                    <h2 className="srOnly">Amigos</h2>
                     {mine && <Link to={tab + '/amigos'}>Buscar amigos y gestionar solicitudes</Link>}
                     <Read query={people} pending={<ProfileFriendsSkeleton />}>
                       {(list) =>

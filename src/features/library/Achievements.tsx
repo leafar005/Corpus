@@ -193,7 +193,7 @@ export function EarnedAwards({ owner, base }: { owner: string; base: string }) {
   const term = normalize(search.trim())
   return (
     <section className={s.group}>
-      <h2>Logros</h2>
+      <h2 className="srOnly">Logros</h2>
       <label className={a.filter}>
         <IconSearch size={19} aria-hidden />
         <input type="search" aria-label="Buscar logro" placeholder="Buscar logro…"

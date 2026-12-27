@@ -401,8 +401,9 @@
 .search input[type=search] { padding-inline-start: 2.55rem; width: 100% }
 .entry {
   overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--edge);
-  padding-block: .4rem 1.25rem;
+  padding: clamp(.55rem, 1.3cqw, 1rem);
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -486,9 +487,11 @@
 .totals svg {
   color: var(--muted);
 }
-.entry {
-  position: relative;
-  isolation: isolate;
+.entry:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 -.575rem;
+  border-bottom: 1px solid var(--edge);
 }
 .entry h3 a:after {
   content: '';
@@ -668,7 +671,6 @@
   .hero {
     padding-inline: 0;
   }
-  .entry { padding-bottom: 1rem }
   .entry time {
     padding-right: 0.35rem;
   }

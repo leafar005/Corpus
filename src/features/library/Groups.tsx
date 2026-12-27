@@ -108,7 +108,7 @@ export function Groups({ owner }: { owner: string }) {
   }
   return (
     <section className={s.group}>
-      {!current && <h2>Colecciones</h2>}
+      {!current && <h2 className="srOnly">Colecciones</h2>}
       {action.issue && <p role="alert">{action.issue}</p>}
       <Read query={query} shape="offers">
         {(list) => {
