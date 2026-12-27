@@ -1,20 +1,26 @@
 import { PageBar } from '../../ui/BackButton'
 import { PushSettings } from '../../platform/PushSettings'
 import { WindowList } from './WindowList'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  IconAdjustmentsHorizontal, IconArrowBackUp, IconBell, IconChevronRight, IconDeviceGamepad2,
+  IconHeartFilled, IconMessageCircle, IconPackage, IconUserCheck, IconUserPlus,
+} from '@tabler/icons-react'
 import { allPages, assertOwner } from '../library/data'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { useAccount } from '../account/AccountLayout'
-import { Read, useRead, printedDate, useCatalogTab } from '../catalog/CatalogUI'
+import { Art, Read, useRead, printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
 import { str, object, httpUrl, type Row } from '../catalog/model'
-import { destination, nameOf, before, pageOf } from './model'
+import { activityAge, destination, nameOf, before, pageOf } from './model'
+import { noticeContext } from './noticeContext'
 import { useAction } from './sync'
 import { options, type Preferences, type Notice, type Cursor } from './tables'
 import s from './social.module.css'
+import n from './notices.module.css'
 
 type Item = Notice & { users: Row | null }
 async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal) {
@@ -31,23 +37,37 @@ async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal
     .limit(30)
     .abortSignal(signal)
     .throwOnError()
-  return pageOf(data as unknown as Item[], 30)
+  return pageOf(await noticeContext(data as unknown as Item[], signal), 30)
+}
+const kinds: Record<string, typeof IconBell> = {
+  like: IconHeartFilled, comment: IconMessageCircle, reply: IconArrowBackUp,
+  friend_request: IconUserPlus, friend_request_accepted: IconUserCheck,
+  new_bundle: IconPackage, bundle_expiring: IconPackage,
+  wishlist_release: IconDeviceGamepad2, game_release: IconDeviceGamepad2,
+  friend_started_playing: IconDeviceGamepad2, friend_finished_game: IconDeviceGamepad2,
+  friend_wishlisted_game: IconDeviceGamepad2,
 }
 function description(item: Item) {
   const meta = object(item.metadata)
-  const what =
-    Number(meta.games_count) > 1
-      ? 'tu publicación de ' + meta.games_count + ' juegos'
-      : str(meta.game_title)
-        ? 'tu publicación de ' + str(meta.game_title)
-        : 'tu publicación'
+  const title = str(meta.game_title)
+  const group = Number(meta.games_count) > 1
+  const game = title && <strong>{title}</strong>
+  const what = group ? <>tu publicación de <strong>{Number(meta.games_count)} juegos</strong></>
+    : game ? <>tu reseña de {game}</> : 'tu publicación'
   switch (item.type) {
     case 'like':
-      return 'le ha dado a Me gusta en ' + what
+      return <>le ha dado «Me gusta» a {what}</>
     case 'comment':
-      return 'ha comentado en ' + what
+      return <>ha comentado {what}</>
     case 'reply':
-      return 'ha respondido a tu comentario'
+      return <>ha respondido a tu comentario{group ? <> en una publicación de {Number(meta.games_count)} juegos</>
+        : game && <> sobre {game}</>}</>
+    case 'friend_started_playing':
+      return <>ha empezado a jugar a {game || 'un juego'}</>
+    case 'friend_finished_game':
+      return <>ha completado {game || 'un juego'}</>
+    case 'friend_wishlisted_game':
+      return <>ha añadido {game || 'un juego'} a su lista de deseos</>
     case 'friend_request':
       return 'te ha enviado una solicitud de amistad'
     case 'friend_request_accepted':
@@ -58,12 +78,56 @@ function description(item: Item) {
       return 'últimas horas para ' + (str(meta.bundle_title) || 'un bundle activo')
     case 'wishlist_release':
     case 'game_release':
-      return 'ya disponible' + (str(meta.game_title) ? ': ' + str(meta.game_title) : '')
+      return game ? <>· {game} ya está disponible</> : '· Nuevo lanzamiento disponible'
     default:
       return !item.users && str(meta.game_title)
         ? 'novedad sobre ' + str(meta.game_title)
         : 'ha compartido una novedad'
   }
+}
+function NoticeRow({ item, fresh, busy, path, read }: {
+  item: Item
+  fresh: boolean
+  busy: boolean
+  path: string
+  read: (item: Item, path?: string) => void
+}) {
+  const id = useId()
+  const meta = object(item.metadata)
+  const system = !item.users && Boolean(meta.game_id || meta.bundle_title ||
+    ['new_bundle', 'bundle_expiring', 'wishlist_release', 'game_release'].includes(item.type))
+  const name = system ? 'Corpus' : nameOf(item.users ?? {})
+  const avatar = httpUrl(item.users?.avatar_url)
+  const cover = httpUrl(meta.game_cover_url)
+  const snippet = str(meta.comment_snippet)
+  const Icon = kinds[item.type] ?? IconBell
+  const label = !item.read_at ? 'Sin leer' : fresh ? 'Nueva' : ''
+  const date = new Date(item.created_at)
+  const recent = Date.now() - date.getTime() < 7 * 86400000
+  return (
+    <article className={n.notice} data-kind={item.type} data-fresh={!!label}>
+      <div className={n.avatar} aria-hidden>
+        {system ? <Icon size={23} /> : <>
+          {name.slice(0, 1).toUpperCase()}
+          {avatar && <img alt="" src={avatar} loading="lazy" onError={e => { e.currentTarget.hidden = true }} />}
+          <span><Icon size={14} stroke={2.2} /></span>
+        </>}
+      </div>
+      <div id={id} className={n.body}>
+        <p><strong>{name}</strong> {description(item)}</p>
+        {snippet && <p className={n.snippet}>{snippet}</p>}
+        <div className={n.when}>
+          <time dateTime={item.created_at} title={date.toLocaleString('es-ES')}>
+            {recent ? activityAge(item.created_at) : printedDate(item.created_at)}
+          </time>
+          {label && <strong>{label}</strong>}
+          {!item.read_at && <button className={n.read} disabled={busy} onClick={() => read(item)}>Marcar como leída</button>}
+        </div>
+      </div>
+      {cover ? <Art src={cover} className={n.cover} /> : path && <IconChevronRight size={18} className={n.arrow} aria-hidden />}
+      {path && <button className={n.open} aria-label="Abrir" aria-describedby={id} disabled={busy} onClick={() => read(item, path)} />}
+    </article>
+  )
 }
 export function Inbox() {
   const owner = useAccount().user.id
@@ -121,9 +185,11 @@ export function Inbox() {
   return (
     <div className={s.page}>
       <PageBar fallback={tab} />
-      <h1>Notificaciones</h1>
-      <div className={s.row}>
-        <Link to="/ajustes/notificaciones">Preferencias de avisos</Link>
+      <div className={n.header}>
+        <h1>Notificaciones</h1>
+        <Link to="/ajustes/notificaciones" aria-label="Preferencias de avisos" title="Preferencias de avisos">
+          <IconAdjustmentsHorizontal size={20} aria-hidden /> <span>Preferencias de avisos</span>
+        </Link>
         {query.data?.pages.some((page) => page.items.some((item) => !item.read_at)) && (
           <Button
             variant="outline"
@@ -147,47 +213,14 @@ export function Inbox() {
           return (
             <>
               {!list.length && <p>No hay notificaciones.</p>}
-              <WindowList items={list} id={(item) => item.id} estimate={195}>
-                {(item) => {
-                  const isSystem =
-                    item.type === 'new_bundle' ||
-                    item.type === 'bundle_expiring' ||
-                    item.type === 'wishlist_release' ||
-                    item.type === 'game_release' ||
-                    (!item.users && Boolean(item.metadata?.game_id || item.metadata?.bundle_title))
-                  const name = isSystem && !item.users ? 'Corpus' : nameOf(item.users ?? {})
-                  const fresh = highlighted.has(item.id)
-                  const path = destination(item, tab)
-                  const avatar = httpUrl(item.users?.avatar_url)
-                  return (
-                    <article className={s.panel} key={item.id} data-linked={fresh || !item.read_at}>
-                      <div className={s.row}>
-                        {avatar && <img className={s.avatar} alt="" src={avatar} />}
-                        <time dateTime={item.created_at}>{printedDate(item.created_at)}</time>
-                        {!item.read_at ? <strong>Sin leer</strong> : fresh && <strong>Nueva</strong>}
-                      </div>
-                      <p>
-                        <strong>{name}</strong> {description(item)}.
-                      </p>
-                      {str(item.metadata?.comment_snippet) && (
-                        <p className={s.text}>{str(item.metadata?.comment_snippet)}</p>
-                      )}
-                      <div className={s.row}>
-                        {path && (
-                          <Button disabled={busy} onClick={() => read(item, path)}>
-                            Abrir
-                          </Button>
-                        )}
-                        {!item.read_at && (
-                          <Button disabled={busy} variant="ghost" onClick={() => read(item)}>
-                            Marcar como leída
-                          </Button>
-                        )}
-                      </div>
-                    </article>
-                  )
-                }}
-              </WindowList>
+              {!!list.length && <div className={n.list}>
+                <WindowList items={list} id={(item) => item.id} estimate={115}>
+                  {(item) => (
+                    <NoticeRow key={item.id} item={item} fresh={highlighted.has(item.id)} busy={busy}
+                      path={destination(item, tab)} read={read} />
+                  )}
+                </WindowList>
+              </div>}
               {query.isError && <p role="alert">No se pudo actualizar la bandeja.</p>}
               {query.hasNextPage && (
                 <Button

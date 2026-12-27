@@ -1,0 +1,134 @@
+.header, .list {
+  width: min(100%, 53rem);
+  justify-self: center;
+}
+.header, .header a, .when, .when strong {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.header { justify-content: space-between; flex-wrap: wrap }
+.header h1 { font-size: clamp(1.37rem, 5.6cqw, 2rem); margin-inline-end: auto }
+.header a {
+  min-width: 44px;
+  min-height: 44px;
+  padding: .55rem .85rem;
+  justify-content: center;
+  border-radius: var(--button-radius);
+  background: var(--control);
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.header a:hover { color: var(--accent-ink); background: var(--tint) }
+.list {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--large);
+  box-shadow: var(--shadow);
+  overflow: clip;
+}
+.list [data-index] { padding-bottom: 0 }
+.notice {
+  --tone: var(--accent-ink);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(.8rem, 2cqw, 1.15rem);
+  min-height: 5.5rem;
+  padding: 1rem clamp(.85rem, 2.4cqw, 1.45rem);
+  box-shadow: inset 0 -1px var(--edge);
+  font-size: .98rem;
+  line-height: 1.45;
+}
+.notice[data-kind=like] { --tone: #d82c60 }
+.notice[data-kind^=friend_request] { --tone: #16835d }
+.notice[data-fresh=true] { background: color-mix(in srgb, var(--seed) 6%, transparent) }
+@media (hover: hover) {
+  .notice:has(.open):hover { background: var(--control) }
+}
+.avatar {
+  position: relative;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 2.85rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent-ink);
+  font: 700 1.05rem var(--display);
+}
+.avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.avatar span {
+  position: absolute;
+  right: -.25rem;
+  bottom: -.18rem;
+  display: grid;
+  place-items: center;
+  width: 1.42rem;
+  aspect-ratio: 1;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--tone);
+  color: var(--surface);
+}
+.notice:is([data-kind=like], [data-kind^=friend_request]) .avatar span { color: #fff }
+.body { display: grid; gap: .38rem; min-width: 0 }
+.body p { margin: 0 }
+.snippet {
+  font-size: .93em;
+  color: var(--muted);
+  border-left: 2px solid color-mix(in srgb, var(--seed) 33%, var(--edge));
+  padding-inline-start: .62rem;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.when { flex-wrap: wrap; font-size: .8rem; color: var(--muted); gap: .25rem .75rem }
+.when strong { gap: .33rem; font-weight: 650; color: var(--accent-ink) }
+.when strong::before {
+  content: '';
+  width: .44rem;
+  height: .44rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.notice .cover {
+  display: grid;
+  place-items: center;
+  width: clamp(3rem, 7cqw, 3.65rem);
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  border-radius: var(--small);
+  box-shadow: var(--shadow);
+}
+.arrow { color: var(--muted) }
+.open, .read { border: none; background: transparent; padding: 0 }
+.open { position: absolute; inset: 0; width: 100%; height: 100% }
+.open:focus-visible { outline-offset: -3px }
+.read { position: relative; z-index: 1; color: var(--accent-ink); font-weight: 600 }
+.read:hover { text-decoration: underline }
+@container workspace (max-width: 600px) {
+  .header a { padding: .5rem }
+  .header a span { display: none }
+  .notice { font-size: .92rem }
+  .avatar { width: 2.38rem; font-size: .96rem }
+  .when { font-size: .76rem }
+}
+@container workspace (max-width: 360px) {
+  .notice { gap: .65rem; padding-inline: .62rem }
+  .notice .cover { width: 2.65rem }
+  .avatar { width: 2.15rem }
+}
