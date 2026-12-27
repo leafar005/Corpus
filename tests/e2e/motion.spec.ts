@@ -13,6 +13,10 @@ test.beforeEach(async ({ page }) => {
       const animation = animate.call(this, frames, options)
       if (!animation.id) return animation
       const root = document.documentElement
+      if (animation.id === 'tab-exit') {
+        root.dataset.testExit = String((animation.effect as KeyframeEffect).getKeyframes().at(-1)?.transform)
+        return animation
+      }
       root.dataset.testMotion = animation.id
       root.dataset.testStart = String((animation.effect as KeyframeEffect).getKeyframes()[0]?.transform)
       if (animation.id === 'game-cover') {
@@ -26,12 +30,13 @@ test.beforeEach(async ({ page }) => {
 async function selectTab(nav: Locator, name: string, direction: 'left' | 'right', motion = 'section-slide') {
   const link = nav.getByRole('link', { name, exact: true })
   const root = nav.page().locator('html')
-  await root.evaluate(el => { delete el.dataset.testMotion })
+  await root.evaluate(el => { delete el.dataset.testMotion; delete el.dataset.testExit })
   await link.click()
   await expect(link).toHaveAttribute('aria-current', 'page')
   await expect(root).toHaveAttribute('data-test-motion', motion)
   // Both the panel and the highlight end at zero, so a rightward slide starts at a negative X.
-  await expect(root).toHaveAttribute('data-test-start', direction === 'right' ? /^translateX\(-[1-9]/ : /^translateX\([1-9]/)
+  await expect(root).toHaveAttribute('data-test-start', direction === 'right' ? 'translateX(-100%)' : 'translateX(100%)')
+  await expect(root).toHaveAttribute('data-test-exit', direction === 'right' ? 'translateX(100%)' : 'translateX(-100%)')
   const start = await link.evaluate(el => parseFloat(getComputedStyle(el, '::before').getPropertyValue('--from-x')))
   expect(Math.sign(start)).toBe(direction === 'right' ? -1 : 1)
 }
@@ -48,6 +53,7 @@ test('el panel y el indicador siguen la posición elegida en Perfil y Mis juegos
   await selectTab(library, 'Mi biblioteca', 'right')
   await selectTab(library, 'En curso y por jugar', 'left')
   await selectTab(tabs, 'Perfil', 'right', 'page-next')
+  await expect(page.locator('[data-tab-exit]')).toHaveCount(0)
 })
 
 test('la ficha y la barra móvil mantienen el sentido al recuperar una pestaña abierta', async ({ context, page }) => {
@@ -60,6 +66,46 @@ test('la ficha y la barra móvil mantienen el sentido al recuperar una pestaña 
   await selectTab(tabs, 'Inicio', 'left', 'page-previous')
   await selectTab(tabs, 'Explorar', 'right', 'page-next')
   await expect(game).toBeVisible()
+  await expect(page.locator('[data-tab-exit]')).toHaveCount(0)
+})
+
+test('a mitad del cambio las dos vistas comparten el borde y solo la nueva admite interacción', async ({ context, page }) => {
+  await libraryFixture(context)
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options)
+      if (['section-slide', 'tab-exit', 'page-previous'].includes(animation.id)) {
+        animation.pause()
+        animation.currentTime = 41
+      }
+      return animation
+    }
+  })
+  await page.goto('/perfil')
+  const nav = page.getByRole('navigation', { name: 'Secciones del perfil' })
+  const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  const exit = page.locator('[data-tab-exit]')
+  await expect(page.getByText('Hall of Fame', { exact: true })).toBeVisible()
+  const before = await tabs.boundingBox()
+  await nav.getByRole('link', { name: 'Juegos' }).click()
+  await expect(exit).toHaveAttribute('inert', '')
+  await expect(exit).toHaveAttribute('aria-hidden', 'true')
+  await expect(exit.locator('[id]')).toHaveCount(0)
+  const oldSection = (await exit.locator(':scope > div').boundingBox())!
+  const section = (await page.locator('[data-section-panel]').boundingBox())!
+  expect(section.x).toBeLessThan(0)
+  expect(section.x + section.width).toBeCloseTo(oldSection.x, 0)
+  // Interrupt a section slide with a main tab change.
+  await tabs.getByRole('link', { name: 'Mis juegos', exact: true }).click()
+  await expect(exit).toHaveCount(1)
+  const oldPage = (await exit.locator(':scope > div').boundingBox())!
+  const main = (await page.locator('main#contenido').boundingBox())!
+  expect(oldPage.x).toBeLessThan(0)
+  expect(oldPage.x + oldPage.width).toBeCloseTo(main.x, 0)
+  expect(await tabs.boundingBox()).toEqual(before)
+  await page.evaluate(() => document.getAnimations().filter(a => a.id).forEach(a => a.finish()))
+  await expect(exit).toHaveCount(0)
 })
 
 test('la portada sigue al juego mientras carga y vuelve a la fila correcta si está repetido', async ({ context, page }) => {

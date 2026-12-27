@@ -1,30 +1,35 @@
-import { useLayoutEffect, useRef } from 'react'
+import { Component, createRef, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { reduceMotion, slideEasing } from './motion'
+import { reduceMotion } from './motion'
+import { captureTab, slideTab, type TabSnapshot } from './tabSlide'
 
 type Props = { label: string; current: string; className?: string; children: ReactNode }
 
-// Animate only the new panel. Retaining the outgoing tree would leave two
-// virtual lists observing window scroll and two sets of focusable controls.
-export function SectionPanel({ current, order, children, className }: Omit<Props, 'label'> & { order: string[] }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const offset = order.indexOf(current)
-  const previous = useRef({ current, offset })
-  useLayoutEffect(() => {
-    const panel = ref.current
-    const last = previous.current
-    previous.current = { current, offset }
-    if (last.current === current || !panel?.animate || reduceMotion()) return
-    // The incoming panel travels from the opposite side towards the selected tab.
-    const direction = last.offset < offset ? -1 : 1
-    const distance = Math.min(innerWidth * .5, 192) * direction
-    const slide = panel.animate(
-      [{ transform: 'translateX(' + distance + 'px)', opacity: .15 }, { transform: 'translateX(0)', opacity: 1 }],
-      { id: 'section-slide', duration: 260, easing: slideEasing },
-    )
-    return () => slide.cancel()
-  }, [current, offset])
-  return <div ref={ref} className={className} data-section-panel>{children}</div>
+type PanelProps = Omit<Props, 'label'> & { order: string[] }
+
+export class SectionPanel extends Component<PanelProps, object, TabSnapshot> {
+  private panel = createRef<HTMLDivElement>()
+  private stop?: () => void
+
+  getSnapshotBeforeUpdate(previous: PanelProps) {
+    if (previous.current === this.props.current || !this.panel.current?.animate || reduceMotion()) return null
+    this.stop?.()
+    return captureTab(this.panel.current)
+  }
+
+  componentDidUpdate(previous: PanelProps, _: object, snapshot: TabSnapshot) {
+    if (!snapshot) return
+    const right = previous.order.indexOf(previous.current) < this.props.order.indexOf(this.props.current)
+    this.stop = slideTab(this.panel.current!, snapshot, right, 'section-slide')
+  }
+
+  componentWillUnmount() {
+    this.stop?.()
+  }
+
+  render() {
+    return <div ref={this.panel} className={this.props.className} data-section-panel>{this.props.children}</div>
+  }
 }
 
 export function useTabIndicator(current: string | undefined) {

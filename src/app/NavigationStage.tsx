@@ -1,13 +1,14 @@
 import { Component, createRef, type MouseEvent, type ReactNode } from 'react'
 import type { Location } from 'react-router'
 import { reduceMotion, slideEasing as easing } from '../ui/motion'
+import { captureTab, slideTab, type TabSnapshot } from '../ui/tabSlide'
 import { corpusTabs, tabForPath } from './navigation'
 import styles from './layout.module.css'
 
 type Props = { location: Location; children: ReactNode }
 type Origin = { key: string; href: string; strip?: string; scrollLeft?: number; index: number }
 type Flight = { origin: Origin; opening: boolean; src: string; box: DOMRect }
-type Motion = 'forward' | 'back' | 'next' | 'previous' | Flight
+type Motion = 'forward' | 'back' | { tab: 'next' | 'previous'; snapshot: TabSnapshot } | Flight
 
 function direction(from: Location, to: Location, back: boolean) {
   const a = from.pathname
@@ -126,7 +127,12 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
         if (visible(box)) return { origin, opening, box, src: image.currentSrc || image.src }
       }
     }
-    return direction(from, to, window.history.state?.idx < this.index)
+    const move = direction(from, to, window.history.state?.idx < this.index)
+    if (move === 'next' || move === 'previous') {
+      this.stop?.()
+      return { tab: move, snapshot: captureTab(this.stage.current) }
+    }
+    return move
   }
 
   componentDidUpdate(previous: Props, _: object, motion: Motion | null) {
@@ -139,6 +145,10 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     if (!motion) return
     const stage = this.stage.current!
     if (typeof motion === 'object') {
+      if ('tab' in motion) {
+        this.stop = slideTab(stage, motion.snapshot, motion.tab === 'next', 'page-' + motion.tab)
+        return
+      }
       if (motion.opening) {
         this.origins.set(key, motion.origin)
         if (this.origins.size > 32) this.origins.delete(this.origins.keys().next().value!)
@@ -148,14 +158,11 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
       this.stop = () => cancelAnimationFrame(frame)
       return
     }
-    const tab = motion === 'next' || motion === 'previous'
-    const offset = tab
-      ? (motion === 'next' ? -9 : 9)
-      : (motion === 'back' ? -1 : 1) * (innerWidth < 800 ? 55 : 12)
+    const offset = (motion === 'back' ? -1 : 1) * (innerWidth < 800 ? 55 : 12)
     const slide = stage.animate([
       { transform: 'translateX(' + offset + '%)' },
       { transform: 'translateX(0)' },
-    ], { id: 'page-' + motion, duration: tab ? 190 : 275, easing })
+    ], { id: 'page-' + motion, duration: 275, easing })
     this.stop = () => slide.cancel()
   }
 
