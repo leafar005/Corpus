@@ -20,7 +20,7 @@ export async function catalogFixture(context: BrowserContext, signed = false) {
   const state = { calls:[] as { path:string; query:string; params:URLSearchParams; owner?:string; body:Row }[], rate:0, failBundles:false,
     failIGDB:false, emptyPlaying:false, stale:false, staleScores:false, releaseDelay:undefined as Promise<void>|undefined }
   await context.route(/^https:\/\/(images\.igdb\.com|img\.youtube\.com)\//,route=>route.fulfill({ contentType:'image/png',
-    body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aUVcAAAAASUVORK5CYII=','base64') }))
+    body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=','base64') }))
   await context.route(/^https:\/\/supabase\.corpus\.test\/(rest|functions)\/v1\/(?!user_settings)/,async route=>{
     const req = route.request()
     const url = new URL(req.url())
