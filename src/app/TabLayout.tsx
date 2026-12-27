@@ -71,6 +71,11 @@ export function TabLayout() {
   const route = useMatches().at(-1)?.handle as { layout?: 'home' | 'banner' } | undefined
   const settings = inSettings(pathname)
   const rootSettings = /^\/ajustes\/?$/.test(pathname) && !new URLSearchParams(search).has('seccion')
+  const returnTo: string = location.state?.settingsFrom ?? (rootSettings ? '/perfil' : '/ajustes')
+  const returnLabel = returnTo === '/ajustes' ? 'Volver a ajustes'
+    : returnTo === '/perfil' || returnTo.startsWith('/perfil?') ? 'Volver al perfil'
+    : returnTo === '/cuenta' ? 'Volver a mi cuenta'
+    : returnTo.endsWith('/notificaciones') ? 'Volver a notificaciones' : 'Volver'
   const active = tabForPath(pathname)
   const refresh = pathname.endsWith('/amigos')
     ? 'amigos'
@@ -165,10 +170,7 @@ export function TabLayout() {
       <NavigationStage location={location}>
         {refresh && <PullRefresh key={refresh} section={refresh} />}
         <div className={styles.tabContent} data-settings={settings} data-layout={route?.layout}>
-          {settings && (
-            <PageBar to={rootSettings ? '/perfil' : '/ajustes'}
-              label={rootSettings ? 'Volver al perfil' : 'Volver a ajustes'} />
-          )}
+          {settings && <PageBar historyBack to={returnTo} label={returnLabel} />}
           <Outlet context={account} />
         </div>
       </NavigationStage>

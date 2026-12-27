@@ -6,12 +6,13 @@ import s from './pageBar.module.css'
 type BackProps = {
   fallback?: string
   to?: To
+  historyBack?: boolean
   label?: string
   overlay?: boolean
   onClick?: () => void
 }
 
-export function BackButton({ fallback, to, label = 'Volver', overlay, onClick }: BackProps) {
+export function BackButton({ fallback, to, historyBack, label = 'Volver', overlay, onClick }: BackProps) {
   const navigate = useNavigate()
   const props = {
     className: s.back,
@@ -20,7 +21,14 @@ export function BackButton({ fallback, to, label = 'Volver', overlay, onClick }:
     title: label,
     children: <IconArrowLeft size={22} stroke={1.9} aria-hidden />,
   }
-  if (to) return <Link {...props} to={to} />
+  if (to) return <Link {...props} to={to} replace={historyBack} onClick={event => {
+    // Keep a real href for new tabs. A normal return should restore the
+    // existing history entry, including its scroll position and route state.
+    if (!historyBack || !(window.history.state?.idx > 0) || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    void navigate(-1)
+  }} />
   return <button type="button" {...props} onClick={onClick ?? (() =>
     window.history.state?.idx > 0 ? navigate(-1) : navigate(fallback ?? '/inicio', { replace: true })
   )} />

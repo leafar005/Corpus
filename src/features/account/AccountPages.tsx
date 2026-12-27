@@ -1,4 +1,5 @@
 import { PageBar } from '../../ui/BackButton'
+import { SettingsLink } from '../../ui/SettingsLink'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -27,7 +28,7 @@ function message(error: unknown) {
 
 export function AccountHome() {
   return <><h1>Mi cuenta</h1><AccountPanel /><div className={styles.links}>
-    <Link to="/ajustes">Ajustes</Link><Link to="/informacion">Acerca de Corpus</Link>
+    <SettingsLink to="/ajustes">Ajustes</SettingsLink><SettingsLink to="/informacion">Acerca de Corpus</SettingsLink>
   </div></>
 }
 export function AccountPanel() {

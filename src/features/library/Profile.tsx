@@ -1,4 +1,5 @@
 import { PageBar, ProfileBar } from '../../ui/BackButton'
+import { SettingsLink } from '../../ui/SettingsLink'
 import { Playing, usePlayingSync } from './Playing'
 import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
 import { IconHeart, IconMessageCircle, IconRepeat, IconSearch } from '@tabler/icons-react'
@@ -284,9 +285,9 @@ export function Profile({ target }: { target?: string }) {
                     <Button variant="outline" onClick={() => navigate('?vista=editar')}>
                       <IconEdit size={18} aria-hidden /> Editar perfil
                     </Button>
-                    <Link to="/ajustes" aria-label="Ajustes" title="Ajustes">
+                    <SettingsLink to="/ajustes" aria-label="Ajustes" title="Ajustes">
                       <IconSettings size={22} aria-hidden />
-                    </Link>
+                    </SettingsLink>
                   </>
                 )}
               </div>

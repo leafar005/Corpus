@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
+import { SettingsLink } from '../ui/SettingsLink'
 import { Capacitor } from '@capacitor/core'
 import { Button } from '../ui/Primitives'
 import { installation, promptInstall, activateUpdate } from './pwa'
@@ -89,7 +90,7 @@ export function SystemNotice() {
         </Button>
       ) : (
         <span>
-          Termina lo que estás haciendo y abre <Link to="/ajustes">Ajustes</Link> para actualizar.
+          Termina lo que estás haciendo y abre <SettingsLink to="/ajustes">Ajustes</SettingsLink> para actualizar.
         </span>
       )}
       {deferred && safe && <span>Cierra el editor antes de actualizar.</span>}

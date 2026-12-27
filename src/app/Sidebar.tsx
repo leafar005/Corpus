@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEventHandler, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
+import { SettingsLink } from '../ui/SettingsLink'
 import { IconChevronDown, IconChevronLeft, IconSettings } from '@tabler/icons-react'
 import type { TabPath } from './navigation'
 import s from './sidebar.module.css'
@@ -68,6 +69,7 @@ type RowProps = EntryProps & {
 }
 
 function Row({ label, icon, to, active, onClick, items, expanded, open, toggle, popup, show }: RowProps) {
+  const RowLink = to === '/ajustes' ? SettingsLink : Link
   const id = useId()
   const trigger = useRef<HTMLAnchorElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -117,7 +119,7 @@ function Row({ label, icon, to, active, onClick, items, expanded, open, toggle, 
       }}
     >
       <div className={s.row} data-current={active}>
-        <Link
+        <RowLink
           to={to}
           ref={trigger}
           onKeyDown={keys}
@@ -135,7 +137,7 @@ function Row({ label, icon, to, active, onClick, items, expanded, open, toggle, 
         >
           {icon}
           <span className={s.label}>{label}</span>
-        </Link>
+        </RowLink>
         {items && (
           <button
             className={s.disclosure}

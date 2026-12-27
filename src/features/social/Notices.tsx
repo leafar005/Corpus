@@ -1,4 +1,5 @@
 import { PageBar } from '../../ui/BackButton'
+import { SettingsLink } from '../../ui/SettingsLink'
 import { PushSettings } from '../../platform/PushSettings'
 import { WindowList } from './WindowList'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
@@ -187,13 +188,12 @@ export function Inbox() {
       <PageBar fallback={tab} />
       <div className={n.header}>
         <h1>Notificaciones</h1>
-        <Link to="/ajustes/notificaciones" aria-label="Preferencias de avisos" title="Preferencias de avisos">
+        <SettingsLink to="/ajustes/notificaciones" aria-label="Preferencias de avisos" title="Preferencias de avisos">
           <IconAdjustmentsHorizontal size={20} aria-hidden /> <span>Preferencias de avisos</span>
-        </Link>
-        {query.data?.pages.some((page) => page.items.some((item) => !item.read_at)) && (
+        </SettingsLink>
+        {query.isFetchedAfterMount && !busy && query.data?.pages.some((page) => page.items.some((item) => !item.read_at)) && (
           <Button
             variant="outline"
-            disabled={busy}
             onClick={() =>
               void run(async () => {
                 await getBackend().rpc('mark_all_notifications_read').throwOnError()
