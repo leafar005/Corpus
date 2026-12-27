@@ -149,6 +149,17 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
   animation: none !important;
   transition: none !important;
 }
+/* The app navigation stays above both pages. Short screens also need an
+   opaque surface all the way to the bottom of the viewport. */
+[data-page-layer], [data-page-enter] { background: var(--bg) }
+[data-page-enter] {
+  position: relative;
+  z-index: 2;
+  min-height: 100dvh;
+}
+[data-page-enter], [data-page-layer="back"] {
+  box-shadow: -8px 0 30px rgb(0 0 0 / 18%);
+}
 /* Compact view switchers shared by game sheets, the library and profiles. */
 [data-section-panel] { min-width: 0; overflow-anchor: none }
 [data-reserved] > [data-section-body] {

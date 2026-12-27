@@ -1,8 +1,9 @@
 import { expect, test } from './browser'
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { catalogFixture } from '../fixtures/catalog'
 import { libraryFixture } from '../fixtures/library'
-import { first } from '../fixtures/supabase'
+import { socialFixture } from '../fixtures/social'
+import { first, second } from '../fixtures/supabase'
 
 test.use({ viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' })
 
@@ -26,6 +27,24 @@ test.beforeEach(async ({ page }) => {
     }
   })
 })
+
+async function pauseMotions(page: Page, ids: string[]) {
+  await page.addInitScript(names => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options)
+      if (names.includes(animation.id)) {
+        animation.pause()
+        animation.currentTime = 45
+      }
+      return animation
+    }
+  }, ids)
+}
+
+async function finishMotion(page: Page, id: string) {
+  await page.evaluate(name => document.getAnimations().find(a => a.id === name)!.finish(), id)
+}
 
 async function selectTab(nav: Locator, name: string, direction: 'left' | 'right', motion = 'section-slide') {
   const link = nav.getByRole('link', { name, exact: true })
@@ -71,17 +90,7 @@ test('la ficha y la barra móvil mantienen el sentido al recuperar una pestaña 
 
 test('a mitad del cambio las dos vistas comparten el borde y solo la nueva admite interacción', async ({ context, page }) => {
   await libraryFixture(context)
-  await page.addInitScript(() => {
-    const animate = Element.prototype.animate
-    Element.prototype.animate = function (frames, options) {
-      const animation = animate.call(this, frames, options)
-      if (['section-slide', 'tab-exit', 'page-previous'].includes(animation.id)) {
-        animation.pause()
-        animation.currentTime = 41
-      }
-      return animation
-    }
-  })
+  await pauseMotions(page, ['section-slide', 'tab-exit', 'page-previous'])
   await page.goto('/perfil')
   const nav = page.getByRole('navigation', { name: 'Secciones del perfil' })
   const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
@@ -106,6 +115,70 @@ test('a mitad del cambio las dos vistas comparten el borde y solo la nueva admit
   expect(await tabs.boundingBox()).toEqual(before)
   await page.evaluate(() => document.getAnimations().filter(a => a.id).forEach(a => a.finish()))
   await expect(exit).toHaveCount(0)
+})
+
+test('los filtros se despliegan, invierten el movimiento y se recogen en las tres vistas', async ({ context, page }) => {
+  await libraryFixture(context)
+  await pauseMotions(page, ['filters-open', 'filters-close'])
+  for (const path of ['/buscar', '/mis-juegos?vista=biblioteca', '/perfil?vista=juegos']) {
+    await page.goto(path)
+    const toggle = page.locator('summary[aria-label="Filtros y orden"]')
+    const body = page.locator('details[open] > div').first()
+    await toggle.press('Enter')
+    await expect(page.locator('html')).toHaveAttribute('data-test-motion', 'filters-open')
+    const height = await body.evaluate(el => [el.clientHeight, el.scrollHeight])
+    expect(height[0]).toBeGreaterThan(0)
+    expect(height[0]).toBeLessThan(height[1]!)
+    await toggle.click()
+    await expect(page.locator('html')).toHaveAttribute('data-test-motion', 'filters-close')
+    expect(await body.evaluate(el => el.clientHeight)).toBeLessThan(height[0]!)
+    await toggle.click()
+    await finishMotion(page, 'filters-open')
+    await expect(page.getByLabel('Ordenar por')).toBeVisible()
+    await toggle.press('Space')
+    await finishMotion(page, 'filters-close')
+    await expect(body).toHaveCount(0)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await toggle.click()
+    await expect(page.getByLabel('Ordenar por')).toBeVisible()
+    await toggle.click()
+    await expect(body).toHaveCount(0)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+  }
+})
+
+test('Amigos y las publicaciones se superponen a Actividad y se retiran por la derecha', async ({ context, page }) => {
+  await socialFixture(context, second)
+  await pauseMotions(page, ['page-forward', 'page-back'])
+  await page.goto('/actividad')
+  const stage = page.locator('main#contenido')
+  const nav = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  const layer = page.locator('[data-page-layer]')
+  const width = page.viewportSize()!.width
+  for (const name of [/^Amigos/, /^Abrir publicación/]) {
+    const target = page.getByRole('link', { name }).first()
+    await expect(target).toBeVisible()
+    const before = await nav.boundingBox()
+    await target.press('Enter')
+    await expect(layer).toHaveAttribute('data-page-layer', 'forward')
+    await expect(layer).toHaveAttribute('inert', '')
+    expect((await layer.boundingBox())!.x).toBe(0)
+    const entering = (await stage.boundingBox())!.x
+    expect(entering).toBeGreaterThan(0)
+    expect(entering).toBeLessThan(width)
+    expect(await nav.boundingBox()).toEqual(before)
+    await finishMotion(page, 'page-forward')
+    await expect(layer).toHaveCount(0)
+    await page.goBack()
+    await expect(layer).toHaveAttribute('data-page-layer', 'back')
+    expect((await stage.boundingBox())!.x).toBe(0)
+    const leaving = (await layer.boundingBox())!.x
+    expect(leaving).toBeGreaterThan(0)
+    expect(leaving).toBeLessThan(width)
+    await finishMotion(page, 'page-back')
+    await expect(layer).toHaveCount(0)
+    await expect(page).toHaveURL('/actividad')
+  }
 })
 
 test('la portada sigue al juego mientras carga y vuelve a la fila correcta si está repetido', async ({ context, page }) => {

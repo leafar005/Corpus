@@ -1,14 +1,15 @@
 import { Component, createRef, type MouseEvent, type ReactNode } from 'react'
 import type { Location } from 'react-router'
 import { reduceMotion, slideEasing as easing } from '../ui/motion'
-import { captureTab, slideTab, type TabSnapshot } from '../ui/tabSlide'
+import { captureTab, mountSnapshot, slideTab, type TabSnapshot } from '../ui/tabSlide'
 import { corpusTabs, tabForPath } from './navigation'
 import styles from './layout.module.css'
 
 type Props = { location: Location; children: ReactNode }
 type Origin = { key: string; href: string; strip?: string; scrollLeft?: number; index: number }
 type Flight = { origin: Origin; opening: boolean; src: string; box: DOMRect }
-type Motion = 'forward' | 'back' | { tab: 'next' | 'previous'; snapshot: TabSnapshot } | Flight
+type PageMotion = { page: 'forward' | 'back'; snapshot: NonNullable<TabSnapshot>; flight?: Flight }
+type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion
 
 function direction(from: Location, to: Location, back: boolean) {
   const a = from.pathname
@@ -52,12 +53,15 @@ function visible(box: DOMRect) {
     box.top < innerHeight && box.left < innerWidth
 }
 
-function animateCover(stage: HTMLElement, flight: Flight) {
+function animateCover(stage: HTMLElement, flight: Flight, snapshot: PageMotion['snapshot']) {
   const { origin, opening, src, box } = flight
   const target = opening ? stage.querySelector<HTMLElement>('[data-detail-cover]') : thumbnail(origin, true)
   if (!target) return
   const end = target.getBoundingClientRect()
+  // The destination is already moving. Aim at its final position in the workspace.
+  if (opening) end.x -= stage.getBoundingClientRect().left - snapshot.box.left
   if (!visible(end)) return
+  if (snapshot.poster) snapshot.poster.style.visibility = 'hidden'
   const image = new Image()
   image.src = src
   image.alt = ''
@@ -81,6 +85,7 @@ function animateCover(stage: HTMLElement, flight: Flight) {
     image.remove()
     delete stage.dataset.coverFlight
     if (card) delete card.dataset.coverTarget
+    if (snapshot.poster) snapshot.poster.style.visibility = ''
     move.cancel()
     window.removeEventListener('scroll', finish)
     window.removeEventListener('resize', finish)
@@ -90,6 +95,37 @@ function animateCover(stage: HTMLElement, flight: Flight) {
   window.addEventListener('scroll', finish, { passive: true })
   window.addEventListener('resize', finish)
   return finish
+}
+
+// On entry the live page covers a stationary snapshot. On return the snapshot
+// itself slides away, exposing the restored page without moving it.
+function slidePage(stage: HTMLElement, { page, snapshot, flight }: PageMotion, release: () => void) {
+  const layer = mountSnapshot(stage, snapshot)
+  layer.dataset.pageLayer = page
+  const opening = page === 'forward'
+  if (opening) stage.dataset.pageEnter = ''
+  const surface = opening ? stage : layer
+  const slide = surface.animate([
+    { transform: opening ? 'translateX(100%)' : 'translateX(0)' },
+    { transform: opening ? 'translateX(0)' : 'translateX(100%)' },
+  ], { id: 'page-' + page, duration: opening ? 320 : 275, easing, fill: 'both' })
+  let stopCover: (() => void) | undefined
+  // ScrollRestoration and virtual rows settle after the route commits.
+  const frame = flight && requestAnimationFrame(() => { stopCover = animateCover(stage, flight, snapshot) })
+  const stop = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    stopCover?.()
+    slide.onfinish = slide.oncancel = null
+    slide.cancel()
+    delete stage.dataset.pageEnter
+    layer.remove()
+    layer.replaceChildren()
+    window.removeEventListener('resize', stop)
+    release()
+  }
+  slide.onfinish = slide.oncancel = stop
+  window.addEventListener('resize', stop)
+  return stop
 }
 
 // React calls getSnapshotBeforeUpdate while the outgoing route still exists.
@@ -115,24 +151,26 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
 
   getSnapshotBeforeUpdate({ location: from }: Props): Motion | null {
     const to = this.props.location
-    if (from.key === to.key || !this.stage.current?.animate || reduceMotion()) return null
+    const stage = this.stage.current
+    if (from.key === to.key || !stage?.animate || reduceMotion()) return null
+    this.stop?.()
+    this.stop = undefined
+    const move = direction(from, to, window.history.state?.idx < this.index)
+    if (!move) return null
+    if (move === 'next' || move === 'previous') {
+      return { tab: move, snapshot: captureTab(stage) }
+    }
     const outgoing = this.origins.get(from.key)
     const incoming = this.picked?.href === window.location.href ? this.picked : this.origins.get(to.key)
     const opening = incoming?.key === from.key
     const origin = opening ? incoming : outgoing?.key === to.key ? outgoing : undefined
-    if (origin) {
-      const image = opening ? thumbnail(origin) : this.stage.current.querySelector<HTMLImageElement>('[data-detail-cover] img')
-      if (image?.naturalWidth) {
-        const box = image.getBoundingClientRect()
-        if (visible(box)) return { origin, opening, box, src: image.currentSrc || image.src }
-      }
-    }
-    const move = direction(from, to, window.history.state?.idx < this.index)
-    if (move === 'next' || move === 'previous') {
-      this.stop?.()
-      return { tab: move, snapshot: captureTab(this.stage.current) }
-    }
-    return move
+    const image = origin && (opening ? thumbnail(origin) : stage.querySelector<HTMLImageElement>('[data-detail-cover] img'))
+    const box = image?.naturalWidth ? image.getBoundingClientRect() : null
+    const flight = origin && image && box && visible(box)
+      ? { origin, opening, box, src: image.currentSrc || image.src }
+      : undefined
+    const snapshot = captureTab(stage, image ?? undefined)
+    return snapshot && { page: move, snapshot, flight }
   }
 
   componentDidUpdate(previous: Props, _: object, motion: Motion | null) {
@@ -144,26 +182,15 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     this.picked = undefined
     if (!motion) return
     const stage = this.stage.current!
-    if (typeof motion === 'object') {
-      if ('tab' in motion) {
-        this.stop = slideTab(stage, motion.snapshot, motion.tab === 'next', 'page-' + motion.tab)
-        return
-      }
-      if (motion.opening) {
-        this.origins.set(key, motion.origin)
-        if (this.origins.size > 32) this.origins.delete(this.origins.keys().next().value!)
-      }
-      // ScrollRestoration and virtual rows settle after the route commits.
-      const frame = requestAnimationFrame(() => { this.stop = animateCover(stage, motion) })
-      this.stop = () => cancelAnimationFrame(frame)
+    if ('tab' in motion) {
+      this.stop = slideTab(stage, motion.snapshot, motion.tab === 'next', 'page-' + motion.tab)
       return
     }
-    const offset = (motion === 'back' ? -1 : 1) * (innerWidth < 800 ? 55 : 12)
-    const slide = stage.animate([
-      { transform: 'translateX(' + offset + '%)' },
-      { transform: 'translateX(0)' },
-    ], { id: 'page-' + motion, duration: 275, easing })
-    this.stop = () => slide.cancel()
+    if (motion.flight?.opening) {
+      this.origins.set(key, motion.flight.origin)
+      if (this.origins.size > 32) this.origins.delete(this.origins.keys().next().value!)
+    }
+    this.stop = slidePage(stage, motion, () => { this.stop = undefined })
   }
 
   componentWillUnmount() {
