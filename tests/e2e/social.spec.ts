@@ -254,7 +254,7 @@ test('un nuevo aviso llega con la bandeja abierta y destaca el comentario en un 
   await expect(target).toBeInViewport()
   await expect(page.getByRole('heading', { name: 'Comentarios · 516' })).toBeVisible()
   expect(await page.getByRole('article').count()).toBeLessThan(40)
-  await expect(page.getByText('Hilo del grupo')).toBeVisible()
+  await expect(target.getByText('Hilo del grupo')).toBeVisible()
 })
 test('listas largas de actividad y avisos mantienen un número acotado de elementos', async ({
   page,
