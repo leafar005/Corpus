@@ -170,23 +170,34 @@ test('las barras comparten posición y dejan operables las pestañas y el menú'
     await page.goto(path)
     await expect(page.locator('[data-state=beaten]').first()).toBeVisible()
     if (path.startsWith('/actividad/')) await expect(page.getByText('Buen juego').first()).toBeVisible()
-    await scroll()
-    const bar = page.locator('[data-page-bar][data-pinned]')
-    await expect(bar.locator('[data-caption]')).toHaveText('Horizonte II')
+    const bar = page.locator('[data-page-bar]')
     const arrow = bar.getByRole('button', { name: 'Volver' })
+    const checkInitialPosition = async () => {
+      await expect(bar).not.toHaveAttribute('data-pinned')
+      await expect(bar.locator('[data-caption]')).toBeHidden()
+      const expected = hasTouch ? 28 : await centerY(sidebar.getByRole('link', { name: 'Corpus', exact: true }))
+      expect(await centerY(arrow)).toBeCloseTo(expected, 0)
+    }
+    await checkInitialPosition()
     const x = (await arrow.boundingBox())!.x
     left ??= x
     expect(x).toBeCloseTo(left, 0)
+    await scroll()
+    await expect(bar).toHaveAttribute('data-pinned')
+    await expect(bar.locator('[data-caption]')).toHaveText('Horizonte II')
+    expect((await arrow.boundingBox())!.x).toBeCloseTo(x, 0)
     expect(await centerY(arrow)).toBeCloseTo(28, 0)
     if (!hasTouch) {
       await toggleMenu('Desplegar barra lateral')
       await expect(sidebar).toHaveCSS('width', '244px')
-      await expect(bar).toBeVisible()
+      await expect(bar).toHaveAttribute('data-pinned')
       expect((await arrow.boundingBox())!.x).toBeCloseTo(x + 168, 0)
       await toggleMenu('Plegar barra lateral')
       await expect(sidebar).toHaveCSS('width', '76px')
-      await expect(bar).toBeVisible()
+      await expect(bar).toHaveAttribute('data-pinned')
       expect((await arrow.boundingBox())!.x).toBeCloseTo(x, 0)
     }
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await checkInitialPosition()
   }
 })

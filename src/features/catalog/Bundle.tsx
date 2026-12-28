@@ -77,8 +77,8 @@ export function Bundle() {
         if (!bundle)
           return (
             <section className={s.section}>
-              <h1>Bundle no disponible</h1>
               <PageBar to="/buscar" label="Volver a Explorar" />
+              <h1>Bundle no disponible</h1>
             </section>
           )
         const flat = /fanatical/i.test(bundle.store) || /humble choice/i.test(bundle.title)

@@ -37,16 +37,22 @@
   }
 }
 .tabContent {
+  --page-gap: clamp(1.25rem, 3vw, 2rem);
   max-width: var(--page);
   margin-inline: auto;
-  padding: calc(var(--page-top) + clamp(1.25rem,3vw,2rem)) var(--right) max(3rem,env(safe-area-inset-bottom)) var(--left);
+  padding: calc(var(--page-top) + var(--page-gap)) var(--right) max(3rem,env(safe-area-inset-bottom)) var(--left);
 }
 .tabContent[data-layout] { max-width: none; padding-inline: 0; padding-top: 0 }
-.tabContent[data-layout="banner"] { container-type: inline-size }
+.tabContent[data-layout="banner"] { container-type: inline-size; --page-gap: 1.25rem }
 .tabContent[data-layout="banner"] > * { max-width:var(--page); margin-inline:auto; padding-inline:var(--left) var(--right) }
 /* Unavailable profiles and games can render a message in place of the banner. */
 .tabContent[data-layout="banner"] > :not([data-bleed], :has(> [data-bleed]:first-child)) {
-  padding-top: calc(1.25rem + var(--page-top));
+  padding-top: calc(var(--page-gap) + var(--page-top));
+}
+/* A leading toolbar supplies its own spacing. Nested collection bars keep
+   the surrounding page's layout and stick below the profile tabs. */
+.tabContent:has(> [data-page-bar]:first-child, > :first-child > [data-page-bar]:first-child) {
+  --page-gap: 0px;
 }
 .tabContent[data-layout="banner"] [data-bleed]:not(:first-child) { --page-top: 0px }
 .tabNav { display: flex; align-items: stretch; gap: .2rem }
@@ -107,9 +113,9 @@
 }
 .tabIcon { display: inline-flex; position: relative }
 .badge { position: absolute; top: -.5rem; left: 70%; font-size: .68rem; min-width: 1rem; text-align:center; border-radius:1rem; padding-inline:.2rem; background:#c52647; color:white; box-shadow:0 0 0 2px var(--surface) }
-.tabContent[data-settings="true"] { max-width: 48rem; padding-top: calc(1rem + var(--page-top)) }
-/* Even in a narrow form, the pinned controls follow the workspace gutters. */
-.stage [data-page-bar][data-pinned] {
+.tabContent[data-settings="true"] { max-width: 48rem }
+/* Keep the same gutters before and after scrolling, even on narrow forms. */
+.stage [data-page-bar] {
   margin-inline: calc(50% - 50cqw + var(--left)) calc(50% - 50cqw + var(--right));
 }
 .tabContent[data-settings] > [data-page-bar] { margin-bottom: 1rem }

@@ -46,7 +46,9 @@ function usePinned(onPin?: (pinned: boolean) => void) {
     const node = bar.querySelector<HTMLElement>('[data-caption]')
     function update() {
       const rect = bar.getBoundingClientRect()
-      const stuck = rect.top <= top + 0.5
+      // The first row already aligns with the sidebar at rest. Only paint
+      // the sticky background once content starts scrolling underneath it.
+      const stuck = window.scrollY > 0 && rect.top <= top + 0.5
       if (stuck !== pinned) {
         pinned = stuck
         bar.toggleAttribute('data-pinned', stuck)

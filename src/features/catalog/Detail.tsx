@@ -805,10 +805,10 @@ function LoadGame({ id }: { id: number }) {
       {game ? (
         <Sheet game={game} cover={game.cover || preview} own={own} enriching={id > 0 && remote.isPending} />
       ) : (
-        <div>
-          <h1>{failed ? 'Ficha pendiente de cargar' : 'Juego no disponible'}</h1>
+        <>
           <PageBar fallback="/buscar" label="Volver a Explorar" />
-        </div>
+          <h1>{failed ? 'Ficha pendiente de cargar' : 'Juego no disponible'}</h1>
+        </>
       )}
     </div>
   )
