@@ -36,6 +36,7 @@ doc/api/
 
 # Scripts temporales
 scratch/
+/debug.log
 supabase/.temp/
 
 # Credenciales de Firebase (NUNCA subir al repositorio)

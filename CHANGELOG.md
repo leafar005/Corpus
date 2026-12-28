@@ -27,7 +27,7 @@ All notable changes to this project will be documented in this file.
 - **Posts agrupados con interacción completa:** Las entradas consecutivas sin información adicional (`wishlist`, `to_play`, `playing`, `beaten`, `completed` en ventana de 60 minutos) comparten `post_id` asignado en base de datos, con barra de likes/comentarios, nueva pantalla `GroupedPostDetailsScreen` y ruta profunda `/post/{postId}`.
 - **Componentes compartidos de hilo:** Extraídos `PostStats`, `PostThreadController`, `PostActionBar`, `CommentThreadSection` y `CommentComposer` para unificar reseñas individuales y publicaciones agrupadas.
 - **Migraciones, backfill y tests SQL:** Migraciones incrementales e idempotentes con respaldo previo en esquema `backup`, reasignación por fecha de likes y comentarios históricos y suite SQL en `supabase/tests/feed_posts_test.sql`.
-- **Mejoras de escritorio, historias y documentación de auditoría:** Flechas de scroll horizontal en filas de juegos y bundles en escritorio, ajuste dinámico inferior en modales móviles, mejoras en visor de historias/formateadores y documentación en `docs/audit/2026-11/`.
+- **Mejoras de escritorio, historias y documentación de auditoría:** Flechas de scroll horizontal en filas de juegos y bundles en escritorio, ajuste dinámico inferior en modales móviles, mejoras en visor de historias/formateadores y documentación de la auditoría de noviembre.
 
 ### Cambiado
 - **Regla centralizada en PostgreSQL:** La detección de actividad sin información adicional (`is_bare_activity`) y los resúmenes de post (`post_summary`) se resuelven directamente en base de datos para feed, contador de no leídos y Edge Functions.

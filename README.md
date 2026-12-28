@@ -2,7 +2,7 @@
 
 > Personal & social video game tracker for you and your friends.
 
-Corpus is a personal game journal and social library. This branch runs on the web, installs as a PWA and packages the same TypeScript client for Android with Capacitor. Device acceptance is tracked in [MIGRATION_TRACKER.md](MIGRATION_TRACKER.md).
+Corpus is a personal game journal and social library. This branch runs on the web, installs as a PWA and packages the same TypeScript client for Android with Capacitor.
 
 It combines a personal game journal with a closed social layer for your group, enriches everything automatically with data from IGDB and Stash, and wraps it all in an extensive gamification system that rewards you for playing and discovering.
 
@@ -57,35 +57,18 @@ It combines a personal game journal with a closed social layer for your group, e
 
 ---
 
-## Roadmap
-
-| Phase | Name | Status |
-|-------|------|--------|
-| 0 | Foundation | ✅ Completed |
-| 1 | Core library | ✅ Completed |
-| 2 | Real metadata (IGDB) | ✅ Completed |
-| 3 | Reviews (Scores, photos, comments) | ✅ Completed |
-| 4 | Profile (Avatar, Hall of Fame) | ✅ Completed |
-| 5 | Social (Friends, Activity Feed, Likes) | ✅ Completed |
-| 6 | Community (Stash scraper) | ✅ Completed |
-| 7 | Discovery (Active Bundles, Genre Map) | ✅ Completed |
-| 8 | Gamification (42 Sagas, XP, Triggers) | ✅ Completed |
-| 9 | PWA and Android | Device validation pending |
-
----
-
 ## Database schema (overview)
 
 ```text
-users                      id, username, avatar_url, banner_url, xp, level
-games                      igdb_id (PK), title, cover_url, release_date, genres, hltb_time
+users                      id, username, avatar_url, banner_url, xp
+games                      igdb_id (PK), title, cover_url, release_date, genres, steam_app_id
 user_games                 user_id, game_id, status, updated_at
-reviews                    id, user_id, game_id, rating, rating_*, comment, image_urls
-review_comments            id, review_id, user_id, comment, image_url
-review_likes               review_id, user_id
-social_friends             user_id_1, user_id_2, status
-activity_feed              id, user_id, action_type, game_id, metadata
-stash_community_reviews    game_id, user_name_original, review_text, rating
+reviews                    id, user_id, game_id, rating, comment, image_urls, created_at, updated_at
+review_comments            id, post_id, user_id, content, image_url, parent_comment_id
+review_likes               post_id, user_id
+friendships                requester_id, addressee_id, status
+activity_feed              id, user_id, action_type, game_id, review_id, post_id, metadata
+stash_community_reviews    game_id, stash_user_display_name, comment, rating
 active_bundles             id, title, store_name, url, end_date, tiers
 achievements               id, name, category, xp_reward, rarity
 user_achievements          user_id, achievement_id
@@ -93,7 +76,7 @@ user_achievements          user_id, achievement_id
 
 ## Infrastructure
 
-Corpus maintains a highly robust Supabase backend. All schema changes, storage buckets (`avatars`, `banners`, `user_uploads`), and background tasks (`pg_cron`) are strictly tracked using **Supabase CLI Migrations** (`supabase/migrations`). The public schema documentation is auto-generated and modularized in `supabase/schema/`.
+The [Supabase migrations](supabase/migrations/) define the database, storage buckets and scheduled jobs. The [Edge Functions](supabase/functions/) handle integrations and background work.
 
 ---
 
@@ -114,15 +97,18 @@ La ruta `/design` conserva la guía interactiva. Para revisar instalación y avi
 npm run typecheck
 npm run lint
 npm run test:coverage
-npm run test:sql
+npm run test:sql -- --audit
 npx playwright install chromium webkit firefox
 npm run test:e2e
+npx playwright test -c tests/audit/playwright.config.ts
 npm run test:performance
 node scripts/hosting-fixture.mjs
 npm run verify:build
 ```
 
-Los navegadores de prueba utilizan los puertos locales 4173 y 4174. Las pruebas SQL se ejecutan en PostgreSQL en memoria. El [registro de migración](MIGRATION_TRACKER.md) detalla las exclusiones y la diferencia temporal en la prueba de publicaciones. Para ejecutar la versión original usa `npm run test:sql -- --original`. El comando de hosting con fixtures sirve solo para validar el build. Genera un sitio con un backend ficticio y una huella ficticia.
+Las dos suites de navegador usan los puertos locales 4173 y 4174. Ejecútalas en orden para reutilizar la compilación de prueba. La suite SQL usa PostgreSQL en memoria y repite el escenario original de publicaciones 30 veces con `--audit`. El comando de hosting con fixtures genera un sitio de verificación con un backend y una huella ficticios.
+
+Antes de publicar el cliente, revisa [las migraciones, las funciones Edge y las pruebas de persistencia](docs/audit/2026-12/CORRECCIONES_PERSISTENCIA.md). Quedan pendientes la validación en dispositivos físicos, la fluidez en WebKit y las integraciones reales.
 
 ### Despliegue en Vercel
 
