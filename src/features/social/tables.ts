@@ -44,13 +44,14 @@ export type SocialTables = {
   user_games: LibraryTables['user_games'] & { Row: { partner_ids: string[] | null } }
   activity_feed: LibraryTables['activity_feed'] & { Row: Cursor & { metadata: Row | null } }
   story_views: Table<StoryView, StoryView>
-  review_comments: Table<LibraryTables['review_comments']['Row'] & Cursor & CommentBody, Reaction & CommentBody>
+  review_comments: Table<LibraryTables['review_comments']['Row'] & Cursor & CommentBody, Reaction & CommentBody & { id: string }>
   review_likes: Table<Reaction, Reaction>
   notifications: Table<Notice>
   notification_preferences: Table<PrefRow, PrefRow>
 }
 type Rpc<Returns, Args = never> = { Args: Args; Returns: Returns }
 export type SocialFunctions = {
+  retire_push_token: Rpc<undefined, { p_owner: string; p_digest: string }>
   current_post_for_review: Rpc<string | null, { p_review_id: string }>
   ensure_review_post: Rpc<string, { p_review_id: string }>
   get_post_stats: Rpc<Stats[], { p_post_ids: string[] }>

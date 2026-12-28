@@ -9,6 +9,7 @@
 
 CREATE OR REPLACE FUNCTION sync_user_games_rating_from_review()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
   INSERT INTO user_games (
     user_id, game_id, status, rating, 
     rating_gameplay, rating_narrative, rating_soundtrack, rating_visuals, 

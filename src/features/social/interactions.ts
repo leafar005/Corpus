@@ -29,22 +29,36 @@ export async function like(owner: string, target: Target, liked: boolean) {
       .upsert({ user_id: owner, post_id }, { onConflict: 'user_id,post_id', ignoreDuplicates: true })
       .throwOnError()
 }
-export async function publish(
+export function createPublisher() {
+  let pending: { id: string; key: string; photo: File | null } | undefined
+  return async (...args: [string, Target, string, string | null, Game | null, File | null]) => {
+    const [owner, target, text, parent, game, photo] = args
+    const key = JSON.stringify([owner, target, text.trim(), parent, game?.id])
+    if (!pending || pending.key !== key || pending.photo !== photo)
+      pending = { id: crypto.randomUUID(), key, photo }
+    await publish(...args, pending.id)
+    pending = undefined
+  }
+}
+async function publish(
   owner: string,
   target: Target,
   text: string,
   parent: string | null,
   game: Game | null,
   photo: File | null,
+  id: string,
 ) {
   if (!text.trim() && !game && !photo) throw new Error('Comentario vacío')
   const post_id = await writablePost(owner, target)
   const uploaded = photo ? await uploadImages(owner, 'user_uploads', [{ file: photo }]) : []
+  let rejected = false
   try {
     await assertOwner(owner)
-    await getBackend()
+    const result = await getBackend()
       .from('review_comments')
       .insert({
+        id,
         post_id,
         user_id: owner,
         content: text.trim() || null,
@@ -54,9 +68,21 @@ export async function publish(
           ? { id: game.id, igdb_id: game.id, title: game.title, name: game.title, cover_url: game.cover }
           : null,
       })
-      .throwOnError()
+    if (result.error) {
+      rejected = result.status >= 400 && result.status < 500 && result.status !== 408
+      throw result.error
+    }
   } catch (error) {
-    await removeImages(owner, 'user_uploads', uploaded)
+    const saved = await getBackend().from('review_comments').select('id,image_url')
+      .match({ id, user_id: owner, post_id }).maybeSingle()
+    if (saved.error) throw error
+    if (saved.data) {
+      if (uploaded[0] !== saved.data.image_url) await cleanAfterSave(owner, 'user_uploads', uploaded)
+      return
+    }
+    // A transport failure may precede the commit. Only compensate a definite rejection.
+    if (rejected)
+      await removeImages(owner, 'user_uploads', uploaded)
     throw error
   }
 }

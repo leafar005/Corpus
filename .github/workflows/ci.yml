@@ -45,7 +45,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:coverage
-      - run: npm run test:sql
+      - run: npm run test:sql -- --audit
       - name: Build with public test configuration
         run: node scripts/hosting-fixture.mjs
       - run: npm run verify:build

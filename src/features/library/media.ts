@@ -82,10 +82,16 @@ export async function removeImages(owner: string, bucket: Bucket, urls: string[]
     .filter((path): path is string => Boolean(path))
   if (!paths.length) return
   await assertOwner(owner)
-  const { error } = await getBackend()
-    .storage.from(bucket)
-    .remove([...new Set(paths)])
-  if (error) throw error
+  const db = getBackend()
+  const unique = [...new Set(paths)]
+  for (let i = 0; i < unique.length; i += 50) {
+    const { data: unused } = await db.rpc('track_library_media', {
+      p_owner: owner, p_bucket: bucket, p_paths: unique.slice(i, i + 50), p_upload: false,
+    }).throwOnError()
+    if (!unused.length) continue
+    const { error } = await db.storage.from(bucket).remove(unused)
+    if (error) throw error
+  }
 }
 export async function cleanAfterSave(owner: string, bucket: Bucket, urls: string[]) {
   try {
@@ -104,6 +110,10 @@ export async function uploadImages(owner: string, bucket: Bucket, files: { file:
           const blob = await encodeImage(item.file, item.crop)
           const path = owner + '/' + crypto.randomUUID() + (blob.type === 'image/png' ? '.png' : '.jpg')
           await assertOwner(owner)
+          // Register the path before Storage can accept bytes and lose the response.
+          await getBackend().rpc('track_library_media', {
+            p_owner: owner, p_bucket: bucket, p_paths: [path], p_upload: true,
+          }).throwOnError()
           const { error } = await storage.upload(path, blob, { contentType: blob.type, upsert: false })
           if (error) throw error
           return storage.getPublicUrl(path).data.publicUrl

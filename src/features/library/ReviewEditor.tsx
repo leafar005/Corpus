@@ -100,7 +100,7 @@ export function Form({
   const [status, setStatus] = useState<Status>(initialState)
   const [manual, setManual] = useState(str(previous?.review_date))
   const saved = localDay(str(previous?.created_at))
-  const automatic = status === initialState && saved ? saved : localDay(new Date())
+  const automatic = previous && status === initialState ? saved : localDay(new Date())
   const rawPlatform = str(previous?.platform)
   const initialPlatform = rawPlatform
     ? (platforms.find(
@@ -378,7 +378,7 @@ function Manage({
   )
   const [initialStatus, choose] = useState<Status>()
   const [editing, setEditing] = useState<Row | null>()
-  const [deleting, setDeleting] = useState<string>()
+  const [deleting, setDeleting] = useState<{ all: boolean; rows: Row[] }>()
   const action = useLibraryAction(owner)
   if (editing !== undefined || initialStatus)
     return (
@@ -394,7 +394,7 @@ function Manage({
     return (
       <div className={s.form}>
         <p>
-          {deleting === 'all'
+          {deleting.all
             ? '¿Retirar este juego y todas sus reseñas de tu biblioteca?'
             : '¿Eliminar esta reseña? Al borrar la última también se retira de tu biblioteca.'}
         </p>
@@ -405,7 +405,7 @@ function Manage({
             disabled={action.busy}
             onClick={() =>
               void action.run(
-                () => removeReview(owner, game.id, deleting === 'all' ? undefined : deleting),
+                () => removeReview(owner, game.id, deleting.rows, deleting.all),
                 close,
               )
             }
@@ -446,14 +446,14 @@ function Manage({
                 <Button variant="outline" onClick={() => setEditing(review)}>
                   Editar reseña
                 </Button>
-                <Button variant="outline" onClick={() => setDeleting(str(review.id))}>
+                <Button variant="outline" onClick={() => setDeleting({ all: false, rows: [review] })}>
                   Eliminar reseña
                 </Button>
               </div>
             </section>
           ))}
           {(list.length > 0 || entry.data) && (
-            <Button variant="ghost" onClick={() => setDeleting('all')}>
+            <Button variant="ghost" onClick={() => setDeleting({ all: true, rows: list })}>
               Retirar de mi biblioteca
             </Button>
           )}
@@ -478,7 +478,7 @@ export function ReviewEditor({ game, latest }: { game: Game; latest?: Row }) {
       update(next, { replace: true, preventScrollReset: true })
     }
   }
-  if (game.id < 0) return null
+  if (game.id < 0 && game.steam !== -game.id) return null
   const code = displayStatus(latest?.status, latest?.completion_type)
   const StatusIcon = code ? statusIcons[code] : IconPencil
   const label = latest ? reviewStatus(latest) : ''

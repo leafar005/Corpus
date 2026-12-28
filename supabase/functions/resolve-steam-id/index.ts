@@ -98,6 +98,7 @@ Deno.serve(async (req) => {
       steam_id: steamId64,
       steam_name: steamName,
       steam_linked_at: new Date().toISOString(),
+      steam_presence_updated_at: new Date().toISOString(),
       currently_playing_appid: currently_playing_appid,
       currently_playing_name: currently_playing_name,
       currently_playing_since: currently_playing_since
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
     const { error: updateError } = await supabase
       .from('users')
       .update(updatePayload)
-      .eq('id', user.id);
+      .eq('id', user.id).select('id').single();
 
     if (updateError) {
       throw updateError;

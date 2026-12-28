@@ -1,3 +1,4 @@
+import { validUsername, usernameHint } from '../account/username'
 import { PageBar } from '../../ui/BackButton'
 import { FavoritePlatforms } from './FavoritePlatforms'
 import { useEffect, useState } from 'react'
@@ -92,19 +93,19 @@ function ImageField({
     </fieldset>
   )
 }
-export function ProfileEdit({ owner, profile, close }: { owner: string; profile: Row; close: () => void }) {
+export function ProfileEdit({ owner, profile: initial, close }: { owner: string; profile: Row; close: () => void }) {
+  const [profile] = useState(initial)
   const action = useLibraryAction(owner)
   const [avatar, setAvatar] = useState<Selection>(),
     [banner, setBanner] = useState<Selection>()
   async function save(form: FormData) {
     const db = getBackend()
     const username = str(form.get('username'))
-    if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(username))
-      throw new Error('Usa de 3 a 30 letras, números, puntos, guiones o guiones bajos.')
+    if (username !== profile.username && !validUsername(username)) throw new Error(usernameHint)
     const images: { avatar_url?: string; banner_url?: string } = {}
-    const updates = {
+    const fields = {
       username,
-      display_name: str(form.get('display_name')) || username,
+      display_name: str(form.get('display_name')),
       bio: str(form.get('bio')),
       platforms: [
         ...new Set(
@@ -115,6 +116,13 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
         ),
       ],
     }
+    const updates = Object.fromEntries(Object.entries(fields).filter(([key, value]) =>
+      key === 'platforms'
+        ? JSON.stringify(value) !== JSON.stringify(names(profile.platforms))
+        : value !== str(profile[key]),
+    ))
+    if (updates.display_name === '') updates.display_name = username
+    let uncertain = false
     const uploaded: { bucket: Bucket; url: string; old: string }[] = []
     try {
       for (const [bucket, field, choice] of [
@@ -129,24 +137,33 @@ export function ProfileEdit({ owner, profile, close }: { owner: string; profile:
         }
       }
       await assertOwner(owner)
-      await db
-        .from('users')
-        .update({ ...updates, ...images })
-        .eq('id', owner)
-        .select('id')
-        .single()
-        .throwOnError()
-    } catch (error) {
-      // Si se perdió la respuesta, una foto que ya aparece en el perfil sigue en uso.
-      if (uploaded.length) {
-        const saved = await db.from('users').select('avatar_url,banner_url').eq('id', owner).maybeSingle()
-        if (!saved.error)
-          for (const item of uploaded)
-            if (!Object.values(saved.data ?? {}).includes(item.url))
-              await removeImages(owner, item.bucket, [item.url])
+      const changes = { ...updates, ...images }
+      if (!Object.keys(changes).length) return
+      let write = db.from('users').update(changes).eq('id', owner)
+      for (const key of Object.keys(changes)) {
+        const before = profile[key]
+        write = before == null ? write.is(key, null) : write.eq(key, key === 'platforms' ? JSON.stringify(before) : String(before))
       }
+      uncertain = true
+      const result = await write.select('id').single()
+      if (result.error) {
+        uncertain = result.status === 0 || result.status >= 500 || result.status === 408
+        throw result.error
+      }
+    } catch (error) {
+      const saved = await db.from('users').select('username,display_name,bio,platforms,avatar_url,banner_url')
+        .eq('id', owner).maybeSingle()
+      if (saved.error || !saved.data) throw error
+      const row: Row = saved.data
+      for (const item of uploaded)
+        if (!uncertain && !Object.values(row).includes(item.url)) await removeImages(owner, item.bucket, [item.url])
       if ((error as Row)?.code === '23505') throw new Error('El nombre de usuario ya está en uso.')
-      throw error
+      if (uploaded.length < Number(!!avatar) + Number(!!banner) ||
+        !Object.entries({ ...updates, ...images }).every(([k,v]) => JSON.stringify(row[k]) === JSON.stringify(v))) {
+        if ((error as Row)?.code === 'PGRST116')
+          throw new Error('Otra sesión ha cambiado este campo. Reabre el perfil antes de guardar.')
+        throw error
+      }
     }
     const outcomes = await Promise.all(uploaded.map((item) => cleanAfterSave(owner, item.bucket, [item.old])))
     return outcomes.find(Boolean)

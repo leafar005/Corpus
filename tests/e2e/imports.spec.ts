@@ -109,19 +109,15 @@ test('CSV, corrección de coincidencias, edición local y reimportación segura'
   expect(state.problems).toEqual([])
 })
 
-test('vista virtual, cancelación y reintento tras una escritura parcial', async ({ context, page }) => {
+test('vista virtual, cancelación y reintento tras perder la respuesta de un lote confirmado', async ({ context, page }) => {
   const state = await setup(context)
   const write = gate()
   const batches: number[] = []
-  let failed = false
-  await context.route('**/rest/v1/user_games*', async (route) => {
+  state.loseImportResponse = true
+  await context.route('**/rest/v1/rpc/import_library_batch*', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
-    const n = route.request().postDataJSON().length
+    const n = route.request().postDataJSON().p_items.length
     batches.push(n)
-    if (!failed) {
-      failed = true
-      return route.fulfill({ status: 400, json: { message: 'Interrupción simulada' } })
-    }
     if (batches.length === 2) await write.pause
     return route.fallback()
   })
@@ -169,9 +165,7 @@ test('HAR local, cancelación de IGDB y aviso si el feed sigue visible', async (
     if (++count === 1) await pending.pause
     await route.fallback()
   })
-  await context.route('**/rest/v1/activity_feed*', (route) =>
-    route.request().method() === 'DELETE' ? route.fulfill({ json: [] }) : route.fallback(),
-  )
+  state.unexpectedImportEvent = true
   await page.goto(path)
   const text = Buffer.from(
     JSON.stringify({
@@ -242,13 +236,14 @@ test('Steam privado, progreso Realtime, varios lotes y un juego sin IGDB', async
     state.connections
       .get(first)!
       .listeners.forEach((send) =>
-        send('steam_import_jobs', 'UPDATE', { user_id: first, processed_games: 1, total_games: 2 }),
+        send('steam_import_jobs', 'UPDATE', { id: calls[1]!.jobId, user_id: first, processed_games: 1, total_games: 2 }),
       )
     await expect(page.getByText('Consultando Steam · 1 de 2')).toBeVisible({ timeout: 400 })
   }).toPass({ timeout: 5000 })
   pause.open()
   await expect(page.getByText(/Solo en Steam/)).toBeVisible()
-  expect(calls).toEqual(Array(3).fill({ minPlaytimeMinutes: 300 }))
+  expect(calls[0]!.jobId).toBeTruthy()
+  expect(calls).toEqual([0, 0, 1].map(cursor => ({ minPlaytimeMinutes: 300, jobId: calls[0]!.jobId, cursor })))
   await click(page, 'Importar selección')
   await expect(page.getByText(/1 reseña nueva/)).toBeVisible()
   expect(state.tables.user_games!.find((r) => r.game_id === -42)).toMatchObject({

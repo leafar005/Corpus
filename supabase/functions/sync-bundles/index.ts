@@ -458,39 +458,17 @@ Deno.serve(async (req) => {
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     if (parsedBundles.length > 0) {
-      // 0. Detectar bundles NUEVOS (que no existen aún en la BD) antes del upsert
-      const currentIds = parsedBundles.map(b => b.id);
-      const { data: existingRows } = await supabase
-        .from('active_bundles')
-        .select('id')
-        .in('id', currentIds);
-
-      const existingIds = new Set((existingRows ?? []).map((r: any) => r.id));
-      const newBundles = parsedBundles.filter(b => !existingIds.has(b.id));
-      console.log(`Bundles nuevos detectados: ${newBundles.length}`);
-
-      // 1. Upsert current bundles
-      const { error: upsertError } = await supabase
-        .from('active_bundles')
-        .upsert(parsedBundles, { onConflict: 'id' });
-
-      if (upsertError) throw upsertError;
-
-      // 2. Delete bundles that are no longer active
-      const { error: deleteError } = await supabase
-        .from('active_bundles')
-        .delete()
-        .not('id', 'in', `(${currentIds.map(id => `"${id}"`).join(',')})`);
-
-      if (deleteError) {
-        console.error('Error borrando bundles obsoletos:', deleteError);
-      }
+      // Return only rows this transaction inserted. A partial response cannot
+      // retire a live offer or turn a failed lookup into a new notification.
+      const { data: newBundles } = await supabase.rpc('merge_active_bundles', {
+        p_rows: parsedBundles,
+      }).throwOnError();
 
       // 3. Notificar bundles nuevos a todos los usuarios (best-effort, no bloqueante)
       if (newBundles.length > 0) {
         try {
           const selfUrl = SUPABASE_URL.replace('supabase.co', 'supabase.co/functions/v1');
-          await fetch(`${selfUrl}/notify-bundle-expiring`, {
+          const sent = await fetch(`${selfUrl}/notify-bundle-expiring`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -501,6 +479,7 @@ Deno.serve(async (req) => {
               bundleTitles: newBundles.map((b: any) => b.title),
             }),
           });
+          if (!sent.ok) throw new Error('Bundle notification failed ' + sent.status);
           console.log(`[sync-bundles] Push de bundles nuevos enviado: ${newBundles.map((b: any) => b.title).join(', ')}`);
         } catch (notifErr) {
           console.error('[sync-bundles] Error enviando notificación de bundle nuevo:', notifErr);

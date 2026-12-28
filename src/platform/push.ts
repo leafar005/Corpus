@@ -35,8 +35,41 @@ async function ownerMatches(owner: string) {
   const { data } = await getBackend().auth.getSession()
   return !!owner && data.session?.user.id === owner
 }
+const retirementKey = (owner: string) => 'corpus.revocations.' + sessionKey + '.' + owner
+async function fingerprint(token: string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+  return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('')
+}
+function pendingRemovals(owner: string): string[] {
+  try {
+    const tokens = JSON.parse(localStorage.getItem(retirementKey(owner)) ?? '[]')
+    if (Array.isArray(tokens)) return tokens.filter(t => typeof t === 'string' && t)
+  } catch { /* No readable local queue. */ }
+  return []
+}
+function setPending(owner: string, token: string, pending = true) {
+  const tokens = new Set(pendingRemovals(owner))
+  if (pending) tokens.add(token)
+  else tokens.delete(token)
+  const name = retirementKey(owner)
+  if (tokens.size) localStorage.setItem(name, JSON.stringify([...tokens]))
+  else localStorage.removeItem(name)
+}
+async function rememberRemoval(owner: string, token: string, pending = true) {
+  setPending(owner, await fingerprint(token), pending)
+}
 async function remove(owner: string, token: string) {
-  await getBackend().from('push_tokens').delete().eq('user_id', owner).eq('token', token).throwOnError()
+  await rememberRemoval(owner, token)
+  if (!(await ownerMatches(owner))) return
+  const db = getBackend()
+  const { data } = await db.from('push_tokens').delete().eq('user_id', owner).eq('token', token)
+    .select('user_id').throwOnError()
+  if (!data.length) {
+    const check = await db.from('push_tokens').select('user_id').eq('user_id', owner).eq('token', token)
+      .maybeSingle().throwOnError()
+    if (check.data || !(await ownerMatches(owner))) throw new Error('No se pudo retirar el dispositivo.')
+  }
+  await rememberRemoval(owner, token, false)
 }
 let queue = Promise.resolve()
 function serialize(work: () => Promise<void>) {
@@ -51,7 +84,10 @@ async function register(owner: string, rotated?: string) {
   if (!(await ownerMatches(owner))) return
   const before = current()
   if (rotated && before?.owner !== owner) return
-  if (before && before.owner !== owner) await forgetDevice()
+  if (before && before.owner !== owner) {
+    await rememberRemoval(before.owner, before.token)
+    await forgetDevice()
+  }
   const web = android ? undefined : await (await import('./webPush')).webToken()
   const token = rotated ?? web?.token ?? (await (await import('./android')).nativeToken())
   if (!token || !(await ownerMatches(owner))) throw new Error('Comprueba tu sesión.')
@@ -79,11 +115,14 @@ async function register(owner: string, rotated?: string) {
     throw error
   }
   if (!(await ownerMatches(owner))) return
+  const retired = new Set([before?.owner === owner ? before.token : undefined, web?.previous])
+  for (const old of retired) if (old && old !== token) await rememberRemoval(owner, old)
+  await rememberRemoval(owner, token, false)
   localStorage.setItem(key, JSON.stringify({ owner, token }))
   changed()
   if (android) await finishPush(sessionKey)
   await web?.finish()
-  for (const old of new Set([before?.owner === owner ? before.token : undefined, web?.previous])) {
+  for (const old of retired) {
     if (old && old !== token) await remove(owner, old)
   }
 }
@@ -112,7 +151,7 @@ async function removeDevice(owner: string) {
   const token = deviceToken(owner)
   if (!token) return
   try {
-    if (await ownerMatches(owner)) await remove(owner, token)
+    await remove(owner, token)
   } finally {
     await forgetDevice()
   }
@@ -134,7 +173,9 @@ export function retireSignedOutDevice() {
   void serialize(async () => {
     const { data, error } = await getBackend().auth.getSession()
     if (error || data.session) return
-    if (current() || (android && (await pendingPush(sessionKey)))) await forgetDevice()
+    const stored = current()
+    if (stored) await rememberRemoval(stored.owner, stored.token)
+    if (stored || (android && (await pendingPush(sessionKey)))) await forgetDevice()
   }).catch(() => {})
 }
 export async function testPush(owner: string) {
@@ -163,13 +204,22 @@ export async function testPush(owner: string) {
 }
 export function observePush(owner: string) {
   let last = 0
-  const renew = () => {
-    if (document.hidden || Date.now() - last < 30000) return
+  const renew = (event?: Event) => {
+    if (document.hidden || (event?.type !== 'online' && Date.now() - last < 30000)) return
     last = Date.now()
     void serialize(async () => {
       if (!(await ownerMatches(owner))) return
       const stored = current()
+      for (const digest of pendingRemovals(owner)) {
+        if (!stored || await fingerprint(stored.token) !== digest) {
+          await getBackend().rpc('retire_push_token', {
+            p_owner: owner, p_digest: digest,
+          }).throwOnError()
+        }
+        setPending(owner, digest, false)
+      }
       if (stored && stored.owner !== owner) {
+        await rememberRemoval(stored.owner, stored.token)
         await forgetDevice()
         return
       }

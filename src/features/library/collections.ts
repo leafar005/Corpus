@@ -1,6 +1,6 @@
 import { moveItem } from './moveItem'
 import { getBackend } from '../../data/backend'
-import { number, rows, str } from '../catalog/model'
+import { number, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { allPages, assertOwner, card } from './data'
 export const shelf = (owner: string, signal: AbortSignal) =>
@@ -33,10 +33,10 @@ export async function changeBox(owner: string, game: number, old: string, next: 
   const duplicate = list.some((row) => row.game_id === game && row.platform_name === next)
   const table = db.from('user_game_platforms')
   const change = next && !duplicate ? table.update({ platform_name: next }) : table.delete()
-  await change.eq('user_id', owner).eq('game_id', game).eq('platform_name', old).throwOnError()
+  await change.eq('user_id', owner).eq('game_id', game).eq('platform_name', old).select('game_id').single().throwOnError()
 }
 const base = 'id,user_id,name,description,cover_game_id,sort_order,created_at'
-const items = 'game_group_items(id,group_id,game_id,note,sort_order,games(' + card + '))'
+const items = 'id,group_id,game_id,note,sort_order,games(' + card + ')'
 const rankedMarker = '[#ranked#]'
 export function rankedDescription(value: unknown) {
   const raw = str(value)
@@ -59,7 +59,7 @@ export async function groups(owner: string, signal: AbortSignal) {
     allPages((a, b) =>
       getBackend()
         .from('game_groups')
-        .select(columns + ',' + items)
+        .select(columns)
         .eq('user_id', owner)
         .order('sort_order')
         .order('id')
@@ -73,6 +73,18 @@ export async function groups(owner: string, signal: AbortSignal) {
     if (!missingRank(error)) throw error
     list = await load(base)
   }
+  const members = new Map<string, Row[]>()
+  for (let i = 0; i < list.length; i += 50) {
+    const ids = list.slice(i, i + 50).map(g => str(g.id))
+    const page = await allPages((a,b) => getBackend().from('game_group_items')
+      .select(items).in('group_id', ids).order('group_id').order('sort_order').order('id')
+      .range(a,b).abortSignal(signal))
+    for (const member of page) {
+      const id = str(member.group_id)
+      if (!members.has(id)) members.set(id, [])
+      members.get(id)!.push(member)
+    }
+  }
   return list.map((row) => {
     const legacy = rankedDescription(row.description)
     return {
@@ -82,9 +94,7 @@ export async function groups(owner: string, signal: AbortSignal) {
       ranked: row.is_ranked === true || legacy.isRanked,
       cover: number(row.cover_game_id),
       order: number(row.sort_order) ?? 0,
-      items: rows(row.game_group_items).sort(
-        (a, b) => Number(a.sort_order) - Number(b.sort_order) || str(a.id).localeCompare(str(b.id)),
-      ),
+      items: members.get(str(row.id)) ?? [],
     }
   })
 }
@@ -139,61 +149,18 @@ export async function reorderGroups(owner: string, list: Group[], index: number,
   const target = index + direction
   if (!list[index] || !list[target] || !direction) return
   const ordered = moveItem(list, index, target)
-  const updates = ordered.flatMap((g, i) =>
-    g.order === i ? [] : [{ id: g.id, user_id: owner, name: g.name, sort_order: i }],
-  )
-  const db = getBackend()
-  const { data } = await db
-    .from('game_groups')
-    .select('id,name,sort_order')
-    .eq('user_id', owner)
-    .in(
-      'id',
-      updates.map((row) => row.id),
-    )
-    .throwOnError()
-  const existing = new Map(data.map((row) => [row.id, row]))
-  if (
-    list.some(
-      (g) =>
-        existing.has(g.id) &&
-        (existing.get(g.id)?.name !== g.name || existing.get(g.id)?.sort_order !== g.order),
-    ) ||
-    data.length !== updates.length
-  ) {
-    throw new Error('Las colecciones han cambiado en otra sesión. Revisa el orden actualizado.')
-  }
-  await db.from('game_groups').upsert(updates, { onConflict: 'id' }).throwOnError()
+  await getBackend().rpc('reorder_library', {
+    p_owner: owner, p_group: null, p_order: ordered.map(g => ({ id: g.id, prior: g.order })),
+  }).throwOnError()
 }
 export async function reorderItems(owner: string, group: Group, index: number, direction: number) {
   const target = index + direction
   if (!group.items[index] || !group.items[target] || !direction) return
   const ordered = moveItem(group.items, index, target)
-  await changeGroupItem(owner, group.id, async () => {
-    const updates = ordered.flatMap((g, i) =>
-      g.sort_order === i
-        ? []
-        : [{ id: str(g.id), group_id: group.id, game_id: Number(g.game_id), sort_order: i }],
-    )
-    const db = getBackend()
-    const { data } = await db
-      .from('game_group_items')
-      .select('id,sort_order')
-      .eq('group_id', group.id)
-      .in(
-        'id',
-        updates.map((row) => row.id),
-      )
-      .throwOnError()
-    const existing = new Map(data.map((row) => [row.id, row.sort_order]))
-    if (
-      group.items.some((g) => existing.has(str(g.id)) && existing.get(str(g.id)) !== g.sort_order) ||
-      data.length !== updates.length
-    ) {
-      throw new Error('La lista ha cambiado en otra sesión. Revisa el orden actualizado.')
-    }
-    await db.from('game_group_items').upsert(updates, { onConflict: 'id' }).throwOnError()
-  })
+  await getBackend().rpc('reorder_library', {
+    p_owner: owner, p_group: group.id,
+    p_order: ordered.map(g => ({ id: str(g.id), prior: Number(g.sort_order) })),
+  }).throwOnError()
 }
 export async function updateGroupItemNote(owner: string, group: string, itemId: string, note: string) {
   await changeGroupItem(owner, group, async () => {
@@ -202,6 +169,6 @@ export async function updateGroupItemNote(owner: string, group: string, itemId: 
       .update({ note: note.trim() || null })
       .eq('id', itemId)
       .eq('group_id', group)
-      .throwOnError()
+      .select('id').single().throwOnError()
   })
 }

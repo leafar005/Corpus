@@ -17,7 +17,7 @@ import { statusIcons } from '../catalog/CoverMarks'
 import { completionTypes, displayStatus, effectiveRating } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
 import { verbs, groupPreviewSize, nameOf, statusOfEvent, type Post } from './model'
-import { like, publish } from './interactions'
+import { like, createPublisher } from './interactions'
 import { useAction } from './sync'
 import s from './story.module.css'
 
@@ -84,6 +84,7 @@ export function StorySlide({
   const target = { postId, reviewId, status: str(review?.status) }
   const link = postId ? tab + '/post/' + postId : uuid.test(reviewId) ? tab + '/resena/' + reviewId : ''
   const advance = next ?? close
+  const [publish] = useState(createPublisher)
   const [held, setHeld] = useState(false)
   const [restart, setRestart] = useState(0)
   const [typing, setTyping] = useState(false)

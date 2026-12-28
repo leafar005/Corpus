@@ -72,6 +72,7 @@ export function reviewStatus(row: Row) {
 // PostgreSQL conserva microsegundos. Date.parse trunca los tres últimos dígitos.
 function createdAt(row: Row) {
   const value = str(row.created_at)
+  if (!Number.isFinite(Date.parse(value))) return -Infinity
   const fraction = /\.(\d+)/.exec(value)?.[1] ?? ''
   return Date.parse(value) * 1000 + Number(fraction.padEnd(6, '0').slice(3, 6))
 }
@@ -87,7 +88,7 @@ export function latestByGame(entries: Row[]) {
     if (previous) {
       const created = createdAt(row)
       const prior = createdAt(previous)
-      if (!Number.isFinite(created) || created < prior ||
+      if (created < prior ||
         (created === prior && str(row.id) <= str(previous.id))) continue
     }
     latest.set(id, row)
@@ -130,7 +131,8 @@ function bounded(value: unknown, label: string, min: number, max: number, intege
     throw new Error(label + ' fuera de rango.')
   return n
 }
-export function reviewPayload(owner: string, gameId: number, input: Row, previous?: Row, now = new Date()) {
+export function reviewPayload(owner: string, gameId: number, input: Row, previous?: Row, now = new Date(), steamAppId?: number) {
+  if (gameId < 0 && steamAppId !== -gameId) throw new Error('El identificador de Steam no es válido.')
   return validateReview(owner, gameId, input, previous, now, false)
 }
 export function importedReview(owner: string, gameId: number, input: Row, steamAppId?: number) {
@@ -147,7 +149,7 @@ function validateReview(
 ) {
   const legacy = statusOf(input.status) === 'completed'
   const status = legacy ? 'beaten' : statusOf(input.status)
-  if (!owner || !Number.isSafeInteger(gameId) || gameId === 0 || (!importing && gameId < 0) || !status)
+  if (!owner || !Number.isSafeInteger(gameId) || gameId === 0 || !status)
     throw new Error('Juego, estado o cuenta no válido.')
   const skip = !importing && (status === 'wishlist' || status === 'to_play')
   const clear = !importing && (status === 'wishlist' || (!previous && status === 'to_play'))
@@ -208,7 +210,7 @@ function validateReview(
         ? []
         : [...new Set(input.partner_ids.map(str).filter(Boolean))],
     image_urls: imageUrls,
-    ...(stamp ? { created_at: stamp, updated_at: stamp } : {}),
+    ...(stamp ? { created_at: stamp } : {}),
   }
 }
 export const maxReviewPhotos = 4

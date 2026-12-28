@@ -63,6 +63,8 @@ export function libraryState() {
     peak: 0,
     unlockNext: false,
     failCleanup: false,
+    loseImportResponse: false,
+    unexpectedImportEvent: false,
     pages: [] as number[],
     problems: [] as string[],
   }
@@ -128,10 +130,87 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
       p = url.searchParams
     const name = url.pathname.split('/').at(-1)!,
       table = tables[name]
-    if (!table) return route.fallback()
     const method = req.method(),
       body = req.postDataJSON()
     const respond = (json: unknown, status = 200) => route.fulfill({ status, json })
+    if (url.pathname.includes('/rpc/') && body?.p_owner) {
+      const jwt = req.headers().authorization?.split('.')[1]
+      const owner = jwt && JSON.parse(Buffer.from(jwt, 'base64url').toString()).sub
+      const changed = () => respond({ code: 'P0001', message: 'La fila ha cambiado' }, 400)
+      if (!owner || owner !== body.p_owner) return respond({ message: 'Cuenta incorrecta' }, 403)
+      const sameGame = (row: Row) => row.user_id === owner && row.game_id === body.p_game
+      if (name === 'track_library_media') {
+        const used = [...tables.reviews!.flatMap(r => Array.isArray(r.image_urls) ? r.image_urls : []),
+          ...tables.review_comments!.map(r => r.image_url),
+          ...tables.users!.flatMap(r => [r.avatar_url, r.banner_url])]
+        return respond(body.p_paths.filter((path: string) => !used.some(url => String(url).endsWith('/' + path))))
+      }
+      if (name === 'remove_library_reviews') {
+        const expected: Row[] = body.p_expected
+        const current = tables.reviews!.filter(sameGame)
+        const removed = current.filter(row => expected.some(e => e.id === row.id &&
+          (e.updated_at ?? null) === (row.updated_at ?? null)))
+        if (removed.length !== expected.length || body.p_all && current.length !== removed.length) return changed()
+        tables.reviews = tables.reviews!.filter(r => !removed.includes(r))
+        tables.activity_feed = tables.activity_feed!.filter(r => !removed.some(e => e.id === r.review_id))
+        const next = tables.reviews.filter(sameGame).sort((a,b) =>
+          String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')) || String(b.id).localeCompare(String(a.id)))[0]
+        if (!next) {
+          tables.user_games = tables.user_games!.filter(r => !sameGame(r))
+          tables.hall_of_fame = tables.hall_of_fame!.filter(r => !sameGame(r))
+        } else {
+          const lib = tables.user_games!.find(sameGame)
+          if (lib) Object.assign(lib, { rating: next.rating, status: next.status, play_time_hours: next.play_time_hours })
+        }
+        return respond(null)
+      }
+      if (name === 'change_editions') {
+        const editions = tables.user_game_platforms!
+        const removed = editions.filter(r => sameGame(r) && body.p_remove.includes(r.platform_name))
+        if (removed.length !== body.p_remove.length) return changed()
+        tables.user_game_platforms = editions.filter(r => !removed.includes(r))
+        for (const platform_name of body.p_add)
+          if (!editions.some(r => sameGame(r) && r.platform_name === platform_name))
+            tables.user_game_platforms.push({ user_id: owner, game_id: body.p_game, platform_name })
+        return respond(null)
+      }
+      if (name === 'reorder_library') {
+        const source = body.p_group ? tables.game_group_items!.filter(i => i.group_id === body.p_group) :
+          tables.game_groups!.filter(r => r.user_id === owner)
+        const targets = (body.p_order as Row[]).map(r => source.find(t => t.id === r.id && t.sort_order === r.prior))
+        if (targets.includes(undefined)) return changed()
+        targets.forEach((r, i) => { r!.sort_order = i })
+        return respond(null)
+      }
+      if (name === 'import_library_batch') {
+        let added = 0
+        for (const { review, steam, cover } of body.p_items) {
+          const matches = (r: Row) => r.user_id === owner && r.game_id === review.game_id
+          const existing = tables.reviews!.find(matches)
+          let lib = tables.user_games!.find(matches)
+          if (existing?.id === review.id) added++
+          if (!existing && !lib) {
+            const game = tables.games!.find(g => g.igdb_id === review.game_id)
+            if (game && !game.cover_url && cover) game.cover_url = cover
+            const updated_at = new Date().toISOString()
+            tables.reviews!.push({ ...review, updated_at })
+            lib = { user_id: owner, game_id: review.game_id, status: review.status, rating: review.rating,
+              play_time_hours: review.play_time_hours, updated_at }
+            tables.user_games!.push(lib)
+            if (state.unexpectedImportEvent) tables.activity_feed!.push({ user_id: owner, review_id: review.id })
+            added++
+          }
+          if (lib && steam) Object.assign(lib, { steam_owned: true, steam_playtime_minutes: steam.minutes,
+            steam_last_played_at: steam.last, steam_imported_at: steam.imported, is_steam_only: review.game_id < 0 })
+        }
+        if (state.loseImportResponse) {
+          state.loseImportResponse = false
+          return route.abort('failed')
+        }
+        return respond(added)
+      }
+    }
+    if (!table) return route.fallback()
     if (
       name === 'game_groups' &&
       state.legacy &&
@@ -154,7 +233,7 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
           const [,date,,id]=v.match(/created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),id\.lt\.([\w-]+)/)??[]
           return !!date && !!id && (String(row.created_at)<date || (row.created_at===date&&String(row.id)<id))
         }
-        if (v.startsWith('eq.')) return String(row[k]) === v.slice(3)
+        if (v.startsWith('eq.')) return (Array.isArray(row[k]) ? JSON.stringify(row[k]) : String(row[k])) === v.slice(3)
         if (v.startsWith('in.(')) return v.slice(4, -1).split(',').includes(String(row[k]))
         return true
       }),
@@ -230,6 +309,7 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
             game_id: r.game_id,
             status: r.status,
             rating: r.rating,
+            play_time_hours: r.play_time_hours,
             updated_at: r.updated_at,
           }
           if (lib?.status !== r.status)

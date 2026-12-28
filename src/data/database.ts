@@ -1,6 +1,6 @@
 import type { SocialTables, SocialFunctions } from '../features/social/tables'
 import type { Settings } from './settingsModel'
-import type { LibraryTables } from '../features/library/tables'
+import type { LibraryTables, LibraryFunctions } from '../features/library/tables'
 import type { CatalogTables, FriendPairs } from '../features/catalog/readTypes'
 
 // Proyección utilizada por el cliente sobre public.user_settings (migración 20260903).
@@ -12,7 +12,7 @@ export type Database = { public: {
     Relationships: []
   } }
   Views: { v_friend_pairs: FriendPairs }
-  Functions: SocialFunctions
+  Functions: SocialFunctions & LibraryFunctions
   Enums: Record<never, never>
   CompositeTypes: Record<never, never>
 } }

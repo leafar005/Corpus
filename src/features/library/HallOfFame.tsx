@@ -31,6 +31,7 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
   return (
     <section className={s.group}>
       <h2 className={s.fameHeading}>Hall of Fame</h2>
+      {editing && <p>Los puestos se guardan al instante, incluso si cancelas la edición del perfil.</p>}
       <Read query={query} pending={<FiveCovers />}>
         {(list) => (
           <div className={s.fame}>
@@ -87,7 +88,7 @@ export function HallOfFame({ owner, editing = false }: { owner: string; editing?
                             { onConflict: 'user_id,pin_order' },
                           )
                           .throwOnError()
-                      else await table.delete().eq('user_id', owner).eq('pin_order', slot).throwOnError()
+                      else await table.delete().eq('user_id', owner).eq('pin_order', slot).select('pin_order').single().throwOnError()
                     },
                     () => setSlot(undefined),
                   )

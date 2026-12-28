@@ -8,7 +8,7 @@ export type Entry = Source & {
   game?: Game
   choices: Game[]
   selected: boolean
-  steam?: { appId: number; minutes: number; last: string | null; imported: string }
+  steam?: { jobId?: string; appId: number; minutes: number; last: string | null; imported: string }
 }
 export type Progress = (message: string, current: number, total?: number) => void
 export async function search(title: string, signal: AbortSignal) {

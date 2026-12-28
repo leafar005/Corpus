@@ -36,6 +36,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - run: npm run test:e2e -- --project=${{ matrix.project }}
+      - run: npx playwright test -c tests/audit/playwright.config.ts --project=${{ matrix.project }} --output=test-results
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

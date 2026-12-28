@@ -558,7 +558,7 @@ export function Groups({ owner }: { owner: string }) {
                       .delete()
                       .eq('id', group.id)
                       .eq('user_id', owner)
-                      .throwOnError()
+                      .select('id').single().throwOnError()
                   else
                     await changeGroupItem(owner, group.id, () =>
                       db()
@@ -566,7 +566,7 @@ export function Groups({ owner }: { owner: string }) {
                         .delete()
                         .eq('id', item)
                         .eq('group_id', group.id)
-                        .throwOnError(),
+                        .select('id').single().throwOnError(),
                     )
                 },
                 () => {

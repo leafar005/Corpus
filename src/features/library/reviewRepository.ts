@@ -1,7 +1,7 @@
 import { getBackend } from '../../data/backend'
 import type { Game, Row } from '../catalog/model'
-import { rows, str } from '../catalog/model'
-import { assertOwner, reviewFields } from './data'
+import { str } from '../catalog/model'
+import { allPages, assertOwner, reviewFields } from './data'
 import { cleanAfterSave, removeImages, uploadImages } from './media'
 import { reviewPayload } from './reviewModel'
 
@@ -37,16 +37,15 @@ async function ensureGame(game: Game) {
     .throwOnError()
 }
 export async function gameReviews(owner: string, id: number, signal: AbortSignal) {
-  const { data } = await getBackend()
+  return allPages((a,b) => getBackend()
     .from('reviews')
     .select(reviewFields)
     .eq('user_id', owner)
     .eq('game_id', id)
     .order('created_at', { ascending: false, nullsFirst: false })
     .order('id', { ascending: false })
-    .abortSignal(signal)
-    .throwOnError()
-  return rows(data)
+    .range(a,b)
+    .abortSignal(signal))
 }
 const imageList = (raw: unknown): string[] => (Array.isArray(raw) ? raw.map(str).filter(Boolean) : [])
 async function achievementIds(owner: string) {
@@ -67,7 +66,7 @@ async function achievementNotice(owner: string, before?: string[]) {
 }
 function sameReview(saved: Row, payload: Row) {
   return Object.entries(payload).every(([key, value]) => {
-    if (key === 'updated_at') return true
+    if (saved[key] === value) return true
     if (key === 'created_at') return Date.parse(str(saved[key])) === Date.parse(str(value))
     return JSON.stringify(saved[key]) === JSON.stringify(value)
   })
@@ -81,9 +80,9 @@ export async function saveReview(
   previous?: Row,
 ) {
   const db = getBackend()
-  const payload = reviewPayload(owner, game.id, draft, previous)
+  const payload = reviewPayload(owner, game.id, draft, previous, new Date(), game.steam)
   await assertOwner(owner)
-  const [unlocked] = await Promise.all([achievementIds(owner), ensureGame(game)])
+  const [unlocked] = await Promise.all([achievementIds(owner), game.id > 0 && ensureGame(game)])
   const added = await uploadImages(
     owner,
     'user_uploads',
@@ -92,11 +91,11 @@ export async function saveReview(
       : files.map((file) => ({ file })),
   )
   payload.image_urls.push(...added)
+  let uncertain = false
   // Una respuesta perdida se reconcilia con la misma identidad de reseña antes de limpiar fotos.
   try {
     await assertOwner(owner)
     if (previous) {
-      // En esquemas antiguos updated_at solo cambiaba al pasar a otro estado.
       const { data: current } = await db
         .from('reviews')
         .select(reviewFields)
@@ -110,14 +109,24 @@ export async function saveReview(
         )
       let update = db.from('reviews').update(payload).eq('id', id).eq('user_id', owner).eq('game_id', game.id)
       if (previous.updated_at) update = update.eq('updated_at', str(previous.updated_at))
-      await update.select('id').single().throwOnError()
-    } else
-      await db
+      uncertain = true
+      const result = await update.select('id').single()
+      if (result.error) {
+        uncertain = result.status === 0 || result.status >= 500 || result.status === 408
+        throw result.error
+      }
+    } else {
+      uncertain = true
+      const result = await db
         .from('reviews')
         .insert({ ...payload, id })
         .select('id')
         .single()
-        .throwOnError()
+      if (result.error) {
+        uncertain = result.status === 0 || result.status >= 500 || result.status === 408
+        throw result.error
+      }
+    }
   } catch (error) {
     const saved = await db
       .from('reviews')
@@ -128,7 +137,7 @@ export async function saveReview(
     if (saved.error) throw error
     const row = saved.data
     const persistedImages = imageList(row?.image_urls)
-    await removeImages(
+    if (!uncertain) await removeImages(
       owner,
       'user_uploads',
       added.filter((url) => !persistedImages.includes(url)),
@@ -142,64 +151,18 @@ export async function saveReview(
   ])
   return { message, awards: awards ?? [] }
 }
-export async function removeReview(owner: string, gameId: number, reviewId?: string) {
+export async function removeReview(owner: string, gameId: number, expected: Row[], all: boolean) {
   await assertOwner(owner)
-  const db = getBackend()
-  let selected = db.from('reviews').select('id,image_urls').eq('user_id', owner).eq('game_id', gameId)
-  if (reviewId) selected = selected.eq('id', reviewId)
-  const { data: before } = await selected.throwOnError()
-  const urls = before.flatMap((row) => imageList(row.image_urls))
-  const activity = await db
-    .from('activity_feed')
-    .select('review_id,post_id')
-    .eq('user_id', owner)
-    .eq('game_id', gameId)
-    .throwOnError()
-  const postIds = [
-    ...new Set(
-      activity.data
-        .filter((row) => !reviewId || row.review_id === reviewId)
-        .map((row) => row.post_id)
-        .filter(Boolean),
-    ),
-  ]
-  const comments = postIds.length
-    ? (
-        await db
-          .from('review_comments')
-          .select('id,image_url')
-          .eq('user_id', owner)
-          .in('post_id', postIds)
-          .throwOnError()
-      ).data
-    : []
-  let deletion = db.from('reviews').delete().eq('user_id', owner).eq('game_id', gameId)
-  if (reviewId) deletion = deletion.eq('id', reviewId)
-  await deletion.throwOnError()
-  const { data: remaining } = await db
-    .from('reviews')
-    .select('id,image_urls')
-    .eq('user_id', owner)
-    .eq('game_id', gameId)
-    .throwOnError()
-  if (!remaining.length)
-    await db.from('user_games').delete().eq('user_id', owner).eq('game_id', gameId).throwOnError()
-  const retained = new Set(remaining.flatMap((row) => imageList(row.image_urls)))
-  if (comments.length) {
-    const { data: surviving } = await db
-      .from('review_comments')
-      .select('id,image_url')
-      .in(
-        'id',
-        comments.map((c) => c.id),
-      )
-      .throwOnError()
-    surviving.forEach((c) => retained.add(str(c.image_url)))
-    urls.push(...comments.map((c) => str(c.image_url)))
+  const { error } = await getBackend().rpc('remove_library_reviews', {
+    p_owner: owner,
+    p_game: gameId,
+    p_expected: expected.map(row => ({ id: row.id, updated_at: row.updated_at ?? null })),
+    p_all: all,
+  })
+  if (error) {
+    if (error.code === 'P0001') throw new Error('La biblioteca ha cambiado. Vuelve a abrir la ficha.')
+    throw error
   }
-  return cleanAfterSave(
-    owner,
-    'user_uploads',
-    urls.filter((url) => !retained.has(url)),
-  )
+  // Cascaded comment files and shared images are reconciled on the server.
+  return cleanAfterSave(owner, 'user_uploads', expected.flatMap(row => imageList(row.image_urls)))
 }

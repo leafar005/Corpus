@@ -53,7 +53,7 @@ function stamp(raw: unknown) {
   const time = Date.parse(str(raw))
   return Number.isFinite(time) ? new Date(time).toISOString() : null
 }
-export function steamEntries(response: Row, owner: string, entries: Map<number, Entry>) {
+export function steamEntries(response: Row, owner: string, entries: Map<number, Entry>, jobId?: string) {
   const catalog = new Map(games(response.catalogGames).map((g) => [g.id, g]))
   for (const row of rows(response.userGames)) {
     if (row.user_id != null && row.user_id !== owner) continue
@@ -76,6 +76,7 @@ export function steamEntries(response: Row, owner: string, entries: Map<number, 
         play_time_hours: minutes > 0 ? Number((minutes / 60).toFixed(1)) : null,
       },
       steam: {
+        jobId,
         appId: game.steam,
         minutes,
         last,
@@ -90,6 +91,7 @@ export async function download(
   entries: Map<number, Entry>,
   signal: AbortSignal,
   progress: Progress,
+  jobId: string,
 ) {
   const db = getBackend()
   progress('Consultando Steam', entries.size)
@@ -100,28 +102,34 @@ export async function download(
       { event: '*', schema: 'public', table: 'steam_import_jobs', filter: 'user_id=eq.' + owner },
       (event) => {
         const job = object(event.new)
-        if (!signal.aborted && job.user_id === owner)
+        if (!signal.aborted && job.user_id === owner && job.id === jobId)
           progress('Consultando Steam', number(job.processed_games) ?? 0, number(job.total_games))
       },
     )
     .subscribe()
   try {
-    for (let i = 0; i < 250; i++) {
+    // Replay the immutable snapshot from the start on retry, including a lost last response.
+    let cursor = 0
+    entries.clear()
+    for (let i = 0; i < 1000; i++) {
       await assertOwner(owner)
       signal.throwIfAborted()
-      const result = await invoke('steam-library-import', { minPlaytimeMinutes }, signal)
+      const result = await invoke('steam-library-import', { minPlaytimeMinutes, jobId, cursor }, signal)
       if (
         typeof result.done !== 'boolean' ||
         !Array.isArray(result.catalogGames) ||
         !Array.isArray(result.userGames)
       )
         throw new Error('Steam devolvió un lote incompleto.')
-      steamEntries(result, owner, entries)
+      steamEntries(result, owner, entries, jobId)
       if (result.done) {
         if (!entries.size) throw new Error('No hay juegos de Steam para este filtro.')
         return initialSelection([...entries.values()])
       }
-      progress('Consultando Steam', number(result.resumeAt) ?? entries.size)
+      const next = number(result.resumeAt)
+      if (!next || next <= cursor) throw new Error('Steam no ha avanzado. Reintenta la descarga.')
+      cursor = next
+      progress('Consultando Steam', cursor)
     }
     throw new Error('Steam no terminó la importación. Puedes reanudarla.')
   } finally {

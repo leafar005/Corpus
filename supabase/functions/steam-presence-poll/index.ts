@@ -16,10 +16,25 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY') ?? '';
     const supabase = createClient(SUPABASE_URL, serviceRoleKey);
 
+    // Use the existing scheduled worker, including when there are no linked accounts.
+    // Failed deletions keep their lease and are retried by a subsequent sweep.
+    try {
+      const { data: jobs } = await supabase.rpc('claim_unused_media').throwOnError();
+      for (const bucket of ['user_uploads', 'avatars', 'banners']) {
+        const paths = jobs.filter((job: { bucket: string }) => job.bucket === bucket)
+          .map((job: { path: string }) => job.path);
+        if (!paths.length) continue;
+        const { error } = await supabase.storage.from(bucket).remove(paths);
+        if (error) console.warn('Pending media cleanup', bucket, paths.length);
+      }
+    } catch {
+      console.warn('Media cleanup deferred');
+    }
+
     // Get linked users
     const { data: users, error } = await supabase
       .from('users')
-      .select('id, steam_id, currently_playing_appid')
+      .select('id, steam_id, steam_linked_at, currently_playing_appid')
       .not('steam_id', 'is', null)
       .eq('steam_profile_public', true);
 
@@ -63,7 +78,10 @@ Deno.serve(async (req) => {
           updateData.currently_playing_since = newAppId ? new Date().toISOString() : null;
         }
 
-        await supabase.from('users').update(updateData).eq('id', user.id);
+        const write = supabase.from('users').update(updateData).eq('id', user.id).eq('steam_id', user.steam_id);
+        if (user.steam_linked_at) write.eq('steam_linked_at', user.steam_linked_at);
+        else write.is('steam_linked_at', null);
+        await write.throwOnError();
       }
 
       // courtesy sleep

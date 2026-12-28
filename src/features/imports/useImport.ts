@@ -102,9 +102,10 @@ export function useImport(owner: string) {
   }
   function fromSteam() {
     const pages = new Map<number, Entry>()
+    const jobId = crypto.randomUUID()
     void start({
       mode: 'steam',
-      run: (signal, progress) => download(owner, Math.round(hours * 60), pages, signal, progress),
+      run: (signal, progress) => download(owner, Math.round(hours * 60), pages, signal, progress, jobId),
     })
   }
   function changeLink(value: string | null) {

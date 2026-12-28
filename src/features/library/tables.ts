@@ -99,3 +99,12 @@ export type LibraryTables = {
     image_url: string | null
   }>
 }
+
+type OwnedRpc<Args, Returns = undefined> = { Args: { p_owner: string } & Args; Returns: Returns }
+export type LibraryFunctions = {
+  track_library_media: OwnedRpc<{ p_bucket: string; p_paths: string[]; p_upload: boolean }, string[]>
+  remove_library_reviews: OwnedRpc<{ p_game: number; p_expected: Row[]; p_all: boolean }>
+  change_editions: OwnedRpc<{ p_game: number; p_add: string[]; p_remove: string[] }>
+  reorder_library: OwnedRpc<{ p_group: string | null; p_order: { id: string; prior: number }[] }>
+  import_library_batch: OwnedRpc<{ p_items: Row[] }, number>
+}

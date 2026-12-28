@@ -1,10 +1,12 @@
+import { allPages } from '../../data/pages'
+export { allPages }
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useAccount } from '../account/AccountLayout'
 import { referenceGames } from './reviewModel'
 import { refreshLibrary } from './cache'
 import { getBackend } from '../../data/backend'
-import { rows, str } from '../catalog/model'
+import { str } from '../catalog/model'
 import { friendIds } from '../catalog/detailRepository'
 import type { Row } from '../catalog/model'
 
@@ -48,18 +50,6 @@ export async function readProfile(owner: string, mine: boolean, signal: AbortSig
     if (saved.error?.code !== '23505') throw saved.error
   }
   throw new Error('No se pudo crear el perfil.')
-}
-export async function allPages(
-  read: (start: number, end: number) => PromiseLike<{ data: unknown; error: unknown }>,
-) {
-  const items: Row[] = []
-  for (let start = 0; ; start += 500) {
-    const { data, error } = await read(start, start + 499)
-    if (error) throw error
-    const page = rows(data)
-    items.push(...page)
-    if (page.length < 500) return items
-  }
 }
 export async function library(owner: string, signal: AbortSignal) {
   const [list, history] = await Promise.all([libraryRows(owner, signal), reviewReferences(owner, signal)])

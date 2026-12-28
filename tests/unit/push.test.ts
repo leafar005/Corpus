@@ -8,13 +8,16 @@ const mock = vi.hoisted(() => {
     upsert: vi.fn(),
     delete: vi.fn(),
     eq,
-    throwOnError: async () => {},
+    select: vi.fn(),
+    throwOnError: vi.fn(async () => ({ data: [{ user_id: 'alice' }] })),
   }
   eq.mockReturnValue(pushTokens)
+  pushTokens.select.mockReturnValue(pushTokens)
   pushTokens.upsert.mockReturnValue(pushTokens)
   pushTokens.delete.mockReturnValue(pushTokens)
   return {
     account,
+    rpc: vi.fn(() => ({ throwOnError: async () => {} })),
     diagnostic: vi.fn(),
     pushTokens,
     unregisterNative: vi.fn(),
@@ -31,6 +34,7 @@ vi.mock('../../src/data/backend', () => ({
   getBackend: () => ({
     auth: { getSession: async () => ({ data: { session: { user: mock.account } } }) },
     functions: { invoke: mock.invoke },
+    rpc: mock.rpc,
     from: (table: string) => {
       if (table === 'client_error_log') return { insert: mock.diagnostic }
       expect(table).toBe('push_tokens')
@@ -139,4 +143,26 @@ it('diagnostica el fallo al registrar un dispositivo sin exponer el token', asyn
   } finally {
     stop()
   }
+})
+
+it('reintenta la baja interrumpida únicamente con la cuenta propietaria', async () => {
+  mock.pendingPush.mockResolvedValue(undefined)
+  localStorage.setItem('corpus.push.sb-fixture-auth-token', JSON.stringify({ owner: 'alice', token: 'old' }))
+  mock.pushTokens.throwOnError.mockRejectedValueOnce(new Error('offline'))
+  await beforeLogout()
+  expect(deviceToken('alice')).toBeUndefined()
+  mock.account.id = 'bob'
+  const other = observePush('bob')
+  await vi.waitFor(() => expect(mock.pendingPush).toHaveBeenCalled())
+  other()
+  expect(mock.pushTokens.delete).toHaveBeenCalledTimes(1)
+  expect(mock.rpc).not.toHaveBeenCalled()
+  const queued = localStorage.getItem('corpus.revocations.sb-fixture-auth-token.alice')
+  expect(queued).toMatch(/^\["[a-f0-9]{64}"\]$/)
+  mock.account.id = 'alice'
+  const stop = observePush('alice')
+  await vi.waitFor(() => expect(mock.rpc).toHaveBeenCalledWith('retire_push_token',
+    { p_owner: 'alice', p_digest: JSON.parse(queued!)[0] }))
+  expect(localStorage.getItem('corpus.revocations.sb-fixture-auth-token.alice')).toBeUndefined()
+  stop()
 })

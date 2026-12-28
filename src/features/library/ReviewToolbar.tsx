@@ -30,11 +30,11 @@ export function ReviewToolbar({
   const id = str(review?.id)
   const game = Number(review?.game_id)
   const editable =
-    owner && owner === review?.user_id && uuid.test(id) && Number.isSafeInteger(game) && game > 0
+    owner && owner === review?.user_id && uuid.test(id) && Number.isSafeInteger(game) && game !== 0
   if ((groupItem || inline) && !editable) return null
   const actions = editable && (
     <div className={s.tools}>
-      <Actions owner={owner} id={id} game={game} afterDelete={inline ? undefined : back} />
+      <Actions owner={owner} id={id} game={game} review={review} afterDelete={inline ? undefined : back} />
     </div>
   )
   if (groupItem || inline) return actions
@@ -44,11 +44,13 @@ export function ReviewToolbar({
 function Actions({
   owner,
   id,
+  review,
   game,
   afterDelete,
 }: {
   owner: string
   id: string
+  review: Row
   game: number
   afterDelete?: () => void
 }) {
@@ -57,9 +59,9 @@ function Actions({
   const edit = new URLSearchParams(params)
   edit.set('editar', id)
   const action = useLibraryAction(owner)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<Row>()
   const cancel = () => {
-    if (!action.busy) setConfirm(false)
+    if (!action.busy) setConfirm(undefined)
   }
   return (
     <>
@@ -77,7 +79,7 @@ function Actions({
         className={s.remove}
         aria-label="Eliminar reseña"
         title="Eliminar reseña"
-        onClick={() => setConfirm(true)}
+        onClick={() => setConfirm(review)}
       >
         <IconTrash size={21} aria-hidden />
       </button>
@@ -92,7 +94,7 @@ function Actions({
             <Button
               variant="danger"
               disabled={action.busy}
-              onClick={() => void action.run(() => removeReview(owner, game, id), afterDelete ?? cancel)}
+              onClick={() => void action.run(() => removeReview(owner, game, [confirm], false), afterDelete ?? cancel)}
             >
               Confirmar eliminación
             </Button>

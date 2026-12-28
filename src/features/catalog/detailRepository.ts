@@ -1,3 +1,4 @@
+import { allPages } from '../../data/pages'
 import { getBackend } from '../../data/backend'
 import { CatalogError, edge, igdb } from './api'
 import { gameId, games, number, object, rows, str } from './model'
@@ -143,20 +144,16 @@ export async function timeToBeat(game: Game, source: string, signal: AbortSignal
       }
     : null
 }
-export async function ownReviews(id: number, owner: string, signal: AbortSignal) {
-  const { data } = await getBackend()
+export function ownReviews(id: number, owner: string, signal: AbortSignal) {
+  return allPages((a,b) => getBackend()
     .from('reviews')
-    .select(
-      'id,comment,rating,platform,play_time_hours,status,completion_type,created_at',
-    )
+    .select('id,comment,rating,platform,play_time_hours,status,completion_type,created_at,updated_at')
     .eq('user_id', owner)
     .eq('game_id', id)
     .order('created_at', { ascending: false, nullsFirst: false })
     .order('id', { ascending: false })
-    .limit(200)
-    .abortSignal(signal)
-    .throwOnError()
-  return rows(data)
+    .range(a,b)
+    .abortSignal(signal))
 }
 export async function friendIds(owner: string, signal: AbortSignal) {
   const db = getBackend()

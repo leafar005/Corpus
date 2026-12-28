@@ -3,7 +3,6 @@ import { igdbGamesRequest, IGDB_FIELDS, getIgdbAccessToken } from '../_shared/ig
 import { corsHeadersForRequest, handleCorsPreflight } from '../_shared/cors.ts';
 
 const IGDB_CLIENT_ID = Deno.env.get('IGDB_CLIENT_ID') ?? '';
-const IGDB_CLIENT_SECRET = Deno.env.get('IGDB_CLIENT_SECRET') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const STEAM_WEB_API_KEY = Deno.env.get('STEAM_WEB_API_KEY') ?? '';
@@ -52,9 +51,6 @@ Deno.serve(async (req) => {
       throw new Error('Unauthorized');
     }
 
-    // We use service role for db operations because some tables/views might be locked or for bulk upserts.
-    // Wait, upserting to games needs service role, user_games might use user token but service role is easier.
-    // We already verified the user via auth.getUser().
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     const { data: userData, error: userError } = await supabase
@@ -69,73 +65,56 @@ Deno.serve(async (req) => {
 
     const steamId = userData.steam_id;
     const body = await req.json().catch(() => ({}));
-    let minPlaytimeMinutes = typeof body.minPlaytimeMinutes === 'number' && body.minPlaytimeMinutes >= 0 
-      ? body.minPlaytimeMinutes 
-      : 180;
+    const { jobId, cursor, minPlaytimeMinutes } = body;
+    if (typeof jobId !== 'string' || !/^[0-9a-f-]{36}$/i.test(jobId) ||
+        !Number.isSafeInteger(cursor) || cursor < 0 ||
+        !Number.isSafeInteger(minPlaytimeMinutes) || minPlaytimeMinutes < 0)
+      throw new Error('INVALID_IMPORT_REQUEST');
 
-    // Check for existing running job
-    const { data: existingJobs } = await supabase
-      .from('steam_import_jobs')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('status', 'running')
-      .order('created_at', { ascending: false })
-      .limit(1);
+    const response = (page: unknown) => new Response(JSON.stringify(page), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+    const readPage = async (position: number) => {
+      const { data } = await supabase.from('steam_import_pages').select('payload')
+        .eq('job_id', jobId).eq('start_at', position).single().throwOnError();
+      return data.payload;
+    };
+    const { data: job } = await supabase.from('steam_import_jobs')
+      .select('id,user_id,status,steam_id,min_playtime_minutes,resume_cursor,matched_games,unmatched_games')
+      .eq('user_id', user.id).eq('id', jobId).maybeSingle().throwOnError();
 
-    let job = existingJobs && existingJobs.length > 0 ? existingJobs[0] : null;
-
+    let gamesToProcess: any[];
     if (job) {
-      minPlaytimeMinutes = job.min_playtime_minutes ?? 180;
+      if (job.steam_id !== steamId || job.min_playtime_minutes !== minPlaytimeMinutes ||
+          !['running','completed'].includes(job.status) || cursor > job.resume_cursor)
+        throw new Error('STEAM_JOB_CHANGED');
+      if (cursor < job.resume_cursor || job.status === 'completed')
+        return response(await readPage(cursor));
+      gamesToProcess = await readPage(-1);
+    } else {
+      if (cursor !== 0) throw new Error('STEAM_JOB_CHANGED');
+      const steamRes = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${STEAM_WEB_API_KEY}&steamid=${steamId}&include_appinfo=1&include_played_free_games=1&format=json`);
+      if (!steamRes.ok) throw new Error(`STEAM_API_ERROR: ${steamRes.status}`);
+      const { response: source } = await steamRes.json();
+      const visible = !!source && Object.keys(source).length > 0;
+      await supabase.from('users').update({ steam_profile_public: visible })
+        .eq('id', user.id).eq('steam_id', steamId).select('id').single().throwOnError();
+      if (!visible) throw new Error('PRIVATE_PROFILE');
+      if ((source.game_count ?? 0) > (source.games?.length ?? 0)) throw new Error('INCOMPLETE_LIBRARY');
+      gamesToProcess = (source.games ?? [])
+        .filter((g: any) => (g.playtime_forever ?? 0) >= minPlaytimeMinutes && !isBlacklisted(g.name || ''))
+        .map(({ appid, name, playtime_forever, rtime_last_played }: any) =>
+          ({ appid, name, playtime_forever, rtime_last_played }))
+        .sort((a: any, b: any) => a.appid - b.appid);
+      await supabase.rpc('start_steam_snapshot', {
+        p_owner: user.id, p_job: jobId, p_steam: steamId, p_min: minPlaytimeMinutes, p_source: gamesToProcess,
+      }).throwOnError();
     }
-
-    const steamRes = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${STEAM_WEB_API_KEY}&steamid=${steamId}&include_appinfo=1&include_played_free_games=1&format=json`);
-    
-    if (!steamRes.ok) {
-      const errorText = await steamRes.text();
-      console.error('Steam API Error:', errorText.substring(0, 200));
-      throw new Error(`STEAM_API_ERROR: ${steamRes.status}`);
-    }
-
-    const steamData = await steamRes.json();
-
-    if (!steamData.response || Object.keys(steamData.response).length === 0) {
-      // Private library
-      await supabase.from('users').update({ steam_profile_public: false }).eq('id', user.id);
-      if (job) {
-        await supabase.from('steam_import_jobs').update({ status: 'failed', error_message: 'PRIVATE_PROFILE' }).eq('id', job.id);
-      }
-      throw new Error('PRIVATE_PROFILE');
-    }
-
-    await supabase.from('users').update({ steam_profile_public: true }).eq('id', user.id);
-
-    const gamesRaw = steamData.response.games || [];
-    
-    // Filter by playtime and blacklist
-    const filteredByPlaytime = gamesRaw.filter((g: any) => (g.playtime_forever ?? 0) >= minPlaytimeMinutes);
-    const gamesToProcess = filteredByPlaytime.filter((g: any) => !isBlacklisted(g.name || ''));
-
-    if (!job) {
-      const { data: newJob, error: jobError } = await supabase
-        .from('steam_import_jobs')
-        .insert({
-          user_id: user.id,
-          status: 'running',
-          min_playtime_minutes: minPlaytimeMinutes,
-          total_games: gamesToProcess.length,
-        })
-        .select()
-        .single();
-      
-      if (jobError) throw jobError;
-      job = newJob;
-    }
-
-    let resumeCursor = job.resume_cursor || 0;
-    let matchedGames = job.matched_games || 0;
-    let unmatchedGames = job.unmatched_games || 0;
-    let allCatalogGames: any[] = [];
-    let allUserGames: any[] = [];
+    let resumeCursor = cursor;
+    let matchedGames = job?.matched_games ?? 0;
+    let unmatchedGames = job?.unmatched_games ?? 0;
+    const allCatalogGames: any[] = [];
+    const allUserGames: any[] = [];
 
     const BATCH_SIZE = 50;
     
@@ -160,7 +139,7 @@ Deno.serve(async (req) => {
 
     const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-    while (resumeCursor < gamesToProcess.length && timeLeft() > 15000) {
+    if (resumeCursor < gamesToProcess.length) {
       const chunk = gamesToProcess.slice(resumeCursor, resumeCursor + BATCH_SIZE);
       const appIds = chunk.map((g: any) => g.appid);
       
@@ -176,7 +155,8 @@ Deno.serve(async (req) => {
       });
 
       const steamIdToIgdbId: Record<number, number> = {};
-      if (igdbExtRes.ok) {
+      if (!igdbExtRes.ok) throw new Error('IGDB_UNAVAILABLE');
+      {
         const extGames = await igdbExtRes.json();
         for (const ext of extGames) {
           if (ext.uid && ext.game) steamIdToIgdbId[parseInt(ext.uid)] = ext.game;
@@ -225,41 +205,41 @@ Deno.serve(async (req) => {
         }
 
         // Fallback únicamente si no hubo match IGDB (evita 150ms + appdetails por juego ya resuelto)
-        if (!gameObj && timeLeft() > 5000) {
-          try {
-            const fallbackRes = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=spanish`);
-            if (fallbackRes.ok) {
-              const fallbackJson = await fallbackRes.json();
-              const appData = fallbackJson[appId.toString()];
-              if (appData && appData.success) {
-                const data = appData.data;
-                if (data.type === 'game') { // fully unmatched by IGDB
-                  let parsedReleaseDate: string | null = null;
-                  if (data.release_date?.date) {
-                    const d = new Date(data.release_date.date);
-                    if (!Number.isNaN(d.getTime())) {
-                      parsedReleaseDate = d.toISOString().split('T')[0];
-                    }
-                  }
-                  gameObj = {
-                    igdb_id: -appId,
-                    title: data.name,
-                    cover_url: data.header_image,
-                    release_date: parsedReleaseDate,
-                    genres: data.genres?.map((g: any) => g.description) || [],
-                    steam_app_id: appId,
-                    summary: data.short_description,
-                    platforms: ['PC (Steam)'],
-                    developer: data.developers?.length > 0 ? data.developers[0] : null,
-                    metacritic_score: data.metacritic?.score ?? null,
-                    metacritic_url: data.metacritic?.url ?? null,
-                  };
-                  unmatchedGames++;
+        if (!gameObj) {
+          if (timeLeft() <= 5000) throw new Error('INCOMPLETE_PAGE');
+          const fallbackRes = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=spanish`);
+          if (!fallbackRes.ok) throw new Error('STEAM_STORE_UNAVAILABLE');
+          const fallbackJson = await fallbackRes.json();
+          const appData = fallbackJson[appId.toString()];
+          if (appData && appData.success) {
+            const data = appData.data;
+            if (data.type === 'game') { // fully unmatched by IGDB
+              let parsedReleaseDate: string | null = null;
+              if (data.release_date?.date) {
+                const d = new Date(data.release_date.date);
+                if (!Number.isNaN(d.getTime())) {
+                  parsedReleaseDate = d.toISOString().split('T')[0];
                 }
               }
+              gameObj = {
+                igdb_id: -appId,
+                title: data.name,
+                cover_url: data.header_image,
+                release_date: parsedReleaseDate,
+                genres: data.genres?.map((g: any) => g.description) || [],
+                steam_app_id: appId,
+                summary: data.short_description,
+                platforms: ['PC (Steam)'],
+                developer: data.developers?.length > 0 ? data.developers[0] : null,
+                metacritic_score: data.metacritic?.score ?? null,
+                metacritic_url: data.metacritic?.url ?? null,
+              };
+              unmatchedGames++;
             }
-          } catch (e) {
-            console.error(`Steam fallback error for ${appId}:`, e);
+          } else {
+            // A delisted game may still be present in the owned library.
+            gameObj = { igdb_id: -appId, title: steamGame.name, steam_app_id: appId, platforms: ['PC (Steam)'] };
+            unmatchedGames++;
           }
           // Pausa entre llamadas a la Store API de Steam para no agotar la cuota compartida
           await sleep(150);
@@ -284,63 +264,25 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Upsert games sin pisar campos existentes del catálogo con nulos
-      if (resolvedGamesForCatalog.length > 0) {
-        const sanitizedCatalogRows = resolvedGamesForCatalog.map((row) => {
-          const clean: Record<string, any> = {
-            igdb_id: row.igdb_id,
-            title: row.title,
-          };
-          for (const [k, v] of Object.entries(row)) {
-            if (k === 'igdb_id' || k === 'title') continue;
-            if (v !== null && v !== undefined) {
-              clean[k] = v;
-            }
-          }
-          return clean;
-        });
-        await supabase.from('games').upsert(sanitizedCatalogRows, { onConflict: 'igdb_id' });
-        allCatalogGames.push(...resolvedGamesForCatalog);
-      }
-
-      if (userGamesUpserts.length > 0) {
-        allUserGames.push(...userGamesUpserts);
-      }
-
+      // The catalog is only written for games selected by the user at save time.
+      allCatalogGames.push(...resolvedGamesForCatalog);
+      allUserGames.push(...userGamesUpserts);
       resumeCursor += chunk.length;
-      await supabase.from('steam_import_jobs').update({
-        resume_cursor: resumeCursor,
-        processed_games: resumeCursor,
-        matched_games: matchedGames,
-        unmatched_games: unmatchedGames,
-      }).eq('id', job.id);
-      
-      await sleep(200);
     }
 
-    if (resumeCursor < gamesToProcess.length) {
-      return new Response(JSON.stringify({ 
-        done: false, 
-        resumeAt: resumeCursor,
-        catalogGames: allCatalogGames,
-        userGames: allUserGames
-      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
-    } else {
-      await supabase.from('steam_import_jobs').update({ status: 'completed' }).eq('id', job.id);
-      return new Response(JSON.stringify({ 
-        done: true,
-        catalogGames: allCatalogGames,
-        userGames: allUserGames
-      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 });
-    }
-
+    const page = {
+      done: resumeCursor === gamesToProcess.length, resumeAt: resumeCursor,
+      catalogGames: allCatalogGames, userGames: allUserGames,
+    };
+    await supabase.rpc('save_steam_page', {
+      p_job: jobId, p_cursor: cursor, p_next: resumeCursor,
+      p_matched: matchedGames, p_unmatched: unmatchedGames, p_payload: page,
+    }).throwOnError();
+    return response(page);
   } catch (error: any) {
-    console.error("Error steam-library-import:", error);
+    console.error('Error steam-library-import', error.code ?? 'IMPORT_FAILED');
     
-    // Attempt to fail job if we can
-    const errMessage = error.message;
-    // (Job failing already handled for PRIVATE_PROFILE above if it was available)
-
+    const errMessage = error.message === 'PRIVATE_PROFILE' ? 'PRIVATE_PROFILE' : 'IMPORT_FAILED';
     return new Response(JSON.stringify({ error: errMessage }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: errMessage === 'PRIVATE_PROFILE' ? 403 : 500,

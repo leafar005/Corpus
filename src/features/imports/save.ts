@@ -23,7 +23,7 @@ function prepare(owner: string, entry: Ready) {
   return {
     game,
     steam,
-    review: { ...values, id: key, created_at: created, updated_at: created },
+    review: { ...values, id: key, created_at: created },
   }
 }
 type Item = ReturnType<typeof prepare>
@@ -37,113 +37,23 @@ async function catalog(batch: Item[], signal: AbortSignal) {
     )
     .abortSignal(signal)
     .throwOnError()
-  const covers = batch.filter((item) => item.game.cover)
-  if (!covers.length) return
-  const { data } = await db
-    .from('games')
-    .select('igdb_id')
-    .in(
-      'igdb_id',
-      covers.map((i) => i.game.id),
-    )
-    .is('cover_url', null)
-    .abortSignal(signal)
-  const missing = covers.filter((item) => data?.some((row) => row.igdb_id === item.game.id))
-  for (let i = 0; i < missing.length; i += 4) {
-    signal.throwIfAborted()
-    await Promise.all(
-      missing
-        .slice(i, i + 4)
-        .map(({ game }) =>
-          db
-            .from('games')
-            .update({ cover_url: game.cover })
-            .eq('igdb_id', game.id)
-            .is('cover_url', null)
-            .abortSignal(signal),
-        ),
-    )
-  }
-}
-async function cleanFeed(owner: string, ids: string[]) {
-  if (!ids.length) return true
-  const db = getBackend()
-  const { error } = await db.from('activity_feed').delete().eq('user_id', owner).in('review_id', ids)
-  if (error) return false
-  // A successful HTTP status can still mean RLS allowed zero deletions.
-  const check = await db
-    .from('activity_feed')
-    .select('review_id')
-    .eq('user_id', owner)
-    .in('review_id', ids)
-    .limit(1)
-  return !check.error && check.data?.length === 0
 }
 async function saveBatch(owner: string, batch: Item[], signal: AbortSignal) {
+  await assertOwner(owner)
+  signal.throwIfAborted()
+  await catalog(batch, signal)
+  await assertOwner(owner)
+  signal.throwIfAborted()
+  // Finish a started transaction even when the user cancels the next batch.
   const db = getBackend()
-  const ids = batch.map((i) => i.game.id)
-  await assertOwner(owner)
-  signal.throwIfAborted()
-  const [prior, library] = await Promise.all([
-    db
-      .from('reviews')
-      .select('id,game_id')
-      .eq('user_id', owner)
-      .in('game_id', ids)
-      .abortSignal(signal)
-      .throwOnError(),
-    db
-      .from('user_games')
-      .select('game_id')
-      .eq('user_id', owner)
-      .in('game_id', ids)
-      .abortSignal(signal)
-      .throwOnError(),
-  ])
-  const existing = new Set([...prior.data, ...library.data].map((row) => row.game_id))
-  const own = new Set(prior.data.map((row) => row.id))
-  const fresh = batch.filter((i) => !existing.has(i.game.id))
-  const ours = batch.filter((i) => !existing.has(i.game.id) || own.has(i.review.id))
-  if (fresh.length) await catalog(fresh, signal)
-  await assertOwner(owner)
-  signal.throwIfAborted()
-  // Finish the current write group on cancellation. Stable review UUIDs identify
-  // a committed insert even if the client lost its response before the upsert.
-  if (fresh.length)
-    await db
-      .from('reviews')
-      .insert(fresh.map((i) => i.review))
-      .throwOnError()
-  const cleaned = await cleanFeed(
-    owner,
-    ours.map((i) => i.review.id),
-  )
-  const values = batch.flatMap(({ review, steam, game }) => {
-    const imported = !existing.has(game.id) || own.has(review.id)
-    if (!imported && !steam) return []
-    return [
-      {
-        user_id: owner,
-        game_id: game.id,
-        ...(imported ? { play_time_hours: review.play_time_hours } : {}),
-        ...(steam
-          ? {
-              steam_owned: true,
-              steam_playtime_minutes: steam.minutes,
-              steam_last_played_at: steam.last,
-              steam_imported_at: steam.imported,
-              is_steam_only: game.id < 0,
-            }
-          : {}),
-      },
-    ]
-  })
-  // PostgREST fills missing columns with null in heterogeneous payloads.
-  for (const includeHours of [true, false]) {
-    const group = values.filter((row) => 'play_time_hours' in row === includeHours)
-    if (group.length) await db.from('user_games').upsert(group, { onConflict: 'user_id,game_id' }).throwOnError()
-  }
-  return { count: ours.length, cleaned }
+  const { data: count } = await db.rpc('import_library_batch', {
+    p_owner: owner,
+    p_items: batch.map(({ review, game, steam }) => ({ review, steam, cover: game.cover })),
+  }).throwOnError()
+  // Detect unexpected triggers on an older deployment without deleting manual activity.
+  const check = await db.from('activity_feed').select('review_id').eq('user_id', owner)
+    .in('review_id', batch.map(i => i.review.id)).limit(1)
+  return { count, cleaned: !check.error && check.data.length === 0 }
 }
 export function createPlan(owner: string, entries: Entry[]) {
   const items = selected(entries).map((entry) => prepare(owner, entry))

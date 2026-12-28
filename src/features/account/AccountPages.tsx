@@ -1,3 +1,4 @@
+import { validUsername, usernameHint } from './username'
 import { PageBar } from '../../ui/BackButton'
 import { SettingsLink } from '../../ui/SettingsLink'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
@@ -87,13 +88,13 @@ function Form({ path }: { path: FormPath }) {
     const password = field('password')
     setIssue('')
     setNotice('')
-    if (signup && !field('username').trim()) { setIssue('Introduce un nombre de usuario.'); return }
+    if (signup && !validUsername(field('username'))) { setIssue(usernameHint); return }
     if (reset && password !== field('confirm')) { setIssue('Las contraseñas no coinciden.'); return }
     setBusy(true)
     try {
       if (login) await signIn(email, password)
       else if (signup) {
-        const signedIn = await register(email, password, field('username'))
+        const signedIn = await register(email, password, field('username').trim())
         if (!signedIn) setNotice('Revisa tu correo para confirmar el registro.')
       } else if (reset) { await updateAccount({ password }); setNotice('Contraseña actualizada.') }
       else if (emailChange) { await updateAccount({ email }); setNotice('Revisa el correo para confirmar el cambio.') }

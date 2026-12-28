@@ -38,11 +38,9 @@ export function EditPlatforms({ owner, boxes, game, close }: PickerProps & { gam
   for (const id of owned) if (!choices.has(id)) choices.set(id, id)
   const rank = (id: string) => owned.has(id) ? 3 : option?.suggested.has(id) ? 2 : Number(compatible(game.platforms, id))
   async function save() {
-    if (added.length && option) await putBoxes(owner, [game.id], added)
-    if (removed.length) {
-      await getBackend().from('user_game_platforms').delete().eq('user_id', owner)
-        .eq('game_id', game.id).in('platform_name', removed).throwOnError()
-    }
+    await getBackend().rpc('change_editions', {
+      p_owner: owner, p_game: game.id, p_add: option ? added : [], p_remove: removed,
+    }).throwOnError()
   }
   return (
     <div className={s.form + ' ' + s.addEditions}>

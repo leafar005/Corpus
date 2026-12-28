@@ -7,7 +7,7 @@ import { Read, useRead } from '../catalog/CatalogUI'
 import { games, type Game } from '../catalog/model'
 import { catalogFilters, listQuery } from '../catalog/queries'
 import { igdb } from '../catalog/api'
-import { publish, type Target } from './interactions'
+import { createPublisher, type Target } from './interactions'
 import { useAction } from './sync'
 import s from './social.module.css'
 
@@ -107,6 +107,7 @@ export function Composer({
   input: RefObject<HTMLTextAreaElement | null>
 }) {
   const { busy, run, error } = useAction(owner, 'threads')
+  const [publish] = useState(createPublisher)
   const [photo, setPhoto] = useState<File | null>(null)
   const paste = usePhotoPaste(photos => setPhoto(photos[0]!), busy)
   const [game, setGame] = useState<Game | null>(null)

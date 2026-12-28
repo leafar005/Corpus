@@ -1,0 +1,34 @@
+name: Corpus local Supabase integration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Test simultaneous PostgreSQL sessions
+        run: CORPUS_PG_BIN="$(pg_config --bindir)" node tests/sql/concurrent.mjs
+      - name: Start clean local Auth, PostgREST and Storage
+        run: |
+          mkdir -p "$RUNNER_TEMP/corpusqa"
+          cd "$RUNNER_TEMP/corpusqa"
+          npx --yes supabase@3.2.0 init
+          npx --yes supabase@3.2.0 start -x studio,edge-runtime,logflare,vector,supavisor > /dev/null
+      - name: Exercise the HTTP contracts
+        run: |
+          npx --yes supabase@3.2.0 status --workdir "$RUNNER_TEMP/corpusqa" --output json | node tests/sql/supabase-local.mjs
+      - name: Stop temporary services
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/corpusqa/supabase/config.toml" ]; then
+            npx --yes supabase@3.2.0 stop --workdir "$RUNNER_TEMP/corpusqa" --no-backup
+          fi
