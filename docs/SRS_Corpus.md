@@ -13,10 +13,12 @@
 | Rev. | Fecha | Autor | Descripción de los cambios |
 |------|-------|-------|----------------------------|
 | **1.0** | Junio 2026 | Rafael Casado San Segundo | Versión inicial del documento. Definición del núcleo de la aplicación, fases 0-9, esquema base de Supabase y alcance general del proyecto. |
-| **1.1** | Junio 2026 | Rafael Casado San Segundo | (1) `genres` a `jsonb`; (2) modelo `sync_queue` definido; (3) cachés separadas (Drift/Hive); (4) esquema de grupos añadido; (5) `last_played_at` introducido; (6) `play_count` y `play_time_hours` añadidos; (7) riesgo de Stash evaluado; (8) compresión de imágenes obligatoria; (9) límite Co-op documentado; (10) integración GG.deals y Fanatical. |
+| **1.1** | Junio 2026 | Rafael Casado San Segundo | (1) `genres` a `jsonb`; (2) modelo `sync_queue` definido; (3) cachés separadas de biblioteca y preferencias; (4) esquema de grupos añadido; (5) `last_played_at` introducido; (6) `play_count` y `play_time_hours` añadidos; (7) riesgo de Stash evaluado; (8) compresión de imágenes obligatoria; (9) límite Co-op documentado; (10) integración GG.deals y Fanatical. |
 | **1.2** | 25/06/2026 | Rafael Casado San Segundo | (1) Integración de Steam Web API para automatizar estado "Jugando ahora"; (2) Añadido campo `steam_id`; (3) Regla "Last Write Wins" para `sync_queue`; (4) Paginación obligatoria documentada; (5) Nuevo CU-14 de eliminación de cuenta (RGPD); (6) Cronjob para token IGDB. |
 
 ---
+
+> **Alcance de la rama web**. Se han actualizado las referencias técnicas de esta especificación. Los casos de uso y objetivos de rendimiento describen requisitos. La cola general de escrituras sin conexión sigue pendiente. Consulta el [README](../README.md) para compilar y verificar el cliente actual.
 
 ## Índice
 
@@ -61,7 +63,7 @@ La audiencia de este documento son desarrolladores, colaboradores técnicos y cu
 
 ### 1.2 Alcance
 
-**Corpus** es una aplicación multiplataforma construida con Flutter que permite a grupos reducidos de amigos gestionar su biblioteca de videojuegos de forma privada, compartir actividad, escribir reseñas desglosadas y sincronizar automáticamente datos de comunidades externas.
+**Corpus** es una aplicación multiplataforma con un cliente web en React y TypeScript que permite a grupos reducidos de amigos gestionar su biblioteca de videojuegos de forma privada, compartir actividad, escribir reseñas desglosadas y sincronizar automáticamente datos de comunidades externas.
 
 El sistema **incluye**:
 
@@ -152,7 +154,7 @@ A continuación se lista el conjunto exhaustivo de funcionalidades que ofrece el
 
 * Dashboard con lista "Jugando ahora", feed del grupo y botón rápido de añadir juego.
 * Ficha de juego con pestañas: "Mi Opinión" | "Grupo" | "Comunidad".
-* Versión web (Fase 9) y compilación para Windows y móvil.
+* Versión web de escritorio y móvil, PWA instalable y aplicación Android con Capacitor.
 
 #### 1.3.3 Características de usuario
 
@@ -203,11 +205,11 @@ El sistema está orientado a un único tipo de usuario final:
 | [R1] | Documentación oficial de Supabase — [https://supabase.com/docs](https://supabase.com/docs) | Referencia técnica del backend, autenticación y Edge Functions. |
 | [R2] | IGDB API Docs — [https://api-docs.igdb.com](https://api-docs.igdb.com) | Especificación de los endpoints usados para metadatos y portadas. |
 | [R3] | HowLongToBeat (wrapper npm `howlongtobeat`) — [https://www.npmjs.com/package/howlongtobeat](https://www.npmjs.com/package/howlongtobeat) | Librería no oficial usada en la Edge Function para consultar tiempos de finalización de HLTB sin scraping directo. |
-| [R4] | Flutter Documentation — [https://docs.flutter.dev](https://docs.flutter.dev) | Referencia del framework de desarrollo multiplataforma. |
-| [R5] | Drift (SQLite ORM) — [https://drift.simonbinder.eu](https://drift.simonbinder.eu) | Documentación de la capa de caché local para datos de biblioteca. Decisión: Drift para todos los datos estructurados (juegos, estados, reseñas). |
-| [R6] | Hive (NoSQL local) — [https://pub.dev/packages/hive](https://pub.dev/packages/hive) | Almacén clave-valor para datos de sesión y preferencias (token, tema, último scroll). No se usa para datos de biblioteca. |
+| [R4] | [React](https://react.dev/) y [Capacitor](https://capacitorjs.com/) | Interfaz compartida entre navegador, PWA y Android. |
+| [R5] | [TanStack Query](https://tanstack.com/query/) | Consultas, caché en memoria e invalidación de los datos de la biblioteca. |
+| [R6] | [IndexedDB](https://developer.mozilla.org/es/docs/Web/API/IndexedDB_API) | Persistencia de preferencias web por cuenta. |
 | [R7] | Reglamento General de Protección de Datos (RGPD) — UE 2016/679 | Marco legal aplicable al tratamiento de datos de usuarios. |
-| [R8] | flutter_image_compress — [https://pub.dev/packages/flutter_image_compress](https://pub.dev/packages/flutter_image_compress) | Librería de compresión de imágenes en cliente antes de subida a Supabase Storage. |
+| [R8] | [Procesamiento de imágenes del cliente](../src/features/library/imageEncoding.ts) | Recorte, dimensiones y formato de los archivos antes de subirlos a Storage. |
 | [R9] | GG.deals Bundles API — [https://gg.deals/api/bundles/](https://gg.deals/api/bundles/) | API REST pública (requiere API key gratuita) que expone bundles activos e históricos por Steam App ID, incluyendo Humble Bundle, Fanatical y otras tiendas. Endpoint principal: `api.gg.deals/v1/bundles/active/` y `api.gg.deals/v1/bundles/by-steam-app-id/`. |
 | [R10] | Fanatical Promotions API (no oficial) — `https://www.fanatical.com/api/all-promotions/en` | Endpoint JSON no documentado oficialmente que devuelve todas las promociones activas en Fanatical sin autenticación. Sujeto a cambios sin previo aviso. |
 
@@ -300,7 +302,7 @@ A continuación se detallan los casos de uso principales del sistema.
 | **Precondición** | El usuario ha iniciado sesión. |
 | **Flujo principal** | 1. El usuario pulsa el botón "Añadir juego". 2. Introduce el título en el buscador. 3. El sistema consulta IGDB y muestra resultados. 4. El usuario selecciona el juego. 5. El sistema registra el juego en `user_games` con estado inicial y obtiene el tiempo HLTB automáticamente. Si IGDB devuelve `steam_app_id`, se almacena en `games` para uso futuro del sistema de alertas. |
 | **Flujo alternativo** | Si IGDB no devuelve resultados, el sistema informa al usuario y permite reintentar. |
-| **Flujo offline** | Si no hay conexión, la operación se encola en `sync_queue` y se aplica localmente en Drift. Al recuperar conexión, la app sincroniza automáticamente los registros pendientes basándose en la regla Last Write Wins. |
+| **Flujo offline** | Si no hay conexión, la operación se encola en `sync_queue` y se aplica en la caché local. Al recuperar conexión, la app sincroniza automáticamente los registros pendientes basándose en la regla Last Write Wins. |
 | **Postcondición** | El juego aparece en la biblioteca del usuario con su portada y metadatos. |
 
 ---
@@ -421,7 +423,7 @@ A continuación se detallan los casos de uso principales del sistema.
 
 <br>3. **Vía Manual (Consolas/Otros):** Si no tiene Steam o está jugando offline, el sistema consulta `user_games` buscando registros con `status = 'playing'` y `last_played_at >= now() - interval '24 hours'`. Si existe, muestra el indicador visual ("jugando ahora"). |
 | **Flujo alternativo** | Si el perfil de Steam del usuario es privado o la API de Steam no devuelve actividad, el sistema degrada el funcionamiento automáticamente al método manual. |
-| **Nota de diseño** | Para evitar saturar las llamadas a la API de Steam y proteger los límites de Supabase, las consultas de Steam se realizan bajo demanda al cargar la UI y se cachean localmente en Drift durante 5 minutos. |
+| **Nota de diseño** | Para evitar saturar las llamadas a la API de Steam y proteger los límites de Supabase, las consultas de Steam se realizan bajo demanda al cargar la UI y se cachean en la caché local durante 5 minutos. |
 | **Postcondición** | El usuario puede ver qué están jugando sus amigos en tiempo real (vía Steam) o según su última interacción manual. |
 
 ---
@@ -479,7 +481,7 @@ A continuación se detallan los casos de uso principales del sistema.
 
 | ID | Requisito | Métrica de verificación |
 | --- | --- | --- |
-| RND-01 | La biblioteca personal del usuario debe cargarse de forma instantánea en condiciones normales, implementando paginación si supera los 50 elementos. | Tiempo de carga < 200 ms medido desde caché local (Drift) sin petición de red. |
+| RND-01 | La biblioteca personal del usuario debe cargarse de forma instantánea en condiciones normales, implementando paginación si supera los 50 elementos. | Tiempo de carga < 200 ms medido desde caché local sin petición de red. |
 | RND-02 | El feed de actividad debe reflejar nuevas actualizaciones en tiempo real y soportar paginación (infinite scroll). | Latencia de actualización < 2 s en conexión 4G estándar, verificable con Supabase Realtime logs. |
 | RND-03 | La búsqueda de juegos en IGDB debe devolver resultados de forma ágil. | Tiempo de respuesta < 1,5 s bajo conexión normal (se mide el round-trip a IGDB). |
 | RND-04 | El scraper de reseñas y las Edge Functions de bundles no deben impactar en la experiencia del usuario. | Las Edge Functions se ejecutan en segundo plano con delays configurables; no bloquean ninguna operación de UI. |
@@ -493,12 +495,12 @@ A continuación se detallan los casos de uso principales del sistema.
 * **Plan gratuito de Supabase:** la arquitectura debe respetar los límites de la capa gratuita (500 MB de base de datos, 1 GB de Storage, 2 millones de solicitudes Edge Functions/mes). Cualquier crecimiento que supere estos límites requerirá revisión del plan de costes.
 * **Paginación obligatoria:** Para proteger la memoria del dispositivo y los límites de lectura, las consultas de colecciones que puedan crecer indefinidamente (la Biblioteca del usuario y el Feed social) deberán implementar paginación lógica o *infinite scroll* (ej. cargando elementos en bloques de 20 en 20).
 * **Resolución de conflictos Offline:** Para las escrituras encoladas en la tabla `sync_queue`, el sistema aplicará siempre la regla de resolución **"Last Write Wins"** (La última escritura gana). Si existe un conflicto de sincronización tras estar sin conexión, prevalecerá la versión con el `updated_at` más reciente.
-* **Flutter como único framework de UI:** toda la interfaz debe implementarse en Flutter/Dart. No se permite el uso de WebViews como solución principal de UI.
+* **Interfaz compartida**. El navegador, la PWA y la aplicación Android con Capacitor utilizan el mismo cliente React y TypeScript.
 * **Sin servidor propio:** el sistema no puede depender de infraestructura de servidor personalizada en esta fase. Toda la lógica en la nube reside en Supabase Edge Functions.
 * **APIs externas de solo lectura:** la integración con Stash, HLTB, GG.deals y Fanatical es exclusivamente de lectura. El sistema no debe en ningún caso intentar autenticarse ni escribir en esas plataformas.
-* **Compatibilidad de plataformas:** el sistema debe compilar y funcionar correctamente en Android, iOS y Web (Fase 9). La compilación para Windows es objetivo de la Fase 9.
-* **Caché local:** Drift se usa para todos los datos estructurados de la biblioteca (juegos, estados, reseñas). Hive se reserva para datos de sesión y preferencias (token, tema, preferencias de UI). No se deben mezclar responsabilidades.
-* **Compresión obligatoria de imágenes:** toda imagen subida a Supabase Storage debe comprimirse en cliente (flutter_image_compress) antes del upload. Límites: avatar ≤ 150 KB, banner ≤ 300 KB, foto de reseña ≤ 500 KB.
+* **Compatibilidad de plataformas**. La aplicación debe funcionar en navegadores de escritorio, Safari en iOS y Android, incluida la instalación como PWA. La distribución Android se genera con Capacitor.
+* **Caché local**. TanStack Query gestiona las consultas de la biblioteca en memoria. Las preferencias se guardan por cuenta en IndexedDB o en Capacitor Preferences. Android Keystore protege la sesión nativa.
+* **Compresión obligatoria de imágenes:** toda imagen subida a Supabase Storage debe comprimirse en cliente antes del upload. Límites: avatar ≤ 150 KB, banner ≤ 300 KB, foto de reseña ≤ 500 KB.
 
 ---
 
@@ -510,7 +512,7 @@ A continuación se detallan los casos de uso principales del sistema.
 | **Seguridad** | Los datos de cada usuario solo son accesibles por él mismo y sus amigos del grupo. | Revisión de las Row Level Security (RLS) policies de Supabase en cada tabla, incluyendo `groups` y `group_members`. |
 | **Privacidad** | Los datos personales se almacenan de forma mínima y no se comparten con terceros. Existe mecanismo de borrado de cuenta en cascada. | Auditoría del esquema de base de datos y las llamadas a APIs externas. |
 | **Mantenibilidad** | El código debe seguir una estructura modular que permita añadir nuevas integraciones de APIs sin refactorizar el núcleo. El parser de Stash y los clientes de GG.deals/Fanatical deben estar aislados en módulos independientes. | Revisión de la arquitectura de capas en el repositorio (separación de data sources, repositorios y UI). |
-| **Portabilidad** | La aplicación debe poder compilarse para múltiples plataformas desde una única base de código. | Ejecución exitosa de `flutter build` para Android, iOS y Web sin errores. |
+| **Portabilidad** | La aplicación debe poder compilarse para múltiples plataformas desde una única base de código. | Compilación web con Vite, verificación de la PWA y empaquetado con Capacitor para Android. |
 | **Resiliencia offline** | El sistema debe funcionar en modo lectura sin conexión y encolar escrituras para sincronizar al recuperarla. | Prueba de añadir/modificar juegos sin conexión y verificar sincronización posterior con Supabase. |
 
 ---
@@ -525,7 +527,7 @@ A continuación se detallan los casos de uso principales del sistema.
 | Bloqueo de HLTB | Baja | Medio | Se usa el wrapper npm `howlongtobeat`. Si falla, `hltb_time` queda `null`; la ficha muestra campo de edición manual. Monitorizar el porcentaje de `hltb_time = null` en nuevos juegos; alertar si supera el 20%. |
 | Cambio de estructura HTML en Stash | Media-Alta | Alto | Parser aislado en módulo independiente. Webhook de alerta a Discord cuando el parser detecte errores estructurales recurrentes. |
 | Superación de límites gratuitos de Supabase | Baja (fase inicial) | Medio | Monitorización periódica. Compresión obligatoria de imágenes. Paginación obligatoria. Consulta REST para "jugando ahora" en lugar de WebSocket permanente. |
-| Lentitud por dependencia de red | Media | Bajo | Caché local en Drift. Cola de escrituras offline (sync_queue). |
+| Lentitud por dependencia de red | Media | Bajo | Caché local. Cola de escrituras offline (sync_queue). |
 | Indisponibilidad de IGDB | Baja | Alto | Caché local de los metadatos ya descargados. Los juegos previos siempre son accesibles. |
 | Cambio en la GG.deals API | Baja | Medio | API documentada y estable, con changelog público. Si cambia, el módulo cliente es independiente y actualizable sin tocar el resto del sistema. El sistema de alertas se degrada gracefully (sin notificaciones) si la API falla. |
 | Cambio en el endpoint de Fanatical | Media | Bajo | Endpoint no oficial; se usa como fuente complementaria. Si falla, GG.deals (que ya cubre Fanatical) actúa como fallback. El impacto es mínimo. |
@@ -536,16 +538,16 @@ La hoja de ruta está diseñada para un único desarrollador trabajando a ritmo 
 
 | Fase | Nombre | Contenido | Objetivo al terminar |
 | --- | --- | --- | --- |
-| **0** | **Fundación** | Crear proyecto Supabase. Definir esquema de BD inicial (solo `users`, `games`, `user_games`). El resto de tablas (grupos, logros) se migrarán en sus fases. Proyecto Flutter vacío conectado a Supabase. Autenticación. | Login funcional. Schema base creado. La app arranca y conecta con el backend. |
-| **1** | **Biblioteca mínima** | CRUD completo de juegos (manual, sin IGDB). Caché local con Drift. Cola de escrituras offline (sync_queue). Pantalla de biblioteca con lista, estados y paginación. | Puedes registrar juegos y verlos sin internet. Los cambios offline se sincronizan al recuperar conexión (Last Write Wins). |
+| **0** | **Fundación** | Crear proyecto Supabase. Definir esquema de BD inicial (solo `users`, `games`, `user_games`). El resto de tablas (grupos, logros) se migrarán en sus fases. Cliente web conectado a Supabase. Autenticación. | Login funcional. Schema base creado. La app arranca y conecta con el backend. |
+| **1** | **Biblioteca mínima** | CRUD completo de juegos (manual, sin IGDB). Caché local. Cola de escrituras offline (sync_queue). Pantalla de biblioteca con lista, estados y paginación. | Puedes registrar juegos y verlos sin internet. Los cambios offline se sincronizan al recuperar conexión (Last Write Wins). |
 | **2** | **Metadatos reales** | Integración IGDB: búsqueda, portadas, géneros (`jsonb`), fechas y `steam_app_id`. Cronjob de renovación del token de Twitch. Integración HLTB (Edge Function). Campo de edición manual si HLTB devuelve null. | Añadir un juego trae portada, géneros y tiempo HLTB automáticamente sin que el token caduque. |
-| **3** | **Reseñas** | Puntuación global y desglosada. Campo de comentario. Campo `play_time_hours`. Adjuntar fotos con compresión (flutter_image_compress). | Puedes escribir una reseña completa, registrar tu tiempo real y guardar fotos. |
+| **3** | **Reseñas** | Puntuación global y desglosada. Campo de comentario. Campo `play_time_hours`. Adjuntar fotos con compresión. | Puedes escribir una reseña completa, registrar tu tiempo real y guardar fotos. |
 | **4** | **Perfil y Ajustes** | Avatar, banner (comprimidos), Hall of Fame (5 pines), estadísticas básicas. Implementación de CU-14 (Borrado de cuenta). Empty states en todas las pantallas. | Tu perfil es visible, personalizable y el usuario tiene control total sobre sus datos personales. |
 | **5** | **Social y Conectividad** | Sistema de grupo (`groups`, `group_members`): invitar, aceptar. Feed en tiempo real paginado (Supabase Realtime). "¿Quién lo tiene?". Indicador "jugando ahora" automatizado con Steam Web API y fallback manual basado en `last_played_at`. | El grupo funciona: ves lo que hacen tus amigos en tiempo real y la app detecta automáticamente si están jugando en Steam. |
 | **6** | **Comunidad y alertas** | Scraper de reseñas de Stash (Edge Function con webhook de alerta). Sistema de alertas de bundles (GG.deals API + Fanatical API, Edge Function cada 12 h). Co-op: asignar compañero, campo `play_count`. Tab "Comunidad" en la ficha. | Reseñas externas en la ficha. Recibes notificación cuando un juego de tu wishlist aparece en Humble Bundle, Fanatical u otras tiendas. |
 | **7** | **Sagas y descubrimiento** | Seguimiento de sagas con barra de progreso y opción de ignorar títulos. Mapa de géneros (queries sobre `genres` jsonb). | Avance en sagas con control de qué títulos contar. Mapa visual de géneros. |
 | **8** | **Gamificación completa** | XP y niveles (triggers). Logros de juego. Logros meta (Edge Functions periódicas). | La app recompensa el uso continuado. |
-| **9** | **Web y escritorio** | `flutter build web` + Vercel. Compilación Windows. Ajustes responsive. | Corpus funciona en navegador y Windows. |
+| **9** | **Web y escritorio** | Compilación con Vite y despliegue en Vercel. Diseño adaptable e instalación como PWA. | Corpus funciona en navegadores de escritorio y móvil. |
 
 > **Nota sobre el ritmo:** las fases 0–2 son las más críticas porque sientan toda la base. A partir de la fase 3 el ritmo se acelera sobre una estructura ya estable. Se recomienda no empezar la fase 5 sin haber usado la app personalmente durante al menos una semana con datos reales.
 
@@ -555,7 +557,7 @@ La hoja de ruta está diseñada para un único desarrollador trabajando a ritmo 
 
 ### 4.1 Asunciones y dependencias
 
-* Se asume que todos los usuarios disponen de conexión a Internet para las funcionalidades sociales y de sincronización. La biblioteca personal funciona en modo offline gracias a Drift y la `sync_queue`.
+* Se asume que todos los usuarios disponen de conexión a Internet para las funcionalidades sociales y de sincronización. La cola de escrituras sin conexión de la biblioteca es un requisito pendiente. La aplicación web necesita conexión para confirmar los cambios en la biblioteca.
 * Se asume que los servicios de terceros (Supabase, IGDB, HLTB, Stash, GG.deals, Steam) mantienen sus APIs/estructura durante el periodo de desarrollo. Cualquier cambio puede requerir modificaciones en los requisitos.
 * Se asume que el número de usuarios se mantendrá en un rango reducido (< 50) durante la fase inicial, justificando el plan gratuito de Supabase.
 * Los logros de juego (XP, niveles, hitos) se implementan mediante triggers de PostgreSQL. Los logros meta que requieren evaluación temporal o cruce de histórico se implementan como Edge Functions periódicas.

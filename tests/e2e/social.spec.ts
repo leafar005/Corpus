@@ -64,6 +64,7 @@ test('un aviso conserva post y comentario históricos, incluso si la reseña ha 
   await button(page, 'Abrir').click()
   await expect(page).toHaveURL('/actividad/post/' + historical + '?comentario=' + comment)
   await expect(page.locator('#comment-' + comment)).toBeFocused()
+  await expect(page.locator('#comment-' + comment).getByText('Autor', { exact: true })).toBeVisible()
   await expect(page.getByText('Partida en equipo')).toHaveCount(0)
   await expect(button(page, 'Borrar comentario')).toHaveCount(0)
   expect(state.tables.notifications![0]!.read_at).toBeTruthy()
@@ -86,6 +87,8 @@ test('un aviso conserva post y comentario históricos, incluso si la reseña ha 
   expect(state.objects.size).toBe(0)
   await button(page, 'Publicar').click()
   await expect(page.getByText('@luis ¡Qué partida!')).toBeVisible()
+  await expect(page.getByText('En respuesta a @luis', { exact: true })).toBeVisible()
+  await expect(page.getByText('Autor', { exact: true })).toHaveCount(1)
   await expect(page.getByRole('link', { name: /Juego citado/ })).toHaveAttribute('href', '/actividad/41')
   await expect(page.getByAltText('Foto del comentario')).toBeVisible()
   expect(state.tables.review_comments![1]).toMatchObject({

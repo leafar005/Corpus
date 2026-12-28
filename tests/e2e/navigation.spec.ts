@@ -1,6 +1,18 @@
 import { expect, test } from './browser'
 import { catalogFixture } from '../fixtures/catalog'
 
+test('el primer arranque de escritorio respeta la última pestaña y los enlaces directos', async ({ context, page }) => {
+  await catalogFixture(context, true)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.addInitScript(() => localStorage.setItem('flutter.main_tab_index', '1'))
+  await page.goto('/')
+  await expect(page).toHaveURL('/buscar')
+  await page.goto('/inicio/41')
+  await expect(page.getByRole('heading', { name: 'Horizonte II', exact: true })).toBeVisible()
+  await page.goto('/')
+  await expect(page).toHaveURL('/inicio')
+})
+
 test('historial nativo, contexto por pestaña, scroll, recarga y alias de bundles', async ({ context, page }) => {
   await catalogFixture(context, true)
   const origin = 'http://127.0.0.1:4174'

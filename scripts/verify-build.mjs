@@ -25,6 +25,15 @@ for (const icon of manifest.icons) {
   assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), icon.sizes)
 }
 const html = (await read('index.html')).toString()
+const launches = [...html.matchAll(/<link rel="apple-touch-startup-image" href="\/([^"]+)" media="([^"]+)"/g)]
+assert.equal(launches.length, 46)
+for (const [, path, media] of launches) {
+  const [width, height, ratio] = media.match(/\d+/g).map(Number)
+  const expected = [width * ratio, height * ratio]
+  if (media.includes('landscape')) expected.reverse()
+  const png = await read(path)
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], expected, path)
+}
 const blocked = /\b(?:none|noindex)\b/i
 function checkIndexing(document, source) {
   for (const [meta] of document.matchAll(/<meta\b[^>]*>/gi)) {

@@ -1,7 +1,7 @@
 import { PageBar } from '../ui/BackButton'
 import { Navigate, replace, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
-import { bundleDestination, corpusTabs } from './navigation'
+import { bundleDestination, corpusTabs, preferredTab } from './navigation'
 import type { TabPath } from './navigation'
 import { catalogRoutes } from '../features/catalog/routes'
 import { guideSections } from '../features/design/sections'
@@ -18,8 +18,7 @@ function Start() {
   let path: TabPath = '/inicio'
   if (!search && !hash && matchMedia('(min-width: 800px)').matches) {
     try {
-      const last = localStorage.getItem('corpus.lastTab')
-      path = corpusTabs.find((tab) => tab.path === last)?.path ?? path
+      path = preferredTab(localStorage)
     } catch { /* Storage is optional. */ }
   }
   return <PreserveLocationRedirect path={path} />

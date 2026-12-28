@@ -2,11 +2,6 @@ version: 2
 updates:
   # Solo GitHub Actions: mantiene los workflows al día (runtime Node, seguridad)
   # con como mucho 1 PR agrupada al mes.
-  #
-  # pub (Flutter) y gradle (Android) NO se gestionan con Dependabot a propósito:
-  # sus subidas dependen de la versión local de Flutter/Dart y de la
-  # compatibilidad AGP/Kotlin del Flutter Gradle Plugin, así que se actualizan
-  # a mano con `flutter pub upgrade` / `flutter pub outdated`.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

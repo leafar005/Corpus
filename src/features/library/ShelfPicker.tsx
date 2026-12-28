@@ -89,12 +89,17 @@ export function ShelfPicker({ owner, boxes, close }: PickerProps) {
   const available = matching(platform)
   const byId = new Map(available.map((o) => [o.game.id, o]))
   const game = !bulk && byId.get(selected[0]!)
-  const ids = selected.filter((id) => byId.has(id))
+  const alreadyOwned = (id: number) => !!platform && !!byId.get(id)?.existing.has(platform)
+  const ids = selected.filter((id) => byId.has(id) && !alreadyOwned(id))
   function filters(compatibleOnly: boolean, newOnly: boolean) {
     setFilter(compatibleOnly)
     setHide(newOnly)
-    const kept = new Set(matching(platform, compatibleOnly, newOnly).map((o) => o.game.id))
-    select(selected.filter((id) => kept.has(id)))
+    const next = matching(platform, compatibleOnly, newOnly)
+    const previous = new Set(available.map((o) => o.game.id))
+    const kept = new Set(selected)
+    // Suggest newly revealed games without undoing explicit deselections.
+    select(next.filter((o) => kept.has(o.game.id) ||
+      (platform && !previous.has(o.game.id) && o.suggested.has(platform))).map((o) => o.game.id))
   }
   return (
     <div className={s.form + ' ' + s.addEditions}>
@@ -169,6 +174,7 @@ export function ShelfPicker({ owner, boxes, close }: PickerProps) {
                     catalog={available.map((o) => o.game)}
                     selected={ids}
                     multiple={bulk}
+                    disabled={bulk ? alreadyOwned : undefined}
                     hint={(id) => {
                       const option = byId.get(id)!
                       if (platform && option.existing.has(platform)) return 'Ya lo tienes'

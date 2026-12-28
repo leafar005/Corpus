@@ -1,3 +1,14 @@
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem 1rem;
+}
+.title a {
+  font-weight: 600;
+  color: var(--accent-ink);
+  overflow-wrap: anywhere;
+}
 .level,
 .award {
   border-radius: var(--large);
@@ -115,66 +126,57 @@
   flex: 1;
   min-width: 8rem;
 }
-.filter {
-  display: flex;
-  align-items: center;
-  position: relative;
-}
-.filter svg { position: absolute; left: .85rem; color: var(--muted); pointer-events: none }
-.filter input[type=search] { width: 100%; padding-left: 2.55rem }
+.empty { color: var(--muted); font-size: .9rem }
 .earned {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem .25rem;
   padding: 0;
   margin: 0;
   list-style: none;
 }
 .earned a {
   display: grid;
-  grid-template-columns: clamp(2.5rem, 4.5cqw, 4rem) minmax(0, 1fr);
-  align-items: start;
-  gap: 1rem;
-  padding: 1.1rem;
-  height: 100%;
-  color: var(--ink);
+  place-items: center;
+  min-height: 44px;
+  aspect-ratio: 1;
+  max-width: 3.65rem;
+  margin-inline: auto;
+  border-radius: 50%;
   text-decoration: none;
-  border-radius: var(--large);
-  border: 1px solid var(--edge);
-  background: var(--surface);
-  overflow-wrap: anywhere;
 }
-.earned a:hover { border-color: var(--accent-ink) }
-.earned .medal { width: 100% }
-.earned h3 { margin: .25rem 0; line-height: 1.3; text-wrap: balance }
-.earned small { color: var(--accent-ink); font-weight: 650 }
-.earned p { color: var(--muted); margin: 0; font-size: .92rem }
-.earned time { display: block; margin-top: .8rem; color: var(--muted); font-size: .82rem }
-@media (max-width: 799px) {
-  .earned { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem }
+.earned .medal {
+  width: 88%;
+  border-radius: 50%;
 }
-@container workspace (max-width: 940px) {
-  .earned a {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    text-align: center;
-    padding: 1rem .5rem;
-    gap: .55rem;
-  }
-  .earned .medal { width: clamp(2.75rem, 12cqw, 3.75rem) }
-  .earned a > div { display: flex; align-self: stretch; flex-direction: column; min-width: 0 }
-  .earned h3 { font-size: clamp(.88rem, 3.9cqw, 1.05rem); margin-block: .35rem .5rem }
-  .earned p { display: none }
-  .earned small, .earned time { font-size: .76rem; line-height: 1.35; text-wrap: balance }
-  .earned time { margin-top: auto }
+.earned a:is(:hover, :focus-visible) .medal {
+  border-color: white;
+  box-shadow: 0 0 0 2px var(--metal);
 }
-@container workspace (max-width: 365px) {
-  .earned small { min-height: 2lh; align-content: center }
-  .earned time { display: none }
+@container workspace (max-width: 949px) {
+  .earned { grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)) }
 }
 .award {
   position: relative;
   align-content: start;
+}
+.section .award[data-earned='true'] {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--metal) 14%, var(--surface)), var(--surface) 66%);
+  border-color: color-mix(in srgb, var(--metal) 38%, var(--edge));
+}
+.section .award[data-earned='false'] {
+  background: color-mix(in srgb, var(--bg) 89%, #050610);
+  box-shadow: none;
+}
+.top {
+  justify-content: flex-start;
+  gap: 1rem;
+}
+.top strong {
+  font: 700 1.05rem var(--display);
+}
+.top small {
+  margin-top: 0.18rem;
 }
 .award h3 a {
   color: inherit;
@@ -189,70 +191,86 @@
 .award h3 a:hover:after {
   box-shadow: inset 0 0 0 1px var(--accent-ink);
 }
+
+:is(.medal, .award, .steps li)[data-tier='Bronce'] { --metal: #ed985e }
+:is(.medal, .award, .steps li)[data-tier='Plata'] { --metal: #c7d4e5 }
+:is(.medal, .award, .steps li)[data-tier='Oro'] { --metal: #ffca36 }
+:is(.medal, .award, .steps li)[data-tier='Platino'] { --metal: #4ee1c2 }
+:is(.medal, .award, .steps li)[data-tier='Diamante'] { --metal: #b497fe }
+:is(.medal, .award, .steps li)[data-tier='Bloqueado'] { --metal: #8990a2 }
+
 .medal {
-  --emblem: color-mix(in srgb, var(--saga) 62%, var(--ink));
   position: relative;
   display: grid;
   place-items: center;
   width: 3.75rem;
   aspect-ratio: 1;
   border-radius: 28%;
-  color: var(--emblem);
-  background: color-mix(in srgb, var(--saga) 15%, var(--surface));
+  color: #221e2a;
+  border: 2px solid color-mix(in srgb, var(--metal) 78%, white);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--metal) 62%, white),
+    var(--metal) 44%,
+    color-mix(in srgb, var(--metal) 74%, #281b23) 88%,
+    var(--metal));
+  box-shadow: inset 0 0 0 2px #15142138, 0 2px 4px #0002;
 }
 .medal > svg { width: 59%; height: 59% }
+.medal[data-award-state='locked'] {
+  background: #282a32;
+  color: #9196a6;
+  border-color: #484b59;
+  box-shadow: none;
+}
 .medal > span {
   display: grid;
   place-items: center;
   position: absolute;
-  width: 44%;
+  width: 50%;
   aspect-ratio: 1;
-  bottom: -6%;
-  right: -6%;
+  bottom: -7%;
+  right: -7%;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--surface);
-  background: var(--emblem);
-  color: var(--surface);
+  border: 1.5px solid #c7ccda;
+  background: #11121a;
+  color: #fff;
 }
-.medal > span svg { width: 66%; height: 66% }
-.medal[data-award-state='locked'] {
-  background: var(--control);
-  color: var(--muted);
-}
-.medal[data-award-state='locked'] > span {
-  background: var(--muted);
-}
+.medal > span svg { width: 74%; height: 74% }
 .award[data-detail='true'] .medal {
   width: 5rem;
 }
+.award progress {
+  background: #41434f;
+}
+.award progress::-webkit-progress-bar {
+  background: #41434f;
+}
 .award progress::-webkit-progress-value {
-  background: color-mix(in srgb, var(--saga) 75%, var(--ink));
+  background: var(--metal);
 }
 .award progress::-moz-progress-bar {
-  background: color-mix(in srgb, var(--saga) 75%, var(--ink));
+  background: var(--metal);
 }
-.top b,
 .steps b {
-  background: var(--tint);
-  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--metal) 18%, var(--surface));
   padding: 0.32rem 0.7rem;
   border-radius: 2rem;
   font-size: 0.86rem;
 }
+.rarity {
+  text-wrap: balance;
+}
 .rarity,
+.top small,
 .steps small {
   display: block;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 76%, var(--ink));
   font-size: 0.87rem;
 }
 .section .award[data-detail='true'] {
   padding: clamp(0.85rem, 2.4vw, 2rem);
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-}
-.award[data-detail='true'] .top {
-  justify-content: flex-start;
-  gap: 1.2rem;
 }
 .steps {
   padding: 0;
@@ -267,11 +285,23 @@
   padding: 1rem 0.5rem;
   border-top: 1px solid var(--edge);
 }
+.steps [data-earned='false'] {
+  background: color-mix(in srgb, #050610 9%, transparent);
+}
 .steps svg {
-  color: var(--muted);
+  background: #11121a;
+  color: #fff;
+  border: 1px solid #c7ccda;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0.19rem;
+  border-radius: 50%;
 }
 .steps [data-earned='true'] svg {
-  color: var(--accent-ink);
+  border-color: transparent;
+  background: var(--metal);
+  color: #221e2a;
+  stroke-width: 3;
 }
 .steps small {
   margin-block: 0.35rem;

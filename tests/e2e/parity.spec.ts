@@ -110,6 +110,10 @@ test('estantería inteligente oculta duplicados, limita estados y añade varias 
   await add.click()
   await select.selectOption('Steam')
   await expect(page.getByText('No hay juegos disponibles.')).toBeVisible()
+  await page.getByLabel('Ocultar ediciones que ya tengo').uncheck()
+  await expect(page.getByRole('checkbox', { name: 'Final Fantasy VII' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Seleccionar visibles (0)' })).toBeDisabled()
+  await expect(save).toBeDisabled()
   await page.getByRole('button', { name: 'Por juego' }).click()
   await page.getByRole('radio', { name: 'Final Fantasy VII' }).check()
   await expect(page.getByRole('checkbox', { name: /PlayStation 5/ })).toBeChecked()
@@ -348,6 +352,10 @@ test('dos logros en una partida se muestran de uno en uno y enlazan con su saga'
 }) => {
   const state = await libraryFixture(context)
   state.tables.user_achievements = []
+  state.tables.achievements!.push(
+    { id: 'final_fantasy_3', name: 'Final Fantasy 3', xp_reward: 80 },
+    { id: 'final_fantasy_7', name: 'Final Fantasy 7', xp_reward: 100 },
+  )
   state.unlockNext = true
   await context.route('**/rest/v1/reviews?*', async (route) => {
     if (route.request().method() === 'POST') {
@@ -368,6 +376,7 @@ test('dos logros en una partida se muestran de uno en uno y enlazan con su saga'
   await expect(banner).toContainText('Primera partida')
   await page.getByRole('button', { name: 'Cerrar logro' }).click()
   await expect(banner).toContainText('Final Fantasy 1')
+  await expect(banner.locator('[data-saga="final_fantasy"]')).toHaveAttribute('data-tier', 'Bronce')
   await banner.click()
   await expect(page).toHaveURL('/perfil/logros/final_fantasy_1')
   await expect(page.getByRole('heading', { name: 'Progreso de la saga' })).toBeVisible()

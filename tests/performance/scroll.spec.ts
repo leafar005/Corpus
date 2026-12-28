@@ -46,16 +46,23 @@ test('desplazamiento con y sin carátulas y referencia estática', async ({ cont
     await expect(page.locator('[data-index]').first()).not.toHaveAttribute('data-index', '0')
     if (covers) {
       const size = page.viewportSize()!
-      const width = size.width < 800 ? 1280 : 390
-      await page.setViewportSize({ width, height: size.height })
-      await expect.poll(() => page.evaluate(() => {
+      const visibleColumns = () => page.evaluate(() => {
         const rows = [...document.querySelectorAll<HTMLElement>('[data-index]')]
         const middle = rows.find((row) => {
           const box = row.getBoundingClientRect()
           return box.top <= innerHeight / 2 && box.bottom >= innerHeight / 2
         })
         return middle?.childElementCount ?? 0
-      })).toBe(width === 390 ? 3 : 6)
+      })
+      await page.setViewportSize({ width: 390, height: size.height })
+      await expect.poll(visibleColumns).toBe(3)
+      await page.setViewportSize({ width: 1280, height: size.height })
+      // The default 76px rail leaves room for one more card than the 244px sidebar.
+      await expect.poll(visibleColumns).toBe(7)
+      await page.getByRole('button', { name: 'Desplegar barra lateral' }).click()
+      await expect.poll(visibleColumns).toBe(6)
+      await page.getByRole('button', { name: 'Plegar barra lateral' }).click()
+      await expect.poll(visibleColumns).toBe(7)
       await page.setViewportSize(size)
     }
     await page.evaluate(() => scrollTo(0, 0))

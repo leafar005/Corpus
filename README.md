@@ -144,11 +144,13 @@ npm.cmd run android:sync -- --fixture
 .\android\gradlew.bat -p android :app:connectedDebugAndroidTest
 ```
 
-La suite comprueba la apertura de enlaces, Atrás, la reanudación del formulario, el tema del sistema, el canal de notificaciones y el traslado de una sesión ficticia de Flutter a Android Keystore. El informe queda en `android/app/build/reports/androidTests/connected/`. Con `--fixture` las API apuntan a dominios de prueba. Las respuestas de red de Playwright solo están disponibles en las pruebas de navegador.
+La suite comprueba la apertura de enlaces, Atrás, la reanudación del formulario, el tema del sistema, el canal de notificaciones y el traslado de una sesión ficticia del cliente anterior a Android Keystore. El informe queda en `android/app/build/reports/androidTests/connected/`. Con `--fixture` las API apuntan a dominios de prueba. Las respuestas de red de Playwright solo están disponibles en las pruebas de navegador.
 
-### Ensayo local de vuelta a Flutter
+### Actualizaciones desde versiones anteriores
 
-Usa el build web de referencia de `dc37f8b`, generado en otro checkout con la configuración de prueba. Tras compilar el cliente TypeScript, ejecuta `node scripts/prepare-rollback.mjs RUTA_AL_BUILD_WEB_FLUTTER`. El script crea una copia independiente en `artifacts/` que retira el worker raíz y sus cachés. Pasa la ruta que imprime a `node tests/performance/rollback.mjs RUTA_DE_LA_COPIA` para ensayar el cambio en Chromium sin publicar nada. Conserva los cambios de usuario aún sin sincronizar antes de un corte real. Android requiere otro APK firmado con el mismo certificado y un código de versión superior al instalado.
+La PWA y Android leen las sesiones y preferencias de la versión anterior. Los cambios de preferencias sin sincronizar se recuperan para la cuenta original. Las pruebas de migración usan datos ficticios. Antes de distribuir una actualización de Android, comprueba la instalación sobre la versión firmada anterior con el mismo certificado y un código de versión superior.
+
+La compilación de Android admite la configuración pública de `.env.local` y el formato JSON que ya usa el secreto `ENV_JSON` de GitHub Actions. El modo `--fixture` utiliza la configuración de prueba de `tests/fixtures/config.json`.
 
 ---
 

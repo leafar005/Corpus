@@ -54,7 +54,6 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    sourceSets.main.java.exclude 'io/flutter/**'
     signingConfigs {
         release {
             if (signing.storeFile) storeFile file(signing.storeFile)

@@ -263,7 +263,7 @@ export const platforms = [
   { id: 'iOS', label: 'iOS / iPhone', short: 'iOS', color: '#424242', family: 'Móvil', spine: 8, height: 120 },
   { id: 'VR', label: 'Realidad virtual', short: 'VR', color: '#BDBDBD', family: 'Otras', spine: 14, height: 149 },
 ]
-// Exterior frente al tamaño del papel que usa el catálogo PAL de Flutter.
+// Dimensiones exteriores de las cajas PAL.
 // Los formatos menos habituales conservan las proporciones del catálogo.
 const frontSizes: Record<string, [number, number]> = {
   PS1: [142, 125],

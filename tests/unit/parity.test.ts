@@ -17,6 +17,12 @@ it('separa generaciones de consolas y reconoce alias de las ediciones', () => {
     ['Nintendo Wii U', 'Wii U', 'Wii'],
     ['Game Boy Advance', 'Game Boy Advance', 'Game Boy'],
     ['PC (Microsoft Windows)', 'PC', 'Xbox'],
+    ['SteamVR', 'VR', 'Steam'],
+    ['PlayStation VR2', 'VR', 'PS4'],
+    ['Sony PlayStation 4', 'PS4', 'PS5'],
+    ['Android TV', 'Android', 'iOS'],
+    ['Apple iOS', 'iOS', 'Mac'],
+    ['GNU/Linux', 'Linux', 'Mac'],
   ] as const) {
     expect(platformId(name)).toBe(correct)
     expect(compatible([name], correct)).toBe(true)

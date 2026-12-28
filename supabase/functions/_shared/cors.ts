@@ -16,7 +16,7 @@ const ALLOWED_ORIGINS: string[] = [
 function isAllowedOrigin(origin: string): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
-  // Permitir cualquier puerto efímero de desarrollo local (ej. flutter run -d edge/chrome)
+  // Permitir cualquier puerto de desarrollo local de Vite.
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
   // Permitir despliegues preview de Vercel del proyecto Corpus
   if (/^https:\/\/corpus(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;

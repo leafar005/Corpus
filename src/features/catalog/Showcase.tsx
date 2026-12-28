@@ -26,6 +26,7 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
   const [hidden, setHidden] = useState(document.hidden)
   const [focused, setFocused] = useState(false)
   const [offscreen, setOffscreen] = useState(false)
+  const [scrolling, setScrolling] = useState(false)
   const heroRef = useRef<HTMLElement>(null)
   const useSlides = !library || library.list.length === 0
   // Select before assigning src. WebKit starts loading the fallback of a
@@ -49,6 +50,26 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
     return () => observer.disconnect()
   }, [])
   useEffect(() => {
+    let timer: number | undefined
+    let previous = window.scrollY
+    const scroll = () => {
+      if (previous === window.scrollY) return
+      previous = window.scrollY
+      // Only render at the edges of a gesture, including inertial scrolling.
+      if (timer === undefined) setScrolling(true)
+      else clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        timer = undefined
+        setScrolling(false)
+      }, 150)
+    }
+    window.addEventListener('scroll', scroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', scroll)
+      clearTimeout(timer)
+    }
+  }, [])
+  useEffect(() => {
     if (!useSlides || slides) return
     let cancelled = false
     void import('./guestSlides').then(({ guestExtraSlides }) => {
@@ -69,7 +90,7 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
   }
   const image = sceneAt(position)
   const next = count > 1 ? sceneAt((position + 1) % count)?.[0] : undefined
-  const stopped = paused || hidden || focused || offscreen
+  const stopped = paused || hidden || focused || offscreen || scrolling
   useEffect(() => {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
     if (!next || stopped || connection?.saveData) return

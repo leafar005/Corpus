@@ -10,12 +10,14 @@ export function LibraryPicker({
   selected,
   onChange,
   multiple = false,
+  disabled,
   hint,
 }: {
   catalog: Game[]
   selected: number[]
   onChange: (ids: number[]) => void
   multiple?: boolean
+  disabled?: (id: number) => boolean
   hint?: (id: number) => string
 }) {
   const hintId = useId()
@@ -23,6 +25,7 @@ export function LibraryPicker({
   const [limit, setLimit] = useState(40)
   const term = needle.trim().toLowerCase()
   const matches = catalog.filter((game) => game.title.toLowerCase().includes(term))
+  const available = disabled ? matches.filter((game) => !disabled(game.id)) : matches
   return (
     <>
       <label>
@@ -42,10 +45,10 @@ export function LibraryPicker({
         <div className={s.row}>
           <Button
             variant="outline"
-            disabled={!matches.length}
-            onClick={() => onChange([...new Set([...selected, ...matches.map((g) => g.id)])])}
+            disabled={!available.length}
+            onClick={() => onChange([...new Set([...selected, ...available.map((g) => g.id)])])}
           >
-            Seleccionar visibles ({matches.length})
+            Seleccionar visibles ({available.length})
           </Button>
           <Button variant="ghost" disabled={!selected.length} onClick={() => onChange([])}>
             Limpiar
@@ -67,6 +70,7 @@ export function LibraryPicker({
               aria-label={g.title}
               aria-describedby={hint?.(g.id) ? hintId + g.id : undefined}
               value={g.id}
+              disabled={disabled?.(g.id)}
               checked={selected.includes(g.id)}
               onChange={(e) =>
                 onChange(

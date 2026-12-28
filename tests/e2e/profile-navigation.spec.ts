@@ -31,7 +31,7 @@ test('las pestañas del perfil evitan el título duplicado y dejan espacio al bo
     id: randomUUID(), user_id: first, game_id: 43, status: 'beaten', comment: 'Una aventura',
     rating: 6.1, created_at: '2026-12-15T12:00:00Z', played_until: '2026-12-15',
   })
-  for (const [view, name] of Object.entries({ resenas: 'Reseñas', diario: 'Diario', amigos: 'Amigos', logros: 'Logros' })) {
+  for (const [view, name] of Object.entries({ resenas: 'Reseñas', diario: 'Diario', amigos: 'Amigos' })) {
     await page.goto('/perfil?vista=' + view)
     const title = page.getByRole('heading', { name, exact: true })
     await expect(title).toHaveCSS('position', 'absolute')

@@ -601,6 +601,18 @@ html:has([data-refresh]) {
 .comment .text {
   padding-left: 2.8rem;
 }
+.comment .authorBadge {
+  border-radius: 1rem;
+  padding: .12rem .5rem;
+  background: var(--tint);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.comment .replyTo {
+  color: var(--muted);
+  padding-inline-start: 2.8rem;
+  overflow-wrap: anywhere;
+}
 .comment .row:last-child {
   justify-content: flex-end;
   gap: 0.35rem;

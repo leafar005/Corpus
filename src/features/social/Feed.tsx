@@ -142,6 +142,7 @@ export function PostPage() {
               <Thread
                 key={postId}
                 owner={user.id}
+                author={post.items[0]?.user_id ?? ''}
                 target={{ postId }}
                 suggested={[
                   ...new Map(

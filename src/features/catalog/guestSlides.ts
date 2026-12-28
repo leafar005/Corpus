@@ -1,7 +1,7 @@
 import firstWide from './cyberpunk-wide.webp'
 
 const assets = import.meta.glob<string>(
-  ['../../../assets/guest_showcase/*.jpg', '!../../../assets/guest_showcase/cyberpunk01.jpg'],
+  '../../../assets/guest_showcase/*.jpg',
   { eager: true, import: 'default', query: '?url' },
 )
 

@@ -114,7 +114,6 @@ jobs:
           fi
 
           echo 'fixture=--fixture' >> "$GITHUB_OUTPUT"
-          cp .env.json.example .env.json
           cat <<'EOF' > android/app/google-services.json
           {
             "project_info": {
@@ -164,7 +163,7 @@ jobs:
 
           {
             echo "### ⚠️ Compilación en modo \`dry_run\` con firma efímera"
-            echo "Faltaban secretos (${MISSING[*]}), por lo que se usó \`.env.json.example\` y un keystore temporal solo para verificar el empaquetado."
+            echo "Faltaban secretos (${MISSING[*]}), por lo que se usaron datos de prueba y un keystore temporal solo para verificar el empaquetado."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - run: npm ci

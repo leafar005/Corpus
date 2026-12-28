@@ -1,7 +1,7 @@
 import { validUsername, usernameHint } from '../account/username'
 import { PageBar } from '../../ui/BackButton'
 import { FavoritePlatforms } from './FavoritePlatforms'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
@@ -13,6 +13,7 @@ import type { Row } from '../catalog/model'
 import { assertOwner, useLibraryAction } from './data'
 import { cleanAfterSave, removeImages, uploadImages } from './media'
 import type { Bucket, Crop } from './media'
+import { moveCrop } from './imageEncoding'
 import s from './library.module.css'
 
 type Selection = { file: File; crop: Crop }
@@ -30,7 +31,9 @@ function ImageField({
   change: (v?: Selection) => void
 }) {
   const [url, setUrl] = useState('')
+  const drag = useRef<{ pointer: number; x: number; y: number; crop: Crop } | null>(null)
   useEffect(() => {
+    drag.current = null
     if (!choice?.file) {
       setUrl('')
       return
@@ -42,11 +45,26 @@ function ImageField({
   return (
     <fieldset className={p.photo} data-round={ratio === 1}>
       <legend className="srOnly">{label}</legend>
-      <label className={p.camera} title={'Cambiar ' + label}>
+      <div className={p.camera}>
         {choice && url ? (
           <img
             alt={'Vista previa de ' + label}
             src={url}
+            draggable={false}
+            onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0 || !e.currentTarget.naturalHeight) return
+              e.currentTarget.setPointerCapture(e.pointerId)
+              drag.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, crop: choice.crop }
+            }}
+            onPointerMove={(e) => {
+              const start = drag.current
+              if (!start || start.pointer !== e.pointerId) return
+              const image = e.currentTarget
+              const crop = moveCrop(start.crop, image.naturalWidth / image.naturalHeight,
+                image.clientWidth, e.clientX - start.x, e.clientY - start.y)
+              change({ ...choice, crop })
+            }}
+            onLostPointerCapture={() => { drag.current = null }}
             style={{
               objectPosition: choice.crop.x * 100 + '% ' + choice.crop.y * 100 + '%',
               transform: 'scale(' + choice.crop.zoom + ')',
@@ -56,20 +74,23 @@ function ImageField({
         ) : (
           current && <img alt="" src={current} />
         )}
-        <IconCamera size={24} aria-hidden />
-        <input
-          aria-label={label}
-          type="file"
-          accept="image/*"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            change(file ? { file, crop: { ratio, x: 0.5, y: 0.5, zoom: 1 } } : undefined)
-          }}
-        />
-      </label>
+        <label title={'Cambiar ' + label}>
+          <IconCamera size={24} aria-hidden />
+          <input
+            aria-label={label}
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) change({ file, crop: { ratio, x: 0.5, y: 0.5, zoom: 1 } })
+            }}
+          />
+        </label>
+      </div>
       {choice && (
         <div className={p.crop}>
+          <small>Arrastra la imagen o usa los controles para ajustar el encuadre.</small>
           {(['x', 'y', 'zoom'] as const).map((field, i) => (
             <label key={field}>
               {['Posición horizontal', 'Posición vertical', 'Ampliación'][i]}

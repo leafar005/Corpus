@@ -83,7 +83,7 @@ export function ProfileSkeleton({
         </div>
       </div>
       <div className={p.pendingNav}>
-            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            {[0, 1, 2, 3, 4, 5].map((i) => (
               <Bone key={i} width="4.5rem" height="2.45rem" />
             ))}
           </div>
@@ -93,6 +93,11 @@ export function ProfileSkeleton({
             <section className={p.bio}>
               <Bone width="44%" height="1.35rem" />
               <Bone height="1.35rem" />
+            </section>
+            <section className={p.badges}>
+              <Bone width="38%" height="1.35rem" />
+              <Bone height="3rem" />
+              <Bone width="45%" height="1rem" />
             </section>
             <section>
               <Bone width="65%" height="1.3rem" />

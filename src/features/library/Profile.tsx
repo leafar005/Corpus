@@ -28,7 +28,6 @@ import { ProfileEdit } from './ProfileEdit'
 import { ReviewBody, ReviewState } from './ReviewSummary'
 import { Groups } from './Groups'
 import { hasGroups } from './collections'
-import { EarnedAwards } from './Achievements'
 import { HallOfFame } from './HallOfFame'
 import { levelProgress, uuid } from './profileModel'
 import { Person, ProfileActions } from '../social/Friends'
@@ -220,11 +219,11 @@ export function Profile({ target }: { target?: string }) {
       colecciones: 'Colecciones',
     }),
     amigos: 'Amigos',
-    logros: 'Logros',
   }
   const view = Object.hasOwn(sections, requested) ? requested : 'resumen'
   const navigate = useNavigate()
   const base = tab + (target ? '/' + target : '')
+  const awardsPath = base + '/logros'
   usePlayingSync(valid ? [owner] : [])
   const profile = useRead('profile', [owner], (signal) => readProfile(owner, mine, signal), valid)
   const lib = useRead(
@@ -251,6 +250,7 @@ export function Profile({ target }: { target?: string }) {
       </div>
     )
   if (requested === 'colecciones' && empty) return <Navigate replace to="?vista=resumen" />
+  if (requested === 'logros') return <Navigate replace to={awardsPath} />
   return (
     <Read
       query={profile}
@@ -317,7 +317,7 @@ export function Profile({ target }: { target?: string }) {
                     </Link>
                   )}
                 </div>
-                <Link className={p.level} to={base + '/logros'}>
+                <Link className={p.level} to={awardsPath}>
                   <strong>
                     Nivel {progress.level} · {xp} XP
                   </strong>
@@ -350,6 +350,8 @@ export function Profile({ target }: { target?: string }) {
               {view === 'resumen' && (
                 <About
                   key={owner}
+                  owner={owner}
+                  awardsPath={awardsPath}
                   bio={str(person.bio)}
                   platforms={names(person.platforms)}
                   list={lib.data ?? []}
@@ -409,9 +411,6 @@ export function Profile({ target }: { target?: string }) {
                       }
                     </Read>
                   </section>
-                )}
-                {view === 'logros' && (
-                  <EarnedAwards key={owner} owner={owner} base={base + '/logros'} />
                 )}
               </div>
             </SectionPanel>
@@ -481,7 +480,7 @@ export function ReviewPage() {
                 view="review"
                 partners={Array.isArray(row.companions) ? row.companions : undefined}
               />
-              <ReviewThread reviewId={reviewId} owner={user.id} status={str(row.status)} />
+              <ReviewThread reviewId={reviewId} author={str(row.user_id)} owner={user.id} status={str(row.status)} />
             </article>
           )
         }}

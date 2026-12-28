@@ -15,15 +15,20 @@ import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
 import { number, type Row } from '../catalog/model'
 import { libraryIndex } from './Library'
 import { ProfileGenres } from './ProfileGenres'
+import { EarnedAwards } from './Achievements'
 import { matchesStatus } from './reviewModel'
 import { histogram } from './profileModel'
 import p from './profile.module.css'
 
 export function About({
+  owner,
+  awardsPath,
   bio,
   platforms,
   list,
 }: {
+  owner: string
+  awardsPath: string
   bio: string
   platforms: string[]
   list: Row[]
@@ -32,7 +37,6 @@ export function About({
   const { data } = libraryIndex(list, false)
   const hasGenres = data.some(({ game }) => game.genres.length > 0)
   const peak = Math.max(...ratings)
-  if (!bio && !platforms.length && !peak && !hasGenres) return null
   return (
     <aside className={p.aside}>
       {bio && (
@@ -54,6 +58,13 @@ export function About({
           </div>
         </section>
       )}
+      <section className={p.badges} aria-label="Logros">
+        <h2>Logros</h2>
+        <EarnedAwards owner={owner} base={awardsPath} />
+        <Link className={p.allAwards} to={awardsPath}>
+          Ver todos <IconArrowRight size={16} aria-hidden />
+        </Link>
+      </section>
       {peak > 0 && (
         <section>
           <h2>Puntuaciones</h2>

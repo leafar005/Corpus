@@ -4,6 +4,7 @@ import { str } from '../catalog/model'
 import { allPages, assertOwner, reviewFields } from './data'
 import { cleanAfterSave, removeImages, uploadImages } from './media'
 import { reviewPayload } from './reviewModel'
+import { awardTier, groupMilestones, slugOf } from './awardModel'
 
 export function catalogPayload(game: Game) {
   return {
@@ -59,10 +60,16 @@ async function achievementNotice(owner: string, before?: string[]) {
   if (!added?.length) return
   const { data } = await getBackend()
     .from('achievements')
-    .select('id,name,xp_reward')
-    .in('id', added)
+    .select('id,name,xp_reward,saga_target')
     .order('xp_reward')
-  return data ?? []
+    .limit(500)
+  if (!data) return []
+  const groups = groupMilestones(data)
+  return data.filter(item => added.includes(item.id)).map(item => {
+    const group = groups.get(slugOf(item.id))!
+    const level = group.indexOf(item) + 1
+    return { ...item, tier: awardTier(level, group.length), complete: level === group.length }
+  })
 }
 function sameReview(saved: Row, payload: Row) {
   return Object.entries(payload).every(([key, value]) => {

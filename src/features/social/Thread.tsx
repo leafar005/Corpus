@@ -49,11 +49,13 @@ export function Like({ owner, target, stats, compact }: { owner: string; target:
 }
 function Comments({
   list,
+  author,
   owner,
   postId,
   answer,
 }: {
   list: Row[]
+  author: string
   owner: string
   postId: string
   answer: (reply: Reply) => void
@@ -76,7 +78,7 @@ function Comments({
     <>
       {id && !hasTarget && <p role="status">Este comentario ya no está disponible.</p>}
       <WindowList items={threaded(list)} id={(row) => str(row.comment.id)} focusId={id} estimate={200}>
-        {({ comment: c, depth }) => {
+        {({ comment: c, depth, replyTo }) => {
           const person = object(c.users)
           const game = parseGame(c.attached_game)
           const url = httpUrl(c.image_url)
@@ -94,8 +96,10 @@ function Comments({
             >
               <div className={s.row}>
                 <Person id={str(c.user_id)} person={person} />
+                {author && c.user_id === author && <small className={s.authorBadge}>Autor</small>}
                 <time dateTime={str(c.created_at)}>{printedDate(localDay(str(c.created_at)))}</time>
               </div>
+              {replyTo && <small className={s.replyTo}>En respuesta a @{replyTo}</small>}
               {str(c.content) && (
                 <p className={s.text}>
                   {splitMentions(str(c.content)).map((part, i) =>
@@ -149,7 +153,7 @@ function Comments({
     </>
   )
 }
-export function Thread({ owner, target, suggested }: { owner: string; target: Target; suggested?: Game[] }) {
+export function Thread({ owner, author, target, suggested }: { owner: string; author: string; target: Target; suggested?: Game[] }) {
   const { postId } = target
   const [reply, setReply] = useState<Reply>()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -193,6 +197,7 @@ export function Thread({ owner, target, suggested }: { owner: string; target: Ta
       </div>
       <Comments
         list={list}
+        author={author}
         postId={postId}
         owner={owner}
         answer={(value) => {
@@ -224,10 +229,12 @@ export function Thread({ owner, target, suggested }: { owner: string; target: Ta
 }
 export function ReviewThread({
   owner,
+  author,
   reviewId,
   status,
 }: {
   owner: string
+  author: string
   reviewId: string
   status: string
 }) {
@@ -248,7 +255,7 @@ export function ReviewThread({
             <Link to="/actividad">Ver las publicaciones por separado</Link>
           </p>
         ) : (
-          <Thread key={reviewId + postId} owner={owner} target={{ reviewId, postId, status }} />
+          <Thread key={reviewId + postId} owner={owner} author={author} target={{ reviewId, postId, status }} />
         )
       }
     </Read>

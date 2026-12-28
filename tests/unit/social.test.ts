@@ -86,6 +86,19 @@ describe('Identidad y orden de las publicaciones', () => {
       ['five', 0],
     ])
   })
+  it('ordena respuestas, respeta el padre explícito y no infiere menciones simultáneas', () => {
+    const time = '2026-01-02T03:04:05.000002Z'
+    const result = threaded([
+      { id: 'later', users: { username: 'ana' }, created_at: time },
+      { id: 'reply', content: '@Ana hola', created_at: time },
+      { id: 'first', users: { username: 'Ana' }, created_at: '2026-01-02T03:04:05.000001Z' },
+      { id: 'other', users: { username: 'Luis' }, created_at: time },
+      { id: 'explicit', parent_comment_id: 'other', content: '@ana hola', created_at: time },
+    ])
+    expect(result.map(({ comment, replyTo }) => [comment.id, replyTo])).toEqual([
+      ['first', ''], ['reply', 'Ana'], ['later', ''], ['other', ''], ['explicit', 'Luis'],
+    ])
+  })
   it('un ciclo de comentarios no bloquea la visualización del resto', () => {
     expect(
       threaded([

@@ -41,34 +41,109 @@ test('búsqueda de amigos y cabecera de actividad con estado y tiempo relativo',
   expect(await centerY(find)).toBeCloseTo(await centerY(field), 0)
 })
 
-test('Logros se limita al perfil consultado y ordena los desbloqueos por rareza y XP', async ({ context, page, hasTouch }) => {
+test('el resumen muestra una insignia por saga y abre la progresión de su propietario', async ({ context, page }) => {
   const { tables } = await socialFixture(context, second)
   for (const [id, name, rarity, xp_reward] of [
     ['mario_1', 'Aventura', 'rare', 90],
     ['zelda_1', 'Colección', 'epic', 50],
     ['sonic_1', 'Velocidad', 'epic', 80],
+    ['sonic_3', 'Velocidad 3', 'legendary', 100],
   ] as const) {
     tables.achievements!.push({ id, name, rarity, xp_reward, description: 'Completa el juego' })
     tables.user_achievements!.push({ user_id: second, achievement_id: id, unlocked_at: now })
   }
+  tables.achievements!.push({
+    id: 'final_fantasy_3', name: 'Final Fantasy 3', rarity: 'epic', xp_reward: 120, saga_target: 3,
+    description: 'Termina tres juegos.',
+  })
   await page.goto('/perfil')
-  await page.locator('[data-profile-bar]').getByRole('link', { name: 'Logros' }).click()
-  await expect(page).toHaveURL('/perfil?vista=logros')
-  const names = page.getByRole('list', { name: 'Logros obtenidos' }).getByRole('heading')
-  await expect(names).toHaveText(['Velocidad', 'Colección', 'Aventura'])
-  const awards = page.getByRole('list', { name: 'Logros obtenidos' })
-  const columns = await awards.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)
-  expect(columns).toBe(hasTouch ? 2 : 3)
-  expect(await awards.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const panel = page.getByRole('region', { name: 'Logros', exact: true })
+  const badges = panel.getByRole('list', { name: 'Logros obtenidos' })
+  const all = panel.getByRole('link', { name: 'Ver todos' })
+  const level = page.getByRole('link', { name: /Nivel .*XP/ })
+  await expect(page.getByRole('heading', { name: 'Luis', exact: true })).toBeVisible()
+  await expect(badges.getByRole('link')).toHaveCount(3)
+  await expect(badges.locator('[data-saga] > svg')).toHaveCount(3)
+  await expect(badges.locator('[data-saga] > span')).toHaveCount(0)
+  await expect(page.locator('[data-profile-bar]').getByRole('link', { name: 'Logros' })).toHaveCount(0)
+  expect(await badges.locator('[data-saga]').evaluateAll(nodes => nodes.map(n => n.getAttribute('data-saga'))))
+    .toEqual(['sonic', 'zelda', 'mario'])
+  await expect(badges.getByRole('link', { name: 'Velocidad 3 · Oro · 2 de 2 hitos' })).toHaveAttribute('href', '/perfil/logros/sonic')
+  await expect(all).toHaveAttribute('href', '/perfil/logros')
+  await expect(level).toHaveAttribute('href', '/perfil/logros')
+  await all.click()
+  await expect(page).toHaveURL('/perfil/logros')
   const search = page.getByRole('searchbox', { name: 'Buscar logro' })
   await search.fill('coleccion')
-  await expect(names).toHaveText(['Colección'])
+  await expect(page.getByRole('link', { name: 'Colección', exact: true })).toBeVisible()
   await search.fill('epico')
-  await expect(names).toHaveText(['Velocidad', 'Colección'])
-  await page.getByRole('link', { name: /Nivel .*XP/ }).click()
+  await expect(page.getByRole('link', { name: 'Velocidad', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Aventura', exact: true })).toHaveCount(0)
+
+  const profile = '/actividad/' + first
+  await page.goto(profile)
+  await expect(badges.getByRole('link')).toHaveCount(1)
+  await expect(badges.locator('[data-saga="final_fantasy"]')).toHaveAttribute('data-award-state', 'progress')
+  await badges.getByRole('link', { name: 'Final Fantasy 1 · Bronce · 1 de 2 hitos' }).click()
+  await expect(page).toHaveURL(profile + '/logros/final_fantasy')
+  await expect(page.getByRole('link', { name: '@ana', exact: true })).toHaveAttribute('href', profile)
+  await expect(page.getByText('Progreso · 1 / 3')).toBeVisible()
+  await expect(page.locator('[data-saga="final_fantasy"] > span')).toHaveCount(0)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Final Fantasy 3' })).toContainText('Pendiente')
+  await page.getByRole('link', { name: 'Volver al perfil' }).click()
+  await expect(page).toHaveURL(profile)
+  await expect(all).toHaveAttribute('href', profile + '/logros')
+  await expect(level).toHaveAttribute('href', profile + '/logros')
+  await all.click()
+  await expect(page).toHaveURL(profile + '/logros')
   await expect(page.getByRole('heading', { name: 'Progresión y logros' })).toBeVisible()
-  await page.goto('/actividad/' + first + '?vista=logros')
-  await expect(names).toHaveText(['Final Fantasy 1'])
+  await expect(page.getByText('1 de 6 hitos desbloqueados')).toBeVisible()
+})
+
+test('el panel de logros va justo debajo de Plataformas y muestra hasta veinte sagas', async ({ context, page, hasTouch }) => {
+  const { tables } = await socialFixture(context, second)
+  tables.users![1]!.bio = 'Un perfil de prueba'
+  tables.users![1]!.platforms = ['PS5', 'Nintendo Switch', 'PC']
+  for (let i = 1; i <= 21; i++) {
+    const id = 'saga' + i + '_1'
+    tables.achievements!.push({ id, name: 'Saga ' + i, rarity: 'rare', xp_reward: i })
+    tables.user_achievements!.push({ user_id: second, achievement_id: id, unlocked_at: now })
+  }
+  await page.goto('/perfil')
+  const grid = page.getByRole('list', { name: 'Logros obtenidos' })
+  await expect(grid.getByRole('link')).toHaveCount(20)
+  await expect(grid.getByRole('link').first()).toHaveAttribute('href', '/perfil/logros/saga21')
+  const checkPosition = async () => {
+    const platforms = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Plataformas' }) })
+    const above = (await platforms.boundingBox())!
+    const below = (await page.getByRole('region', { name: 'Logros', exact: true }).boundingBox())!
+    expect(below.x).toBeCloseTo(above.x, 0)
+    const gap = below.y - above.y - above.height
+    expect(gap).toBeGreaterThan(0)
+    expect(gap).toBeLessThan(32)
+  }
+  await checkPosition()
+  if (!hasTouch) {
+    expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4)
+  }
+  await page.setViewportSize({ width: 320, height: 760 })
+  await expect.poll(() => grid.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await checkPosition()
+  await page.getByRole('link', { name: 'Ver todos', exact: true }).click()
+  await expect(page.getByText('21 de 22 hitos desbloqueados')).toBeVisible()
+})
+
+test('Logros queda accesible sin desbloqueos y redirige los antiguos enlaces de la pestaña', async ({ page, context }) => {
+  await socialFixture(context, second)
+  await page.goto('/perfil')
+  await expect(page.getByText('Aún no hay logros desbloqueados.')).toBeVisible()
+  await page.getByRole('link', { name: 'Ver todos', exact: true }).click()
+  await expect(page).toHaveURL('/perfil/logros')
+  for (const path of ['/perfil', '/actividad/' + first]) {
+    await page.goto(path + '?vista=logros')
+    await expect(page).toHaveURL(path + '/logros')
+    await expect(page.getByRole('searchbox', { name: 'Buscar logro' })).toBeVisible()
+  }
 })
 
 async function switchInPlace(bar: Locator, name: string) {

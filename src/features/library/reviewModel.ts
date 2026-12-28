@@ -70,7 +70,7 @@ export function reviewStatus(row: Row) {
   return code && statusLabels[code]
 }
 // PostgreSQL conserva microsegundos. Date.parse trunca los tres últimos dígitos.
-function createdAt(row: Row) {
+export function createdAt(row: Row) {
   const value = str(row.created_at)
   if (!Number.isFinite(Date.parse(value))) return -Infinity
   const fraction = /\.(\d+)/.exec(value)?.[1] ?? ''

@@ -1,5 +1,17 @@
 export type Crop = { ratio: number; x: number; y: number; zoom: number }
 
+// Convert a drag in CSS pixels into the same normalized offset used by sourceRect.
+export function moveCrop(crop: Crop, imageRatio: number, width: number, dx: number, dy: number): Crop {
+  const scale = width / Math.min(crop.ratio, imageRatio) * crop.zoom
+  const move = (start: number, delta: number, overflow: number) =>
+    overflow < 1 ? start : Math.max(0, Math.min(1, start - delta / overflow))
+  return {
+    ...crop,
+    x: move(crop.x, dx, imageRatio * scale - width),
+    y: move(crop.y, dy, scale - width / crop.ratio),
+  }
+}
+
 export function sourceRect(width: number, height: number, crop?: Crop) {
   const w = crop ? Math.min(width, height * crop.ratio) / crop.zoom : width
   const h = crop ? w / crop.ratio : height

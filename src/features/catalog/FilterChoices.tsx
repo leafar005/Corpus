@@ -8,6 +8,7 @@ const assets = import.meta.glob<string>(
   { eager: true, import: 'default', query: '?url' },
 )
 function brand(name: string): [string, string] {
+  if (/vr|oculus|vive|quest|cardboard/i.test(name)) return ['Realidad virtual', 'vr']
   if (/playstation|^ps[1-5pv]/i.test(name)) return ['PlayStation', 'playstation']
   if (/xbox/i.test(name)) return ['Xbox', 'xbox']
   if (/switch|nintendo|game ?boy|wii|^3?ds/i.test(name))
@@ -34,7 +35,7 @@ function brand(name: string): [string, string] {
     ]
   if (/ios|android/i.test(name)) return ['Móvil', /android/i.test(name) ? 'android' : '']
   if (/sega|dreamcast|saturn|mega ?drive|genesis|master system|game gear/i.test(name)) return ['SEGA', '']
-  return ['Otras plataformas', /vr/i.test(name) ? 'vr' : '']
+  return ['Otras plataformas', '']
 }
 export function platformStyle(name: string) {
   const key = name.toLowerCase()

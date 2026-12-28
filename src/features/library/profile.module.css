@@ -209,6 +209,21 @@
   border-radius: 4px;
   background: var(--seed);
 }
+.aside .badges {
+  gap: .65rem;
+  padding-bottom: .35rem;
+}
+.allAwards {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: .35rem;
+  min-height: 44px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.allAwards:hover { text-decoration: underline }
 .aside b {
   float: right;
 }
@@ -619,6 +634,34 @@
   height: clamp(10rem, 21vw, 24rem);
   background: linear-gradient(105deg, #231f35, var(--action));
 }
+.camera > label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.photo:has(.crop) .camera > label {
+  inset: auto .5rem .5rem auto;
+}
+.photo:has(.crop) .camera img {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.photo:has(.crop) .camera img:active {
+  cursor: grabbing;
+}
+.photo[data-round='true']:has(.crop) .camera {
+  width: min(100%, 15rem);
+  aspect-ratio: 1;
+  height: auto;
+}
+.photo[data-round='true']:has(.crop) .camera > label {
+  inset: auto 15% 8% auto;
+}
+.photo[data-round='false']:not(:has(.crop)) + .photo:has(.crop) {
+  margin-top: 1rem;
+}
 .camera input,
 .camera img {
   position: absolute;
@@ -662,6 +705,10 @@
 .crop label {
   display: grid;
   font-size: 0.88rem;
+}
+.crop small {
+  grid-column: 1 / -1;
+  color: var(--muted);
 }
 .crop input {
   width: 100%;

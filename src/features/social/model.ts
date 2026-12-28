@@ -2,6 +2,7 @@ import type { TabPath } from '../../app/navigation'
 import type { Row } from '../catalog/model'
 import { gameId, object, str } from '../catalog/model'
 import { uuid } from '../library/profileModel'
+import { createdAt } from '../library/reviewModel'
 import type { Cursor, Notice, Pair, Stats } from './tables'
 
 export function before(cursor: Cursor) {
@@ -164,32 +165,43 @@ export function splitMentions(text: string): { text: string; mention: boolean }[
 }
 export function threaded(comments: Row[]) {
   const byId = new Map(comments.map((c) => [str(c.id), c]))
-  const byAuthor = new Map<string, string>()
+  const byAuthor = new Map<string, { id: string; date: number; prior?: string }>()
   const children = new Map<string, string[]>()
-  for (const [id, c] of byId) {
+  const ordered = [...byId].map(([id, c]) => ({ id, c, date: createdAt(c) }))
+    .sort((a, b) => a.date - b.date)
+  for (const { id, c, date } of ordered) {
     const rawMention = /^@([a-zA-Z0-9_.-]+)/.exec(str(c.content))?.[1]?.toLowerCase()
-    const mentionId =
+    const mentioned =
       rawMention && (byAuthor.get(rawMention) ?? byAuthor.get(rawMention.replace(/\.+$/, '')))
+    // A mention in a legacy comment can only refer to an earlier message.
+    // Without timestamps, preserve the order supplied by the caller.
+    const mentionId = mentioned && (mentioned.date === date && Number.isFinite(date) ? mentioned.prior : mentioned.id)
     const direct = str(c.parent_comment_id)
     const parent = direct !== id && byId.has(direct) ? direct : mentionId
     const key = parent && parent !== id && byId.has(parent) ? parent : ''
     const list = children.get(key) ?? []
     list.push(id)
     children.set(key, list)
-    const name = str(object(c.users).username)
-    if (name) byAuthor.set(name.toLowerCase(), id)
+    const name = str(object(c.users).username).toLowerCase()
+    if (name) {
+      const last = byAuthor.get(name)
+      byAuthor.set(name, { id, date, prior: last?.date === date ? last.prior : last?.id })
+    }
   }
-  const output: { comment: Row; depth: number }[] = []
+  const output: { comment: Row; depth: number; replyTo: string }[] = []
   const visited = new Set<string>()
   // Iterative traversal also keeps malformed cycles and very deep replies finite.
   for (const root of [...(children.get('') ?? []), ...byId.keys()]) {
-    const stack = [{ id: root, depth: 0 }]
+    const stack = [{ id: root, depth: 0, replyTo: '' }]
     while (stack.length) {
-      const { id, depth } = stack.pop()!
+      const { id, depth, replyTo } = stack.pop()!
       if (visited.has(id)) continue
       visited.add(id)
-      output.push({ comment: byId.get(id)!, depth })
-      for (const child of [...(children.get(id) ?? [])].reverse()) stack.push({ id: child, depth: depth + 1 })
+      const comment = byId.get(id)!
+      output.push({ comment, depth, replyTo })
+      const username = str(object(comment.users).username)
+      for (const child of [...(children.get(id) ?? [])].reverse())
+        stack.push({ id: child, depth: depth + 1, replyTo: username })
     }
   }
   return output

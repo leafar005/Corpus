@@ -178,3 +178,44 @@ test('perfil compacto con pestañas, buscadores y portada ampliable con vuelta a
   await page.getByRole('button', { name: 'Volver', exact: true }).click()
   await expect(page).toHaveURL(/\/perfil(?:\?vista=diario)?$/)
 })
+
+test('Inicio pausa el fondo y el avance durante el scroll y respeta la pausa manual', async ({ context, page }) => {
+  const { tables } = await libraryFixture(context)
+  tables.user_games = [41, 43].map(game_id => ({ game_id, user_id: first, status: 'playing' }))
+  await context.route('**/igdb-proxy', route => route.fulfill({
+    json: [41, 43].map(id => ({ id, screenshots: [{ image_id: 'sc' + id }] })),
+  }))
+  await context.route('https://images.igdb.com/**', route =>
+    route.fulfill({ path: 'src/features/catalog/cyberpunk-wide.webp' }),
+  )
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/inicio')
+  const hero = page.getByRole('region', { name: 'Destacados' })
+  const picture = hero.locator('img[data-ready]:not([data-prev])')
+  await expect(picture).toHaveCSS('opacity', '1')
+  const progress = hero.locator('[data-phase=active]')
+  await expect(progress).toHaveCSS('animation-play-state', 'running')
+  const paused = await hero.evaluate(async (region) => {
+    const bar = region.querySelector('[data-phase=active]')!
+    const background = region.querySelector('img[data-ready]:not([data-prev])')!
+    for (let frame = 1; frame <= 20; frame++) {
+      window.scrollTo({ top: frame * 3, behavior: 'instant' })
+      await new Promise(requestAnimationFrame)
+      if (getComputedStyle(bar).animationPlayState === 'paused' &&
+          getComputedStyle(background).animationPlayState.endsWith('paused')) return true
+    }
+    return false
+  })
+  expect(paused).toBe(true)
+  await expect(progress).toHaveCSS('animation-play-state', 'running')
+  await expect(picture).toHaveCSS('animation-play-state', /running$/)
+  await hero.getByRole('button', { name: 'Pausar' }).press('Enter')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const resume = hero.getByRole('button', { name: 'Reanudar' })
+  await expect(resume).toBeVisible()
+  // The keyboard pause must survive the end of the scroll gesture.
+  await page.waitForTimeout(250)
+  await expect(progress).toHaveCSS('animation-play-state', 'paused')
+  await resume.press('Enter')
+  await expect(progress).toHaveCSS('animation-play-state', 'running')
+})

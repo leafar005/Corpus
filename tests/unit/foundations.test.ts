@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { bundleDestination, corpusTabs, tabForPath } from '../../src/app/navigation'
+import { bundleDestination, corpusTabs, preferredTab, tabForPath } from '../../src/app/navigation'
 import { actionColor, parseAppearance } from '../../src/features/design/appearance'
 
 describe('rutas públicas de Corpus', () => {
+  it('restaura la pestaña anterior al actualizar y da prioridad a la preferencia actual', () => {
+    const saved = (legacy: string, last: string | null = null) =>
+      preferredTab({ getItem: key => key === 'flutter.main_tab_index' ? legacy : last })
+    expect(saved('3')).toBe('/mis-juegos')
+    expect(saved('0')).toBe('/inicio')
+    expect(saved('1', '/perfil')).toBe('/perfil')
+    expect(saved('2', '/no-existe')).toBe('/inicio')
+    expect(saved('-1')).toBe('/inicio')
+    expect(saved('25')).toBe('/inicio')
+  })
   it.each(corpusTabs)('reconoce la raíz y los detalles de $label', tab => {
     expect(tabForPath(tab.path)).toBe(tab.path)
     expect(tabForPath(tab.path + '/resena/abc')).toBe(tab.path)

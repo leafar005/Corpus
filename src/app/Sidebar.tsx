@@ -22,7 +22,7 @@ const shortcuts: Partial<Record<TabPath, readonly Shortcut[]>> = {
     ['Colecciones', '/mis-juegos?vista=colecciones'],
   ],
   '/perfil': [
-    ['Logros', '/perfil?vista=logros'],
+    ['Logros', '/perfil/logros'],
     ['Diario', '/perfil?vista=diario'],
     ['Reseñas', '/perfil?vista=resenas'],
     ['Amigos', '/perfil?vista=amigos'],
@@ -43,7 +43,7 @@ function ShortcutLinks({ items, close, onKeyDown }: {
       to={to}
       onClick={close}
       onKeyDown={onKeyDown}
-      aria-current={current === to || (to === '/perfil?vista=logros' && pathname.startsWith('/perfil/logros')) ||
+      aria-current={current === to || (to === '/perfil/logros' && pathname.startsWith(to + '/')) ||
         (to === '/mis-juegos?vista=activos' && current === '/mis-juegos') ? 'page' : undefined}
     >
       {name}

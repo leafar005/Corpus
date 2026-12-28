@@ -14,6 +14,7 @@ import { IconPencil } from '@tabler/icons-react'
 import { PlatformLogo } from '../catalog/FilterChoices'
 import { EditPlatforms, ShelfPicker } from './ShelfPicker'
 import { caseSize, platforms } from './platforms'
+import { platformId } from './shelfModel'
 import s from './library.module.css'
 
 function Platform({ initial }: { initial?: string }) {
@@ -44,12 +45,12 @@ export function Shelf({ owner }: { owner: string }) {
   const [platform, setPlatform] = useState('')
   const editions = useMemo(() => (boxes.data ?? []).flatMap((row) => {
     const game = parseGame(row.games)
-    return game ? [{ row, game, title: game.title.toLowerCase() }] : []
+    const raw = str(row.platform_name)
+    return game ? [{ row, game, title: game.title.toLowerCase(), system: platformId(raw) ?? raw }] : []
   }), [boxes.data])
   const counts = useMemo(() => {
     const result = new Map<string, number>()
-    for (const { row } of editions) {
-      const id = str(row.platform_name)
+    for (const { system: id } of editions) {
       if (id) result.set(id, (result.get(id) ?? 0) + 1)
     }
     return result
@@ -57,8 +58,8 @@ export function Shelf({ owner }: { owner: string }) {
   const systems = [...counts.keys()].sort()
   const selected = systems.includes(platform) ? platform : ''
   const needle = search.trim().toLowerCase()
-  const visible = editions.filter(({row, title}) =>
-    (!selected || row.platform_name === selected) && title.includes(needle))
+  const visible = editions.filter(({system, title}) =>
+    (!selected || system === selected) && title.includes(needle))
   const action = useLibraryAction(owner)
   const close = () => {
     setDialog(undefined)
@@ -88,10 +89,9 @@ export function Shelf({ owner }: { owner: string }) {
         {() =>
           visible.length ? (
             <div className={s.shelf}>
-              {visible.map(({row, game: g}) => {
-                const p = platforms.find((opt) => opt.id === row.platform_name)
+              {visible.map(({row, game: g, system}) => {
+                const p = platforms.find((opt) => opt.id === system)
                 const title = g.title + ' · ' + str(row.platform_name)
-                const system = str(row.platform_name)
                 const { width, height, spine, label } = caseSize(system)
                 const imprint = g.publisher.name || g.developer.name
                 const brand = (

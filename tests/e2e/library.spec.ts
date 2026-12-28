@@ -201,6 +201,18 @@ test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ cont
   await page.getByLabel('Biografía').fill('Coleccionista')
   await page.getByLabel('Avatar', { exact: true }).setInputFiles(icon)
   await page.getByLabel('Banner', { exact: true }).setInputFiles(icon)
+  const preview = page.getByAltText('Vista previa de Banner')
+  await preview.scrollIntoViewIfNeeded()
+  await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+  const frame = (await preview.boundingBox())!
+  const x = frame.x + frame.width / 2
+  await page.mouse.move(x, frame.y + frame.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, frame.y + frame.height / 4, { steps: 4 })
+  await page.mouse.up()
+  const banner = page.getByRole('group', { name: 'Banner', exact: true })
+  await expect(banner.getByLabel('Posición vertical')).not.toHaveValue('0.5')
+  await expect(banner.getByLabel('Posición horizontal')).toHaveValue('0.5')
   state.failUpload = 2
   await click(page, 'Guardar perfil')
   await expect(page.getByRole('alert')).toBeVisible()
@@ -234,8 +246,13 @@ test('perfil, medios, Salón de la Fama, diario y logros de saga', async ({ cont
   await expect(page.getByRole('heading', { name: 'Progresión y logros' })).toBeVisible()
   const badge = page.getByRole('main').locator('[data-saga="final_fantasy"]')
   await expect(badge).toHaveAttribute('data-award-state', 'complete')
+  const search = page.getByRole('searchbox', { name: 'Buscar logro' })
+  await search.fill('ninguna coincidencia')
+  await expect(page.getByText('No hay logros que coincidan con la búsqueda.')).toBeVisible()
+  await search.fill('  TERMINA UN JUEGO  ')
+  await expect(badge).toBeVisible()
   await expect(badge.locator(':scope > svg')).toBeVisible()
-  await expect(badge.locator(':scope > span > svg')).toBeVisible()
+  await expect(badge.locator(':scope > span')).toHaveCount(0)
   await page.getByRole('link', { name: 'Final Fantasy', exact: true }).click()
   await expect(page.getByText(/Desbloqueado 2024-06-02/)).toBeVisible()
   await expect(page.getByRole('main').getByText('Progreso · 1 / 1')).toBeVisible()
@@ -426,8 +443,9 @@ test('biblioteca grande paginada, filtros y regreso con caché', async ({ contex
     .getByRole('navigation', { name: 'Pestañas de Corpus' })
     .getByRole('link', { name: 'Perfil' })
     .click()
-  await page.getByRole('link', { name: 'Logros', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Final Fantasy 1' })).toBeVisible()
+  const awards = page.getByRole('region', { name: 'Logros', exact: true })
+  await expect(awards.getByRole('link', { name: /Final Fantasy 1/ })).toBeVisible()
+  await awards.getByRole('link', { name: 'Ver todos' }).click()
   await expect(page.getByRole('searchbox', { name: 'Buscar logro' })).toBeVisible()
   expect(state.pages).toEqual([0, 500, 1000])
 })
@@ -476,7 +494,7 @@ test('la sección enlazada sigue a la vista al estrechar la pantalla sin desplaz
   await libraryFixture(context)
   for (const [path, title] of [
     ['/mis-juegos?vista=colecciones', 'Colecciones'],
-    ['/perfil?vista=logros', 'Logros'],
+    ['/perfil?vista=amigos', 'Amigos'],
     ['/buscar/41?vista=comunidad', 'Comunidad'],
   ] as const) {
     await page.setViewportSize({ width: 320, height: 800 })

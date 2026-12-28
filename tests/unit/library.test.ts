@@ -19,7 +19,7 @@ import {
 } from '../../src/features/library/profileModel'
 import { rankedDescription } from '../../src/features/library/collections'
 import { ownedPath } from '../../src/features/library/media'
-import { encoding, sourceRect } from '../../src/features/library/imageEncoding'
+import { encoding, moveCrop, sourceRect } from '../../src/features/library/imageEncoding'
 import { matchesSaga, sagaGame } from '../../src/features/library/sagas'
 import { caseSize, platforms } from '../../src/features/library/platforms'
 import { parseGame } from '../../src/features/catalog/model'
@@ -172,6 +172,12 @@ describe('Partidas y biblioteca', () => {
     expect([0, 99, 100, 299, 300].map((x) => levelProgress(x).level)).toEqual([1, 1, 2, 2, 3])
     expect(milestone({ id: 'dark_souls_all' })).toBe(3)
     expect(milestone({ id: 'serie_5', saga_target: 10 })).toBe(10)
+  })
+  it('al arrastrar respeta el encuadre visible, la ampliación y los límites del original', () => {
+    const crop = { ratio: 3, x: .5, y: .5, zoom: 1 }
+    expect(moveCrop(crop, 1, 300, 10, -50)).toMatchObject({ x: .5, y: .75 })
+    expect(moveCrop({ ...crop, zoom: 2 }, 1, 300, -150, 1000)).toMatchObject({ x: 1, y: 0 })
+    expect(moveCrop({ ...crop, ratio: 1 }, 2, 200, 50, 80)).toMatchObject({ x: .25, y: .5 })
   })
   it('recorta con zoom y respeta el formato binario aunque el MIME sea incorrecto', async () => {
     expect(sourceRect(1200, 900, { x: 1, y: 0, ratio: 3, zoom: 2 })).toMatchObject({

@@ -8,12 +8,13 @@ for (const p of platforms) {
 }
 
 const names: [RegExp, string][] = [
-  [/playstation portable/, 'PSP'],
+  [/playstation portable|\bpsp\b/, 'PSP'],
   [/vita/, 'PS Vita'],
   [/^psn$/, 'PS4'],
   [/^(playstation|psx)$/, 'PS1'],
   [/xbox series/, 'Xbox Series'],
   [/xbox one/, 'Xbox One'],
+  [/xbox 360/, 'Xbox 360'],
   [/switch *2/, 'Nintendo Switch 2'],
   [/switch|^nintendo$/, 'Nintendo Switch'],
   [/wii *u/, 'Wii U'],
@@ -29,19 +30,21 @@ const names: [RegExp, string][] = [
   [/mega drive|genesis/, 'Mega Drive'],
   [/master system|mark iii/, 'Master System'],
   [/dreamcast/, 'Dreamcast'],
+  [/vr|oculus|vive|quest|cardboard/, 'VR'],
   [/windows|^pc |^dos$/, 'PC'],
+  [/\blinux\b/, 'Linux'],
+  [/\bandroid\b/, 'Android'],
+  [/\bios\b|iphone|ipad/, 'iOS'],
   [/steam/, 'Steam'],
   [/epic/, 'Epic Games'],
   [/origin/, 'EA App'],
   [/uplay/, 'Ubisoft Connect'],
   [/battlenet/, 'Battle.net'],
   [/mac|apple/, 'Mac'],
-  [/iphone|ipad/, 'iOS'],
-  [/vr|oculus|vive|quest|cardboard/, 'VR'],
 ]
 export function platformId(name: string) {
   const key = name.trim().toLowerCase()
-  const ps = /^(?:playstation|ps) *([1-5])\b/.exec(key)
+  const ps = /\b(?:playstation|ps) *([1-5])\b/.exec(key)
   return aliases.get(key) ?? (ps ? 'PS' + ps[1] : names.find(([pattern]) => pattern.test(key))?.[1])
 }
 const stores = new Set(['PC', 'Steam', 'Epic Games', 'GOG', 'EA App', 'Ubisoft Connect', 'Battle.net'])

@@ -9,9 +9,13 @@ import { fileURLToPath } from 'node:url'
 import process from 'node:process'
 import fixture from './tests/fixtures/config.json'
 
+function androidTarget(mode: string) {
+  return mode === 'android' || mode === 'android-fixture'
+}
+
 function publicConfig(mode: string) {
   const root = fileURLToPath(new URL('.', import.meta.url))
-  const mocked = mode === 'fixture' || mode === 'test'
+  const mocked = mode === 'fixture' || mode === 'android-fixture' || mode === 'test'
   const hosting = mode === 'hosting'
   const env: Record<string, string> = mocked ? fixture : hosting ? {} : loadEnv(mode, root, 'VITE_')
   const legacyFile = fileURLToPath(new URL('./.env.json', import.meta.url))
@@ -32,7 +36,7 @@ function publicConfig(mode: string) {
     'VAPID_KEY',
   ]
   if (hosting) {
-    // Vercel may still use the variable names from the Flutter build. Only public fields cross this boundary.
+    // Keep existing Vercel variable names. Only public fields cross this boundary.
     const required = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', ...fields.map((key) => 'FIREBASE_' + key)]
     for (const name of [...required, 'APP_REDIRECT_URL']) {
       env['VITE_' + name] = (process.env['VITE_' + name] || process.env[name] || '').trim()
@@ -81,6 +85,35 @@ function publicConfig(mode: string) {
         ? 'https://corpus-games.vercel.app/auth/confirmar'
         : env.VITE_APP_REDIRECT_URL || 'https://corpus-games.vercel.app',
     ),
+  }
+}
+
+function appleStartupImages(): Plugin {
+  // CSS screen size and pixel ratio. Let Safari pick one image without
+  // preloading the other sizes or adding them to the offline cache.
+  const screens = [
+    [1032, 1376, 2], [1024, 1366, 2], [834, 1210, 2], [834, 1194, 2],
+    [834, 1112, 2], [768, 1024, 2], [820, 1180, 2], [810, 1080, 2], [744, 1133, 2],
+    [440, 956, 3], [402, 874, 3], [420, 912, 3], [430, 932, 3], [393, 852, 3],
+    [390, 844, 3], [428, 926, 3], [360, 780, 3], [414, 896, 3], [375, 812, 3],
+    [414, 896, 2], [414, 736, 3], [375, 667, 2], [320, 568, 2],
+  ] as const
+  return {
+    name: 'corpus-apple-startup-images',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: () => screens.flatMap(([w, h, ratio]) => ['portrait', 'landscape'].map(orientation => {
+        const pixels = orientation === 'portrait' ? [w * ratio, h * ratio] : [h * ratio, w * ratio]
+        return {
+          tag: 'link',
+          attrs: {
+            rel: 'apple-touch-startup-image',
+            href: '/assets/splash/apple-splash-' + pixels.join('-') + '.png',
+            media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: ${orientation})`,
+          },
+        }
+      })),
+    },
   }
 }
 
@@ -135,8 +168,9 @@ function inlineEntryCss(): Plugin {
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    !androidTarget(mode) && appleStartupImages(),
     inlineEntryCss(),
-    mode !== 'android' &&
+    !androidTarget(mode) &&
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src/platform',

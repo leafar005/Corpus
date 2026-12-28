@@ -24,6 +24,7 @@ export async function signOut() {
   await beforeLogout()
   const { error } = await getBackend().auth.signOut({ scope: 'local' })
   if (error) throw error
+  try { localStorage.setItem('corpus.lastTab', '/inicio') } catch { /* Optional preference. */ }
 }
 
 function importFlutterVerifier() {
