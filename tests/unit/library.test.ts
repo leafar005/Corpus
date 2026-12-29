@@ -57,6 +57,8 @@ describe('Partidas y biblioteca', () => {
       status: 'beaten',
       completion_type: '100_percent',
     })
+    for (const status of ['playing', 'beaten', 'abandoned', 'on_hold'])
+      expect(reviewPayload('ana', 41, { status }).completion_type).toBe('none')
     expect(reviewPayload('ana', 41, { status: 'playing', rating_gameplay: 9 }).rating).toBeNull()
     expect(reviewPayload('ana', 41, input)).toMatchObject({
       rating: 2,

@@ -10,6 +10,26 @@
   display: block;
   max-width: 100%;
 }
+.thumb:has(.tag) {
+  position: relative;
+  align-self: center;
+}
+.tag {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.55rem;
+  max-width: calc(100% - 1.1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.24rem 0.6rem;
+  border-radius: 99px;
+  background: #101018db;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 650;
+  pointer-events: none;
+}
 .thumb[data-viewing] { opacity: 0 }
 html:has(.viewer[open]) {
   overflow: hidden;
@@ -50,6 +70,7 @@ html:has(.viewer[open]) {
   z-index: 2;
   inset: var(--safe-top) env(safe-area-inset-right) auto env(safe-area-inset-left);
   display: flex;
+  gap: .45rem;
   padding: .5rem .85rem;
   align-items: center;
   font-variant-numeric: tabular-nums;

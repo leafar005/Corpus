@@ -81,4 +81,37 @@ describe('contratos del catálogo',()=>{
     expect(category({ game_type: 0 }, "Garry's Mod")).toBe(5)
     expect(decodeEntities('Tom &amp; Jerry&#039;s &quot;Quest&quot;')).toBe('Tom & Jerry\'s "Quest"')
   })
+  it('prioriza key art panorámico de mayor resolución para el fondo y etiqueta cada tipo de artwork', () => {
+    const dredge = parseGame({
+      id: 164867,
+      name: 'DREDGE',
+      artworks: [
+        { image_id: 'ar4dxp', width: 1000, height: 1000, alpha_channel: false, artwork_type: 1 },
+        { image_id: 'ar4dxo', width: 1920, height: 620, alpha_channel: false, artwork_type: 2 },
+        { image_id: 'ar4dxv', width: 1000, height: 1000, alpha_channel: false, artwork_type: 3 },
+        { image_id: 'ar77ub', width: 3840, height: 1240, alpha_channel: false, artwork_type: 2 },
+        { image_id: 'ar67f3', width: 640, height: 360, alpha_channel: true, artwork_type: 7 },
+        { image_id: 'ar5hgw', width: 616, height: 353, alpha_channel: false, artwork_type: 3 },
+      ],
+    })
+    expect(dredge?.backdrop).toBe('https://images.igdb.com/igdb/image/upload/t_1080p/ar77ub.jpg')
+    expect(dredge?.artworks.map(item => item.type)).toEqual([
+      'Artwork',
+      'Key art sin logo',
+      'Key art con logo',
+      'Key art sin logo',
+      'Logo (color)',
+      'Key art con logo',
+    ])
+    const onlyUnsuitable = parseGame({
+      id: 99,
+      name: 'Sin fondo',
+      artworks: [
+        { image_id: 'logo1', width: 1000, height: 400, alpha_channel: true, artwork_type: 7 },
+        { image_id: 'icon1', width: 512, height: 512, alpha_channel: false, artwork_type: 12 },
+        { image_id: 'sq1', width: 1000, height: 1000, alpha_channel: false, artwork_type: 1 },
+      ],
+    })
+    expect(onlyUnsuitable?.backdrop).toBe('')
+  })
 })

@@ -28,6 +28,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await manage(page)
   await click(page, 'Nueva reseña')
   await expect(page.getByRole('radio', { name: 'Platino' })).toHaveCount(0)
+  await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
   await page.getByRole('spinbutton', { name: 'Nota global' }).fill('7.5')
   await page.getByLabel('Jugabilidad', { exact: true }).fill('8')
   await page.getByLabel('Narrativa', { exact: true }).fill('10')
@@ -62,6 +63,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
     comment: 'Recorrido compartido',
     partner_ids: [second],
     play_time_hours: 12.5,
+    completion_type: 'none',
   })
   const original = String(review.created_at)
   expect(original.slice(0, 10)).toBe('2023-08-12')
@@ -77,6 +79,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await manage(page)
   await click(page, 'Editar reseña')
   await status('Terminado').check()
+  await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
   await page.getByLabel('Tipo de partida').selectOption({ label: 'Platino' })
   await click(page, 'Guardar reseña')
   await closed(page)
@@ -111,9 +114,15 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
 
   await manage(page)
   await click(page, 'Nueva reseña')
+  await status('Terminado').check()
+  await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
   await page.getByLabel('Comentario').fill('Segunda partida')
   await click(page, 'Guardar reseña')
   await closed(page)
+  expect(state.tables.reviews!.find((r) => r.comment === 'Segunda partida')).toMatchObject({
+    status: 'beaten',
+    completion_type: 'none',
+  })
   await manage(page)
   await page.getByRole('button', { name: 'Eliminar reseña', exact: true }).first().click()
   await click(page, 'Confirmar eliminación')

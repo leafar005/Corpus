@@ -53,6 +53,68 @@ export function category(raw: Row, title: string) {
   if (/\bmod\b/i.test(title) || (raw.parent_game != null && /\bmod\b/i.test(str(raw.summary)))) return 5
   return raw.parent_game ? 1 : 0
 }
+export type Artwork = { url: string; typeId?: number; type: string; width?: number; height?: number; alpha: boolean }
+export const artworkTypeLabels: Record<number, string> = {
+  1: 'Artwork',
+  2: 'Key art sin logo',
+  3: 'Key art con logo',
+  4: 'Arte conceptual',
+  5: 'Logo (blanco)',
+  6: 'Logo (negro)',
+  7: 'Logo (color)',
+  8: 'Infografía',
+  9: 'Portada alternativa',
+  10: 'Portada histórica',
+  11: 'Portada cuadrada',
+  12: 'Icono',
+  13: 'Logo histórico',
+  14: 'Icono histórico',
+  15: 'Artwork histórico',
+}
+const nonBackdropTypes = new Set([5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
+function parseArtworks(value: unknown): Artwork[] {
+  return fieldItems(value).flatMap((item): Artwork[] => {
+    const url = imageUrl(item, '1080p')
+    if (!url) return []
+    const info = object(item)
+    const rawType = info.artwork_type ?? info.image_type
+    const typeId = gameId(rawType)
+    const type = (typeId !== undefined ? artworkTypeLabels[typeId] : undefined) || str(object(rawType).name) || 'Ilustración'
+    return [{
+      url,
+      typeId,
+      type,
+      width: number(info.width),
+      height: number(info.height),
+      alpha: Boolean(info.alpha_channel),
+    }]
+  })
+}
+function backdropScore(artwork: Artwork) {
+  const { width, height, typeId } = artwork
+  const ratio = width && height ? width / height : 0
+  const shape = ratio >= 2.1 && ratio <= 4.5 ? 2 : ratio >= 1.5 ? 1 : 0
+  const cleanPanoramic = shape === 2 && (typeId === undefined || typeId === 2 || typeId === 1 || typeId === 15) ? 1 : 0
+  const typeRank = typeId === 2 ? 4 : typeId === 1 || typeId === 15 || typeId === undefined ? 3 : typeId === 3 ? 2 : 1
+  return [cleanPanoramic, typeRank, shape, width ?? 0, height ?? 0]
+}
+function selectBackdrop(artworks: Artwork[]) {
+  const candidates = artworks.filter((a) => {
+    if (a.alpha) return false
+    if (a.typeId !== undefined && nonBackdropTypes.has(a.typeId)) return false
+    if (a.width && a.height && a.width <= a.height * 1.15) return false
+    return true
+  })
+  if (!candidates.length) return ''
+  return [...candidates].sort((a, b) => {
+    const sa = backdropScore(a)
+    const sb = backdropScore(b)
+    for (let i = 0; i < sa.length; i++) {
+      if (sb[i]! !== sa[i]!) return sb[i]! - sa[i]!
+    }
+    return 0
+  })[0]!.url
+}
 export function parseGame(value: unknown) {
   const raw = object(value)
   const id = gameId(raw.igdb_id ?? raw.id)
@@ -76,13 +138,16 @@ export function parseGame(value: unknown) {
       id: gameId(info.id ?? raw[role + '_id']),
     }
   }
+  const artworks = parseArtworks(raw.artworks)
   return { id, title, raw, cover: httpUrl(raw.cover_url) || imageUrl(raw.cover, 'cover_big'),
     release: releaseAt.slice(0,10), releaseAt,
     summary: str(raw.summary), category: category(raw, title), developer: company('developer'), publisher: company('publisher'),
     genres: names(raw.genres), platforms: names(raw.platforms), themes: names(raw.themes), modes: names(raw.game_modes),
     perspectives: names(raw.player_perspectives), engines: names(raw.game_engines),
     screens: fieldItems(raw.screenshots).map(item => imageUrl(item, 'screenshot_big')).filter(Boolean),
-    art: fieldItems(raw.artworks).map(item => imageUrl(item, '1080p')).filter(Boolean),
+    art: artworks.map(item => item.url),
+    artworks,
+    backdrop: selectBackdrop(artworks),
     videos: fieldItems(raw.videos).map(item => str(object(item).video_id) || str(item)).filter(id => /^[\w-]{11}$/.test(id)),
     collections: collections.length ? collections : refs(raw.collection).map(ref => ({ ...ref, id: ref.id ?? gameId(raw.collection_id) })),
     franchises: [...refs(raw.franchises), ...refs(raw.franchise)].filter((v, i, all) => all.findIndex(ref => ref.name === v.name) === i),

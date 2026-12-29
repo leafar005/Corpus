@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from './browser'
 import { catalogFixture, sample } from '../fixtures/catalog'
 
@@ -241,7 +242,8 @@ test('solo un clic o toque fuera de la foto cierra el visor, también con zoom',
   await expect(viewer).toHaveCount(0)
   await thumbnail.click()
   await tap(cx, cy)
-  await expect(viewer.locator('header span')).toBeHidden()
+  await expect(viewer.locator('header span').first()).toBeHidden()
+  await expect(viewer.locator('header span').last()).toBeHidden()
   const zoomed = (await image.boundingBox())!
   if (zoomed.y <= 0) {
     // At 200%, even the pixels formerly reserved for the header belong to the photo.
@@ -251,4 +253,64 @@ test('solo un clic o toque fuera de la foto cierra el visor, también con zoom',
     await tap(cx, zoomed.y / 2)
   }
   await expect(viewer).toHaveCount(0)
+})
+
+test('la cabecera empieza en negro, elige el key art panorámico y etiqueta los medios', async ({ context, page }) => {
+  const cover = 'https://images.igdb.com/igdb/image/upload/t_cover_big/co41.jpg'
+  let releaseIgdb!: () => void
+  const igdbGate = new Promise<void>(resolve => { releaseIgdb = resolve })
+  await context.route('**/rest/v1/games?*', route => route.fulfill({
+    json: [{ igdb_id: 41, title: sample.name, cover_url: cover, summary: sample.summary }],
+  }))
+  await context.route('**/functions/v1/igdb-proxy', async route => {
+    await igdbGate
+    return route.fulfill({
+      json: [{
+        ...sample,
+        artworks: [
+          { image_id: 'ar4dxp', width: 1000, height: 1000, alpha_channel: false, artwork_type: 1 },
+          { image_id: 'ar4dxo', width: 1920, height: 620, alpha_channel: false, artwork_type: 2 },
+          { image_id: 'ar4dxv', width: 1000, height: 1000, alpha_channel: false, artwork_type: 3 },
+          { image_id: 'ar77ub', width: 3840, height: 1240, alpha_channel: false, artwork_type: 2 },
+          { image_id: 'ar67f3', width: 640, height: 360, alpha_channel: true, artwork_type: 7 },
+        ],
+      }],
+    })
+  })
+  await page.goto('/buscar/41?vista=medios')
+  const scenery = page.locator('[data-bleed] > div').first()
+  await expect(scenery).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await expect(scenery.locator('img')).toHaveCount(0)
+  releaseIgdb()
+  const hero = scenery.locator('img')
+  await expect(hero).toHaveAttribute('src', /\/t_1080p\/ar77ub\.jpg$/)
+  await expect(hero).toHaveAttribute('data-ready', 'true')
+  const headings = page.locator('article h3')
+  await expect(headings).toHaveText(['Capturas', 'Tráilers', 'Ilustraciones'])
+  const capturasSection = page.locator('article section section', { has: page.getByRole('heading', { level: 3, name: 'Capturas' }) })
+  const trailersSection = page.locator('article section section', { has: page.getByRole('heading', { level: 3, name: 'Tráilers' }) })
+  const ilustracionesSection = page.locator('article section section', { has: page.getByRole('heading', { level: 3, name: 'Ilustraciones' }) })
+  await expect(capturasSection.locator('[data-media-tag]')).toHaveCount(0)
+  const capturasBox = (await capturasSection.boundingBox())!
+  const trailersBox = (await trailersSection.boundingBox())!
+  const ilustracionesBox = (await ilustracionesSection.boundingBox())!
+  expect(trailersBox.y).toBeGreaterThan(capturasBox.y)
+  expect(ilustracionesBox.y).toBeGreaterThan(trailersBox.y)
+  const artLabels = ['Artwork', 'Key art sin logo', 'Key art con logo', 'Key art sin logo', 'Logo (color)']
+  await expect(ilustracionesSection.locator('[data-media-tag]')).toHaveText(artLabels)
+  const a11yAll = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yAll.violations).toEqual([])
+  const tags = page.locator('[data-media-tag]')
+  await page.getByRole('button', { name: 'Ilustraciones' }).click()
+  await expect(headings).toHaveCount(0)
+  await expect(tags).toHaveText(artLabels)
+  await page.getByRole('button', { name: 'Ampliar imagen 2' }).click()
+  const viewer = page.getByRole('dialog')
+  await expect(viewer.locator('header')).toContainText('Key art sin logo')
+  await viewer.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(viewer).toHaveCount(0)
+  const a11y = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11y.violations).toEqual([])
+  await page.getByRole('button', { name: 'Capturas' }).click()
+  await expect(tags).toHaveCount(0)
 })

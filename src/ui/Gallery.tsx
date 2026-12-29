@@ -8,10 +8,12 @@ type Point = { x: number; y: number }
 type ViewerPhoto = { index: number; src: string; preview?: string; ready: boolean }
 type GalleryProps = {
   urls: string[]
+  labels?: (string | undefined)[]
   title: string
   fullSize?: (url: string) => string
   photo?: string
   cover?: { className?: string; art: ReactNode }
+  children?: (renderItems: (start: number, count: number) => ReactNode) => ReactNode
 }
 const center = { x: 0, y: 0, scale: 1 }
 const tapSlop = 16
@@ -54,6 +56,7 @@ function movePhoto(photo: HTMLElement, thumb: HTMLImageElement | null, closing =
 
 function Viewer({
   urls,
+  labels,
   fullSize,
   initial,
   title,
@@ -263,6 +266,7 @@ function Viewer({
     >
       <header>
         {urls.length > 1 && <span aria-live="polite">{current + 1} / {urls.length}</span>}
+        {labels?.[current] && <span>{labels[current]}</span>}
         <button type="button" aria-label="Cerrar" onClick={close}>
           <IconX aria-hidden />
         </button>
@@ -367,27 +371,33 @@ function Viewer({
   )
 }
 
-export function Gallery({ urls, title, fullSize, photo, cover }: GalleryProps) {
+export function Gallery({ urls, labels, title, fullSize, photo, cover, children }: GalleryProps) {
   const [open, setOpen] = useState<number>()
   const thumbnails = useRef<(HTMLButtonElement | null)[]>([])
-  if (!urls.length) return null
-  return (
-    <>
-      {urls.map((url, i) => (
+  if (!urls.length && !children) return null
+  const renderItems = (start = 0, count = urls.length) =>
+    urls.slice(start, start + count).map((url, offset) => {
+      const i = start + offset
+      return (
         <button
           ref={node => { thumbnails.current[i] = node }}
           key={cover ? i : url + i}
           data-detail-cover={cover ? '' : undefined}
           type="button"
           className={cover ? s.thumb + ' ' + cover.className : s.thumb}
-          aria-label={cover ? 'Ampliar portada de ' + title : 'Ampliar imagen ' + (i + 1)}
+          aria-label={(cover ? 'Ampliar portada de ' + title : 'Ampliar imagen ' + (i + 1)) + (labels?.[i] ? ' · ' + labels[i] : '')}
           onClick={() => setOpen(i)}
         >
           {cover?.art ?? <img src={url} alt={title} className={photo} loading="lazy" />}
+          {labels?.[i] && <span className={s.tag} data-media-tag="">{labels[i]}</span>}
         </button>
-      ))}
-      {open !== undefined && (
-        <Viewer title={title} urls={urls} fullSize={fullSize} initial={open} thumbnails={thumbnails}
+      )
+    })
+  return (
+    <>
+      {children ? children(renderItems) : renderItems()}
+      {open !== undefined && urls.length > 0 && (
+        <Viewer title={title} urls={urls} labels={labels} fullSize={fullSize} initial={open} thumbnails={thumbnails}
           close={() => setOpen(undefined)} />
       )}
     </>

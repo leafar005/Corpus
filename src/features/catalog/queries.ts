@@ -2,7 +2,7 @@ import { filterOptions } from './filterOptions'
 import type { FilterKey } from './filterOptions'
 export const pageSize = 35
 export const cardFields = 'name,cover.image_id,first_release_date,summary,game_type,category,parent_game,version_parent,genres.name,themes.name,game_modes.name,player_perspectives.name,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,collection.name,collections.name,franchise.name,franchises.name,game_engines.name'
-export const detailFields = cardFields + ',screenshots.image_id,artworks.image_id,videos.video_id,websites.url,websites.type,websites.category,url,remakes,remasters,aggregated_rating'
+export const detailFields = cardFields + ',screenshots.image_id,artworks.image_id,artworks.width,artworks.height,artworks.alpha_channel,artworks.artwork_type,artworks.artwork_type.id,artworks.artwork_type.name,videos.video_id,websites.url,websites.type,websites.category,url,remakes,remasters,aggregated_rating'
 export const filterKeys = Object.keys(filterOptions) as FilterKey[]
 export const sorts = { total_rating_count: 'Popularidad', first_release_date: 'Fecha de lanzamiento', name: 'Alfabético' }
 export function catalogFilters(params: URLSearchParams, group?: Group) {

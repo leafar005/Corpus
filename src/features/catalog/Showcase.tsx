@@ -89,19 +89,27 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
     return slide ? [slide] : undefined
   }
   const image = sceneAt(position)
-  const next = count > 1 ? sceneAt((position + 1) % count)?.[0] : undefined
+  const nextIndex = (position + 1) % count
+  const next = count > 1 ? sceneAt(nextIndex)?.[0] : undefined
+  const nextCover =
+    count > 1 && library?.list[nextIndex]?.cover
+      ? igdbImageSize(library.list[nextIndex].cover, 'original')
+      : undefined
   const stopped = paused || hidden || focused || offscreen || scrolling
   useEffect(() => {
     const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
-    if (!next || stopped || connection?.saveData) return
+    if ((!next && !nextCover) || stopped || connection?.saveData) return
     // Warm the next frame near the end of the ten-second slide, after first paint.
     const timer = setTimeout(() => {
-      const preload = new Image()
-      preload.fetchPriority = 'low'
-      preload.src = next
+      for (const src of [next, nextCover]) {
+        if (!src) continue
+        const preload = new Image()
+        preload.fetchPriority = 'low'
+        preload.src = src
+      }
     }, 7500)
     return () => clearTimeout(timer)
-  }, [next, stopped])
+  }, [next, nextCover, stopped])
   const url = game ? '/inicio/' + game.id : '/inicio'
   useEffect(() => {
     const update = () => setHidden(document.hidden)
@@ -225,23 +233,110 @@ export function Showcase({ library, scenes }: { library?: Playing; scenes?: Scen
             </>
           )}
         </div>
-        {game?.cover && (
-          <CoverLink cover={game.cover} className={s.poster} to={url} aria-label={'Abrir ' + game.title}
-            onClick={() => { if (library) selectedSlides.set(library, position) }}>
-            <img
-              key={game.cover}
-              fetchPriority="high"
-              src={igdbImageSize(game.cover, 'original')}
-              alt=""
-              onError={(e) => {
-                if (e.currentTarget.src !== game.cover) e.currentTarget.src = game.cover
-                else e.currentTarget.hidden = true
-              }}
-            />
-          </CoverLink>
+        {library && (
+          <Poster
+            game={game}
+            url={url}
+            onOpen={() => selectedSlides.set(library, position)}
+          />
         )}
       </div>
     </section>
+  )
+}
+
+function Poster({
+  game,
+  url,
+  onOpen,
+}: {
+  game?: Playing['list'][number]
+  url: string
+  onOpen: () => void
+}) {
+  const currentKey = game?.cover ? game.id + ':' + game.cover : ''
+  const [activeKey, setActiveKey] = useState(currentKey)
+  const [loaded, setLoaded] = useState<{ key: string; src: string }>()
+  const [prevSrc, setPrevSrc] = useState<string>()
+  const [fading, setFading] = useState(false)
+
+  if (currentKey !== activeKey) {
+    setActiveKey(currentKey)
+    if (reduceMotion()) {
+      setPrevSrc(undefined)
+      setFading(false)
+    } else {
+      setPrevSrc(loaded?.src)
+      setFading(Boolean(currentKey || loaded?.src))
+    }
+  }
+
+  if (!currentKey && !prevSrc) return null
+  const leaving = !currentKey && Boolean(prevSrc)
+  return (
+    <div
+      className={s.poster}
+      data-leaving={leaving || undefined}
+      onAnimationEnd={(e) => {
+        if (leaving && e.target === e.currentTarget) {
+          setPrevSrc(undefined)
+          setFading(false)
+          setLoaded(undefined)
+        }
+      }}
+    >
+      {prevSrc && (
+        <img
+          key={'prev:' + prevSrc}
+          src={prevSrc}
+          alt=""
+          aria-hidden="true"
+          data-prev=""
+          className={s.posterPrev}
+        />
+      )}
+      {game?.cover && (
+        <CoverLink
+          cover={game.cover}
+          className={s.posterLink}
+          to={url}
+          aria-label={'Abrir ' + game.title}
+          onClick={onOpen}
+        >
+          <img
+            key={currentKey}
+            data-entering={fading || undefined}
+            fetchPriority="high"
+            src={igdbImageSize(game.cover, 'original')}
+            alt=""
+            onLoad={(e) => {
+              const src = e.currentTarget.currentSrc || e.currentTarget.src
+              e.currentTarget.dataset.ready = 'true'
+              setLoaded({ key: currentKey, src })
+              if (reduceMotion()) {
+                setPrevSrc(undefined)
+                setFading(false)
+              }
+            }}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) {
+                setPrevSrc(undefined)
+                setFading(false)
+              }
+            }}
+            onError={(e) => {
+              if (e.currentTarget.src !== game.cover) e.currentTarget.src = game.cover
+              else {
+                e.currentTarget.hidden = true
+                setLoaded(undefined)
+                setPrevSrc(undefined)
+                setFading(false)
+              }
+            }}
+          />
+        </CoverLink>
+      )}
+    </div>
   )
 }
 

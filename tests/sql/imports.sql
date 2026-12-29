@@ -22,6 +22,8 @@ BEGIN
   INSERT INTO public.reviews(id,user_id,game_id,status,rating,comment,created_at)
     VALUES (manual_id,owner_id,9912221,'playing',8,'Manual',now()),
            (imported_id,owner_id,game,'beaten',9,'Importada','2025-01-02T03:04:00Z');
+  IF EXISTS (SELECT FROM public.reviews WHERE id IN (manual_id,imported_id) AND completion_type<>'none')
+    THEN RAISE EXCEPTION 'El tipo de partida por defecto debe ser none'; END IF;
   INSERT INTO public.user_games(user_id,game_id,steam_owned,steam_playtime_minutes,steam_last_played_at,is_steam_only,play_time_hours)
     VALUES (owner_id,game,true,555,'2025-01-02T03:04:00Z',true,9.3)
     ON CONFLICT(user_id,game_id) DO UPDATE SET steam_owned=excluded.steam_owned,

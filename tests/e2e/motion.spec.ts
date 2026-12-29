@@ -315,6 +315,40 @@ test('Inicio recupera el destacado elegido al volver de la ficha', async ({ cont
   await expect(hero.getByRole('img', { name: 'Destacado 2 de 2' })).toBeVisible()
 })
 
+test('Inicio funde la carátula al pasar de un juego a otro y respeta la reducción de movimiento', async ({ context, page }) => {
+  const { tables } = await libraryFixture(context)
+  tables.user_games = [41, 43].map(game_id => ({ user_id: first, game_id, status: 'playing' }))
+  for (const game of tables.games!) game.cover_url = 'https://images.igdb.com/' + game.igdb_id + '.jpg'
+  await context.route('https://images.igdb.com/**', route =>
+    route.fulfill({ path: 'src/features/catalog/cyberpunk-portrait.webp' }),
+  )
+  await page.goto('/inicio')
+  const hero = page.getByRole('region', { name: 'Destacados' })
+  const firstCover = hero.locator('a[data-game-cover][href="/inicio/41"] img[data-ready]')
+  await firstCover.waitFor()
+  await expect(hero.locator('img[data-prev]')).toHaveCount(0)
+  await expect(firstCover).not.toHaveAttribute('data-entering')
+
+  await hero.getByRole('button', { name: 'Imagen siguiente' }).click({ position: { x: 18, y: 47 } })
+  const prev = hero.locator('img[data-prev][src$="/41.jpg"]')
+  const nextCover = hero.locator('a[data-game-cover][href="/inicio/43"] img[src$="/43.jpg"]')
+  await expect(prev).toBeVisible()
+  await expect(nextCover).toBeVisible()
+  const prevBox = (await prev.boundingBox())!
+  const nextBox = (await nextCover.boundingBox())!
+  expect(Math.abs(prevBox.x - nextBox.x)).toBeLessThan(1)
+  expect(Math.abs(prevBox.y - nextBox.y)).toBeLessThan(1)
+  expect(Math.abs(prevBox.width - nextBox.width)).toBeLessThan(1)
+  expect(Math.abs(prevBox.height - nextBox.height)).toBeLessThan(1)
+  await expect(prev).toHaveCount(0)
+  await expect(nextCover).toHaveCSS('opacity', '1')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await hero.getByRole('button', { name: 'Imagen anterior' }).click({ position: { x: 18, y: 47 } })
+  await expect(hero.locator('a[data-game-cover][href="/inicio/41"] img')).toBeVisible()
+  await expect(hero.locator('img[data-prev]')).toHaveCount(0)
+})
+
 test('la portada vuelve a la fila virtual de la biblioteca', async ({ context, page }) => {
   const { tables } = await libraryFixture(context)
   for (let id = 100; id < 230; id++) {

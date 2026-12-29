@@ -192,9 +192,27 @@
   box-shadow: inset 0 0 0 2px #ffffff50;
 }
 .poster {
+  display: grid;
   flex: 0 0 clamp(10rem, 18vw, 15.5rem);
   margin-right: 7%;
   border-radius: 14px;
+  overflow: hidden;
+}
+.poster > * {
+  grid-area: 1 / 1;
+  border-radius: inherit;
+}
+.poster:has([data-prev], [data-ready]) {
+  box-shadow:
+    0 18px 45px #0008,
+    0 0 0 1px #ffffff30;
+}
+.poster:has(a:focus-visible) {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+.poster a:focus-visible {
+  outline: none;
 }
 .poster img:not([hidden]) {
   display: block;
@@ -202,11 +220,23 @@
   aspect-ratio: 3/4;
   object-fit: cover;
   border-radius: inherit;
-  box-shadow:
-    0 18px 45px #0008,
-    0 0 0 1px #ffffff30;
 }
-.poster:has([hidden]) {
+.posterPrev {
+  pointer-events: none;
+}
+:global([data-page-layer]) .posterPrev {
+  display: none;
+}
+.posterLink img[data-entering] {
+  opacity: 0;
+}
+.posterLink img[data-entering][data-ready] {
+  animation: fadeIn 0.6s ease-out both;
+}
+.poster[data-leaving] {
+  animation: fadeOut 0.6s ease-out both;
+}
+.poster:not([data-poster]):not(:has(img:not([hidden]))) {
   display: none;
 }
 .inner {
@@ -317,6 +347,14 @@
     opacity: 1;
   }
 }
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 @keyframes pan {
   from {
     transform: translate3d(0, 0, 0);
@@ -331,6 +369,10 @@
     animation: none;
     opacity: 1;
     transform: none;
+  }
+  .posterLink img[data-entering] {
+    animation: none;
+    opacity: 1;
   }
   .progress [data-phase='active'] {
     animation-duration: 10s !important;

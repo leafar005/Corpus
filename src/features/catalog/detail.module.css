@@ -86,7 +86,7 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: -1;
-  background: linear-gradient(130deg, var(--seed), #28223d);
+  background: #000;
 }
 .scenery img {
   top: calc(0px - var(--page-top));
@@ -505,11 +505,17 @@
   max-height: 18rem;
   overflow: auto;
 }
-.scenery img + img {
+.scenery img:not([data-prev]) {
   opacity: 0;
 }
-.scenery img + img[data-ready] {
-  animation: reveal 1.25s ease both;
+.scenery img:not([data-prev])[data-ready] {
+  animation: reveal 0.75s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scenery img:not([data-prev])[data-ready] {
+    animation: none;
+    opacity: 1;
+  }
 }
 @keyframes reveal {
   from {
@@ -572,7 +578,7 @@
   color: #151618;
 }
 .sheet[data-skeleton] .scenery {
-  background: var(--control);
+  background: #000;
 }
 .sheet[data-skeleton] .cover i {
   background: color-mix(in srgb, var(--surface) 80%, var(--ink));

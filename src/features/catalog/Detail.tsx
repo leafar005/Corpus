@@ -62,48 +62,76 @@ import {
 
 function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
   const [mode, setMode] = useState('Todo')
-  const gallery =
-    mode === 'Capturas'
-      ? game.screens
-      : mode === 'Ilustraciones'
-        ? game.art
-        : mode === 'Tráilers'
-          ? []
-          : [...game.screens, ...game.art]
   const modes = [
     'Todo',
     ...(game.screens.length ? ['Capturas'] : []),
     ...(game.videos.length ? ['Tráilers'] : []),
     ...(game.art.length ? ['Ilustraciones'] : []),
   ]
+  const activeMode = modes.includes(mode) ? mode : 'Todo'
+  const hasMedia = Boolean(game.screens.length || game.videos.length || game.art.length)
+  const trailers = game.videos.map((id, i) => (
+    <a key={id} className={d.trailer} href={'https://www.youtube.com/watch?v=' + id}
+      target="_blank" rel="noreferrer" aria-label={'Ver vídeo ' + (i + 1) + ' en YouTube'}>
+      <img src={'https://img.youtube.com/vi/' + id + '/hqdefault.jpg'} alt=""
+        loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true }} />
+      <IconPlayerPlayFilled aria-hidden size={42} />
+      <span>Tráiler {i + 1} · YouTube</span>
+    </a>
+  ))
+  const fullSize = (url: string) => igdbImageSize(url, 'original')
+  const allUrls = [...game.screens, ...game.art]
+  const allLabels = [...game.screens.map(() => undefined), ...game.artworks.map((item) => item.type)]
   return (
     <section className={s.section}>
       <h2>Medios</h2>
       {modes.length > 2 && (
         <div className={d.options}>
           {modes.map((m) => (
-            <button type="button" aria-pressed={mode === m} key={m} onClick={() => setMode(m)}>
+            <button type="button" aria-pressed={activeMode === m} key={m} onClick={() => setMode(m)}>
               {m}
             </button>
           ))}
         </div>
       )}
-      {!gallery.length && !game.videos.length && (
+      {!hasMedia ? (
         enriching ? <Skeleton shape="grid" /> : <p>No hay medios disponibles.</p>
+      ) : activeMode === 'Todo' ? (
+        <Gallery urls={allUrls} labels={allLabels} title={game.title} fullSize={fullSize}>
+          {(renderItems) => (
+            <div className={s.stack}>
+              {game.screens.length > 0 && (
+                <section className={s.section}>
+                  <h3>Capturas</h3>
+                  <div className={s.gallery}>{renderItems(0, game.screens.length)}</div>
+                </section>
+              )}
+              {game.videos.length > 0 && (
+                <section className={s.section}>
+                  <h3>Tráilers</h3>
+                  <div className={s.gallery}>{trailers}</div>
+                </section>
+              )}
+              {game.artworks.length > 0 && (
+                <section className={s.section}>
+                  <h3>Ilustraciones</h3>
+                  <div className={s.gallery}>{renderItems(game.screens.length, game.artworks.length)}</div>
+                </section>
+              )}
+            </div>
+          )}
+        </Gallery>
+      ) : activeMode === 'Capturas' ? (
+        <div className={s.gallery}>
+          <Gallery urls={game.screens} title={game.title} fullSize={fullSize} />
+        </div>
+      ) : activeMode === 'Tráilers' ? (
+        <div className={s.gallery}>{trailers}</div>
+      ) : (
+        <div className={s.gallery}>
+          <Gallery urls={game.art} labels={game.artworks.map((item) => item.type)} title={game.title} fullSize={fullSize} />
+        </div>
       )}
-      <div className={s.gallery}>
-        <Gallery urls={gallery} title={game.title} fullSize={(url) => igdbImageSize(url, 'original')} />
-        {(mode === 'Todo' || mode === 'Tráilers') &&
-          game.videos.map((id, i) => (
-            <a key={id} className={d.trailer} href={'https://www.youtube.com/watch?v=' + id}
-              target="_blank" rel="noreferrer" aria-label={'Ver vídeo ' + (i + 1) + ' en YouTube'}>
-              <img src={'https://img.youtube.com/vi/' + id + '/hqdefault.jpg'} alt=""
-                loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true }} />
-              <IconPlayerPlayFilled aria-hidden size={42} />
-              <span>Tráiler {i + 1} · YouTube</span>
-            </a>
-          ))}
-      </div>
     </section>
   )
 }
@@ -502,13 +530,19 @@ const sections = {
 }
 function Backdrop({ game }: { game: Game }) {
   const captures = game.screens.map((url) => igdbImageSize(url, '1080p'))
-  const first = game.art[0] || captures[0] || game.cover
+  const first = game.backdrop || captures[0] || ''
   const [lastFirst, setLastFirst] = useState(first)
   const [src, setSrc] = useState(first)
-  const [previous, setPrevious] = useState(first)
+  const [previous, setPrevious] = useState('')
   if (first !== lastFirst) {
     setLastFirst(first)
-    if (first) setSrc(first)
+    if (first && src !== first) {
+      setPrevious(src && previous ? src : '')
+      setSrc(first)
+    } else if (!first) {
+      setPrevious('')
+      setSrc('')
+    }
   }
   const screens = captures.join('\n')
   useEffect(() => {
@@ -517,24 +551,34 @@ function Backdrop({ game }: { game: Game }) {
       if (document.hidden || reduceMotion()) return
       const choices = screens.split('\n').filter((url) => url !== src)
       const next = choices[Math.floor(Math.random() * choices.length)]
-      if (next) setSrc(next)
+      if (next) {
+        setPrevious(src)
+        setSrc(next)
+      }
     }, 8500)
     return () => clearInterval(timer)
   }, [screens, src])
   return (
     <div className={d.scenery}>
-      {previous && previous !== src && <img src={previous} key={previous} alt="" />}
+      {previous && previous !== src && <img src={previous} key={'prev:' + previous} data-prev="" alt="" />}
       {src && (
         <img
           src={src}
           key={src}
           alt=""
           fetchPriority="high"
+          decoding="async"
           onLoad={(e) => {
             e.currentTarget.dataset.ready = 'true'
+            if (reduceMotion()) setPrevious(src)
           }}
           onAnimationEnd={() => setPrevious(src)}
           onError={(e) => {
+            const fallback = captures[0]
+            if (src === game.backdrop && fallback && fallback !== src) {
+              setSrc(fallback)
+              return
+            }
             e.currentTarget.hidden = true
           }}
         />
@@ -707,12 +751,22 @@ function LoadGame({ id }: { id: number }) {
     .flatMap((tier) => tier.items)
     .map(bundleGame)
     .find((g) => g?.id === id)
+  const preconnectIgdb = id > 0 && !String(import.meta.env.VITE_SUPABASE_URL ?? '').includes('.corpus.test')
   const remote = useRead(
     'game-igdb',
     [id],
     async (signal) => {
       const list = await igdb('fields ' + detailFields + '; where id = ' + id + '; limit 1;', signal)
-      return list.find((row) => gameId(row.id) === id) ?? null
+      const match = list.find((row) => gameId(row.id) === id) ?? null
+      const parsed = parseGame(match)
+      const hero = parsed?.backdrop || (parsed?.screens[0] ? igdbImageSize(parsed.screens[0], '1080p') : '')
+      if (hero) {
+        const preload = new Image()
+        preload.fetchPriority = 'high'
+        preload.decoding = 'async'
+        preload.src = hero
+      }
+      return match
     },
     id > 0,
   )
@@ -730,6 +784,7 @@ function LoadGame({ id }: { id: number }) {
   )
     return (
       <div className={s.stack}>
+        {preconnectIgdb && <link rel="preconnect" href="https://images.igdb.com" crossOrigin="" />}
         <div className={d.sheet} data-bleed data-top-art data-skeleton="detail" role="status" aria-busy="true">
           <span className="srOnly">Cargando ficha…</span>
           <div className={d.scenery} />
@@ -787,6 +842,7 @@ function LoadGame({ id }: { id: number }) {
   const failed = stored.isError || (id > 0 && remote.isError) || bundle.isError
   return (
     <div className={s.stack}>
+      {preconnectIgdb && <link rel="preconnect" href="https://images.igdb.com" crossOrigin="" />}
       {failed && (
         <div className={s.feedback}>
           <p role="alert">No se pudo consultar una fuente de la ficha.</p>

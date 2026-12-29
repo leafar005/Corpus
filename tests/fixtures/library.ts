@@ -284,7 +284,12 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
             if (!req.headers().prefer?.includes('ignore-duplicates')) Object.assign(duplicate, r)
             return duplicate
           }
-          const row = { id: randomUUID(), created_at: new Date().toISOString(), ...r }
+          const row = {
+            id: randomUUID(),
+            created_at: new Date().toISOString(),
+            ...(name === 'reviews' ? { completion_type: 'none' } : {}),
+            ...r,
+          }
           table.push(row)
           return row
         })
