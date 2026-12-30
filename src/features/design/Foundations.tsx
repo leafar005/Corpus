@@ -7,7 +7,7 @@ import styles from '../../ui/components.module.css'
 
 const palette = [
   ['Primario', '--seed'], ['Secundario', '--secondary'], ['Superficie', '--surface'],
-  ['Error', '--error'], ['Contenedor primario', '--tint'],
+  ['Fondo', '--bg'], ['Control', '--control'], ['Error', '--error'], ['Contenedor primario', '--tint'],
 ] as const
 
 export function Foundations() {
@@ -34,6 +34,7 @@ export function Foundations() {
     </Section>
     <Section title="Radios y formas"><div className={styles.shapes}>
       {[8, 12, 16].map(radius => <div key={radius} style={{ borderRadius: radius }}>{radius} px</div>)}
+      <div style={{ borderRadius: 'var(--pill-radius)' }}>Píldora</div>
     </div></Section>
     <Section title="Cuadrícula">
       <fieldset><legend>Columnas en móvil</legend><div className={styles.row}>

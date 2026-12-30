@@ -23,6 +23,51 @@ test('Quién lo tiene abre la reseña del amigo y explica los estados sin reseñ
   await expect(page).toHaveURL('/buscar/41')
 })
 
+test('los avatares de la ficha distinguen las notas finales y los estados de cada amigo', async ({
+  context, page,
+}) => {
+  const { tables } = await libraryFixture(context)
+  const avatar = 'http://127.0.0.1:4173/icons/Icon-192.png'
+  tables.users!.find((u) => u.id === second)!.avatar_url = avatar
+  tables.reviews!.push(
+    { id: randomUUID(), game_id: 41, user_id: second, status: 'playing', rating: 7, created_at: '2021-01-01' },
+    { id: randomUUID(), game_id: 41, user_id: second, status: 'beaten', rating: 9, created_at: '2024-01-02' },
+  )
+  const icons = [
+    ['wishlist', 'Wishlist', 'heart-filled'],
+    ['to_play', 'Por jugar', 'bookmark-filled'],
+    ['playing', 'Jugando', 'device-gamepad-filled'],
+    ['abandoned', 'Abandonado', 'circle-x'],
+    ['on_hold', 'En pausa', 'player-pause'],
+    ['beaten', 'Terminado', 'circle-check'],
+  ] as const
+  for (const status of [...icons.map(([code]) => code), 'completed']) {
+    const id = randomUUID()
+    tables.users!.push({ id, username: status, avatar_url: avatar })
+    tables.v_friend_pairs!.push({ user_id: first, friend_id: id })
+    const rating = status === 'beaten' ? null : status === 'completed' ? 8.5 : 6
+    tables.user_games!.push({ user_id: id, game_id: 41, status, rating })
+  }
+  await page.goto('/buscar/41')
+  const luis = page.getByRole('button', { name: 'Luis · Terminado · 9' })
+  await expect(luis.locator('img')).toHaveAttribute('src', avatar)
+  await expect(luis.locator('span')).toHaveText('9')
+  await expect(page.getByRole('button', { name: /completed · Platino/ }).locator('span')).toHaveText('8,5')
+  const colors = new Set<string>()
+  for (const [status, name, icon] of icons) {
+    const friend = page.getByRole('button', { name: status + ' · ' + name, exact: true })
+    const badge = friend.locator('[data-state="' + status + '"]')
+    await expect(badge.locator('svg')).toHaveClass(new RegExp('tabler-icon-' + icon))
+    await expect(badge).toHaveText('')
+    colors.add(await badge.evaluate((el) => getComputedStyle(el).backgroundColor))
+  }
+  expect(colors.size).toBe(icons.length)
+  const photo = (await luis.boundingBox())!
+  const score = (await luis.locator('span').boundingBox())!
+  expect(score.x).toBeGreaterThan(photo.x + photo.width / 2)
+  expect(score.y).toBeGreaterThan(photo.y + photo.height / 2)
+})
+
 test('Mis reseñas permite editar y eliminar desde la ficha sin alterar la pestaña', async ({
   context,
   page,
@@ -387,7 +432,7 @@ test('ficha resume Mis reseñas, enlaces con nombre, géneros en español y ocul
   page,
 }) => {
   const state = await libraryFixture(context)
-  state.tables.friendships = []
+  state.tables.v_friend_pairs = []
   state.tables.reviews!.push({
     id: review,
     user_id: first,

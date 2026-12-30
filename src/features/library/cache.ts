@@ -20,7 +20,6 @@ const dependent = new Set([
   'review-page',
   'badges',
   'playing',
-  'own-reviews',
   'friends-game',
   'friend-list',
   'anticipated',
@@ -54,7 +53,6 @@ export function reviewBatch() {
       if (!dependent.has(name)) return false
       if (all) return true
       if (!owners.size) return false
-      if (name === 'own-reviews') return owners.get(String(second))?.has(Number(first)) ?? false
       if (name === 'library-game-reviews' || name === 'library-entry')
         return owners.get(String(first))?.has(Number(second)) ?? false
       if (name === 'friends-game' || name === 'friend-review') return games.has(Number(first))

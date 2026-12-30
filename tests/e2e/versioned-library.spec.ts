@@ -23,7 +23,7 @@ test('cambiar solo la fecha conserva los campos ocultos de Wishlist y Por jugar'
     await expect(dialog).toHaveCount(0)
     await page.reload()
     await page.getByRole('button', { name: /Registrar o editar partida/ }).click()
-    await expect(dialog.getByText(/2025-03-02/)).toBeVisible()
+    await expect(dialog.getByLabel('Fecha de la reseña')).toHaveValue('2025-03-02')
     expect(tables.reviews!.find(row => row.id === saved.id)).toMatchObject(saved)
   }
 })

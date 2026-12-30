@@ -1,5 +1,5 @@
-.offline { list-style: none; margin: 0; padding: 0 }
-.offline li { display: grid; gap: .25rem; padding: .8rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere }
+.offline { display: grid; gap: .75rem; list-style: none; margin: 0; padding: 0 }
+.offline li { display: grid; gap: .25rem; padding: .8rem; border-radius: var(--medium); background: var(--surface); overflow-wrap: anywhere }
 .find {
   display: flex;
   flex-wrap: wrap;
@@ -23,7 +23,7 @@
   align-items: center;
   column-gap: 0.4rem;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--edge);
+  padding-block: .2rem;
 }
 .orderList button {
   padding: 0;
@@ -82,7 +82,6 @@
   padding: 0.65rem 0;
 }
 .group details button {
-  border: 1px solid var(--edge);
   border-radius: var(--button-radius);
   padding: 0.55rem 0.85rem;
   background: var(--surface);
@@ -103,7 +102,6 @@
   display: grid;
   gap: 0.6rem;
   padding: 1rem;
-  border: 1px solid var(--edge);
   border-radius: var(--medium);
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -141,9 +139,7 @@
   z-index: 6;
   cursor: grabbing;
   transition: box-shadow 0.2s;
-  box-shadow:
-    0 20px 32px -4px #0009,
-    0 0 0 2px var(--accent-ink);
+  box-shadow: 0 20px 32px -4px #0009;
 }
 .box,
 .spine {
@@ -152,12 +148,9 @@
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border: 1px solid #0006;
   isolation: isolate;
   border-radius: 4px;
-  box-shadow:
-    0 6px 6px -2px #0007,
-    inset 0 0 0 2px #fffa;
+  box-shadow: 0 6px 6px -2px #0007;
   transition:
     transform 0.2s,
     box-shadow 0.2s;
@@ -260,7 +253,6 @@
 .box {
   margin-inline: 0.2rem;
   padding: 2px 3px 4px;
-  box-shadow: 0 6px 6px -2px #0007;
 }
 .box > b,
 .box button,
@@ -364,8 +356,6 @@
   color: var(--ink);
 }
 .fame .card:nth-child(3) :is(img, .vacant, a > span[aria-hidden]) {
-  outline: 3px solid #ffc32e;
-  outline-offset: 1px;
   box-shadow: 0 3px 14px #eba80b52;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -396,7 +386,7 @@
   padding: 0;
   background: var(--action);
   color: white;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
 }
 .fame img,
 .vacant,
@@ -413,9 +403,8 @@
   place-content: center;
   justify-items: center;
   gap: 0.5rem;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--muted);
-  border: 1px dashed color-mix(in srgb, var(--ink) 24%, transparent);
 }
 .collections {
   position: relative;
@@ -430,8 +419,7 @@
 .shelfPlaceholder {
   position: absolute;
   pointer-events: none;
-  border: 2px dashed var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-ink) 11%, transparent);
+  background: color-mix(in srgb, var(--seed) 30%, var(--surface));
   z-index: 0;
   list-style: none;
 }
@@ -461,21 +449,17 @@
   }
 }
 .mosaics .card[data-dragging] {
-  box-shadow: 0 18px 38px #0006, 0 0 0 2px var(--accent-ink);
-}
-.mosaics[data-dragging] .card:not([data-dragging]) > button:hover:after {
-  box-shadow: none;
+  box-shadow: 0 18px 38px #0006;
 }
 .collectionItems .itemCard[data-dragging] {
   background: var(--surface);
   border-radius: var(--medium);
-  box-shadow: 0 18px 38px #0006, 0 0 0 2px var(--accent-ink);
+  box-shadow: 0 18px 38px #0006;
 }
 .collections .card {
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.75rem;
-  box-shadow: var(--shadow);
 }
 .collections .card > button {
   border: 0;
@@ -532,7 +516,6 @@
   left: 0.5rem;
   background: #2b2105eb;
   color: #ffd700;
-  border: 1px solid #ffd70066;
 }
 .countTag {
   right: 0.5rem;
@@ -563,9 +546,8 @@
 .groupOptions button {
   width: 44px;
   padding: 0;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   background: var(--surface);
-  box-shadow: var(--shadow);
 }
 .mosaics .card > button:after {
   content: '';
@@ -573,8 +555,8 @@
   inset: 0;
   border-radius: var(--medium);
 }
-.mosaics .card > button:hover:after {
-  box-shadow: inset 0 0 0 1px var(--accent-ink);
+.mosaics:not([data-dragging]) .card:has(> button:hover) {
+  background: var(--control);
 }
 .cardFooter {
   display: flex;
@@ -589,7 +571,7 @@
   min-width: 34px;
   min-height: var(--button-height);
   padding: 0.3rem;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   color: var(--muted);
 }
 .iconBtn:hover {
@@ -616,6 +598,14 @@
   grid-row: 4;
 }
 @media (max-width: 600px) {
+  .groupToolbar input {
+    flex-basis: 100%;
+  }
+  .groupToolbar button {
+    flex: 1 1 8rem;
+    font-size: .875rem;
+    padding-inline: .5rem;
+  }
   .mosaics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.65rem;
@@ -642,7 +632,6 @@
   aspect-ratio: 3/4;
   object-fit: cover;
   border-radius: var(--small);
-  outline: 2px solid var(--surface);
 }
 .collage img {
   position: relative;
@@ -752,23 +741,19 @@
   font-weight: 800;
   background: #14141ce0;
   color: #fff;
-  border: 1px solid #ffffff30;
   box-shadow: 0 2px 6px #0006;
 }
 .rankBadge[data-rank='1'] {
   background: #2b2105eb;
   color: #ffd700;
-  border-color: #ffd700;
 }
 .rankBadge[data-rank='2'] {
   background: #1e242beb;
   color: #e2e8f0;
-  border-color: #cbd5e1;
 }
 .rankBadge[data-rank='3'] {
   background: #2a190beb;
   color: #f4a261;
-  border-color: #e08b44;
 }
 .itemTitle {
   font-size: 0.92rem;
@@ -780,8 +765,9 @@
   font-size: 0.82rem;
   line-height: 1.38;
   color: var(--muted);
-  padding-left: 0.55rem;
-  border-left: 2px solid var(--edge);
+  padding: .5rem .65rem;
+  background: var(--surface);
+  border-radius: var(--small);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -816,7 +802,8 @@
   overflow: hidden;
 }
 .form .picker label:has(:checked) {
-  outline: 3px solid var(--action);
+  background: var(--tint);
+  color: var(--accent-ink);
 }
 .form .picker label:has(:disabled) img {
   opacity: .6;
@@ -824,7 +811,7 @@
 .form .picker input:disabled {
   cursor: not-allowed;
 }
-.form .picker label:focus-within {
+.form .picker label:has(:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
@@ -899,9 +886,10 @@
   border-radius: var(--small);
 }
 .systems {
+  background: var(--control);
+  padding: .65rem .85rem;
   max-height: 15rem;
   overflow: auto;
-  border: 1px solid var(--edge);
   border-radius: var(--medium);
   min-width: 0;
 }
@@ -936,8 +924,7 @@
   position: absolute;
   pointer-events: none;
   border-radius: var(--medium);
-  border: 2px dashed var(--accent-ink);
-  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  background: color-mix(in srgb, var(--seed) 30%, var(--surface));
   z-index: 0;
 }
 .favoriteTile {
@@ -957,7 +944,7 @@
 }
 .favoriteTile[data-dragging] .favoriteGrab {
   cursor: grabbing;
-  box-shadow: 0 12px 28px #0006, 0 0 0 2px var(--tile-color);
+  box-shadow: 0 12px 28px #0006;
 }
 .favoriteGrab {
   width: 100%;
@@ -969,7 +956,6 @@
   gap: 0.22rem;
   padding: 0.35rem 0.2rem;
   border-radius: var(--medium);
-  border: 1px solid color-mix(in srgb, var(--tile-color) 38%, var(--edge));
   background: color-mix(in srgb, var(--tile-color) 16%, var(--control));
   color: var(--ink);
   cursor: grab;
@@ -978,13 +964,9 @@
 }
 .favoriteTile[data-neutral] .favoriteGrab {
   background: color-mix(in srgb, var(--ink) 10%, var(--surface));
-  border-color: var(--edge);
 }
 .favoriteGrab:hover {
-  border-color: var(--tile-color);
-}
-.favoriteTile[data-neutral] .favoriteGrab:hover {
-  border-color: var(--muted);
+  filter: brightness(.92);
 }
 .favoriteGlyph {
   display: grid;
@@ -996,7 +978,7 @@
 }
 :root[data-theme="dark"] .favoriteGrab,
 :root[data-theme="black"] .favoriteGrab {
-  background: color-mix(in srgb, var(--tile-color) 19%, #0b0b0f);
+  background: color-mix(in srgb, var(--tile-color) 19%, var(--bg));
 }
 :root[data-theme="dark"] .favoriteGlyph,
 :root[data-theme="black"] .favoriteGlyph {
@@ -1012,7 +994,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .favoriteGrab {
-    background: color-mix(in srgb, var(--tile-color) 19%, #0b0b0f);
+    background: color-mix(in srgb, var(--tile-color) 19%, var(--bg));
   }
   :root:not([data-theme="light"]) .favoriteGlyph {
     color: var(--tile-color);
@@ -1053,15 +1035,13 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  border: 1px solid var(--edge);
   background: var(--surface);
   color: var(--muted);
-  box-shadow: var(--shadow);
   cursor: pointer;
 }
 .favoriteRemove:hover {
   color: var(--error);
-  border-color: var(--error);
+  background: color-mix(in srgb, var(--error) 14%, var(--surface));
 }
 .form.addEditions {
   gap: 0.75rem;

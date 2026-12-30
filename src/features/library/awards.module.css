@@ -12,8 +12,6 @@
 .level,
 .award {
   border-radius: var(--large);
-  box-shadow: var(--shadow);
-  border: 1px solid var(--edge);
   background: var(--surface);
 }
 .level {
@@ -80,7 +78,6 @@
   flex-wrap: wrap;
 }
 .level dl > div {
-  border-top: 1px solid var(--edge);
   padding: 0.6rem 0;
 }
 .level dd {
@@ -96,12 +93,10 @@
   min-height: 40px;
   padding: 0.45rem 0.9rem;
   border-radius: 99px;
-  border: 1px solid var(--edge);
   background: var(--surface);
   color: var(--ink);
   font-size: 0.9rem;
   font-weight: 650;
-  box-shadow: var(--shadow);
   text-decoration: none;
 }
 .back:hover {
@@ -150,8 +145,7 @@
   border-radius: 50%;
 }
 .earned a:is(:hover, :focus-visible) .medal {
-  border-color: white;
-  box-shadow: 0 0 0 2px var(--metal);
+  filter: brightness(1.12);
 }
 @container workspace (max-width: 949px) {
   .earned { grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr)) }
@@ -162,11 +156,6 @@
 }
 .section .award[data-earned='true'] {
   background: linear-gradient(145deg, color-mix(in srgb, var(--metal) 14%, var(--surface)), var(--surface) 66%);
-  border-color: color-mix(in srgb, var(--metal) 38%, var(--edge));
-}
-.section .award[data-earned='false'] {
-  background: color-mix(in srgb, var(--bg) 89%, #050610);
-  box-shadow: none;
 }
 .top {
   justify-content: flex-start;
@@ -188,9 +177,7 @@
   inset: 0;
   border-radius: var(--medium);
 }
-.award h3 a:hover:after {
-  box-shadow: inset 0 0 0 1px var(--accent-ink);
-}
+.award:has(h3 a:hover) { background: var(--control) }
 
 :is(.medal, .award, .steps li)[data-tier='Bronce'] { --metal: #ed985e }
 :is(.medal, .award, .steps li)[data-tier='Plata'] { --metal: #c7d4e5 }
@@ -207,20 +194,16 @@
   aspect-ratio: 1;
   border-radius: 28%;
   color: #221e2a;
-  border: 2px solid color-mix(in srgb, var(--metal) 78%, white);
   background: linear-gradient(145deg,
     color-mix(in srgb, var(--metal) 62%, white),
     var(--metal) 44%,
     color-mix(in srgb, var(--metal) 74%, #281b23) 88%,
     var(--metal));
-  box-shadow: inset 0 0 0 2px #15142138, 0 2px 4px #0002;
 }
 .medal > svg { width: 59%; height: 59% }
 .medal[data-award-state='locked'] {
-  background: #282a32;
-  color: #9196a6;
-  border-color: #484b59;
-  box-shadow: none;
+  background: var(--control);
+  color: var(--muted);
 }
 .medal > span {
   display: grid;
@@ -231,7 +214,6 @@
   bottom: -7%;
   right: -7%;
   border-radius: 50%;
-  border: 1.5px solid #c7ccda;
   background: #11121a;
   color: #fff;
 }
@@ -273,6 +255,8 @@
   gap: 1rem;
 }
 .steps {
+  display: grid;
+  gap: .45rem;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -283,22 +267,20 @@
   align-items: center;
   gap: 0.5rem;
   padding: 1rem 0.5rem;
-  border-top: 1px solid var(--edge);
 }
 .steps [data-earned='false'] {
-  background: color-mix(in srgb, #050610 9%, transparent);
+  background: var(--control);
+  border-radius: var(--medium);
 }
 .steps svg {
   background: #11121a;
   color: #fff;
-  border: 1px solid #c7ccda;
   width: 1.6rem;
   height: 1.6rem;
   padding: 0.19rem;
   border-radius: 50%;
 }
 .steps [data-earned='true'] svg {
-  border-color: transparent;
   background: var(--metal);
   color: #221e2a;
   stroke-width: 3;
@@ -327,7 +309,6 @@
   background: var(--surface);
   color: var(--ink);
   border-radius: var(--large);
-  border: 1px solid var(--edge);
   box-shadow: var(--float);
   padding-right: 0.4rem;
 }

@@ -1,4 +1,4 @@
-import { statusIcons } from '../catalog/CoverMarks'
+import { detailStatusIcons } from '../catalog/detailStatus'
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
@@ -10,7 +10,9 @@ import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { usePhotoPaste } from '../../ui/PhotoPaste'
 import { friends, useLibraryAction } from './data'
-import { gameReviews, removeReview, saveReview } from './reviewRepository'
+import { removeReview, saveReview } from './reviewRepository'
+import { ReviewMenu } from './ReviewMenu'
+import { ReviewSummary } from './ReviewSummary'
 import { StartReview, StatePicker, Ratings, Photos, maxReviewPhotos } from './ReviewFields'
 import r from './review.module.css'
 import { IconPencil, IconPlus, IconCalendar } from '@tabler/icons-react'
@@ -365,20 +367,28 @@ export function Form({
   )
 }
 
+type ReviewAction =
+  | { type: 'start' }
+  | { type: 'form'; previous?: Row; status?: Status }
+  | { type: 'list' }
+  | { type: 'delete'; rows: Row[]; all: boolean }
+
 function Manage({
   game,
   owner,
+  reviews,
+  initial,
   close,
-  start,
 }: {
   game: Game
   owner: string
+  reviews: Row[]
+  initial: ReviewAction
   close: () => void
-  start?: string
 }) {
-  const query = useRead('library-game-reviews', [owner, game.id], (signal) =>
-    gameReviews(owner, game.id, signal),
-  )
+  // Conserva la versión que se abrió aunque se actualice la ficha durante la edición o confirmación.
+  const [view, show] = useState(initial)
+  const action = useLibraryAction(owner)
   // Puede haber una entrada importada sin ninguna reseña.
   const entry = useRead(
     'library-entry',
@@ -394,104 +404,98 @@ function Manage({
         .throwOnError()
       return data.length > 0
     },
-    query.data?.length === 0,
+    view.type === 'start',
   )
-  const [initialStatus, choose] = useState<Status>()
-  const [editing, setEditing] = useState<Row | null>()
-  const [deleting, setDeleting] = useState<{ all: boolean; rows: Row[] }>()
-  const action = useLibraryAction(owner)
-  if (editing !== undefined || initialStatus)
+  if (view.type === 'form')
     return (
-      <Form
-        initialStatus={initialStatus}
-        game={game}
-        owner={owner}
-        previous={editing ?? undefined}
-        close={close}
-      />
+      <Dialog key="form" title={game.title + (view.previous ? ' · Editar reseña' : ' · Añadir reseña')} onCancel={close}>
+        <Form initialStatus={view.status} game={game} owner={owner} previous={view.previous} close={close} />
+      </Dialog>
     )
-  if (deleting)
+  if (view.type === 'delete') {
+    const cancel = () => {
+      if (action.busy) return
+      if (view.all) close()
+      else show({ type: 'list' })
+    }
     return (
-      <div className={s.form}>
+      <Dialog key="delete" title={view.all ? 'Borrar juego' : 'Eliminar reseña'} onCancel={cancel}>
         <p>
-          {deleting.all
-            ? '¿Retirar este juego y todas sus reseñas de tu biblioteca?'
-            : '¿Eliminar esta reseña? Al borrar la última también se retira de tu biblioteca.'}
+          {view.all
+            ? `¿Eliminar «${game.title}» de tu biblioteca? Se borrarán todas tus reseñas y rejugadas de este juego.`
+            : '¿Eliminar esta reseña? Al borrar la última también se retira el juego de tu biblioteca.'}
         </p>
         {action.issue && <p role="alert">{action.issue}</p>}
         <div className={s.row}>
+          <Button variant="outline" disabled={action.busy} onClick={cancel}>
+            Cancelar
+          </Button>
           <Button
             variant="danger"
             disabled={action.busy}
-            onClick={() =>
-              void action.run(
-                () => removeReview(owner, game.id, deleting.rows, deleting.all),
-                close,
-              )
-            }
+            onClick={() => void action.run(() => removeReview(owner, game.id, view.rows, view.all), close)}
           >
             Confirmar eliminación
           </Button>
-          <Button variant="outline" disabled={action.busy} onClick={() => setDeleting(undefined)}>
-            Cancelar
-          </Button>
         </div>
-      </div>
+      </Dialog>
     )
-  const initial =
-    start === 'actual'
-      ? query.data?.[0]
-      : start && query.data?.find((row) => row.id === start)
-  if (initial) return <Form game={game} owner={owner} previous={initial} close={close} />
+  }
   return (
-    <Read query={query}>
-      {(list) => (
-        <div className={s.form + ' ' + r.manage}>
-          {list.length === 0 && (
-            <>
-              <strong>¿En qué punto estás?</strong>
-              <StartReview choose={choose} />
-            </>
-          )}
-          <Button onClick={() => setEditing(null)}>
-            <IconPlus size={19} aria-hidden /> Nueva reseña
-          </Button>
-          {list.map((review) => (
+    <Dialog title={game.title + (view.type === 'list' ? ' · Mis reseñas' : ' · Mi biblioteca')} onCancel={close}>
+      <div className={s.form + ' ' + r.manage}>
+        {view.type === 'start' ? (
+          <>
+            <strong>¿En qué punto estás?</strong>
+            <StartReview choose={(status) => show({ type: 'form', status })} />
+            <Button onClick={() => show({ type: 'form' })}>
+              <IconPlus size={19} aria-hidden /> Nueva reseña
+            </Button>
+            {entry.data && (
+              <Button variant="ghost" onClick={() => show({ type: 'delete', all: true, rows: [] })}>
+                Retirar de mi biblioteca
+              </Button>
+            )}
+          </>
+        ) : (
+          reviews.map((review) => (
             <section className={s.card + ' ' + r.existing} key={str(review.id)}>
               <strong>
                 {reviewStatus(review)} · {localDay(str(review.created_at))}
               </strong>
+              <ReviewSummary review={review} variant="compact" />
               {str(review.comment) && <p>{str(review.comment)}</p>}
               <div className={s.row}>
-                <Button variant="outline" onClick={() => setEditing(review)}>
+                <Button variant="outline" onClick={() => show({ type: 'form', previous: review })}>
                   Editar reseña
                 </Button>
-                <Button variant="outline" onClick={() => setDeleting({ all: false, rows: [review] })}>
+                <Button variant="outline" onClick={() => show({ type: 'delete', all: false, rows: [review] })}>
                   Eliminar reseña
                 </Button>
               </div>
             </section>
-          ))}
-          {(list.length > 0 || entry.data) && (
-            <Button variant="ghost" onClick={() => setDeleting({ all: true, rows: list })}>
-              Retirar de mi biblioteca
-            </Button>
-          )}
-          <Button variant="ghost" onClick={close}>
-            Cerrar
-          </Button>
-        </div>
-      )}
-    </Read>
+          ))
+        )}
+        <Button variant="ghost" onClick={close}>
+          Cerrar
+        </Button>
+      </div>
+    </Dialog>
   )
 }
-export function ReviewEditor({ game, latest }: { game: Game; latest?: Row }) {
+
+export function ReviewEditor({ game, reviews }: { game: Game; reviews: Row[] }) {
   const { user } = useAccount()
   const [params, update] = useSearchParams()
-  const start = params.get('editar') ?? undefined
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<ReviewAction>()
+  const start = params.get('editar')
+  const latest = reviews[0]
+  const target = start === 'actual' ? latest : start && reviews.find((row) => row.id === start)
+  const initial: ReviewAction | undefined = start
+    ? target ? { type: 'form', previous: target } : { type: latest ? 'list' : 'start' }
+    : open
   const close = () => {
-    setOpen(false)
+    setOpen(undefined)
     if (start) {
       const next = new URLSearchParams(params)
       next.delete('editar')
@@ -500,24 +504,27 @@ export function ReviewEditor({ game, latest }: { game: Game; latest?: Row }) {
   }
   if (game.id < 0 && game.steam !== -game.id) return null
   const code = displayStatus(latest?.status, latest?.completion_type)
-  const StatusIcon = code ? statusIcons[code] : IconPencil
-  const label = latest ? reviewStatus(latest) : ''
+  const StatusIcon = code ? detailStatusIcons[code] : IconPlus
+  const label = latest ? reviewStatus(latest) || 'Editar reseña' : 'Añadir a biblioteca'
   return (
-    <div>
+    <div className={r.actions}>
       <Button
-        onClick={() => setOpen(true)}
-        className={r.manage}
+        onClick={() => setOpen(latest ? { type: 'form', previous: latest } : { type: 'start' })}
         data-state={code}
-        title="Registrar o editar partida"
-        aria-label={label ? label + ' · Registrar o editar partida' : undefined}
+        title={latest ? 'Editar última reseña' : 'Añadir a biblioteca'}
+        aria-label={label + ' · Registrar o editar partida'}
       >
-        <StatusIcon size={18} aria-hidden /> {label || 'Registrar o editar partida'}
-        {label && <IconPencil size={16} aria-hidden />}
+        <StatusIcon size={19} aria-hidden /> {label}
       </Button>
-      {(open || start) && (
-        <Dialog title={game.title + ' · Mi biblioteca'} onCancel={close}>
-          <Manage game={game} owner={user.id} start={start} close={close} />
-        </Dialog>
+      {latest && (
+        <ReviewMenu
+          add={() => setOpen({ type: 'form' })}
+          edit={() => setOpen(reviews.length > 1 ? { type: 'list' } : { type: 'form', previous: latest })}
+          remove={() => setOpen({ type: 'delete', all: true, rows: reviews })}
+        />
+      )}
+      {initial && (
+        <Manage game={game} owner={user.id} reviews={reviews} initial={initial} close={close} />
       )}
     </div>
   )

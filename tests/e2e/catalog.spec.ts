@@ -201,7 +201,7 @@ test('cuenta simulada, juegos en curso, wishlist, badges, backfill y frescura de
   expect(fills[0]).toMatchObject({owner:first,body:{game:{igdb_id:41}}})
   await page.getByRole('link',{name:'Comunidad',exact:true}).click()
   await expect(page.getByText('Mi reseña de prueba')).toBeVisible()
-  await expect(page.getByText('Leo · Terminado')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Leo · Terminado'})).toBeVisible()
   await expect(page.getByText('Reseña de Stash')).toBeVisible()
   expect(state.calls.some(c=>c.path.startsWith('fetch-') || c.path==='get-metacritic-score')).toBe(false)
   state.stale = true

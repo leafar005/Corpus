@@ -73,12 +73,11 @@
   margin-top: 1.35rem;
   padding: .65rem 1.7rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--button-radius);
   background: var(--action);
   color: white;
   font-weight: 650;
   text-decoration: none;
-  box-shadow: var(--shadow);
 }
 .startup-retry:hover { filter: brightness(1.08) }
 .load-notice {
@@ -92,7 +91,7 @@
   color: var(--ink);
   text-align: center;
   border-radius: var(--medium);
-  box-shadow: var(--shadow);
+  box-shadow: var(--float);
 }
 .load-notice .startup-retry { margin: .5rem .3rem 0 }
 .startup ~ .load-notice { display: none }

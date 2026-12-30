@@ -2,9 +2,6 @@
   --profile-columns: minmax(14rem, 23%) minmax(0, 1fr);
   --profile-gap: 1.3rem;
 }
-@media (max-width: 799px) {
-  .profilePage { --shadow: none }
-}
 .hero {
   position: relative;
   isolation: isolate;
@@ -94,7 +91,6 @@
   border-radius: var(--button-radius);
   background: #1a192b;
   color: white;
-  border: 1px solid #fff4;
 }
 .hero .actions :is(button, a):is(:hover, :focus-visible) {
   background: #39364b;
@@ -173,10 +169,8 @@
 }
 .aside section {
   background: var(--surface);
-  border: 1px solid var(--edge);
   border-radius: var(--large);
   padding: 1rem;
-  box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
 .aside section {
@@ -199,7 +193,7 @@
   align-items: center;
   gap: .4rem;
   padding: .36rem .62rem;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   font-size: 0.85rem;
 }
 .platformMosaic {
@@ -334,9 +328,8 @@
   background: transparent;
   border: none;
   color: inherit;
-  border-radius: var(--small);
-  padding: 0.3rem 0.4rem;
-  margin: -0.15rem -0.4rem;
+  border-radius: var(--pill-radius);
+  padding: 0.4rem .9rem;
   min-height: 44px;
 }
 .genre:is(:hover, :focus-visible) {
@@ -494,6 +487,8 @@
 .entry {
   overflow-wrap: anywhere;
   padding: clamp(.55rem, 1.3cqw, 1rem);
+  background: var(--surface);
+  border-radius: var(--large);
   position: relative;
   isolation: isolate;
   display: flex;
@@ -579,20 +574,14 @@
 .totals svg {
   color: var(--muted);
 }
-.entry:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  inset: auto 0 -.575rem;
-  border-bottom: 1px solid var(--edge);
-}
 .entry h3 a:after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: var(--large);
 }
-.entry h3 a:hover:after {
-  box-shadow: inset 0 0 0 1px var(--accent-ink);
+.entry:has(h3 a:hover) {
+  background: var(--control);
 }
 .entry > a {
   position: relative;
@@ -623,7 +612,6 @@
   font: 700 clamp(1.2rem, 3vw, 2rem) var(--display);
   color: var(--accent-ink);
   padding-right: 0.65rem;
-  border-right: 1px solid var(--edge);
 }
 .entry p {
   display: -webkit-box;
@@ -648,7 +636,6 @@
   padding: 1rem;
   border-radius: var(--large);
   background: var(--surface);
-  box-shadow: var(--shadow);
   overflow-wrap: anywhere;
 }
 .reader {
@@ -692,7 +679,6 @@
   background: var(--surface);
   padding: clamp(1rem, 3vw, 2rem);
   border-radius: var(--large);
-  box-shadow: var(--shadow);
 }
 .photo {
   margin: 0;
@@ -768,7 +754,6 @@
   width: 7.5rem;
   height: 7.5rem;
   border-radius: 50%;
-  border: 4px solid var(--bg);
 }
 .photo:first-of-type:not(:has(.crop)) + .photo {
   margin-top: -5.5rem;
@@ -812,7 +797,6 @@
 .friends li {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  background: linear-gradient(125deg, var(--surface) 60%, var(--tint));
 }
 .friends details {
   position: relative;
@@ -824,7 +808,7 @@
   list-style: none;
   padding: 0.35rem;
   background: var(--control);
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   width: 2.55rem;
   height: 2.55rem;
 }
@@ -837,11 +821,10 @@
   right: 0;
   min-width: 12rem;
   background: var(--surface);
+  box-shadow: var(--float);
   padding: 0.55rem;
-  box-shadow: var(--shadow);
   border-radius: var(--medium);
   z-index: 2;
-  border: 1px solid var(--edge);
 }
 .friends details button {
   width: 100%;
@@ -875,7 +858,6 @@
   flex: none;
   width: calc(var(--avatar-size) + 10px);
   height: calc(var(--avatar-size) + 10px);
-  border: 2px solid #fff3;
   padding: 3px;
   background: #fff1;
 }
@@ -906,10 +888,9 @@
   padding: 0.3rem;
   width: min(100%, 37rem);
   overflow: hidden;
-  background: var(--control);
-  border-radius: var(--medium);
 }
 .pendingNav i {
+  border-radius: var(--pill-radius);
   flex: none;
 }
 [data-skeleton] .aside .graph {
@@ -946,7 +927,7 @@
   text-decoration: none;
   background: var(--tint);
   min-height: var(--button-height);
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   font-weight: 650;
 }
 .entry .details {

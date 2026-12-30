@@ -10,6 +10,10 @@ const closed = (page: Page) => expect(page.getByRole('dialog')).toHaveCount(0)
 async function manage(page: Page) {
   await page.getByRole('button', { name: /Registrar o editar partida/ }).click()
 }
+async function reviewOption(page: Page, name: string) {
+  await click(page, 'Opciones de reseñas')
+  await page.getByRole('menuitem', { name, exact: true }).click()
+}
 async function accessible(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   expect(
@@ -25,6 +29,8 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
 }) => {
   const state = await libraryFixture(context)
   await page.goto('/mis-juegos/41')
+  await expect(page.getByRole('button', { name: /Añadir a biblioteca/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Opciones de reseñas' })).toHaveCount(0)
   await manage(page)
   await click(page, 'Nueva reseña')
   await expect(page.getByRole('radio', { name: 'Platino' })).toHaveCount(0)
@@ -42,7 +48,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await status('Jugando').check()
   await expect(page.getByLabel('Comentario')).toHaveValue('Recorrido compartido')
   await page.getByRole('dialog').getByLabel('Buscar amigos').fill('lui')
-  await page.getByLabel('Luis').check()
+  await page.getByRole('checkbox', { name: 'Luis' }).check()
   await page.getByLabel('Horas jugadas').fill('12.5')
   await page.getByLabel('Añadir fotos').setInputFiles(icon)
   state.rejectReview = true
@@ -70,14 +76,14 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   expect(state.objects.size).toBe(1)
   expect(state.tables.activity_feed).toHaveLength(1)
   await manage(page)
-  await click(page, 'Editar reseña')
+  await expect(page.getByLabel('Comentario')).toHaveValue('Recorrido compartido')
   await page.getByLabel('Comentario').fill('Texto editado')
   await click(page, 'Guardar reseña')
   await closed(page)
   expect(review.created_at).toBe(original)
   expect(state.tables.activity_feed).toHaveLength(1)
-  await manage(page)
-  await click(page, 'Editar reseña')
+  await reviewOption(page, 'Editar reseña')
+  await expect(page.getByLabel('Comentario')).toHaveValue('Texto editado')
   await status('Terminado').check()
   await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
   await page.getByLabel('Tipo de partida').selectOption({ label: 'Platino' })
@@ -112,8 +118,8 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
     await other.close()
   }
 
-  await manage(page)
-  await click(page, 'Nueva reseña')
+  await reviewOption(page, 'Añadir reseña')
+  await expect(page.getByLabel('Comentario')).toHaveValue('')
   await status('Terminado').check()
   await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
   await page.getByLabel('Comentario').fill('Segunda partida')
@@ -123,20 +129,67 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
     status: 'beaten',
     completion_type: 'none',
   })
-  await manage(page)
-  await page.getByRole('button', { name: 'Eliminar reseña', exact: true }).first().click()
+  await reviewOption(page, 'Editar reseña')
+  const secondRun = page.getByRole('dialog').locator('section').filter({ hasText: 'Segunda partida' })
+  await secondRun.getByRole('button', { name: 'Eliminar reseña' }).click()
   await click(page, 'Confirmar eliminación')
   await closed(page)
   expect(state.tables.reviews).toHaveLength(1)
+  expect(state.tables.reviews![0]!.comment).toBe('Texto editado')
   expect(state.tables.user_games!.some((r) => r.game_id === 41 && r.user_id === first)).toBe(true)
-  await manage(page)
-  await click(page, 'Retirar de mi biblioteca')
+  await reviewOption(page, 'Borrar juego')
   await click(page, 'Confirmar eliminación')
   await closed(page)
   expect(state.tables.reviews).toHaveLength(0)
   expect(state.tables.user_games!.filter((r) => r.game_id === 41).map((r) => r.user_id)).toEqual([second])
   expect(state.objects.size).toBe(0)
   expect(state.problems).toEqual([])
+})
+test('la ficha abre la última partida, permite elegir otra y confirma el borrado de todo el juego', async ({
+  context, page,
+}) => {
+  const { tables } = await libraryFixture(context)
+  const game = { user_id: first, game_id: 41, status: 'playing' }
+  tables.user_games!.push(game)
+  const previous = { ...game, id: '00000000-0000-4000-8000-000000000051', created_at: '2023-01-03', comment: 'Primera' }
+  const latest = { ...game, id: '00000000-0000-4000-8000-000000000052', created_at: '2025-01-03', comment: 'Última' }
+  const other = { ...latest, user_id: second, id: '00000000-0000-4000-8000-000000000053', comment: 'Ajena' }
+  tables.reviews!.push(previous, latest, other)
+  await page.goto('/mis-juegos/41?vista=enlaces')
+  const dialog = page.getByRole('dialog')
+  const comment = dialog.getByLabel('Comentario')
+  await manage(page)
+  await expect(comment).toHaveValue('Última')
+  await click(page, 'Cancelar')
+  const options = page.getByRole('button', { name: 'Opciones de reseñas' })
+  await options.click()
+  await expect(page.getByRole('menuitem')).toHaveText(['Añadir reseña', 'Editar reseña', 'Borrar juego'])
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Editar reseña' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(options).toBeFocused()
+  await reviewOption(page, 'Editar reseña')
+  await expect(dialog.getByRole('button', { name: 'Editar reseña' })).toHaveCount(2)
+  await dialog.locator('section').filter({ hasText: 'Primera' }).getByRole('button', { name: 'Editar reseña' }).click()
+  await expect(comment).toHaveValue('Primera')
+  await comment.fill('Primera editada')
+  await click(page, 'Guardar reseña')
+  await closed(page)
+  expect(previous.comment).toBe('Primera editada')
+  expect(latest.comment).toBe('Última')
+  await reviewOption(page, 'Borrar juego')
+  await expect(dialog).toContainText('todas tus reseñas')
+  await click(page, 'Cancelar')
+  await closed(page)
+  expect(tables.reviews).toHaveLength(3)
+  await reviewOption(page, 'Borrar juego')
+  await click(page, 'Confirmar eliminación')
+  await closed(page)
+  await expect(options).toHaveCount(0)
+  await expect(page).toHaveURL('/mis-juegos/41?vista=enlaces')
+  expect(tables.reviews).toEqual([other])
+  expect(tables.user_games!.filter(r => r.game_id === 41).map(r => r.user_id)).toEqual([second])
+  expect(tables.user_games!.some(r => r.game_id === 43 && r.user_id === first)).toBe(true)
 })
 test('el último platino se decide por creación y el diario admite esquemas sin fecha efectiva', async ({
   context,
@@ -375,7 +428,6 @@ test('subida por lotes, compensación y limpieza tras confirmar cambios', async 
     192, 512, 192, 512,
   ])
   await manage(page)
-  await click(page, 'Editar reseña')
   await click(page, 'Quitar foto 2')
   state.failCleanup = true
   await click(page, 'Guardar reseña')
@@ -397,7 +449,6 @@ test('conserva una edición concurrente y avisa al autor del borrador', async ({
   state.tables.reviews!.push(review)
   await page.goto('/mis-juegos/41')
   await manage(page)
-  await click(page, 'Editar reseña')
   await page.getByLabel('Comentario').fill('Mi borrador')
   review.comment = 'Cambio remoto'
   await click(page, 'Guardar reseña')
@@ -407,7 +458,7 @@ test('conserva una edición concurrente y avisa al autor del borrador', async ({
   await click(page, 'Cancelar')
   await closed(page)
   await manage(page)
-  await expect(page.getByRole('dialog').getByText('Cambio remoto')).toBeVisible()
+  await expect(page.getByRole('dialog').getByLabel('Comentario')).toHaveValue('Cambio remoto')
 })
 test('solo crea el perfil ausente del usuario autenticado', async ({ context, page }) => {
   const state = await libraryFixture(context)
@@ -470,7 +521,7 @@ test('perfil, formulario y estantería accesibles a 320 píxeles', async ({ cont
   await page.goto('/mis-juegos/41')
   await manage(page)
   await click(page, 'Nueva reseña')
-  await expect(page.getByLabel('Luis')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Luis' })).toBeVisible()
   await accessible(page)
 })
 

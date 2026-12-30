@@ -55,8 +55,8 @@ test('guardar una partida antigua como platino sustituye la nota y el estado en 
     completion_type: 'on_hold', created_at: '2025-01-01', played_until: '2025-01-01',
   })
   await page.goto('/mis-juegos/41')
-  await page.getByRole('button', { name: /Registrar o editar partida/ }).click()
-  await page.getByRole('button', { name: 'Nueva reseña' }).click()
+  await page.getByRole('button', { name: 'Opciones de reseñas' }).click()
+  await page.getByRole('menuitem', { name: 'Añadir reseña' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('radio', { name: 'Terminado' }).check()
   const sub = dialog.getByLabel('Tipo de partida')

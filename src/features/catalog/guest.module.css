@@ -6,7 +6,7 @@
   container: workspace / inline-size;
   height: 100vh;
   height: 100dvh;
-  --bg: #1c1c20;
+  --bg: var(--dark-bg);
   --gutter: clamp(1.5rem, 3vw, 3.5rem);
   --left: max(var(--gutter), env(safe-area-inset-left));
   --right: max(var(--gutter), env(safe-area-inset-right));
@@ -156,12 +156,9 @@
   border-radius: var(--button-radius);
   font-size: 0.98rem;
   background: var(--action);
-  box-shadow:
-    inset 0 1px 0 #ffffff25,
-    0 1px 5px #0002;
 }
 .primary:hover {
-  box-shadow: inset 0 0 0 2px #ffffff50;
+  background: var(--action-hover);
 }
 @container workspace (max-width: 699px) {
   .hero::after {

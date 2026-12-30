@@ -4,7 +4,6 @@
   padding-top: var(--safe-top);
   z-index: 3;
   background: var(--surface);
-  box-shadow: 0 1px 0 var(--edge);
 }
 .inner { display: flex; align-items: center }
 @media (max-height: 18rem) {
@@ -30,7 +29,7 @@
   .brand { width: 108px; height: 48px }
 }
 @media (max-width: 799px) {
-  .bar { position: relative; z-index: auto; box-shadow:none; background:none }
+  .bar { position: relative; z-index: auto; background:none }
   .inner { min-height: 0; padding: 0 }
   .brand { display: none }
 }

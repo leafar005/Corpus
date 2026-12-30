@@ -1,7 +1,8 @@
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
 .main { max-width: 48rem; margin: auto; padding: 2rem max(1.15rem,env(safe-area-inset-right)) max(3rem,env(safe-area-inset-bottom)) max(1.15rem,env(safe-area-inset-left)) }
 .main h1 { font-size: clamp(1.7rem, 3.5vw, 2.25rem); letter-spacing: -.04em; margin: 0 0 .8rem }
-.card { display: grid; gap: 1rem; margin-block: 1rem; padding: clamp(1rem,4vw,2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--shadow) }
+.card { display: grid; gap: 1rem; margin-block: 1rem; padding: clamp(1rem,4vw,2rem); background: var(--surface); border-radius: var(--large) }
+dialog .card { background: var(--bg) }
 .card > button, .card > a { justify-self: start }
 .card label { display: grid; gap: .35rem; font-weight: 600 }
 .card label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: .5rem }
@@ -30,8 +31,6 @@
 .preferences, .links {
   background: var(--surface);
   border-radius: var(--medium);
-  border: 1px solid var(--edge);
-  box-shadow: var(--shadow);
   margin-block: 1.4rem;
   overflow-wrap: anywhere;
 }
@@ -42,16 +41,14 @@
   min-height: 3.65rem;
   padding: .5rem 1.1rem;
 }
-.preferences > * + *, .links a + a { border-top: 1px solid var(--edge) }
 .preferences > .sectionOrder { display: block; padding-block: 0; margin: 0; list-style: none }
 .sectionOrder li { padding-block: .45rem }
-.sectionOrder li + li { border-top: 1px solid var(--edge) }
 .preferences h2 { font-size: 1.18rem; letter-spacing: -.02em }
 .preferences h2 svg, .links a > svg:first-child { color: var(--accent-ink) }
 .preferences > p { font-size: .9rem; color: var(--muted); min-height: 2.8rem }
 .preferences > label { justify-content: space-between; cursor: pointer }
 .preferences > label, .row label { font-size: .96rem; font-weight: 500 }
-.preferences select { flex: 0 1 auto; background-color: var(--control); box-shadow: none; border-color: transparent; padding-inline: .62rem; font-size: .93rem; min-width: 5rem }
+.preferences select { flex: 0 1 auto; padding-inline: .62rem; font-size: .93rem; min-width: 5rem }
 .accent { display: flex; align-items: center; gap: .6rem }
 .accent::before { content: ''; width: 1rem; height: 1rem; flex: none; border-radius: 50%; background: var(--seed) }
 .row label { display: flex; align-items: center; gap: .7rem; cursor: pointer; min-height: 44px }
@@ -106,7 +103,7 @@
   display: grid;
   place-items: center;
   border: none;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   background: transparent;
   color: var(--muted);
 }

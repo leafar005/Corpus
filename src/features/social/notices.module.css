@@ -14,7 +14,7 @@
   min-height: 44px;
   padding: .55rem .85rem;
   justify-content: center;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   background: var(--control);
   color: var(--ink);
   font-size: .9rem;
@@ -22,14 +22,6 @@
   text-decoration: none;
 }
 .header a:hover { color: var(--accent-ink); background: var(--tint) }
-.list {
-  background: var(--surface);
-  border: 1px solid var(--edge);
-  border-radius: var(--large);
-  box-shadow: var(--shadow);
-  overflow: clip;
-}
-.list [data-index] { padding-bottom: 0 }
 .notice {
   --tone: var(--accent-ink);
   position: relative;
@@ -39,13 +31,14 @@
   gap: clamp(.8rem, 2cqw, 1.15rem);
   min-height: 5.5rem;
   padding: 1rem clamp(.85rem, 2.4cqw, 1.45rem);
-  box-shadow: inset 0 -1px var(--edge);
+  background: var(--surface);
+  border-radius: var(--large);
   font-size: .98rem;
   line-height: 1.45;
 }
 .notice[data-kind=like] { --tone: #d82c60 }
 .notice[data-kind^=friend_request] { --tone: #16835d }
-.notice[data-fresh=true] { background: color-mix(in srgb, var(--seed) 6%, transparent) }
+.notice[data-fresh=true] { background: var(--tint) }
 @media (hover: hover) {
   .notice:has(.open):hover { background: var(--control) }
 }
@@ -77,7 +70,6 @@
   place-items: center;
   width: 1.42rem;
   aspect-ratio: 1;
-  border: 2px solid var(--surface);
   border-radius: 50%;
   background: var(--tone);
   color: var(--surface);
@@ -88,8 +80,6 @@
 .snippet {
   font-size: .93em;
   color: var(--muted);
-  border-left: 2px solid color-mix(in srgb, var(--seed) 33%, var(--edge));
-  padding-inline-start: .62rem;
   white-space: pre-line;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -112,11 +102,10 @@
   aspect-ratio: 3/4;
   object-fit: cover;
   border-radius: var(--small);
-  box-shadow: var(--shadow);
 }
 .arrow { color: var(--muted) }
 .open, .read { border: none; background: transparent; padding: 0 }
-.open { position: absolute; inset: 0; width: 100%; height: 100% }
+.open { border-radius: inherit; position: absolute; inset: 0; width: 100%; height: 100% }
 .open:focus-visible { outline-offset: -3px }
 .read { position: relative; z-index: 1; color: var(--accent-ink); font-weight: 600 }
 .read:hover { text-decoration: underline }

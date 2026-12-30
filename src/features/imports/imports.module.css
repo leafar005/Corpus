@@ -29,9 +29,7 @@
 .panel,
 .item {
   background: var(--surface);
-  border: 1px solid var(--edge);
   border-radius: var(--medium);
-  box-shadow: var(--shadow);
   padding: clamp(1rem, 3vw, 1.5rem);
   min-width: 0;
 }
@@ -62,7 +60,7 @@
   font-weight: 600;
   color: var(--accent-ink);
   background: var(--tint);
-  border-radius: var(--small);
+  border-radius: var(--button-radius);
   border: 0;
   cursor: pointer;
 }
@@ -83,16 +81,13 @@
   gap: 0.45rem;
   flex-wrap: wrap;
 }
-.actions [aria-pressed='true'] {
-  box-shadow: inset 0 0 0 2px var(--accent-ink);
-}
 .bar {
   position: sticky;
   top: var(--safe-top);
   z-index: 2;
   background: var(--surface);
-  border-block: 1px solid var(--edge);
-  padding-block: 0.65rem;
+  border-radius: var(--medium);
+  padding: 0.65rem;
   margin-block: 1rem;
   justify-content: space-between;
 }

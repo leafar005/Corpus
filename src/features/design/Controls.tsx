@@ -5,13 +5,14 @@ import type { ButtonVariant } from '../../ui/Primitives'
 import s from '../../ui/components.module.css'
 
 const variants: [ButtonVariant, string][] = [
-  ['primary', 'Primario'], ['secondary', 'Secundario'], ['outline', 'Contorno'],
+  ['primary', 'Primario'], ['secondary', 'Secundario'], ['outline', 'Neutro'],
   ['ghost', 'Texto'], ['accent', 'Acento'], ['danger', 'Destructivo'],
 ]
 
 export function Buttons() {
   const [last, setLast] = useState('')
   const [favorite, setFavorite] = useState(false)
+  const [filter, setFilter] = useState('Todos')
   return <>
     <Section title="Variantes"><div className={s.row}>
       {variants.map(([variant, label]) => <Button key={variant} variant={variant} onClick={() => setLast(label)}>{label}</Button>)}
@@ -22,6 +23,10 @@ export function Buttons() {
         <Button key={size} size={size} onClick={() => setLast(label)}>{label}</Button>)}
     </div></Section>
     <Section title="Ancho completo"><Button className={s.full} onClick={() => setLast('Ancho completo')}>Ancho completo</Button></Section>
+    <Section title="Filtros en píldora"><div className={s.row}>
+      {['Todos', 'Jugando', 'Terminados'].map(label =>
+        <Button key={label} variant="outline" aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</Button>)}
+    </div></Section>
     <Section title="Botón de icono"><Button variant="outline" aria-label="Favorito" aria-pressed={favorite}
       onClick={() => setFavorite(!favorite)}><IconHeart size={20} fill={favorite ? 'currentColor' : 'none'} /></Button></Section>
     <p role="status">{last && 'Botón activado · ' + last}</p>

@@ -13,7 +13,6 @@
   z-index: 3;
   color: var(--ink);
   background: var(--surface);
-  box-shadow: 1px 0 var(--edge);
   padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .sidebar[data-expanded='false'] {
@@ -82,16 +81,15 @@
   right: calc(var(--button-compact) / -2);
   width: var(--button-compact);
   height: var(--button-compact);
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--edge), 0 2px 6px #0001;
-  border-radius: var(--button-radius);
+  background: var(--control);
+  border-radius: var(--pill-radius);
   color: var(--ink);
 }
 .toggle::before {
   content: '';
   position: absolute;
   inset: -5px;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
 }
 .toggle[aria-expanded='false'] svg {
   transform: rotate(180deg);
@@ -111,12 +109,11 @@
 .bottom {
   margin: .5rem .875rem 0;
   padding-block: .85rem;
-  border-top: 1px solid var(--edge);
 }
 .row {
   display: flex;
   align-items: center;
-  border-radius: var(--medium);
+  border-radius: var(--pill-radius);
   overflow: hidden;
   color: var(--muted);
 }
@@ -152,7 +149,6 @@
 .row .disclosure {
   height: 2.5rem;
   width: 2.5rem;
-  border-radius: .65rem;
   color: inherit;
   margin-right: .25rem;
 }
@@ -187,7 +183,6 @@
 .links {
   margin: .3rem 0 .45rem 1.48rem;
   padding-left: .9rem;
-  border-left: 1px solid var(--edge);
   transform: translateY(-.45rem);
 }
 .drawer[data-open='true'] .links {
@@ -199,7 +194,7 @@
   padding: .52rem .7rem;
   white-space: nowrap;
   min-height: 2.55rem;
-  border-radius: var(--small);
+  border-radius: var(--pill-radius);
   font-size: .89rem;
   font-weight: 500;
   color: var(--muted);
@@ -236,7 +231,6 @@
   padding-block: .5rem;
   margin-bottom: .28rem;
   min-width: 11rem;
-  border-bottom: 1px solid var(--edge);
 }
 @media (hover: hover) {
   .row:not([data-current='true']):hover, .links a:hover, .card a:hover {

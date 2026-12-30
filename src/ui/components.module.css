@@ -1,32 +1,40 @@
-.section { padding: clamp(1.2rem, 3vw, 2rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--shadow); margin-bottom: 1.2rem }
+.section { padding: clamp(1.2rem, 3vw, 2rem); background: var(--surface); border-radius: var(--large); margin-bottom: 1.2rem }
 .section h3, .dialog h3 { font-size: 1.32rem; letter-spacing: -.035em; margin-bottom: 1.1rem }
 .row, .shapes, .typeScale { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center }
-.button, .choice, .tabs button { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; min-height: var(--button-height); padding: .55rem 1rem; font-weight: 650; font-size: .94rem; border-radius: var(--button-radius); border: 1px solid transparent }
-.button { background: var(--action); color: #fff; line-height: 1.25; transition: background-color .15s, transform .15s }
+.button, .choice, .tabs button { display: inline-flex; gap: .45rem; align-items: center; justify-content: center; font-weight: 650; line-height: 1.25 }
+.button { min-height: var(--button-height); padding: .55rem 1.1rem; font-size: .94rem; background: var(--action); color: #fff; transition: background-color .15s, transform .15s }
+.choice, .tabs button, .button[aria-pressed]:not([aria-label]) { border-radius: var(--pill-radius); min-height: var(--pill-height); padding: .25rem .8rem; font-size: .875rem }
 .button:not(:disabled):active { transform: scale(.98) }
-@media (hover: hover) { .button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--edge) } }
-.button[data-variant="secondary"], .choice, .badge { background: var(--tint); color: var(--accent-ink) }
-.button[data-variant="outline"], .tabs button { background: var(--control); color: var(--ink); border-color: transparent }
+.button[data-variant="secondary"], .choice:has(:checked), .badge { background: var(--tint); color: var(--accent-ink) }
+.button[data-variant="outline"], .tabs button, .choice { background: var(--control); color: var(--ink) }
 .button[data-variant="ghost"] { background: transparent; color: var(--accent-ink) }
 .button[data-variant="accent"] { background: var(--secondary); color: #281c00 }
 .button[data-variant="danger"] { background: var(--error); color: var(--surface) }
+@media (hover: hover) {
+  .button:where([data-variant="primary"]:enabled:hover) { background: var(--action-hover) }
+  .button[data-variant="outline"]:where(:enabled):hover, .tabs button:not([aria-selected="true"]):hover { background: var(--hover) }
+  .button[data-variant="ghost"]:where(:enabled):hover { background: var(--tint) }
+  .button:is([data-variant="secondary"], [data-variant="accent"], [data-variant="danger"]):enabled:hover { filter: brightness(.94) }
+}
 .button[data-size="small"] { min-height: var(--button-compact); padding-block: .35rem; padding-inline: .75rem; font-size: .875rem }
 .button[data-size="large"] { min-height: var(--button-large); padding: .65rem 1.5rem }
-.button:disabled { background: var(--edge); color: var(--ink); opacity: .6 }
+.button:where(:has(> svg:only-child)[aria-label]) { padding-inline: .7rem }
+.button:disabled { background: var(--control); color: var(--ink); opacity: .6 }
+.button[data-variant="ghost"]:disabled { background: transparent; opacity: .35 }
 .full { width: 100% }
 .palette { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(88px,100%),1fr)); gap: .75rem; margin-bottom: 1.5rem }
 .palette span, .typeScale small, .gallery small { display: block; font-size: .85rem; color: var(--muted); margin-top: .35rem }
-.swatch { height: 4.5rem; border-radius: var(--small); border: 1px solid var(--edge) }
+.swatch { height: 4.5rem; border-radius: var(--small) }
 .colorChoice { position: relative; display: grid; place-items: center; width: 48px; height: 48px; cursor: pointer }
 .colorChoice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer }
 .colorChoice span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; pointer-events: none; color: #100a18 }
-.colorChoice input:checked + span, .colorChoice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px }
+.colorChoice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px }
 .specimen { background: var(--tint); border-radius: var(--medium); padding: clamp(1rem, 4vw, 2rem) }
 .specimen > span { font-weight: 700 }
 .hero { font-family: var(--display); font-size: clamp(2rem, 5vw, 3rem); font-weight: 600; letter-spacing: -.055em; line-height: 1.02; margin: 1.25rem 0 }
 .hero strong { color: var(--accent-ink) }
-.typeScale { border-top: 1px solid var(--edge); padding-top: .75rem; justify-content: space-between }
-.shapes > div, .gridSample span { background: var(--tint); border: 1px solid var(--edge) }
+.typeScale { padding-top: .75rem; justify-content: space-between }
+.shapes > div, .gridSample span { background: var(--tint) }
 .shapes > div { padding: 1.2rem; font-weight: 600 }
 .gridSample { margin-top: 1rem; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: .65rem }
 .gridSample span { height: 38px; border-radius: var(--small) }
@@ -35,23 +43,24 @@
 .fields label:not(:first-child) { margin-top: .75rem }
 .password { display: flex; gap: .4rem }
 .password input { flex: 1; min-width: 0 }
-.choice { cursor: pointer; border: 1px solid var(--edge) }
+.choice { cursor: pointer }
 .choice input { margin: 0 }
 .error { color: var(--error) }
 .tabs { display: flex; overflow-x: auto; gap: .3rem; padding: .3rem }
-.tabs button[aria-selected="true"] { background: var(--tint); border-color: var(--accent-ink); color: var(--accent-ink) }
+.button[data-variant="outline"][aria-pressed="true"], .tabs button[aria-selected="true"] { background: var(--ink); color: var(--surface) }
 .panel { padding: 1.4rem .3rem }
-.dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--edge); border-radius: var(--large); box-shadow: var(--float); padding: clamp(1rem,4vw,1.65rem); max-width: min(32rem, calc(100% - 1.5rem)); top: var(--safe-top); max-height: calc(100dvh - 2rem - var(--safe-top) - env(safe-area-inset-bottom)); overscroll-behavior: contain }
+.dialog { background: var(--surface); color: var(--ink); border: 0; border-radius: var(--large); box-shadow: var(--float); padding: clamp(1rem,4vw,1.65rem); max-width: min(32rem, calc(100% - 1.5rem)); top: var(--safe-top); max-height: calc(100dvh - 2rem - var(--safe-top) - env(safe-area-inset-bottom)); overscroll-behavior: contain }
 .dialog::backdrop { background: rgb(0 0 0 / 60%) }
 .dialog p { margin: .5rem 0 1.5rem }
 .notice, .empty { margin-top: 1rem; padding: 1rem; border-radius: var(--medium); background: var(--tint) }
 .empty { display: grid; gap: .55rem }
 .spinner { width: 1.1rem; height: 1.1rem; border: 2px solid var(--edge); border-top-color: var(--accent-ink); border-radius: 50%; animation: spin .8s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
-.gallery { overflow: hidden; border-radius: var(--medium); border: 1px solid var(--edge) }
+.gallery { overflow: hidden; border-radius: var(--medium); background: var(--control) }
 .gallery img { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; object-fit: cover }
 .gallery figcaption, .listRow { padding: 1rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap }
-.listRow + .listRow { border-top: 1px solid var(--edge) }
+.listRow { border-radius: var(--medium); background: var(--control) }
+.listRow + .listRow { margin-top: .5rem }
 .badge { border-radius: 100px; padding: .35rem .8rem; font-weight: 700 }
 .badge[data-score="high"] { background: #d3f4db; color: #15552b }
 .badge[data-score="medium"] { background: #ffe3a3; color: #5e4000 }

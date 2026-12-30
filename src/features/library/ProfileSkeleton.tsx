@@ -84,7 +84,7 @@ export function ProfileSkeleton({
       </div>
       <div className={p.pendingNav}>
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <Bone key={i} width="4.5rem" height="2.45rem" />
+              <Bone key={i} width="4.5rem" height="var(--pill-height)" />
             ))}
           </div>
       <div className={p.layout} aria-hidden>

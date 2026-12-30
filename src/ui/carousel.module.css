@@ -17,8 +17,7 @@
     color: var(--ink);
     background: var(--surface);
     box-shadow: var(--float);
-    border-radius: var(--button-radius);
-    border: 1px solid var(--edge);
+    border-radius: var(--pill-radius);
     z-index: 2;
   }
   .carousel > button:first-of-type {

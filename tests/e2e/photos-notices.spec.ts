@@ -76,7 +76,6 @@ test('una reseña combina fotos pegadas y elegidas hasta cuatro, también al edi
   await expect(dialog).toHaveCount(0)
   expect(state.objects.size).toBe(3)
   await manage.click()
-  await page.getByRole('button', { name: 'Editar reseña' }).click()
   await paste(field, 3)
   await expect(dialog.getByRole('button', { name: /Quitar foto/ })).toHaveCount(4)
   await expect(dialog.getByText('Máximo 4 fotos por reseña')).toBeVisible()

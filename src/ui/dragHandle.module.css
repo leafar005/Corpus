@@ -7,7 +7,7 @@
   height: 44px;
   min-width: 36px;
   border: none;
-  border-radius: var(--small);
+  border-radius: var(--pill-radius);
   touch-action: none;
   cursor: grab;
   user-select: none;
@@ -21,6 +21,6 @@
   color: var(--accent-ink);
 }
 li[data-dropping] {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: -2px;
+  background: var(--tint);
+  border-radius: var(--medium);
 }

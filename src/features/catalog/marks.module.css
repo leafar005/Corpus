@@ -3,7 +3,6 @@
   position: absolute;
   background: #19181df2;
   color: #fff;
-  border: 1px solid #fff3;
   border-radius: 99px;
   line-height: 1.1;
   font-family: system-ui, sans-serif;
@@ -61,7 +60,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-color: color-mix(in srgb, currentColor 50%, transparent);
 }
 .category:is([data-type='1'], [data-type='2'], [data-type='4']) {
   color: #ee92ff;

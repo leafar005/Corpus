@@ -28,7 +28,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   padding: .3rem .6rem;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   font-weight: 600;
 }
 .facts:empty { display: none }

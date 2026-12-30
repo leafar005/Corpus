@@ -8,7 +8,7 @@
 .section .clear {
   min-height: var(--button-compact);
   height: var(--button-compact);
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   margin-inline-start: .55rem;
   background: none;
   border: none;
@@ -23,7 +23,6 @@
   padding: 0.45rem 0;
 }
 .line + .line {
-  border-top: 1px solid var(--edge);
   padding-top: 0.85rem;
   margin-top: 0.4rem;
 }
@@ -35,43 +34,39 @@
 .choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: calc(2 * var(--pill-hit-padding)) 0.45rem;
 }
 .choices label {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  border-radius: var(--button-radius);
+  gap: 0.4rem;
+  border-radius: var(--pill-radius);
   background: var(--control);
-  padding: 0.55rem 0.75rem;
-  min-height: var(--button-height);
+  padding: 0.25rem 0.75rem;
+  min-height: var(--pill-height);
   cursor: pointer;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.2;
   color: var(--ink);
 }
 .choices label:hover {
-  background: var(--edge);
+  background: var(--hover);
 }
 .choices label:has(:checked) {
-  background: var(--tint);
-  color: var(--accent-ink);
-  outline: 1px solid var(--accent-ink);
-  outline-offset: -1px;
-}
-.choices label {
-  position: relative;
+  background: var(--ink);
+  color: var(--surface);
 }
 .choices input {
   position: absolute;
   opacity: 0;
-  inset: 0;
+  inset: calc(-1 * var(--pill-hit-padding)) 0;
   margin: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% + 2 * var(--pill-hit-padding));
 }
-.choices label:focus-within {
+.choices label:has(:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
@@ -107,11 +102,6 @@
 .choices label[data-platform]:has(:checked) {
   background: color-mix(in srgb, var(--platform) 68%, #070819);
   color: white;
-  outline-color: color-mix(in srgb, var(--platform) 68%, var(--ink));
-}
-.choices label[data-platform]:focus-within {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
 }
 .mosaicIcon, .mosaicLogo {
   color: inherit;

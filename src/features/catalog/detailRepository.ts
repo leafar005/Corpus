@@ -1,4 +1,3 @@
-import { allPages } from '../../data/pages'
 import { getBackend } from '../../data/backend'
 import { CatalogError, edge, igdb } from './api'
 import { gameId, games, number, object, rows, str } from './model'
@@ -124,17 +123,6 @@ export async function timeToBeat(game: Game, source: string, signal: AbortSignal
       }
     : null
 }
-export function ownReviews(id: number, owner: string, signal: AbortSignal) {
-  return allPages((a,b) => getBackend()
-    .from('reviews')
-    .select('id,comment,rating,platform,play_time_hours,status,completion_type,created_at,updated_at')
-    .eq('user_id', owner)
-    .eq('game_id', id)
-    .order('created_at', { ascending: false, nullsFirst: false })
-    .order('id', { ascending: false })
-    .range(a,b)
-    .abortSignal(signal))
-}
 export async function friendIds(owner: string, signal: AbortSignal) {
   const db = getBackend()
   const pairs = await db
@@ -179,7 +167,7 @@ export async function friendsWithGame(id: number, owner: string, signal: AbortSi
     .limit(500)
     .abortSignal(signal)
     .throwOnError()
-  const owners = rows(data)
+  const owners = rows(data).filter((row) => str(object(row.users).id))
   const latest = new Map<string, Row>()
   for (let offset = 0; offset < owners.length; offset += 75) {
     const batch = owners.slice(offset, offset + 75).map((row) => str(object(row.users).id)).filter(Boolean)
@@ -195,7 +183,6 @@ export async function friendsWithGame(id: number, owner: string, signal: AbortSi
     }
   }
   return owners.map((row): Row => ({ ...row, ...latest.get(str(object(row.users).id)) }))
-    .filter((row) => row.status !== 'wishlist' && row.status !== 'abandoned')
 }
 export async function friendReview(game: number, friend: string, signal: AbortSignal) {
   const result = await getBackend().from('reviews').select('id').eq('user_id', friend).eq('game_id', game)

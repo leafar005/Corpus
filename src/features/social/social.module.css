@@ -28,15 +28,12 @@
 }
 .panel {
   padding: clamp(0.85rem, 2.3vw, 1.25rem);
-  box-shadow: var(--shadow);
   border-radius: var(--large);
-  border: 1px solid var(--edge);
   background: var(--surface);
 }
 .panel[data-linked='true'],
 .comment[data-linked='true'] {
   background: var(--tint);
-  border-color: var(--accent-ink);
 }
 .row,
 .person,
@@ -91,8 +88,7 @@
   justify-content: center;
   text-decoration: none;
   padding: 0.55rem 0.85rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   color: var(--accent-ink);
   font-weight: 700;
   background: var(--surface);
@@ -115,9 +111,6 @@
   width: 100%;
   min-width: 0;
   padding: 0.65rem;
-  border-radius: var(--small);
-  border: 1px solid var(--edge);
-  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-weight: 400;
@@ -127,6 +120,7 @@
   scroll-margin-block: 6rem;
 }
 .file {
+  background: var(--control);
   position: relative;
   cursor: pointer;
   overflow: hidden;
@@ -169,7 +163,6 @@
   font-weight: 800;
 }
 .strip {
-  border-bottom: 1px solid var(--edge);
   display: flex;
   align-items: stretch;
   overflow-x: auto;
@@ -250,7 +243,6 @@
 .page nav[aria-label='Comunidad'] a {
   flex: 1;
   background: var(--surface);
-  box-shadow: var(--shadow);
   color: var(--ink);
   font-weight: 600;
   font-size: 0.92rem;
@@ -284,11 +276,6 @@
   border-radius: var(--small);
 }
 
-.comment {
-  border-inline-start: 2px solid var(--edge);
-  padding: 0.75rem;
-  scroll-margin-block: 6rem;
-}
 .stack progress {
   width: 100%;
   accent-color: var(--accent-ink);
@@ -407,13 +394,6 @@ html:has([data-refresh]) {
 }
 .panel.post {
   gap: 1rem;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-  border-bottom: 1px solid var(--edge);
-  padding: 1.35rem 0;
-  margin-bottom: 0.45rem;
 }
 .post > .row:first-child time {
   font-size: 0.84rem;
@@ -429,16 +409,6 @@ html:has([data-refresh]) {
   justify-content: flex-start;
   align-items: center;
 }
-.comment {
-  background: var(--surface);
-  border-radius: var(--medium);
-  border: 1px solid var(--edge);
-  gap: 0.45rem;
-  padding: 0.9rem 1rem;
-}
-.comment[data-reply='true'] {
-  border-inline-start: 3px solid var(--tint);
-}
 .comment .avatar {
   width: 2.1rem;
   height: 2.1rem;
@@ -446,19 +416,6 @@ html:has([data-refresh]) {
 .comment .text {
   padding-inline: 0.25rem;
   line-height: 1.55;
-}
-.composer {
-  border: 1px solid var(--edge);
-  background: var(--surface);
-  border-radius: var(--large);
-  padding: 1rem;
-  gap: 0.8rem;
-}
-.composer textarea {
-  background: var(--bg);
-  border-color: var(--edge);
-  min-height: 6rem;
-  padding: 0.85rem;
 }
 .composer .row button[type='submit'] {
   margin-left: auto;
@@ -473,13 +430,10 @@ html:has([data-refresh]) {
   }
   .page .top nav a {
     padding: 0.4rem 0.6rem;
-    border-radius: var(--button-radius);
+    border-radius: var(--pill-radius);
   }
   .post .row time {
     font-size: 0.75rem;
-  }
-  .composer {
-    padding: 0.75rem;
   }
   .composer button,
   .composer .file {
@@ -514,10 +468,6 @@ html:has([data-refresh]) {
   margin-left: auto;
   font-size: 0.81rem;
 }
-.comment[data-reply='true'] {
-  background: color-mix(in srgb, var(--tint) 48%, var(--surface));
-  border-inline-start-color: var(--seed);
-}
 .post {
   position: relative;
   isolation: isolate;
@@ -532,7 +482,6 @@ html:has([data-refresh]) {
 .post .game .cover {
   width: clamp(4.5rem, 19%, 7rem);
   align-self: flex-start;
-  box-shadow: 0 6px 12px #0002;
 }
 .post[data-detail='true'] .cover {
   width: clamp(5rem, 20%, 14rem);
@@ -593,8 +542,9 @@ html:has([data-refresh]) {
   color: var(--accent-ink);
 }
 .comment {
-  border: none;
-  background: color-mix(in srgb, var(--tint) 40%, var(--surface));
+  scroll-margin-block: 6rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
   border-radius: var(--large);
   gap: 0.35rem;
 }
@@ -622,9 +572,9 @@ html:has([data-refresh]) {
   min-height: 36px;
   padding: 0.3rem 0.55rem;
 }
-.comment[data-reply='true'] {
-  background: var(--control);
-  border-left: 3px solid var(--seed);
+.comment[data-reply='true']:not([data-linked='true']) {
+  margin-inline-start: 1rem;
+  background: color-mix(in srgb, var(--tint) 42%, var(--surface));
 }
 .quoted {
   display: flex;
@@ -639,14 +589,13 @@ html:has([data-refresh]) {
   object-fit: cover;
 }
 .composer {
-  background: var(--control);
-  border: 1px solid var(--edge);
+  background: var(--surface);
   border-radius: var(--medium);
   padding: 0.5rem 0.7rem;
-  box-shadow: none;
 }
-.composer:focus-within {
-  border-color: var(--accent-ink);
+.composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 .composer textarea {
   border: 0;
@@ -804,14 +753,6 @@ html:has([data-refresh]) {
 }
 .panel.thread {
   padding-block: 1.2rem;
-}
-.thread .comment:not([data-linked='true']) {
-  background: none;
-  border-radius: 0;
-  padding-inline: 0;
-}
-.thread .comment[data-reply='true'] {
-  padding-inline-start: 0.85rem;
 }
 .strip[data-skeleton] .avatar {
   background: transparent;

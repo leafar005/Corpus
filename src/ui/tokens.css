@@ -7,11 +7,14 @@
   font-display: swap;
 }
 :root {
-  --light-bg: #f6f5f4;
+  --light-bg: #ececef;
   --light-surface: #fff;
   --light-ink: #242428;
   --light-muted: #5f5e66;
   --light-edge: #201e291c;
+  --dark-bg: #121212;
+  --dark-surface: #282828;
+  --dark-control: #3a3a3a;
   --bg: var(--light-bg);
   --surface: var(--light-surface);
   --ink: var(--light-ink);
@@ -22,18 +25,22 @@
   --error: #b32637;
   --accent-ink: color-mix(in srgb, var(--seed) 46%, #1a1031);
   --tint: color-mix(in srgb, var(--seed) 11%, var(--surface));
-  --control: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  --control: color-mix(in srgb, var(--ink) 14%, var(--surface));
+  --hover: color-mix(in srgb, var(--ink) 7%, var(--control));
   --action: #643ad5;
-  --shadow: 0 1px 3px #0000000d, 0 1px 1px #00000005;
-  --float: 0 0 0 1px var(--edge), 0 3px 8px #0001, 0 10px 28px #0002;
+  --action-hover: color-mix(in srgb, var(--action) 88%, black);
+  --float: 0 3px 8px #0001, 0 10px 28px #0002;
   --display: Syne, system-ui, sans-serif;
   --page: 82rem;
   --safe-top: env(safe-area-inset-top, 0px);
   --gutter: clamp(1rem, 4vw, 3.25rem);
   --left: max(var(--gutter),env(safe-area-inset-left));
   --right: max(var(--gutter),env(safe-area-inset-right));
-  --button-radius: 10px;
+  --button-radius: var(--medium);
+  --pill-radius: 999px;
   --button-height: 44px;
+  --pill-height: 32px;
+  --pill-hit-padding: calc((var(--button-height) - var(--pill-height)) / 2);
   --page-bar-height: 56px;
   --profile-bar-height: var(--page-bar-height);
   --button-compact: 36px;
@@ -52,20 +59,22 @@
 }
 :root[data-theme="dark"], :root[data-theme="black"] {
   color-scheme: dark;
-  --bg: #1c1c20; --surface: #2a2a2f; --ink: #faf9fc; --muted: #c1c0c8; --edge: #ffffff19;
+  --bg: var(--dark-bg); --surface: var(--dark-surface); --control: var(--dark-control);
+  --ink: #faf9fc; --muted: #c1c0c8; --edge: #ffffff19;
   --tint: color-mix(in srgb, var(--seed) 21%, var(--surface));
   --error: #ff8290; --accent-ink: color-mix(in srgb, var(--seed) 45%, white);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #1c1c20; --surface: #2a2a2f; --ink: #faf9fc; --muted: #c1c0c8; --edge: #ffffff19;
+    --bg: var(--dark-bg); --surface: var(--dark-surface); --control: var(--dark-control);
+    --ink: #faf9fc; --muted: #c1c0c8; --edge: #ffffff19;
     --tint: color-mix(in srgb, var(--seed) 21%, var(--surface));
     --error: #ff8290; --accent-ink: color-mix(in srgb, var(--seed) 45%, white);
   }
 }
 :root[data-theme="black"] {
-  --bg: #000; --surface: #111113; --control: #202023; --edge: #ffffff20;
+  --bg: #000; --surface: #191919; --control: #2b2b2b; --edge: #ffffff20;
 }
 * { box-sizing: border-box }
 @media (min-width: 800px) { main[data-product="false"] :focus-visible { scroll-margin-block-start: 5rem } }
@@ -85,14 +94,14 @@ body { margin: 0; min-height: 100vh; min-height: 100dvh }
 a { color: var(--accent-ink); text-underline-offset: .22em }
 button, select, input, textarea { font: inherit; color: inherit; accent-color: var(--accent-ink) }
 button, select, summary { cursor: pointer }
+button { border: 0; background: var(--control) }
 button, summary { border-radius: var(--button-radius) }
+button[aria-pressed] { border-radius: var(--pill-radius) }
 button[data-variant], button[aria-pressed], button[aria-haspopup] {
   min-height: var(--button-height);
-  border-radius: var(--button-radius);
 }
 :root span[data-platform] {
   background: color-mix(in srgb, var(--platform) 15%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--platform) 27%, var(--edge));
   color: var(--ink);
 }
 button:disabled, input:disabled { cursor: default }
@@ -112,14 +121,30 @@ fieldset { padding: 0; border: 0; min-inline-size: 0 }
 legend { padding: 0; margin-bottom: .5rem; font-weight: 600 }
 fieldset + fieldset, fieldset + button { margin-top: 1rem }
 input:not([type="radio"],[type="checkbox"],[type="range"]), textarea, select {
-  background: var(--surface); border: 1px solid color-mix(in srgb, var(--ink) 23%, transparent); border-radius: var(--small);
-  box-shadow: inset 0 1px 2px #00000008; font-size: 1rem; font-weight: 400;
+  background: var(--control); border: 0; border-radius: var(--medium);
+  font-size: 1rem; font-weight: 400;
   padding: .6rem .8rem; min-height: 44px; max-width: 100%;
 }
-select { cursor: pointer }
-input[type=search] { border-radius: var(--medium) }
+input[type=search], select { border-radius: var(--pill-radius); padding-inline: 1rem }
+/* Native WebKit menus draw a frame over the pill even with border: 0. */
+@media (forced-colors: none) {
+  :root select:not([multiple], [size]) {
+    appearance: none;
+    padding-right: 1.85rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right calc(.75rem + 5px) center, right .75rem center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+}
 textarea { resize: vertical }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1 }
+@media (forced-colors: active) {
+  button, select, input, textarea, dialog, nav[data-segments] a { border: 1px solid ButtonText }
+  nav[data-segments] a[aria-current] { text-decoration: underline }
+}
 .skip { position: fixed; top: calc(.5rem + var(--safe-top)); left: .5rem; z-index: 4; background: var(--surface); padding: .75rem; transform: translateY(calc(-180% - var(--safe-top))) }
 .skip:focus { transform: none }
 .missing { max-width: 42rem; margin: 12vh auto; padding: 1.5rem }
@@ -174,32 +199,39 @@ nav[data-segments] {
   max-width: 100%;
   width: fit-content;
   align-items: stretch;
-  gap: .15rem;
-  padding: .24rem;
-  background: var(--control);
-  border-radius: var(--medium);
+  gap: .45rem;
+  padding-block: var(--pill-hit-padding);
   overflow-x: auto;
   scroll-padding-inline: .5rem;
   scrollbar-width: thin;
 }
 nav[data-segments] a {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
   gap: .45rem;
   justify-content: center;
   white-space: nowrap;
-  min-height: var(--button-height);
-  padding: .48rem .9rem;
-  border-radius: var(--button-radius);
+  min-height: var(--pill-height);
+  padding: .25rem .8rem;
+  border-radius: var(--pill-radius);
   text-decoration: none;
-  font-size: .91rem;
-  font-weight: 550;
-  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
 }
-nav[data-segments] a:hover { color: var(--ink); background: var(--edge) }
+/* Keep the whole row tappable without making the pill taller. */
+nav[data-segments] a::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--pill-hit-padding)) 0;
+}
+nav[data-segments] a:hover { background: var(--control) }
 nav[data-segments] a:focus-visible { outline-offset: -3px }
-nav[data-segments] a[aria-current] { position: relative; color: var(--ink); font-weight: 650 }
+nav[data-segments] a[aria-current] { background: transparent; color: var(--surface); font-weight: 650; outline-color: currentColor }
 :is(nav[data-segments], nav[data-floating]) a[aria-current]::before {
   content: '';
   position: absolute;
@@ -210,8 +242,7 @@ nav[data-segments] a[aria-current] { position: relative; color: var(--ink); font
   pointer-events: none;
 }
 nav[data-segments] a[aria-current]::before {
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  background: var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
   nav[data-segments] a { transition: color .18s, background-color .18s }
@@ -224,5 +255,5 @@ nav[data-segments] a[aria-current]::before {
 }
 @media (max-width: 600px) {
   nav[data-segments] { width: 100% }
-  nav[data-segments] a { flex-grow: 1; padding-inline: .8rem; min-height: 44px }
+  nav[data-segments] a { flex-grow: 1; padding-inline: .7rem }
 }

@@ -1,5 +1,5 @@
 import { MediaImage } from '../../ui/MediaImage'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import {
   IconDeviceGamepad2,
   IconPlayerPause,
@@ -56,7 +56,7 @@ export function StatePicker({ current, choose }: { current: Status; choose: (s: 
               checked={current === status}
               onChange={() => choose(status)}
             />
-            <Icon size={19} aria-hidden />
+            <Icon size={16} aria-hidden />
             {statusLabels[status]}
           </label>
         )
@@ -75,11 +75,13 @@ export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => v
       {Object.entries({ rating: 'Nota global', ...subratings }).map(([key, label], i) => {
         const Icon = scoreIcons[i]!
         const value = scores[key]
+        const score = number(value) ?? 0
+        const global = key === 'rating'
         const update = (v: string) => change({ ...scores, [key]: v })
         return (
-          <div key={key} className={r.score} data-global={i === 0}>
+          <div key={key} className={r.score} data-global={global}>
             <label htmlFor={'value-' + key}>
-              <Icon size={18} aria-hidden />
+              <Icon size={global ? 22 : 16} aria-hidden />
               {label}
             </label>
             <input
@@ -88,7 +90,8 @@ export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => v
               min="0"
               max="10"
               step=".1"
-              value={number(value) ?? 0}
+              value={score}
+              style={{ '--score-fill': `${score * 10}%` } as CSSProperties}
               aria-valuetext={value ? String(value) + ' de 10' : 'Sin nota'}
               onChange={(e) => {
                 const next = e.target.valueAsNumber
@@ -107,6 +110,7 @@ export function Ratings({ scores, change }: { scores: Row; change: (v: Row) => v
               placeholder="—"
               onChange={(e) => update(e.target.value)}
             />
+            {global && <span aria-hidden>/ 10</span>}
           </div>
         )
       })}

@@ -115,7 +115,7 @@ body:has(.viewer) {
   gap: 0.4rem;
   color: inherit;
   border: 0;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   padding: 0.4rem;
   background: transparent;
 }
@@ -140,7 +140,6 @@ body:has(.viewer) {
   display: grid;
   place-items: center;
   background: #fff3;
-  border: 1px solid #fff6;
 }
 .author time {
   display: block;
@@ -228,7 +227,6 @@ body:has(.viewer) {
   object-fit: cover;
   border-radius: 0.9rem;
   box-shadow: 0 8px 26px #0006;
-  outline: 1px solid #ffffff36;
 }
 .scene h2 {
   font:
@@ -260,7 +258,6 @@ body:has(.viewer) {
   border-radius: 99px;
   padding: 0.4rem 0.8rem;
   background: #10101970;
-  border: 1px solid #fff2;
 }
 .meta span + span svg {
   color: #ffd668;
@@ -305,8 +302,7 @@ body:has(.viewer) {
   box-shadow: none;
   border-radius: 99px;
   color: white;
-  background: #ffffff14;
-  border: 1px solid #fff4;
+  background: #ffffff26;
   padding-inline: 1rem;
 }
 .bottom input::placeholder {

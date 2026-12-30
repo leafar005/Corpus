@@ -24,7 +24,6 @@
   transform: translateX(-50%);
   opacity: 0;
   background: var(--bg);
-  box-shadow: 0 1px var(--edge);
 }
 .bar[data-pinned]::before, .profile[data-pinned]::before { opacity: 1 }
 .back {
@@ -37,10 +36,10 @@
   background: var(--control);
   color: var(--ink);
   border: none;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
 }
-.back[data-overlay] { background: #10101bc9; color: white; box-shadow: inset 0 0 0 1px #fff3 }
-.bar[data-pinned] .back { background: transparent; color: var(--ink); box-shadow: none }
+.back[data-overlay] { background: #10101bc9; color: white }
+.bar[data-pinned] .back { background: transparent; color: var(--ink) }
 .back:hover, .bar[data-pinned] .back:hover { color: var(--accent-ink); background: var(--tint) }
 .caption, .identity > div { flex: 1; min-width: 0 }
 .caption, .identity strong, .identity small {
@@ -109,7 +108,8 @@
     font: 700 1.1rem var(--display);
     letter-spacing: -.025em;
   }
-  .profile nav[data-segments] a, .gameTabs nav[data-segments] a { padding-inline: .72rem }
+  .profile nav[data-segments], .gameTabs nav[data-segments] { gap: .35rem }
+  .profile nav[data-segments] a, .gameTabs nav[data-segments] a { padding-inline: .5rem }
 }
 .identity small { color: var(--muted); font-size: .82rem }
 .identity img, .identity > b {

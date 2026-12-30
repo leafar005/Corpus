@@ -1,9 +1,66 @@
 import AxeBuilder from '@axe-core/playwright'
+import type { Locator } from '@playwright/test'
 import { test, expect } from './browser'
 import { catalogFixture } from '../fixtures/catalog'
 import { libraryFixture } from '../fixtures/library'
 import { socialFixture, current, review } from '../fixtures/social'
 import { first, second } from '../fixtures/supabase'
+
+test('tarjetas sin bordes, píldoras de selección y acciones de reseña redondeadas', async ({ context, page }) => {
+  await libraryFixture(context)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const checkButton = async (control: Locator, shape: 'pill' | 'rounded') => {
+    await expect(control).toBeVisible()
+    await expect(control).toHaveCSS('border-top-width', '0px')
+    const { radius, height } = await control.evaluate(el => ({
+      radius: parseFloat(getComputedStyle(el).borderTopLeftRadius),
+      height: el.clientHeight,
+    }))
+    expect(radius).toBeGreaterThan(0)
+    if (shape === 'pill') {
+      expect(radius).toBeGreaterThanOrEqual(height / 2)
+      expect(height).toBeLessThanOrEqual(34)
+    } else expect(radius).toBeLessThan(height / 2)
+  }
+  await page.goto('/perfil')
+  const card = page.getByRole('region', { name: 'Logros', exact: true })
+  await expect(card).toBeVisible()
+  await expect(card).toHaveCSS('border-top-width', '0px')
+  await expect(card).toHaveCSS('box-shadow', 'none')
+  await expect(card).not.toHaveCSS('border-top-left-radius', '0px')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const background = await page.locator('html').evaluate(el => getComputedStyle(el).backgroundColor)
+    await expect(card).not.toHaveCSS('background-color', background)
+    await expect(card).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  }
+  await checkButton(page.getByRole('button', { name: 'Editar perfil' }), 'rounded')
+  await checkButton(page.locator('[data-segments] a[aria-current]'), 'pill')
+  await page.goto('/buscar')
+  await page.locator('main summary').first().click()
+  const platform = page.getByLabel('PlayStation 5', { exact: true })
+  await checkButton(page.locator('label').filter({ has: platform }), 'pill')
+  expect((await platform.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.goto('/mis-juegos/41')
+  await checkButton(page.locator('[data-game-tabs] a[aria-current]'), 'pill')
+  const manage = page.getByRole('button', { name: /Registrar o editar partida/ })
+  await checkButton(manage, 'rounded')
+  await manage.click()
+  const dialog = page.getByRole('dialog')
+  await checkButton(dialog.getByRole('button', { name: 'Jugando' }), 'pill')
+  const add = dialog.getByRole('button', { name: 'Nueva reseña' })
+  await checkButton(add, 'rounded')
+  await add.click()
+  await checkButton(dialog.getByRole('button', { name: 'Guardar reseña' }), 'rounded')
+  const overall = dialog.getByRole('spinbutton', { name: 'Nota global' })
+  const gameplay = dialog.getByRole('spinbutton', { name: 'Jugabilidad' })
+  const fontSize = (input: Locator) => input.evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+  expect(await fontSize(overall)).toBeGreaterThanOrEqual(1.75 * await fontSize(gameplay))
+  await overall.fill('8.7')
+  await dialog.getByRole('slider', { name: 'Ajustar nota global' }).press('ArrowRight')
+  await expect(overall).toHaveValue('8.8')
+  await expect(gameplay).toHaveValue('')
+})
 
 test('Ajustes conserva las pestañas y distingue negro local, oscuro y sistema', async ({ page, context }) => {
   const { account } = await catalogFixture(context, true)
@@ -12,7 +69,7 @@ test('Ajustes conserva las pestañas y distingue negro local, oscuro y sistema',
   const theme = page.getByRole('combobox', { name: 'Tema', exact: true })
   const root = page.locator('html')
   await expect(theme).toHaveValue('system')
-  await expect(root).toHaveCSS('background-color', 'rgb(28, 28, 32)')
+  await expect(root).toHaveCSS('background-color', 'rgb(18, 18, 18)')
   await expect(page.getByRole('navigation', { name: 'Pestañas de Corpus' }).getByRole('link')).toHaveCount(5)
   await theme.selectOption('black')
   await expect(root).toHaveCSS('background-color', 'rgb(0, 0, 0)')
@@ -21,7 +78,7 @@ test('Ajustes conserva las pestañas y distingue negro local, oscuro y sistema',
   await expect(theme).toHaveValue('black')
   await expect(root).toHaveCSS('background-color', 'rgb(0, 0, 0)')
   await theme.selectOption('dark')
-  await expect(root).toHaveCSS('background-color', 'rgb(28, 28, 32)')
+  await expect(root).toHaveCSS('background-color', 'rgb(18, 18, 18)')
   await page.getByRole('link', { name: 'Volver a ajustes' }).click()
   await page.getByRole('link', { name: 'Volver al perfil' }).click()
   await expect(page).toHaveURL('/perfil')

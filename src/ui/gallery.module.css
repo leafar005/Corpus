@@ -68,9 +68,8 @@ html:has(.viewer[open]) {
   place-items: center;
   min-width: 44px;
   height: 44px;
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   background: #19191fc9;
-  box-shadow: inset 0 0 0 1px #ffffff30;
   border: none;
   color: white;
 }
@@ -92,7 +91,7 @@ html:has(.viewer[open]) {
 .arrows button {
   pointer-events: auto;
   background: #090911b8;
-  box-shadow: inset 0 0 0 1px #ffffff38, 0 2px 6px #0003;
+  box-shadow: 0 2px 6px #0003;
 }
 .arrows button:hover:not(:disabled) { background: #090911eb }
 .frame {

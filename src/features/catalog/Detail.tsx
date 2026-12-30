@@ -18,16 +18,17 @@ import {
   backfill,
   friendReview,
   friendsWithGame,
-  ownReviews,
   related,
   stashReviews,
 } from './detailRepository'
 import { DetailInfo, GroupLink } from './DetailInfo'
 import { filterOptions } from './filterOptions'
-import { bundleGame, gameId, httpUrl, igdbImageSize, localizedUrl, object, parseGame, str } from './model'
+import { bundleGame, gameId, httpUrl, igdbImageSize, localizedUrl, object, parseGame, statusLabels, str } from './model'
 import { loadBundle } from './homeRepository'
 import { ReviewSummary, ReviewState } from '../library/ReviewSummary'
-import { localDay, reviewStatus, statusOf } from '../library/reviewModel'
+import { displayStatus, effectiveRating, localDay } from '../library/reviewModel'
+import { gameReviews } from '../library/reviewRepository'
+import { detailStatusIcons } from './detailStatus'
 import { uuid } from '../library/profileModel'
 const ReviewEditor = lazy(async () => ({ default: (await import('../library/ReviewEditor')).ReviewEditor }))
 const PublicProfile = lazy(async () => ({ default: (await import('../library/Profile')).Profile }))
@@ -430,20 +431,14 @@ function ReviewPreview() {
 }
 function PeoplePreview() {
   return (
-    <div aria-hidden>
+    <div className={d.people} aria-hidden>
       {[1, 2].map((n) => (
-        <div key={n} className={d.previewPerson}>
-          <Bone width="2.4rem" height="2.4rem" round />
-          <div>
-            <Bone width="50%" height=".9rem" />
-            <Bone width="82%" height=".75rem" />
-          </div>
-        </div>
+        <Bone key={n} width="4.25rem" height="4.25rem" round />
       ))}
     </div>
   )
 }
-function OwnReviews({ list, game }: { list: Row[]; game: number }) {
+function OwnReviews({ list }: { list: Row[] }) {
   const owner = useAccount().user.id
   const tab = useCatalogTab()
   if (!list.length) return null
@@ -465,7 +460,7 @@ function OwnReviews({ list, game }: { list: Row[]; game: number }) {
             <li key={String(row.id)} className={d.entry}>
               <div className={d.entryHead}>
                 <ReviewState review={row} />
-                <ReviewToolbar owner={owner} review={{ ...row, game_id: game, user_id: owner }} inline />
+                <ReviewToolbar owner={owner} review={row} inline />
               </div>
               {uuid.test(str(row.id)) ? (
                 <Link className={d.mine} to={tab + '/resena/' + row.id}>{contents}</Link>
@@ -477,6 +472,36 @@ function OwnReviews({ list, game }: { list: Row[]; game: number }) {
         })}
       </ul>
     </section>
+  )
+}
+function FriendAvatar({ row, onClick }: { row: Row; onClick: (id: string) => void }) {
+  const profile = object(row.users)
+  const id = str(profile.id)
+  const name = str(profile.display_name) || str(profile.username) || 'Amigo'
+  const avatar = httpUrl(profile.avatar_url)
+  const code = displayStatus(row.status, row.completion_type) ?? 'wishlist'
+  const Icon = detailStatusIcons[code]
+  const rating = code === 'beaten' || code === 'completed' ? effectiveRating(row) : undefined
+  const score = rating?.toLocaleString('es-ES', { maximumFractionDigits: 1 })
+  const label = [name, statusLabels[code], score].filter(Boolean).join(' · ')
+  return (
+    <button
+      type="button"
+      className={d.friend}
+      title={label}
+      aria-label={label}
+      disabled={!uuid.test(id)}
+      onClick={() => onClick(id)}
+    >
+      <b aria-hidden>{name.slice(0, 1).toUpperCase()}</b>
+      {avatar && (
+        <MediaImage key={avatar} src={avatar} alt="" width="68" height="68" loading="lazy"
+          onError={(event) => { event.currentTarget.hidden = true }} />
+      )}
+      <span className={d.indicator} data-state={score ? undefined : code} aria-hidden>
+        {score ?? <Icon size={18} />}
+      </span>
+    </button>
   )
 }
 function Owners({ game }: { game: Game }) {
@@ -504,9 +529,7 @@ function Owners({ game }: { game: Game }) {
   if (friends.data !== undefined && friends.data.length === 0) return null
   return (
     <section className={d.owners}>
-      <h2>
-        <IconUsers size={19} aria-hidden /> Quién lo tiene
-      </h2>
+      <h2>¿Quién lo tiene?</h2>
       {selected &&
         (review.isError ? (
           <p role="alert">No se pudo cargar la actividad.</p>
@@ -517,42 +540,12 @@ function Owners({ game }: { game: Game }) {
         ))}
       <Read query={friends} pending={<PeoplePreview />}>
         {(list) => (
-          <ul>
-            {list.map((row) => {
-              const profile = object(row.users)
-              const name = str(profile.display_name) || str(profile.username)
-              const avatar = httpUrl(profile.avatar_url)
-              const showRating =
-                row.rating != null && ['beaten', 'completed'].includes(statusOf(row.status) ?? '')
-              return (
-                <li key={str(profile.id)}>
-                  {uuid.test(str(profile.id)) ? (
-                    <button
-                      type="button"
-                      className={d.friend}
-                      onClick={() =>
-                        selected === profile.id ? void review.refetch() : select(str(profile.id))
-                      }
-                    >
-                      {avatar ? (
-                        <MediaImage src={avatar} alt="" width="34" height="34" loading="lazy" />
-                      ) : (
-                        <b aria-hidden>{name.slice(0, 1)}</b>
-                      )}
-                      <span>
-                        {name}
-                        <small>
-                          {reviewStatus(row) || str(row.status)}
-                          {showRating && ' · ' + String(row.rating)}
-                        </small>
-                      </span>
-                    </button>
-                  ) : (
-                    name + ' · ' + (reviewStatus(row) || str(row.status))
-                  )}
-                </li>
-              )
-            })}
+          <ul className={d.people}>
+            {list.map((row) => (
+              <li key={str(object(row.users).id)}>
+                <FriendAvatar row={row} onClick={(id) => selected === id ? void review.refetch() : select(id)} />
+              </li>
+            ))}
           </ul>
         )}
       </Read>
@@ -625,7 +618,7 @@ function Backdrop({ game }: { game: Game }) {
   )
 }
 function useOwnReviews(id: number, owner: string) {
-  return useRead('own-reviews', [id, owner], (signal) => ownReviews(id, owner, signal))
+  return useRead('library-game-reviews', [owner, id], (signal) => gameReviews(owner, id, signal))
 }
 function DetailCover({ cover, title }: { cover: string; title: string }) {
   const large = igdbImageSize(cover, 'cover_big_2x')
@@ -697,7 +690,8 @@ function Sheet({
         )}
         <div className={d.actions}>
           <Suspense fallback={<Skeleton shape="button" />}>
-            <ReviewEditor game={game} latest={own.data?.[0]} />
+            {own.data && <ReviewEditor game={game} reviews={own.data} />}
+            {own.isPending && <Skeleton shape="button" />}
           </Suspense>
         </div>
         <div className={d.extras}>
@@ -710,7 +704,7 @@ function Sheet({
               </div>
             }
           >
-            {(list) => <OwnReviews list={list} game={game.id} />}
+            {(list) => <OwnReviews list={list} />}
           </Read>
           <Owners game={game} />
         </div>

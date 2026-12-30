@@ -125,14 +125,12 @@
   border-radius: var(--medium);
   display: grid;
   box-shadow: 0 6px 16px #0e0a2029;
-  outline: 1px solid var(--edge);
 }
 .actions {
   gap: 0.6rem;
   font-size: 0.95rem;
   text-align: center;
 }
-.actions > div > button,
 .actions > a {
   width: 100%;
   min-height: var(--button-height);
@@ -144,19 +142,17 @@
   text-decoration: none;
   background: var(--control);
   color: var(--ink);
-  border-radius: var(--medium);
-  padding: 0.5rem;
+  border-radius: var(--button-radius);
+  padding: 0.5rem 1rem;
   font-weight: 600;
 }
 .actions > a:first-child {
   background: var(--action);
   color: white;
 }
-.actions > a:hover {
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
+.actions > a:hover { background: var(--hover) }
+.actions > a:first-child:hover { background: var(--action-hover) }
 .owners {
-  border-top: 1px solid var(--edge);
   padding: 1rem 0;
   font-size: 0.92rem;
   gap: 0.45rem;
@@ -204,7 +200,7 @@
 .badges a,
 .chips > span,
 .options button {
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
   background: var(--control);
   font-size: 0.87rem;
   font-weight: 550;
@@ -257,10 +253,18 @@
   background: color-mix(in srgb, #2ab790 14%, var(--surface));
   color: var(--ink);
 }
+.options {
+  row-gap: calc(2 * var(--pill-hit-padding));
+}
 .options button {
-  border-radius: var(--button-radius);
-  border: 0;
-  min-height: var(--button-height);
+  position: relative;
+  min-height: var(--pill-height);
+  padding-block: .25rem;
+}
+.options button::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--pill-hit-padding)) 0;
 }
 .options button[aria-pressed='true'] {
   background: var(--action);
@@ -329,9 +333,6 @@
   .owners svg {
     flex: none;
   }
-  .owners .friend {
-    gap: 0.4rem;
-  }
   .owners {
     font-size: 0.86rem;
     overflow-wrap: anywhere;
@@ -341,21 +342,75 @@
     grid-row: 1;
   }
 }
-.owners .friend {
-  width: 100%;
-  text-align: left;
-  padding: 0.35rem;
-  background: transparent;
-  border: none;
-  border-radius: var(--medium);
+.owners .people {
   display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  font-weight: 650;
-  color: var(--ink);
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-block: .35rem;
 }
-.friend:hover {
+.people li {
+  margin: 0;
+}
+.friend {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  padding: 0;
+  border-radius: 50%;
   background: var(--tint);
+  color: var(--accent-ink);
+  font-size: 1.5rem;
+}
+.friend:enabled:hover {
+  box-shadow: 0 0 0 2px var(--accent-ink);
+}
+.friend img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.indicator {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: #f2eae9;
+  color: #201e1e;
+  box-shadow: inset 0 0 0 1px #0002;
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.indicator[data-state] {
+  width: 1.875rem;
+  height: 1.875rem;
+  color: white;
+  box-shadow: none;
+}
+.sheet :is(button, .indicator)[data-state='wishlist'] { background: var(--action) }
+.sheet :is(button, .indicator)[data-state='playing'] { background: #2364c9 }
+.sheet :is(button, .indicator)[data-state='to_play'] { background: #197247 }
+.sheet :is(button, .indicator)[data-state='abandoned'] { background: #b2263e }
+.sheet :is(button, .indicator)[data-state='beaten'] {
+  background: #e8c456;
+  color: #242012;
+}
+.sheet :is(button, .indicator)[data-state='completed'] {
+  background: #ffcd42;
+  color: #282003;
+}
+.sheet :is(button, .indicator)[data-state='on_hold'] {
+  background: #ffb456;
+  color: #2a1c0c;
 }
 .entry {
   display: grid;
@@ -365,7 +420,6 @@
   color: var(--ink);
   background: var(--surface);
   border-radius: var(--large);
-  border: 1px solid var(--edge);
   overflow-wrap: anywhere;
 }
 .entryHead:empty { display: none }
@@ -388,7 +442,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.entry:has(.mine:hover) { border-color: var(--accent-ink) }
+.entry:has(.mine:hover) { background: var(--control) }
 .linkSections {
   display: grid;
   gap: 1.35rem;
@@ -424,13 +478,11 @@
   min-height: 3.75rem;
   padding: 0.68rem 0.9rem;
   background: var(--surface);
-  border: 1px solid var(--edge);
   border-radius: var(--medium);
-  box-shadow: var(--shadow);
   color: var(--ink);
   text-decoration: none;
   min-width: 0;
-  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  transition: transform 0.16s ease, background-color 0.16s ease;
 }
 .linkIcon {
   width: 2.4rem;
@@ -440,7 +492,6 @@
   place-items: center;
   border-radius: var(--small);
   background: color-mix(in srgb, var(--link-brand, var(--seed)) 15%, var(--control));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link-brand, var(--seed)) 28%, var(--edge));
   color: color-mix(in srgb, var(--link-brand, var(--accent-ink)) 82%, var(--ink));
 }
 .linkMeta {
@@ -470,7 +521,6 @@
 }
 .linkCard:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--tint) 45%, var(--surface));
-  border-color: color-mix(in srgb, var(--seed) 35%, var(--edge));
   text-decoration: none;
 }
 .linkCard:is(:hover, :focus-visible) .linkArrow {
@@ -483,27 +533,6 @@
   .linkCard:hover .linkArrow {
     transform: translate(2px, -2px);
   }
-}
-.friend img,
-.friend b {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 50%;
-  object-fit: cover;
-  color: var(--accent-ink);
-  background: var(--tint);
-}
-.friend small {
-  display: block;
-  color: var(--muted);
-  font-weight: 500;
-}
-.owners ul:has(.friend) {
-  max-height: 18rem;
-  overflow: auto;
 }
 .scenery img:not([data-prev]) {
   opacity: 0;
@@ -531,11 +560,9 @@
 .chips span[data-tag='genre'] {
   background: var(--tint);
   color: var(--accent-ink);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seed) 28%, var(--edge));
 }
 .chips span[data-tag='theme'] {
   background: color-mix(in srgb, var(--ink) 6%, var(--surface));
-  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .chips span[data-tag='mode'],
 .chips span[data-tag='perspective'] {
@@ -584,17 +611,6 @@
   background: color-mix(in srgb, var(--surface) 80%, var(--ink));
 }
 
-.previewPerson {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.6rem;
-  align-items: center;
-  margin-top: 0.5rem;
-}
-.previewPerson > div {
-  display: grid;
-  gap: 0.45rem;
-}
 .owners .mine[aria-hidden] {
   margin-block: 0.5rem 0;
   gap: 0.6rem;

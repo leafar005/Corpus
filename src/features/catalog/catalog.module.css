@@ -68,9 +68,6 @@
   object-fit: cover;
   border-radius: var(--small);
   background: var(--control);
-  /* Dozens of blurred shadows per frame make scrolling costly on high-DPI screens. */
-  outline: 1px solid var(--edge);
-  outline-offset: -1px;
 }
 .coverBone {
   display: block;
@@ -134,8 +131,6 @@
   align-items: center;
   background: var(--surface);
   border-radius: var(--medium);
-  border: 1px solid var(--edge);
-  box-shadow: var(--shadow);
   scroll-snap-align: start;
   min-width: 0;
 }
@@ -146,10 +141,9 @@
   gap: 0.55rem;
   background: var(--surface);
   padding: 1rem;
-  border: 1px solid var(--edge);
   border-radius: var(--medium);
-  box-shadow: var(--shadow);
 }
+.bundles li:has(.offer:hover) { background: var(--control) }
 .bundles li > .offerInfo {
   position: relative;
   flex: 1;
@@ -223,7 +217,6 @@
   aspect-ratio: 3/4;
   object-fit: cover;
   border-radius: 0.45rem;
-  outline: 2px solid var(--surface);
 }
 .montage > * + * {
   margin-left: clamp(-2.1rem, -2.3vw, -1.6rem);
@@ -260,14 +253,12 @@
   height: var(--button-height);
   min-width: 0;
   padding-left: 2.7rem;
-  border-radius: 12px;
-  border-color: var(--edge);
-  box-shadow: var(--shadow);
+  background: var(--surface);
 }
 .search button,
 .filters summary {
   min-height: var(--button-height);
-  border-radius: var(--button-radius);
+  border-radius: var(--pill-radius);
 }
 .filters summary {
   list-style: none;
@@ -298,7 +289,6 @@
   margin-top: 1rem;
   background: var(--surface);
   padding: 1.25rem;
-  box-shadow: var(--shadow);
   border-radius: var(--large);
 }
 .facets {
@@ -309,6 +299,10 @@
 .facets fieldset {
   margin: 0;
 }
+.facets select {
+  min-height: var(--button-compact);
+  padding-block: .25rem;
+}
 .search select {
   width: 9.25rem;
   height: var(--button-height);
@@ -317,8 +311,6 @@
   max-width: 42%;
   flex: none;
   background: var(--surface);
-  border-color: var(--edge);
-  border-radius: var(--medium);
 }
 @media (max-width: 600px) {
   .search select {
@@ -375,7 +367,7 @@
   background: var(--surface);
   padding: 0;
   border: 0;
-  border-radius: var(--button-radius);
+  border-radius: var(--medium);
 }
 .copy {
   white-space: pre-line;
@@ -551,8 +543,6 @@
   padding: 0.45rem 0.55rem 0.45rem 0.85rem;
   border-radius: 99px;
   background: var(--surface);
-  border: 1px solid var(--edge);
-  box-shadow: var(--shadow);
   font-size: 0.88rem;
   color: var(--muted);
 }
@@ -572,13 +562,12 @@
   font-weight: 650;
   font-size: 0.94rem;
   text-decoration: none;
-  box-shadow: var(--shadow);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 0.15s ease;
 }
 .storeButton:hover {
   color: #fff;
   text-decoration: none;
-  box-shadow: inset 0 0 0 1px #ffffff40, var(--shadow);
+  background: var(--action-hover);
 }
 .legacyCover {
   width: min(13rem, 55vw);
