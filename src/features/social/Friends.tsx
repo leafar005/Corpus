@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { PageBar } from '../../ui/BackButton'
 import { Bone } from '../../ui/Skeleton'
 import { StoryAvatar, useStories, type StoryData } from './Stories'
@@ -24,7 +25,7 @@ export function Person({ person, id, stories, compact }: { person: Row; id: stri
   const url = httpUrl(person.avatar_url)
   const name = nameOf(person)
   const avatar = url ? (
-    <img alt="" className={s.avatar} src={url} loading="lazy" />
+    <MediaImage alt="" className={s.avatar} src={url} loading="lazy" />
   ) : (
     <span aria-hidden className={s.avatar}>
       {name.slice(0, 1).toUpperCase()}
@@ -231,8 +232,8 @@ export function Friends() {
       const profiles = new Map<string, Row>()
       for (let i = 0; i < ids.length; i += 100) {
         const { data } = await getBackend()
-          .from('users')
-          .select('id,username,display_name,avatar_url')
+          .from('member_directory')
+          .select('id,username,display_name')
           .in('id', ids.slice(i, i + 100))
           .abortSignal(signal)
           .throwOnError()
@@ -247,8 +248,8 @@ export function Friends() {
     [query],
     async (signal) => {
       const { data } = await getBackend()
-        .from('users')
-        .select('id,display_name,username,avatar_url')
+        .from('member_directory')
+        .select('id,display_name,username')
         .ilike('username', '%' + query.replace(/[\\%_]/g, '\\$&') + '%')
         .neq('id', owner)
         .order('username')

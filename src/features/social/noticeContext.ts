@@ -22,7 +22,8 @@ export async function noticeContext<T extends Notice>(items: T[], signal: AbortS
   const db = getBackend()
   const [events, entries, titles, replies] = await Promise.all([
     posts.size ? db.from('activity_feed').select('post_id,games!activity_feed_game_id_fkey(igdb_id,title,cover_url)')
-      .in('post_id', [...posts]).order('created_at', { ascending: false }).abortSignal(signal) : null,
+      .in('post_id', [...posts]).order('created_at', { ascending: false })
+      .order('event_order', { ascending: false }).abortSignal(signal) : null,
     reviews.size ? db.from('reviews').select('id,games(igdb_id,title,cover_url)').in('id', [...reviews]).abortSignal(signal) : null,
     games.size ? db.from('games').select('igdb_id,title,cover_url').in('igdb_id', [...games]).abortSignal(signal) : null,
     comments.size ? db.from('review_comments').select('id,content,image_url,attached_game').in('id', [...comments]).abortSignal(signal) : null,

@@ -94,7 +94,7 @@ export function Bundles({
       {current.length ? <Carousel label="Ofertas" className={s.bundles}>{current.map(b => {
         const logo = /humble/i.test(b.store) ? humble : /fanatical/i.test(b.store) ? fanatical : ''
         const covers = b.tiers.flatMap(t=>t.items.map(bundleGame)).filter(g=>g!==null).filter(g=>g.cover)
-        const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,3)
+        const unique = [...new Map(covers.map(g=>[g.id,g])).values()].slice(0,4)
         const store = <small>{logo ? <img src={logo} alt="" width="24" height="24" loading="lazy" /> : <IconTicket size={20} aria-hidden />}{b.store}</small>
         return <li key={b.id}>
           <div className={s.offerInfo}>

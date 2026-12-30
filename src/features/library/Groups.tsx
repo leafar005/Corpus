@@ -1,5 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { PageBar } from '../../ui/BackButton'
 import { DragHandle } from '../../ui/DragHandle'
+import gripStyles from '../../ui/dragHandle.module.css'
+import { useLiveReorder } from '../../ui/useLiveReorder'
 import { CoverMarks } from '../catalog/CoverMarks'
 import { useCoverMarks } from '../catalog/useCoverMarks'
 import {
@@ -8,6 +11,7 @@ import {
   IconChevronUp,
   IconDots,
   IconEdit,
+  IconGripVertical,
   IconNote,
   IconPlus,
   IconStack2,
@@ -21,11 +25,13 @@ import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { useAccount } from '../account/AccountLayout'
+import { catalogKey } from '../catalog/api'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { parseGame, str } from '../catalog/model'
 import { library, useLibraryAction } from './data'
 import { changeGroupItem, groups, reorderGroups, reorderItems, storeGroup, updateGroupItemNote } from './collections'
 import type { Group } from './collections'
+import { moveItem } from './moveItem'
 import { LibraryPicker } from './LibraryPicker'
 import s from './library.module.css'
 
@@ -73,16 +79,18 @@ function OrderDialog({ owner, list, current, action, close }: {
 export function Groups({ owner }: { owner: string }) {
   const mine = useAccount().user.id === owner
   const tab = useCatalogTab()
+  const queryClient = useQueryClient()
   const query = useRead('groups', [owner], (signal) => groups(owner, signal))
   const [params, update] = useSearchParams()
-  const current = query.data?.find((group) => group.id === params.get('coleccion'))
+  const allGroups = query.data ?? []
+  const current = allGroups.find((group) => group.id === params.get('coleccion'))
   const { badges, types } = useCoverMarks(Boolean(current && mine))
   const [form, setForm] = useState<Group | null>()
   const [newId, setNewId] = useState('')
   const [selection, setSelection] = useState<number[]>()
   const [menu, setMenu] = useState<Group>()
   const [ordering, setOrdering] = useState(false)
-  const [noteItem, setNoteItem] = useState<{ group: Group; itemId: string; title: string; note: string }>()
+  const [noteItem, setNoteItem] = useState<{ group: Group; itemId: string; title: string; note: string | null }>()
   const [confirm, setConfirm] = useState<{ group: Group; item?: string }>()
   const [groupSearch, setGroupSearch] = useState('')
   const groupNeedle = groupSearch.trim().toLowerCase()
@@ -90,6 +98,41 @@ export function Groups({ owner }: { owner: string }) {
   const text = search.group === current?.id ? search.text : ''
   const needle = text.trim().toLowerCase()
   const action = useLibraryAction(owner)
+  function moveGroup(list: Group[], from: number, to: number) {
+    if (!list[from] || !list[to] || from === to || action.busy) return
+    const snapshot = list
+    queryClient.setQueryData<Group[]>(
+      catalogKey('groups', owner),
+      moveItem(snapshot, from, to).map((g, idx) => ({ ...g, order: idx })),
+    )
+    void action.run(() => reorderGroups(owner, snapshot, from, to - from))
+  }
+  function moveGroupItem(group: Group, from: number, to: number) {
+    if (!group.items[from] || !group.items[to] || from === to || action.busy) return
+    const snapshot = group
+    queryClient.setQueryData<Group[]>(catalogKey('groups', owner), (prev) =>
+      prev?.map((g) =>
+        g.id !== snapshot.id
+          ? g
+          : { ...g, items: moveItem(g.items, from, to).map((item, idx) => ({ ...item, sort_order: idx })) },
+      ),
+    )
+    void action.run(() => reorderItems(owner, snapshot, from, to - from))
+  }
+  const groupsReorder = useLiveReorder<HTMLOListElement>({
+    mode: 'grid',
+    count: allGroups.length,
+    enabled: Boolean(mine && !current && !groupNeedle && allGroups.length > 1 && !action.busy),
+    onMove: (from, to) => moveGroup(allGroups, from, to),
+  })
+  const itemsReorder = useLiveReorder<HTMLOListElement>({
+    mode: 'grid',
+    count: current?.items.length ?? 0,
+    enabled: Boolean(mine && current && !needle && current.items.length > 1 && !action.busy),
+    onMove: (from, to) => {
+      if (current) moveGroupItem(current, from, to)
+    },
+  })
   const choices = useRead(
     'library',
     [owner],
@@ -146,13 +189,25 @@ export function Groups({ owner }: { owner: string }) {
                 </div>
                 {list.length === 0 && <p>Todavía no hay colecciones.</p>}
                 {!!list.length && !matches.length && <p>No hay colecciones que coincidan con la búsqueda.</p>}
-                <ol className={s.collections + ' ' + s.mosaics}>
+                <ol
+                  ref={groupsReorder.boardRef}
+                  className={s.collections + ' ' + s.mosaics}
+                  data-dragging={groupsReorder.dragging || undefined}
+                  onClickCapture={groupsReorder.onClickCapture}
+                >
                   {matches.map((g, i) => {
                     const cover = parseGame(
                       (g.items.find((item) => item.game_id === g.cover) ?? g.items[0])?.games,
                     )
                     return (
-                      <li key={g.id} data-order={i} className={s.card}>
+                      <li
+                        key={g.id}
+                        data-order={i}
+                        data-dragging={(!groupNeedle && groupsReorder.isDragged(i)) || undefined}
+                        className={s.card}
+                        style={!groupNeedle ? groupsReorder.itemStyle(i) : undefined}
+                        {...(!groupNeedle ? groupsReorder.itemProps(i) : {})}
+                      >
                         <div className={s.collage}>
                           <IconStack2 aria-hidden size={44} />
                           {[cover, ...g.items.map((item) => parseGame(item.games))]
@@ -160,7 +215,7 @@ export function Groups({ owner }: { owner: string }) {
                               (game, index, all) =>
                                 game?.cover && all.findIndex((other) => other?.id === game.id) === index,
                             )
-                            .slice(0, 3)
+                            .slice(0, 4)
                             .map(
                               (game) => game && <img key={game.id} src={game.cover} alt="" loading="lazy" />,
                             )}
@@ -173,7 +228,7 @@ export function Groups({ owner }: { owner: string }) {
                             {g.items.length} {g.items.length === 1 ? 'juego' : 'juegos'}
                           </span>
                         </div>
-                        <button type="button" onClick={() => select(g.id)}>
+                        <button type="button" data-card-open onClick={() => select(g.id)}>
                           {g.name} <IconChevronRight size={19} aria-hidden />
                         </button>
                         {mine && (
@@ -197,12 +252,17 @@ export function Groups({ owner }: { owner: string }) {
                         {mine && !groupNeedle && (
                           <div className={s.cardFooter}>
                             {list.length > 1 && (
-                              <DragHandle
-                                label={g.name}
-                                index={i}
+                              <button
+                                type="button"
+                                data-drag-grip
+                                className={gripStyles.grip}
+                                aria-label={'Reordenar ' + g.name}
                                 disabled={action.busy}
-                                move={(to) => void action.run(() => reorderGroups(owner, list, i, to - i))}
-                              />
+                                title="Arrastra o usa las flechas para reordenar"
+                                {...groupsReorder.gripProps(i)}
+                              >
+                                <IconGripVertical size={19} aria-hidden />
+                              </button>
                             )}
                             <Button
                               variant="ghost"
@@ -210,7 +270,7 @@ export function Groups({ owner }: { owner: string }) {
                               aria-label={'Subir ' + g.name}
                               title={'Subir ' + g.name}
                               disabled={i === 0 || action.busy}
-                              onClick={() => void action.run(() => reorderGroups(owner, list, i, -1))}
+                              onClick={() => moveGroup(list, i, i - 1)}
                             >
                               <IconChevronUp aria-hidden size={18} />
                             </Button>
@@ -220,7 +280,7 @@ export function Groups({ owner }: { owner: string }) {
                               aria-label={'Bajar ' + g.name}
                               title={'Bajar ' + g.name}
                               disabled={i === list.length - 1 || action.busy}
-                              onClick={() => void action.run(() => reorderGroups(owner, list, i, 1))}
+                              onClick={() => moveGroup(list, i, i + 1)}
                             >
                               <IconChevronDown aria-hidden size={18} />
                             </Button>
@@ -229,6 +289,14 @@ export function Groups({ owner }: { owner: string }) {
                       </li>
                     )
                   })}
+                  {!groupNeedle && groupsReorder.placeholderStyle && (
+                    <li
+                      aria-hidden="true"
+                      data-drag-placeholder
+                      className={s.dragPlaceholder}
+                      style={groupsReorder.placeholderStyle}
+                    />
+                  )}
                 </ol>
               </>
             )
@@ -333,16 +401,29 @@ export function Groups({ owner }: { owner: string }) {
                 )}
               </div>}
               {!visible.length && <p>{needle ? 'No hay juegos que coincidan con la búsqueda.' : 'Colección vacía.'}</p>}
-              <ol className={s.collections + ' ' + s.collectionItems}>
+              <ol
+                ref={itemsReorder.boardRef}
+                className={s.collections + ' ' + s.collectionItems}
+                data-dragging={itemsReorder.dragging || undefined}
+                onClickCapture={itemsReorder.onClickCapture}
+              >
                 {visible.map(({row, i, game}) => {
                   const itemId = str(row.id)
+                  const rank = (!needle ? itemsReorder.slotFor(i) : i) + 1
                   return (
-                    <li key={itemId} data-order={i} className={s.itemCard}>
+                    <li
+                      key={itemId}
+                      data-order={i}
+                      data-dragging={(!needle && itemsReorder.isDragged(i)) || undefined}
+                      className={s.itemCard}
+                      style={!needle ? itemsReorder.itemStyle(i) : undefined}
+                      {...(!needle ? itemsReorder.itemProps(i) : {})}
+                    >
                       <CoverLink
                         cover={game?.cover}
                         to={tab + '/' + row.game_id}
                         className={s.itemLink}
-                        aria-label={(current.ranked ? i + 1 + '. ' : '') + (game?.title || 'Ver juego')}
+                        aria-label={(current.ranked ? rank + '. ' : '') + (game?.title || 'Ver juego')}
                       >
                         <span className={s.collectionGame}>
                           {game?.cover ? (
@@ -353,8 +434,8 @@ export function Groups({ owner }: { owner: string }) {
                             </span>
                           )}
                           {current.ranked && (
-                            <span className={s.rankBadge} data-rank={i < 3 ? i + 1 : undefined} aria-hidden>
-                              #{i + 1}
+                            <span className={s.rankBadge} data-rank={rank <= 3 ? rank : undefined} aria-hidden>
+                              #{rank}
                             </span>
                           )}
                           {game && (
@@ -366,7 +447,7 @@ export function Groups({ owner }: { owner: string }) {
                           )}
                         </span>
                         <strong className={s.itemTitle} data-cover-title={game?.cover ? '' : undefined}>
-                          {current.ranked && i + 1 + '. '}
+                          {current.ranked && rank + '. '}
                           {game?.title || 'Ver juego'}
                         </strong>
                       </CoverLink>
@@ -374,12 +455,17 @@ export function Groups({ owner }: { owner: string }) {
                       {mine && (
                         <div className={s.itemTools}>
                           {!needle && current.items.length > 1 && (
-                            <DragHandle
-                              label={game?.title || 'juego'}
-                              index={i}
+                            <button
+                              type="button"
+                              data-drag-grip
+                              className={gripStyles.grip}
+                              aria-label={'Reordenar ' + (game?.title || 'juego')}
                               disabled={action.busy}
-                              move={(to) => void action.run(() => reorderItems(owner, current, i, to - i))}
-                            />
+                              title="Arrastra o usa las flechas para reordenar"
+                              {...itemsReorder.gripProps(i)}
+                            >
+                              <IconGripVertical size={19} aria-hidden />
+                            </button>
                           )}
                           <Button
                             variant="ghost"
@@ -387,7 +473,7 @@ export function Groups({ owner }: { owner: string }) {
                             aria-label="Subir"
                             title="Subir"
                             disabled={action.busy || !!needle || i === 0}
-                            onClick={() => void action.run(() => reorderItems(owner, current, i, -1))}
+                            onClick={() => moveGroupItem(current, i, i - 1)}
                           >
                             <IconChevronUp size={17} aria-hidden />
                           </Button>
@@ -397,7 +483,7 @@ export function Groups({ owner }: { owner: string }) {
                             aria-label="Bajar"
                             title="Bajar"
                             disabled={action.busy || !!needle || i === current.items.length - 1}
-                            onClick={() => void action.run(() => reorderItems(owner, current, i, 1))}
+                            onClick={() => moveGroupItem(current, i, i + 1)}
                           >
                             <IconChevronDown size={17} aria-hidden />
                           </Button>
@@ -411,7 +497,7 @@ export function Groups({ owner }: { owner: string }) {
                                 group: current,
                                 itemId,
                                 title: game?.title || 'Juego',
-                                note: str(row.note),
+                                  note: typeof row.note === 'string' ? row.note : null,
                               })
                             }
                           >
@@ -431,6 +517,14 @@ export function Groups({ owner }: { owner: string }) {
                     </li>
                   )
                 })}
+                {!needle && itemsReorder.placeholderStyle && (
+                  <li
+                    aria-hidden="true"
+                    data-drag-placeholder
+                    className={s.dragPlaceholder}
+                    style={itemsReorder.placeholderStyle}
+                  />
+                )}
               </ol>
             </>
           )
@@ -469,7 +563,7 @@ export function Groups({ owner }: { owner: string }) {
                     fields.has('ranked'),
                     Number(fields.get('cover')) || null,
                     Math.max(-1, ...(query.data ?? []).map((g) => g.order)) + 1,
-                    Boolean(form),
+                    form,
                   ),
                 () => setForm(undefined),
               )
@@ -517,14 +611,14 @@ export function Groups({ owner }: { owner: string }) {
               e.preventDefault()
               const note = str(new FormData(e.currentTarget).get('note'))
               void action.run(
-                () => updateGroupItemNote(owner, noteItem.group.id, noteItem.itemId, note),
+                () => updateGroupItemNote(owner, noteItem.group.id, noteItem.itemId, noteItem.note, note),
                 () => setNoteItem(undefined),
               )
             }}
           >
             <label>
               Nota en la colección
-              <textarea name="note" maxLength={500} defaultValue={noteItem.note} />
+              <textarea name="note" maxLength={500} defaultValue={noteItem.note ?? ''} />
             </label>
             {action.issue && <p role="alert">{action.issue}</p>}
             <Button type="submit" disabled={action.busy}>

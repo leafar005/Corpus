@@ -1,3 +1,4 @@
+import { validWebhook, claimEvent } from "../_shared/webhook.ts";
 /**
  * notify-friend-activity
  * ──────────────────────
@@ -8,20 +9,19 @@
  *   - Un amigo añade un juego a su wishlist (action_type='status_change', metadata.status='wishlist')
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { corsHeadersForRequest, handleCorsPreflight } from "../_shared/cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const SELF_URL = Deno.env.get("SUPABASE_URL")?.replace("supabase.co", "supabase.co/functions/v1") ?? "";
+const SELF_URL = SUPABASE_URL + "/functions/v1";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
   if (preflight) return preflight;
   const corsHeaders = corsHeadersForRequest(req);
 
-  const webhookSecret = Deno.env.get("WEBHOOK_SECRET") ?? "";
-  if (webhookSecret && req.headers.get("x-webhook-secret") !== webhookSecret) {
+  if (!validWebhook(req, Deno.env.get("WEBHOOK_SECRET"))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
     const eventTime = verifiedFeed.created_at
       ? new Date(verifiedFeed.created_at).getTime()
       : NaN;
-    if (!Number.isFinite(eventTime) || Date.now() - eventTime > 60 * 60 * 1000) {
+    if (!Number.isFinite(eventTime) || eventTime > Date.now() + 60000 || Date.now() - eventTime > 60 * 60 * 1000) {
       return new Response(JSON.stringify({ skipped: "activity is too old (likely imported)" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -107,6 +107,10 @@ Deno.serve(async (req) => {
       }
     }
 
+
+    if (!await claimEvent(supabase, "activity_feed", verifiedFeed.id)) {
+      return Response.json({ skipped: "duplicate" }, { headers: corsHeaders });
+    }
     // Obtener el nombre del usuario que generó la actividad
     const { data: actorUser } = await supabase
       .from("users")
@@ -150,7 +154,7 @@ Deno.serve(async (req) => {
       .eq("user_id", userId);
 
     const friendIds = new Set<string>(
-      (friendPairs ?? []).map((f: any) => f.friend_id as string)
+      (friendPairs ?? []).map((f) => f.friend_id as string)
     );
 
     if (friendsError) {
@@ -192,7 +196,7 @@ Deno.serve(async (req) => {
       .select("token")
       .in("user_id", targetUserIds);
 
-    const tokens = (tokenRows ?? []).map((r: any) => r.token);
+    const tokens = (tokenRows ?? []).map((r) => r.token);
 
     if (tokens.length === 0) {
       return new Response(JSON.stringify({ sent: 0, reason: "no tokens registered" }), {

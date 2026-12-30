@@ -2,6 +2,9 @@
   --profile-columns: minmax(14rem, 23%) minmax(0, 1fr);
   --profile-gap: 1.3rem;
 }
+@media (max-width: 799px) {
+  .profilePage { --shadow: none }
+}
 .hero {
   position: relative;
   isolation: isolate;
@@ -42,6 +45,15 @@
     linear-gradient(0deg, #090912ee 0%, #0c0c14b8 32%, #0c0c1440 68%, transparent 82%);
   z-index: -1;
 }
+@media (max-width: 799px) {
+  /* Sin fotografía basta un fondo opaco. Evita mezclar tres degradados
+     a pantalla completa en cada fotograma de la vuelta desde Ajustes. */
+  .profilePage .hero:not(:has(.banner))::before { content: none }
+  .profilePage .hero:not(:has(.banner))::after {
+    background: linear-gradient(to top, var(--bg), #14121f 2.6rem,
+      color-mix(in srgb, #231f35 55%, var(--action)));
+  }
+}
 .actions,
 .identity,
 .heading,
@@ -73,20 +85,20 @@
 .publicBack:has(~ [data-profile-bar][data-pinned]) { width: var(--button-height) }
 .publicBack:has(~ [data-profile-bar][data-pinned])::before,
 .publicBack:has(~ [data-profile-bar][data-pinned]) [data-caption] { display: none }
-.actions a,
-.actions button {
+.hero .actions :is(button, a) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--button-height);
   min-width: 44px;
   border-radius: var(--button-radius);
-  background: #1a192bd9;
+  background: #1a192b;
   color: white;
   border: 1px solid #fff4;
 }
-.actions :is(button, a):hover {
+.hero .actions :is(button, a):is(:hover, :focus-visible) {
   background: #39364b;
+  color: white;
 }
 .identity {
   gap: clamp(0.8rem, 2vw, 1.8rem);
@@ -189,6 +201,71 @@
   padding: .36rem .62rem;
   border-radius: var(--button-radius);
   font-size: 0.85rem;
+}
+.platformMosaic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.platformTile {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tile-color) 18%, var(--control));
+}
+.platformGlyph {
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--tile-color) 85%, var(--ink));
+}
+.platformTile[data-neutral] {
+  background: color-mix(in srgb, var(--ink) 10%, var(--surface));
+}
+.platformTile[data-neutral] .platformGlyph {
+  color: var(--muted);
+}
+:root[data-theme="dark"] .platformTile,
+:root[data-theme="black"] .platformTile {
+  background: color-mix(in srgb, var(--tile-color) 19%, #0b0b0f);
+}
+:root[data-theme="dark"] .platformGlyph,
+:root[data-theme="black"] .platformGlyph {
+  color: var(--tile-color);
+}
+:root[data-theme="dark"] .platformTile[data-neutral],
+:root[data-theme="black"] .platformTile[data-neutral] {
+  background: color-mix(in srgb, var(--ink) 10%, var(--surface));
+}
+:root[data-theme="dark"] .platformTile[data-neutral] .platformGlyph,
+:root[data-theme="black"] .platformTile[data-neutral] .platformGlyph {
+  color: var(--muted);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .platformTile {
+    background: color-mix(in srgb, var(--tile-color) 19%, #0b0b0f);
+  }
+  :root:not([data-theme="light"]) .platformGlyph {
+    color: var(--tile-color);
+  }
+  :root:not([data-theme="light"]) .platformTile[data-neutral] {
+    background: color-mix(in srgb, var(--ink) 10%, var(--surface));
+  }
+  :root:not([data-theme="light"]) .platformTile[data-neutral] .platformGlyph {
+    color: var(--muted);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .platformTile {
+    transition: transform 0.16s ease-out;
+  }
+  .platformTile:hover {
+    transform: translateY(-2px);
+  }
 }
 .graph {
   height: 7rem;

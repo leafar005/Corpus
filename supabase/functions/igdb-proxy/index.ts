@@ -1,5 +1,7 @@
+import { ProviderBusy, quota, unavailable } from '../_shared/provider.ts';
+import { canonicalGames, validId } from '../_shared/catalog.ts';
 // supabase/functions/igdb-proxy/index.ts
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { corsHeadersForRequest, handleCorsPreflight } from '../_shared/cors.ts';
 import { igdbApiRequest } from '../_shared/igdb-client.ts';
 import { checkRateLimit, bucketKeyFromRequest } from '../_shared/rate-limit.ts';
@@ -227,14 +229,17 @@ Deno.serve(async (req: Request) => {
 
       const game = body?.game;
       const igdbId = typeof game?.igdb_id === 'number' ? game.igdb_id : Number(game?.igdb_id);
-      if (!game || typeof game !== 'object' || !Number.isFinite(igdbId) || igdbId <= 0) {
+      if (!game || typeof game !== 'object' || !validId(igdbId)) {
         return new Response(JSON.stringify({ error: 'Invalid game payload for backfill_game' }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           status: 400,
         });
       }
 
-      const updated = await backfillGameMetadata(igdbId, game as Record<string, any>);
+      const db = getServiceSupabase();
+      if (!db) throw new Error('Missing configuration');
+      const [canonical] = await canonicalGames(db, user.id, [igdbId]);
+      const updated = await backfillGameMetadata(igdbId, canonical);
       return new Response(JSON.stringify({ ok: true, updated }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 200,
@@ -253,7 +258,14 @@ Deno.serve(async (req: Request) => {
 
     log('INFO', 'Reenviando consulta a IGDB', { endpoint, queryLength: query.length });
 
+    const db = getServiceSupabase();
+    if (!db) throw new ProviderBusy();
+    const reserve = quota(db, null, 'igdb');
+    await reserve();
     const result = await igdbApiRequest(endpoint, query);
+    if (!result.ok && result.status === 429) {
+      await reserve(new Response(null, { status: 429, headers: { 'Retry-After': result.retryAfter ?? '60' } }));
+    }
 
     if (!result.ok) {
       return new Response(result.error, {
@@ -289,6 +301,7 @@ Deno.serve(async (req: Request) => {
       status: 200,
     });
   } catch (error: any) {
+    if (error instanceof ProviderBusy) return unavailable(error, corsHeaders);
     log('ERROR', 'Excepción no controlada en igdb-proxy', { error: error?.message || String(error) });
     return new Response(JSON.stringify({ error: error?.message || 'Internal Server Error' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

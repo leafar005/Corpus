@@ -11,7 +11,7 @@ import {
   IconArrowRight,
 } from '@tabler/icons-react'
 import { Art, useCatalogTab } from '../catalog/CatalogUI'
-import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
+import { PlatformMosaicIcon, platformMosaicMeta } from '../catalog/FilterChoices'
 import { number, type Row } from '../catalog/model'
 import { libraryIndex } from './Library'
 import { ProfileGenres } from './ProfileGenres'
@@ -48,14 +48,25 @@ export function About({
       {!!platforms.length && (
         <section>
           <h2>Plataformas</h2>
-          <div className={p.tags}>
-            {platforms.map((name) => (
-              <span key={name} data-platform style={platformStyle(name)}>
-                <PlatformLogo name={name} />
-                {name}
-              </span>
-            ))}
-          </div>
+          <ul className={p.platformMosaic}>
+            {platforms.map((name) => {
+              const meta = platformMosaicMeta(name)
+              return (
+                <li
+                  key={name}
+                  className={p.platformTile}
+                  data-neutral={meta.neutral || undefined}
+                  style={meta.style}
+                  title={meta.label}
+                >
+                  <span className={p.platformGlyph}>
+                    <PlatformMosaicIcon name={name} size={24} />
+                  </span>
+                  <span className="srOnly">{meta.label}</span>
+                </li>
+              )
+            })}
+          </ul>
         </section>
       )}
       <section className={p.badges} aria-label="Logros">

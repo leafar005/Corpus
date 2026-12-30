@@ -10,19 +10,19 @@
  * con { type: "new_bundles", bundleTitles: string[] } desde sync-bundles.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { corsHeadersForRequest, handleCorsPreflight } from "../_shared/cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const SELF_URL = Deno.env.get("SUPABASE_URL")?.replace("supabase.co", "supabase.co/functions/v1") ?? "";
+const SELF_URL = SUPABASE_URL + "/functions/v1";
 
 async function sendToUsersWithPref(
   prefKey: string,
   title: string,
   body: string,
   data: Record<string, string>,
-  supabase: ReturnType<typeof createClient>
+  supabase: import('npm:@supabase/supabase-js@2.112.4').SupabaseClient
 ): Promise<{ sent: number; skipped: number }> {
   // Obtener usuarios con esa preferencia desactivada (o no configurada → default true)
   const { data: disabledPrefs } = await supabase
@@ -30,7 +30,7 @@ async function sendToUsersWithPref(
     .select("user_id")
     .eq(prefKey, false);
 
-  const disabledUserIds = new Set((disabledPrefs ?? []).map((p: any) => p.user_id));
+  const disabledUserIds = new Set((disabledPrefs ?? []).map((p) => p.user_id));
 
   // Obtener todos los tokens, excluyendo los usuarios que desactivaron la pref
   const { data: tokenRows } = await supabase
@@ -38,8 +38,8 @@ async function sendToUsersWithPref(
     .select("token, user_id");
 
   const tokens = (tokenRows ?? [])
-    .filter((r: any) => !disabledUserIds.has(r.user_id))
-    .map((r: any) => r.token);
+    .filter((r) => !disabledUserIds.has(r.user_id))
+    .map((r) => r.token);
 
   if (tokens.length === 0) return { sent: 0, skipped: disabledUserIds.size };
 

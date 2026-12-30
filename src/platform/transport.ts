@@ -26,10 +26,19 @@ export function backendFetch(base: string, android = Capacitor.getPlatform() ===
       return web(request)
     }
     request.signal.throwIfAborted()
-    const response = await nativeRequest({
-      url: url.href, method: 'POST', headers: Object.fromEntries(request.headers), data: await request.json(),
-      responseType: 'text', disableRedirects: true, connectTimeout: 15000, readTimeout: url.pathname === functions.pathname + 'steam-library-import' ? 130000 : 30000,
-    })
+    const data = await request.json()
+    request.signal.throwIfAborted()
+    // CapacitorHttp has no cancellation handle. Settle the caller immediately
+    // and ignore either outcome of the outstanding native request. Never replay it.
+    let abort: () => void
+    const response = await new Promise<Awaited<ReturnType<typeof nativeRequest>>>((resolve, reject) => {
+      abort = () => reject(request.signal.reason)
+      request.signal.addEventListener('abort', abort, { once: true })
+      nativeRequest({
+        url: url.href, method: 'POST', headers: Object.fromEntries(request.headers), data,
+        responseType: 'text', disableRedirects: true, connectTimeout: 15000, readTimeout: url.pathname === functions.pathname + 'steam-library-import' ? 130000 : 30000,
+      }).then(resolve, reject)
+    }).finally(() => request.signal.removeEventListener('abort', abort))
     request.signal.throwIfAborted()
     const body = response.status === 204 || response.status === 205 || response.status === 304 ? null :
       typeof response.data === 'string' ? response.data : JSON.stringify(response.data)

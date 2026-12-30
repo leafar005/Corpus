@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { PageBar } from '../../ui/BackButton'
 import { SettingsLink } from '../../ui/SettingsLink'
 import { PushSettings } from '../../platform/PushSettings'
@@ -38,7 +39,20 @@ async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal
     .limit(30)
     .abortSignal(signal)
     .throwOnError()
-  return pageOf(await noticeContext(data as unknown as Item[], signal), 30)
+  const items = data as unknown as Item[]
+  // El perfil está restringido hasta que se acepte la solicitud. Resolver en
+  // lote solo los nombres que se muestran en el directorio de descubrimiento.
+  const missing = items.flatMap(item => !item.users && item.actor_id && item.type === 'friend_request'
+    ? [item.actor_id] : [])
+  if (missing.length) {
+    const { data: people } = await getBackend().from('member_directory')
+      .select('id,username,display_name').in('id', [...new Set(missing)]).abortSignal(signal)
+    const directory = new Map(people?.map(person => [person.id, person]))
+    for (const item of items) {
+      if (item.type === 'friend_request' && item.actor_id) item.users ??= directory.get(item.actor_id) ?? null
+    }
+  }
+  return pageOf(await noticeContext(items, signal), 30)
 }
 const kinds: Record<string, typeof IconBell> = {
   like: IconHeartFilled, comment: IconMessageCircle, reply: IconArrowBackUp,
@@ -110,7 +124,7 @@ function NoticeRow({ item, fresh, busy, path, read }: {
       <div className={n.avatar} aria-hidden>
         {system ? <Icon size={23} /> : <>
           {name.slice(0, 1).toUpperCase()}
-          {avatar && <img alt="" src={avatar} loading="lazy" onError={e => { e.currentTarget.hidden = true }} />}
+          {avatar && <MediaImage alt="" src={avatar} loading="lazy" onError={e => { e.currentTarget.hidden = true }} />}
           <span><Icon size={14} stroke={2.2} /></span>
         </>}
       </div>

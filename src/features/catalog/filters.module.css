@@ -113,3 +113,19 @@
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
+.mosaicIcon, .mosaicLogo {
+  color: inherit;
+  flex: none;
+}
+.mosaicLogo {
+  display: inline-block;
+}
+.mosaicLogo::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: currentColor;
+  -webkit-mask: var(--logo-url) center / contain no-repeat;
+  mask: var(--logo-url) center / contain no-repeat;
+}

@@ -45,19 +45,16 @@ export function nativeTarget(raw: string) {
   if (!custom && url.origin !== 'https://corpus-games.vercel.app') return null
   if (!appPath(url.pathname) || url.username || url.password || url.pathname.includes('\\')) return null
   const path = url.pathname
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  const callback = ['code', 'error_code', 'token_hash', 'access_token', 'refresh_token', 'error'].some(
+    key => url.searchParams.has(key) || fragment.has(key),
+  )
   if (
     custom &&
-    (path.startsWith('/auth/') ||
-      url.hash ||
-      url.searchParams.has('code') ||
-      url.searchParams.has('token_hash') ||
-      url.searchParams.has('access_token'))
+    (path.startsWith('/auth/') || url.hash || callback)
   )
     return null
-  if (
-    path === '/' &&
-    (url.searchParams.has('code') || url.searchParams.has('token_hash') || url.hash.includes('access_token='))
-  )
+  if (path === '/' && callback)
     return '/auth/confirmar' + url.search + url.hash
   return path + url.search + url.hash
 }

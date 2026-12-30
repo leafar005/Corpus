@@ -8,6 +8,7 @@ import { games, type Game } from '../catalog/model'
 import { catalogFilters, listQuery } from '../catalog/queries'
 import { igdb } from '../catalog/api'
 import { createPublisher, type Target } from './interactions'
+import { commentText, maxCommentLength } from './model'
 import { useAction } from './sync'
 import s from './social.module.css'
 
@@ -113,6 +114,8 @@ export function Composer({
   const [game, setGame] = useState<Game | null>(null)
   const [picker, setPicker] = useState(false)
   const [text, setText] = useState('')
+  const { message, remaining } = commentText(text, reply?.username)
+  const disabled = busy || remaining < 0 || (!text.trim() && !game && !photo)
   useLayoutEffect(() => {
     const el = input.current
     if (!el) return
@@ -127,7 +130,7 @@ export function Composer({
         onChange={paste.clearMessage}
         onSubmit={(e) => {
           e.preventDefault()
-          const message = (reply?.username ? '@' + reply.username + ' ' : '') + text.trim()
+          if (disabled) return
           void run(
             () => publish(owner, target, message, reply?.id ?? null, game, photo),
             () => {
@@ -153,7 +156,7 @@ export function Composer({
           <textarea
             ref={input}
             rows={1}
-            maxLength={500}
+            aria-invalid={remaining < 0}
             disabled={busy}
             placeholder="Escribe un comentario…"
             value={text}
@@ -161,11 +164,14 @@ export function Composer({
               if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229 ||
                   !matchMedia('(min-width: 800px)').matches) return
               e.preventDefault()
-              if (!e.repeat && !busy && (text.trim() || game || photo)) e.currentTarget.form?.requestSubmit()
+              if (!e.repeat && !disabled) e.currentTarget.form?.requestSubmit()
             }}
             onChange={(e) => setText(e.target.value)}
           />
         </label>
+        {remaining < 0 ? (
+          <p role="alert">Sobran {-remaining} caracteres. El límite es {maxCommentLength}{reply?.username ? ' contando la mención' : ''}.</p>
+        ) : remaining <= 50 && <small>Quedan {remaining} caracteres.</small>}
         {game && (
           <div className={s.row}>
             {game.cover && <img className={s.attachment} src={game.cover} alt="" />}
@@ -208,7 +214,7 @@ export function Composer({
             />
           </label>
           {paste.button}
-          <Button type="submit" disabled={busy || (!text.trim() && !game && !photo)}>
+          <Button type="submit" disabled={disabled}>
             <IconSend size={17} aria-hidden />
             {busy ? 'Publicando…' : 'Publicar'}
           </Button>

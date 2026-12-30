@@ -39,11 +39,19 @@ async function roundTrips(engine: string, route: string, page: Page, a: string, 
     samples.push(await follow(start, b))
     samples.push(await follow(end, a))
   }
-  const frames = samples.flatMap(s => s.frames)
-  const median = percentile(samples.map(s => s.ready), .5)
-  console.log(JSON.stringify({ engine, route, median, p95: percentile(frames, .95),
-    over50ms: frames.filter(interval => interval > 50).length, frames: frames.length }))
-  expect(median).toBeLessThan(450)
+  for (const [direction, name] of ['ida', 'vuelta'].entries()) {
+    const group = samples.filter((_, i) => i % 2 === direction)
+    const frames = group.flatMap(s => s.frames)
+    const median = percentile(group.map(s => s.ready), .5)
+    const p95 = percentile(frames, .95)
+    const over50ms = frames.filter(interval => interval > 50).length
+    console.log(JSON.stringify({ engine, route, direction: name, median, p95, over50ms, frames: frames.length }))
+    expect(median).toBeLessThan(450)
+    if (route === 'ajustes') {
+      expect.soft(p95, name + ' · intervalo p95 en ms').toBeLessThanOrEqual(50)
+      expect.soft(over50ms / frames.length, name + ' · cuadros de más de 50 ms').toBeLessThan(.05)
+    }
+  }
 }
 
 for (const mode of ['activas', 'desactivadas']) {

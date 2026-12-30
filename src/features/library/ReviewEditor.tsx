@@ -1,5 +1,5 @@
 import { statusIcons } from '../catalog/CoverMarks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
@@ -15,7 +15,7 @@ import { StartReview, StatePicker, Ratings, Photos, maxReviewPhotos } from './Re
 import r from './review.module.css'
 import { IconPencil, IconPlus, IconCalendar } from '@tabler/icons-react'
 import { platforms } from './platforms'
-import { completionTypes, displayStatus, statusOf, localDay, dateLimit, reviewStatus } from './reviewModel'
+import { completionTypes, displayStatus, statusOf, localDay, dateLimit, reviewStatus, discardsReviewData } from './reviewModel'
 import type { Status } from './reviewModel'
 import s from './library.module.css'
 
@@ -94,6 +94,7 @@ export function Form({
   const { unlock } = useAccount()
   const [draftError, setDraftError] = useState('')
   const [previous] = useState(initial)
+  const touched = useRef(new Set<string>())
   const [id] = useState(() => str(previous?.id) || crypto.randomUUID())
   const original = statusOf(previous?.status) ?? initialStatus ?? 'playing'
   const initialState = original === 'completed' ? 'beaten' : original
@@ -139,7 +140,9 @@ export function Form({
   const action = useLibraryAction(owner)
   const rated = !!onDraft || (status !== 'wishlist' && status !== 'to_play')
   const details = rated || (status === 'to_play' && Boolean(previous))
+  const confirmDiscard = !onDraft && discardsReviewData(previous, status)
   const paste = usePhotoPaste(photos => {
+    touched.current.add('image_urls')
     setFiles(current => [...current, ...photos].slice(0, Math.max(0, maxReviewPhotos - images.length)))
   }, !!onDraft || !details || action.busy)
   const scoreKeys =
@@ -178,7 +181,7 @@ export function Form({
           return
         }
         void action.run(async () => {
-          const result = await saveReview(owner, game, draft, id, files, previous)
+          const result = await saveReview(owner, game, draft, id, files, previous, touched.current)
           if (result.awards.length) unlock(result.awards)
           return result.message
         }, close)
@@ -255,7 +258,12 @@ export function Form({
             </label>
           )}
         </fieldset>
-        <fieldset className={s.part} disabled={!details} hidden={!details} aria-label="Detalles de la reseña">
+        <fieldset className={s.part} disabled={!details} hidden={!details} aria-label="Detalles de la reseña"
+          onChange={event => {
+            const field = event.target
+            if (field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement || field instanceof HTMLInputElement)
+              touched.current.add(field.name)
+          }}>
           <label>
             <span>
               <IconPencil size={18} aria-hidden /> Comentario
@@ -300,9 +308,13 @@ export function Form({
           </div>
           {!onDraft && (
             <>
-              <Photos images={images} files={files} setImages={setImages} setFiles={setFiles} paste={paste.button} />
+              <Photos images={images} files={files}
+                setImages={next => { touched.current.add('image_urls'); setImages(next) }}
+                setFiles={next => { touched.current.add('image_urls'); setFiles(next) }}
+                paste={paste.button} />
               {paste.message}
-              <Companions owner={owner} partners={partners} setPartners={setPartners} />
+              <Companions owner={owner} partners={partners}
+                setPartners={next => { touched.current.add('partner_ids'); setPartners(next) }} />
             </>
           )}
         </fieldset>
@@ -329,6 +341,14 @@ export function Form({
           saved && <small>Fecha guardada · {saved}</small>
         )}
         <div className={r.controls}>
+          {confirmDiscard && (
+            <label key={status}>
+              <input type="checkbox" required />
+              {status === 'wishlist'
+                ? 'Acepto borrar los datos de la partida, el comentario, las fotos y los compañeros al pasar a Wishlist.'
+                : 'Acepto borrar la puntuación, el progreso, el tipo de partida, la rejugada y las fechas de juego al pasar a Por jugar.'}
+            </label>
+          )}
           {draftError && <p role="alert">{draftError}</p>}
           {action.issue && <p role="alert">{action.issue}</p>}
           <div className={s.row}>

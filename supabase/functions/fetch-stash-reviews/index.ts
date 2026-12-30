@@ -1,19 +1,9 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "npm:@supabase/supabase-js@2.112.4"
 import { corsHeadersForRequest, handleCorsPreflight, randomUserAgent, jitter, buildStashHeaders, makeLogger } from '../_shared/stash-client.ts';
-import { checkRateLimit, bucketKeyFromRequest } from '../_shared/rate-limit.ts';
+import { ProviderBusy, quota, unavailable } from '../_shared/provider.ts';
 
 const log = makeLogger('fetch-stash-reviews');
 
-// Las tres funciones de Stash (feed/reviews/game-stats) comparten UNA sola
-// cuenta (STASH_JWT_TOKEN), así que el rate limit tiene que ser un bucket
-// GLOBAL compartido entre las tres — no por caller como en igdb-proxy — o
-// entre muchos usuarios distintos podrían seguir tumbando la cuenta entre
-// todos aunque cada uno individualmente respete su cuota. Ajusta
-// STASH_RATE_LIMIT_MAX si ves falsos positivos en los logs WARN.
-const STASH_RATE_LIMIT_BUCKET = 'stash-shared-account';
-const STASH_RATE_LIMIT_MAX = 20;
-const STASH_USER_RATE_LIMIT_MAX = 10;
-const STASH_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -55,34 +45,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Bucket por usuario primero para impedir que un solo usuario agote la cuota global
-    const userBucketKey = `stash:${await bucketKeyFromRequest(req)}`;
-    const userRateLimit = await checkRateLimit({
-      bucketKey: userBucketKey,
-      maxRequests: STASH_USER_RATE_LIMIT_MAX,
-      windowSeconds: STASH_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!userRateLimit.allowed) {
-      log('WARN', 'Rate limit por usuario de Stash excedido', { userId: user.id });
-      return new Response(JSON.stringify({ error: 'Too many requests, please slow down' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(STASH_RATE_LIMIT_WINDOW_SECONDS) },
-        status: 429,
-      });
-    }
-
-    const rateLimit = await checkRateLimit({
-      bucketKey: STASH_RATE_LIMIT_BUCKET,
-      maxRequests: STASH_RATE_LIMIT_MAX,
-      windowSeconds: STASH_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!rateLimit.allowed) {
-      log('WARN', 'Rate limit de Stash excedido, petición rechazada');
-      return new Response(JSON.stringify({ error: 'Too many requests, please slow down' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(STASH_RATE_LIMIT_WINDOW_SECONDS) },
-        status: 429,
-      });
-    }
-
+    const reserve = quota(supabase, user.id, 'stash');
     const body = await req.json();
 
     // Validación de entrada: igdb_id debe ser un entero positivo
@@ -110,11 +73,14 @@ Deno.serve(async (req) => {
     const randomUA = randomUserAgent();
     const headers = buildStashHeaders(stashToken, randomUA);
 
+    await reserve();
     const res = await fetch(stashUrl, {
+      signal: AbortSignal.timeout(8000),
       method: 'GET',
       headers,
     });
 
+    await reserve(res);
     if (!res.ok) {
       const errText = await res.text();
       log('ERROR', 'Stash API devolvió error HTTP', { status: res.status, errorText: errText });
@@ -212,6 +178,7 @@ Deno.serve(async (req) => {
       status: 200,
     });
   } catch (error: any) {
+    if (error instanceof ProviderBusy) return unavailable(error, corsHeaders);
     log('ERROR', 'Error fatal en fetch-stash-reviews', { error: error.message || String(error) });
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

@@ -1,12 +1,11 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "npm:@supabase/supabase-js@2.112.4"
 import { igdbGamesRequest, IGDB_FIELDS, getIgdbAccessToken } from '../_shared/igdb-client.ts';
 
 const IGDB_CLIENT_ID = Deno.env.get('IGDB_CLIENT_ID') ?? '';
-const IGDB_CLIENT_SECRET = Deno.env.get('IGDB_CLIENT_SECRET') ?? '';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
-import { corsHeaders, corsHeadersForRequest } from '../_shared/cors.ts';
+import { corsHeaders } from '../_shared/cors.ts';
 
 // Blacklist (A)
 const BLACKLIST = [
@@ -59,7 +58,7 @@ Deno.serve(async (req) => {
   // compartidas. Reutilizamos el mismo secreto y patrón que ya protege a
   // steam-presence-poll (ver supabase/functions/steam-presence-poll/index.ts).
   const cronSecret = req.headers.get('x-cron-secret');
-  if (cronSecret !== Deno.env.get('CRON_SECRET')) {
+  if (!cronSecret?.trim() || cronSecret !== Deno.env.get('CRON_SECRET')) {
     console.warn('sync-bundles invocado sin cron secret válido');
     return new Response('Unauthorized', { status: 401 });
   }
@@ -67,6 +66,7 @@ Deno.serve(async (req) => {
   try {
     console.log("Fetching active bundles from Barter.vg...");
     const barterRes = await fetch('https://barter.vg/bundles/json/', {
+        signal: AbortSignal.timeout(10000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
         'Accept': 'application/json',
@@ -88,7 +88,6 @@ Deno.serve(async (req) => {
     const totalBundleKeys = Object.keys(rawBundles || {}).length;
     console.log(`Total de bundles recibidos de barter.vg (antes de filtrar por tienda): ${totalBundleKeys}`);
 
-    const activeBundles: any[] = [];
     const resolvedMap: Record<string, any> = {};
 
     const steamIdsToResolve: Set<number> = new Set();
@@ -116,7 +115,7 @@ Deno.serve(async (req) => {
 
       const rawGames = b.games || b.items;
       if (rawGames && typeof rawGames === 'object') {
-        for (const [itemId, item] of Object.entries(rawGames) as any[]) {
+        for (const [, item] of Object.entries(rawGames) as any[]) {
           let steamAppId = 0;
           const gameType = parseInt(item.type || '1');
           if (gameType === 2 && item.included && typeof item.included === 'object') {
@@ -149,6 +148,7 @@ Deno.serve(async (req) => {
     {
       const token = await getIgdbAccessToken();
       const res = await fetch('https://api.igdb.com/v4/external_game_sources', {
+        signal: AbortSignal.timeout(10000),
         method: 'POST',
         headers: {
           'Client-ID': IGDB_CLIENT_ID,
@@ -188,6 +188,7 @@ Deno.serve(async (req) => {
 
       const token = await getIgdbAccessToken();
       const res = await fetch('https://api.igdb.com/v4/external_games', {
+        signal: AbortSignal.timeout(10000),
         method: 'POST',
         headers: {
           'Client-ID': IGDB_CLIENT_ID,
@@ -241,9 +242,9 @@ Deno.serve(async (req) => {
     const CONCURRENCY = 8;
     let idx = 0;
 
-    async function resolveOne(appId: number): Promise<number | undefined> {
+    const resolveOne = async (appId: number): Promise<number | undefined> => {
       try {
-        const res = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=spanish`);
+        const res = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=spanish`, { signal: AbortSignal.timeout(8000) });
         if (res.status === 429) return 429; // el backoff se aplica a nivel de tanda, más abajo
         if (res.ok) {
           const jsonResp = await res.json();
@@ -370,7 +371,7 @@ Deno.serve(async (req) => {
 
       const gamesByTier: Record<number, any[]> = {};
 
-      for (const [itemId, item] of Object.entries(rawGames) as any[]) {
+      for (const [, item] of Object.entries(rawGames) as any[]) {
         const itemTitle = item.title || item.name || item.game_title || 'Juego Desconocido';
         let steamAppId = 0;
         const gameType = parseInt(item.type || '1');

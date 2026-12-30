@@ -1,3 +1,4 @@
+import { MediaImage } from './MediaImage'
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { IconChevronLeft, IconChevronRight, IconX } from '@tabler/icons-react'
@@ -332,10 +333,10 @@ function Viewer({
                   ? `translateX(${-direction * 100}vw)`
                   : `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
                 {item.preview && (
-                  <img ref={outgoing ? null : previewRef} onLoad={outgoing ? undefined : fit} src={item.preview}
+                  <MediaImage ref={outgoing ? null : previewRef} onLoad={outgoing ? undefined : fit} src={item.preview}
                     alt="" aria-hidden className={s.preview} draggable={false} />
                 )}
-                <img
+                <MediaImage
                   ref={outgoing ? null : image}
                   key={item.src}
                   src={item.src}
@@ -385,11 +386,10 @@ export function Gallery({ urls, labels, title, fullSize, photo, cover, children 
           data-detail-cover={cover ? '' : undefined}
           type="button"
           className={cover ? s.thumb + ' ' + cover.className : s.thumb}
-          aria-label={(cover ? 'Ampliar portada de ' + title : 'Ampliar imagen ' + (i + 1)) + (labels?.[i] ? ' · ' + labels[i] : '')}
+          aria-label={cover ? 'Ampliar portada de ' + title : 'Ampliar imagen ' + (i + 1)}
           onClick={() => setOpen(i)}
         >
-          {cover?.art ?? <img src={url} alt={title} className={photo} loading="lazy" />}
-          {labels?.[i] && <span className={s.tag} data-media-tag="">{labels[i]}</span>}
+          {cover?.art ?? <MediaImage src={url} alt={title} className={photo} loading="lazy" />}
         </button>
       )
     })

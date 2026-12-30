@@ -11,7 +11,9 @@ export type Database = { public: {
     Update: Partial<Settings>
     Relationships: []
   } }
-  Views: { v_friend_pairs: FriendPairs }
+  Views: { v_friend_pairs: FriendPairs; member_directory: {
+    Row: { id: string; username: string; display_name: string | null }; Relationships: []
+  } }
   Functions: SocialFunctions & LibraryFunctions
   Enums: Record<never, never>
   CompositeTypes: Record<never, never>

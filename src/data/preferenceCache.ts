@@ -76,3 +76,7 @@ export async function editCache(owner: string, edit: (record: CachedSettings) =>
   return next
 }
 export async function getCache(owner: string) { return (await db()).get('accounts', owner) }
+
+export async function forgetPreferences(owner: string) {
+  await (await db()).delete('accounts', owner)
+}

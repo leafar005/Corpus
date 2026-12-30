@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   reviewPayload,
+  reviewChanges,
+  discardsReviewData,
   statuses,
   statusOf,
   reviewStatus,
@@ -39,6 +41,21 @@ const input = {
 }
 const now = new Date('2025-03-08T12:00:00Z')
 describe('Partidas y biblioteca', () => {
+  it('solo modifica la fecha visible sin normalizar datos ocultos heredados', () => {
+    for (const status of ['wishlist', 'to_play'] as const) {
+      const previous = { ...input, status, comment: '  Texto  ', completion_type: 'story' }
+      const draft = { ...previous, review_date: '2021-08-07', platform: 'Otro' }
+      const payload = reviewPayload('ana', 41, draft, previous, now)
+      expect(reviewChanges(previous, payload, new Set())).toEqual({ created_at: payload.created_at })
+      expect(reviewChanges(previous, payload, new Set(['platform']))).toEqual({
+        created_at: payload.created_at, ...(status === 'to_play' && { platform: 'Otro' }),
+      })
+      expect(discardsReviewData(previous, status)).toBe(false)
+      expect(discardsReviewData(input, status)).toBe(true)
+    }
+    expect(discardsReviewData({ status: 'playing', comment: 'Texto' }, 'to_play')).toBe(false)
+    expect(discardsReviewData({ status: 'playing', image_urls: ['url'] }, 'wishlist')).toBe(true)
+  })
   it('solo muestra un subestado si corresponde al estado de la partida', () => {
     expect(reviewStatus({ status: 'playing', completion_type: 'on_hold' })).toBe('En pausa')
     expect(reviewStatus({ status: 'beaten', completion_type: '100_percent' })).toBe('Platino')

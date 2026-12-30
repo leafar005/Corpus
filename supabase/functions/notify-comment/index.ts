@@ -1,3 +1,4 @@
+import { validWebhook, claimEvent } from "../_shared/webhook.ts";
 /**
  * notify-comment
  * ──────────────
@@ -13,30 +14,29 @@
  *      Preferencia: `reply_to_comment`
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { corsHeadersForRequest, handleCorsPreflight } from "../_shared/cors.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const SELF_URL = Deno.env.get("SUPABASE_URL")?.replace("supabase.co", "supabase.co/functions/v1") ?? "";
+const SELF_URL = SUPABASE_URL + "/functions/v1";
 
 async function notifyUser(
   targetUserId: string,
-  prefKey: string,
+  prefKey: "comment_on_review" | "reply_to_comment",
   title: string,
   body: string,
   data: Record<string, string>,
-  supabase: ReturnType<typeof createClient>
+  supabase: import('npm:@supabase/supabase-js@2.112.4').SupabaseClient
 ) {
   // Comprobar preferencia (si no existe, el default es true)
   const { data: pref } = await supabase
     .from("notification_preferences")
-    .select(prefKey)
+    .select("comment_on_review,reply_to_comment")
     .eq("user_id", targetUserId)
     .maybeSingle();
 
   if (pref && pref[prefKey] === false) {
-    console.log(`[notify-comment] User ${targetUserId} has ${prefKey} disabled`);
     return;
   }
 
@@ -46,9 +46,8 @@ async function notifyUser(
     .select("token")
     .eq("user_id", targetUserId);
 
-  const tokens = (tokenRows ?? []).map((r: any) => r.token);
+  const tokens = (tokenRows ?? []).map((r) => r.token);
   if (tokens.length === 0) {
-    console.log(`[notify-comment] No tokens for user ${targetUserId}`);
     return;
   }
 
@@ -64,12 +63,11 @@ async function notifyUser(
 
   // C-05: verificar que la respuesta es exitosa antes de parsear
   if (!sendRes.ok) {
-    console.error(`[notify-comment] send-push-notification falló: HTTP ${sendRes.status} para user ${targetUserId}`);
+    console.error(`[notify-comment] send-push-notification falló: HTTP ${sendRes.status}`);
     return;
   }
 
-  const result = await sendRes.json();
-  console.log(`[notify-comment] Sent to ${targetUserId}:`, result);
+  await sendRes.body?.cancel();
 }
 
 Deno.serve(async (req) => {
@@ -77,8 +75,7 @@ Deno.serve(async (req) => {
   if (preflight) return preflight;
   const corsHeaders = corsHeadersForRequest(req);
 
-  const webhookSecret = Deno.env.get("WEBHOOK_SECRET") ?? "";
-  if (webhookSecret && req.headers.get("x-webhook-secret") !== webhookSecret) {
+  if (!validWebhook(req, Deno.env.get("WEBHOOK_SECRET"))) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -89,41 +86,13 @@ Deno.serve(async (req) => {
     const payload = await req.json();
     const record = payload.record ?? payload;
 
-    const rawCommentId = record?.id as string | undefined;
-    const rawCommenterId = record?.user_id as string | undefined;
-    const rawReviewId = record?.review_id as string | undefined;
-    const rawPostId = record?.post_id as string | undefined;
-
-    if (!rawCommentId && (!rawCommenterId || (!rawReviewId && !rawPostId))) {
-      return new Response(JSON.stringify({ skipped: "missing fields" }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (typeof record?.id !== "string" || !record.id) {
+      return Response.json({ error: "missing record id" }, { status: 400, headers: corsHeaders });
     }
-
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-
-    // Verificar en BD que el comentario existe realmente (evita spoofing de payload)
-    let commentQuery = supabase
-      .from("review_comments")
-      .select("id, user_id, review_id, post_id, content, created_at");
-
-    if (rawCommentId) {
-      commentQuery = commentQuery.eq("id", rawCommentId);
-    } else if (rawPostId) {
-      commentQuery = commentQuery
-        .eq("user_id", rawCommenterId!)
-        .eq("post_id", rawPostId)
-        .order("created_at", { ascending: false })
-        .limit(1);
-    } else {
-      commentQuery = commentQuery
-        .eq("user_id", rawCommenterId!)
-        .eq("review_id", rawReviewId!)
-        .order("created_at", { ascending: false })
-        .limit(1);
-    }
-
-    const { data: verifiedComment } = await commentQuery.maybeSingle();
+    const { data: verifiedComment } = await supabase.from("review_comments")
+      .select("id, user_id, review_id, post_id, content, created_at").eq("id", record.id)
+      .maybeSingle().throwOnError();
     if (!verifiedComment) {
       return new Response(JSON.stringify({ skipped: "comment not found in db" }), {
         status: 404,
@@ -135,10 +104,14 @@ Deno.serve(async (req) => {
     const commentTime = verifiedComment.created_at
       ? new Date(verifiedComment.created_at).getTime()
       : NaN;
-    if (!Number.isFinite(commentTime) || Date.now() - commentTime > 60 * 60 * 1000) {
+    if (!Number.isFinite(commentTime) || commentTime > Date.now() + 60000 || Date.now() - commentTime > 60 * 60 * 1000) {
       return new Response(JSON.stringify({ skipped: "comment is too old" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (!await claimEvent(supabase, "review_comments", verifiedComment.id)) {
+      return Response.json({ skipped: "duplicate" }, { headers: corsHeaders });
     }
 
     const commentId = verifiedComment.id as string;
@@ -179,7 +152,7 @@ Deno.serve(async (req) => {
           .not("review_id", "is", null)
           .limit(10);
         const uniqueReviewIds = Array.from(
-          new Set((feedRows ?? []).map((r: any) => r.review_id).filter(Boolean))
+          new Set((feedRows ?? []).map((r) => r.review_id).filter(Boolean))
         );
         if (uniqueReviewIds.length === 1) {
           resolvedReviewId = uniqueReviewIds[0] as string;
@@ -207,7 +180,16 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (targetOwnerId && targetOwnerId !== commenterId) {
+    // Re-check the current audience before sending private text with service privileges.
+    const friend = async (owner: string, reader: string) => {
+      const { data } = await supabase.from("v_friend_pairs").select("friend_id")
+        .eq("user_id", owner).eq("friend_id", reader).limit(1).throwOnError();
+      return data.length === 1;
+    };
+    if (!targetOwnerId || (targetOwnerId !== commenterId && !await friend(targetOwnerId, commenterId))) {
+      return Response.json({ skipped: "outside audience" }, { headers: corsHeaders });
+    }
+    if (targetOwnerId !== commenterId) {
       const titleText =
         gamesCount > 1
           ? `${commenterName} comentó tu publicación de ${gamesCount} juegos`
@@ -244,7 +226,8 @@ Deno.serve(async (req) => {
         if (
           mentionedUser?.id &&
           mentionedUser.id !== commenterId &&             // No auto-notificar
-          mentionedUser.id !== targetOwnerId              // No duplicar con Caso 1
+          mentionedUser.id !== targetOwnerId &&
+          await friend(targetOwnerId, mentionedUser.id)
         ) {
           // Eliminar el prefijo @usuario del texto visible en el cuerpo
           const replyBody = content.replace(/^@[A-Za-z0-9_.-]+\s*/, "").trim();

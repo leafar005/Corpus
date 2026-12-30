@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// Skip Zod's new Function probe under the web script-src 'self' policy.
+z.config({ jitless: true })
+
 export const sectionLabels: Record<string, string> = {
   hero: 'Destacados y jugando actualmente', bundles_ending_soon: 'Ofertas que terminan pronto',
   stash_activity: 'Actividad global de Stash', wishlist_anticipated: 'Próximos en tu wishlist',

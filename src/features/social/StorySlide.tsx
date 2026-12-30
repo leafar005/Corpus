@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import {
@@ -151,7 +152,7 @@ export function StorySlide({
   }
   return (
     <div className={s.viewer} data-paused={stopped}>
-      {game?.cover && <img className={s.backdrop} src={game.cover} alt="" />}
+      {game?.cover && <MediaImage className={s.backdrop} src={game.cover} alt="" />}
       <div className={s.bar}>
         <div className={s.segments} aria-label={'Historia ' + (position + 1) + ' de ' + total} role="img">
           {Array.from({ length: total }, (_, i) => (
@@ -165,7 +166,7 @@ export function StorySlide({
           ))}
         </div>
         <Link to={tab + '/' + first.user_id} className={s.author} onClick={close}>
-          {avatar ? <img src={avatar} alt="" /> : <b>{name.charAt(0)}</b>}
+          {avatar ? <MediaImage src={avatar} alt="" /> : <b>{name.charAt(0)}</b>}
           <span>
             {name}
             <time dateTime={first.created_at}>{age(first.created_at)}</time>

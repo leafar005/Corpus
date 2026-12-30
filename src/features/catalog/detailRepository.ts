@@ -21,23 +21,7 @@ export async function backfill(game: Game, stored: Row | null, signal: AbortSign
     !['Desconocido', 'Desarrollador desconocido'].includes(str(stored.developer))
   )
     return null
-  const fields = {
-    igdb_id: game.id,
-    cover_url: game.cover,
-    release_date: game.release,
-    summary: game.summary,
-    developer: game.developer.name,
-    genres: game.genres,
-    themes: game.themes,
-    game_modes: game.modes,
-    platforms: game.platforms,
-    player_perspectives: game.perspectives,
-    category: game.category,
-  }
-  const payload = Object.fromEntries(
-    Object.entries(fields).filter(([, v]) => (Array.isArray(v) ? v.length : v !== '')),
-  )
-  return edge('igdb-proxy', { endpoint: 'backfill_game', game: payload }, signal)
+  return edge('igdb-proxy', { endpoint: 'backfill_game', game: { igdb_id: game.id } }, signal)
 }
 export async function related(game: Game, signal: AbortSignal) {
   const listed = [
@@ -81,11 +65,7 @@ export async function meta(game: Game, signal: AbortSignal) {
     const fresh = object(
       await edge(
         'get-metacritic-score',
-        {
-          gameId: String(game.id),
-          gameTitle: game.title,
-          ...(raw.metacritic_slug ? { metacriticSlug: raw.metacritic_slug } : {}),
-        },
+        { gameId: String(game.id) },
         signal,
       ),
     )
@@ -117,7 +97,7 @@ export async function timeToBeat(game: Game, source: string, signal: AbortSignal
     }
     if (!recent(cached.checked_at, 720)) {
       try {
-        cached = object(await edge('fetch-duracionde-time', { igdb_id: game.id, title: game.title }, signal))
+        cached = object(await edge('fetch-duracionde-time', { igdb_id: game.id }, signal))
       } catch {
         signal.throwIfAborted()
         cached = {}

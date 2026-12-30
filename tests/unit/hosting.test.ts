@@ -75,3 +75,15 @@ it('solo los recursos con hash son inmutables', () => {
   expect(header('/assets/index.js')).toBeUndefined()
   expect(header('/icons/Icon-192.png')).not.toContain('immutable')
 })
+
+it.each(['/', '/index.html', '/inicio', '/perfil', '/auth/confirmar?code=example', '/assets/index-ABCD1234.js'])(
+  'protege marcos, scripts y referencias de %s', path => {
+    const headers = Object.assign({}, ...rules.filter(rule => rule.headers && matches(rule.src, path)).map(rule => rule.headers))
+    expect(headers['X-Frame-Options']).toBe('DENY')
+    expect(headers['Referrer-Policy']).toBe('no-referrer')
+    expect(headers['X-Content-Type-Options']).toBe('nosniff')
+    expect(headers['Content-Security-Policy'].split('; ')).toEqual(expect.arrayContaining([
+      "script-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'", "worker-src 'self'",
+    ]))
+  },
+)

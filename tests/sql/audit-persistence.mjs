@@ -19,6 +19,9 @@ export async function auditPersistence(db) {
   const review = `insert into reviews (id,user_id,game_id,status,rating,play_time_hours,comment)
     values ('${r}','${a}',910001,'playing',8.5,12.5,'Inicial')`
   const where = `where user_id='${a}' and game_id=910001`
+  const edit = changes => `select edit_library_review(user_id,game_id,id,updated_at,${changes}) from reviews ${where}`
+  const remove = (filter='') => `select remove_library_reviews('${a}',910001,
+    (select jsonb_agg(jsonb_build_object('id',id,'updated_at',updated_at)) from reviews ${where} ${filter}),false)`
   let passed = 0
   const failed = []
   async function check(name, run, setup = seed) {
@@ -61,7 +64,9 @@ export async function auditPersistence(db) {
     for (const from of states) for (const to of states) {
       game++
       await exec(`insert into reviews(user_id,game_id,status) values ('${a}',${game},'${from}');
-        update reviews set status='${to}',created_at=created_at+interval '2 seconds' where game_id=${game};`)
+        select edit_library_review(user_id,game_id,id,updated_at,
+          jsonb_build_object('status','${to}','created_at',created_at+interval '2 seconds'))
+          from reviews where game_id=${game};`)
       equal(await value(`select status::text from user_games where game_id=${game}`), to)
     }
     equal(await count('user_games'),36)
@@ -72,7 +77,7 @@ export async function auditPersistence(db) {
     equal(await value('select play_time_hours::float8 from user_games '+where),12.5)
   })
   await check('B03 última por creación aunque el diario sea anterior', async () => {
-    await exec(`${review}; update reviews set created_at='2025-01-02' ${where};
+    await exec(`${review}; ${edit(`'{"created_at":"2025-01-02"}'`)};
       insert into reviews(user_id,game_id,status,created_at,played_until,rating)
       values ('${a}',910001,'beaten','2025-02-02','2023-01-01',9);`)
     equal(await value('select status::text from user_games '+where),'beaten')
@@ -80,20 +85,20 @@ export async function auditPersistence(db) {
   await check('B04 dos editores con la misma versión inicial', async () => {
     await exec(review)
     const stamp = await value('select updated_at::text from reviews '+where)
-    const patch = (comment) => rows(`update reviews set comment='${comment}' ${where} and updated_at='${stamp}' returning id`)
-    equal((await patch('A')).length,1)
-    equal((await patch('B')).length,0)
+    const patch = (comment) => value(`select edit_library_review('${a}',910001,'${r}','${stamp}','{"comment":"${comment}"}')`)
+    equal(await patch('A'),true)
+    equal(await patch('B'),false)
   })
   await check('B05 interrupción entre quitar última reseña y quitar juego', async () => {
-    await exec(review+'; delete from reviews '+where)
+    await exec(review+'; '+remove())
     equal(await count('user_games '+where),0)
   })
   await check('B06 borrado completo y vuelta a la reseña previa', async () => {
     await exec(`${review}; insert into reviews(user_id,game_id,status,created_at)
       values ('${a}',910001,'abandoned',now()+interval '10 seconds');
-      delete from reviews where status='abandoned';`)
+      ${remove("and status='abandoned'")};`)
     equal(await value('select status::text from user_games '+where),'playing')
-    await exec('delete from reviews '+where+'; delete from user_games '+where)
+    await exec(remove())
     for (const table of ['reviews','user_games','activity_feed']) equal(await count(table+' '+where),0)
   })
   await check('B07 lotes, conflicto ignorado y XP', async () => {
@@ -103,12 +108,12 @@ export async function auditPersistence(db) {
     await exec(insert)
     equal(await count('user_games'),25)
     ok(await value(`select xp from users where id='${a}'`) > before)
-    await exec(`insert into games(igdb_id,title) values (910001,'Otra') on conflict(igdb_id) do nothing`)
+    await rejected(`insert into games(igdb_id,title) values (910001,'Otra') on conflict(igdb_id) do nothing`,'42501')
     equal(await value('select title from games where igdb_id=910001'),'QA 910001')
   })
   await check('B08 foto y compañeros se conservan al editar', async () => {
-    await exec(`${review}; update reviews set image_urls=array['qa.png'],partner_ids=array['${b}'::uuid] ${where};
-      update reviews set rating=9 ${where};`)
+    await exec(`${review}; ${edit(`'{"image_urls":["qa.png"],"partner_ids":["${b}"]}'`)};
+      ${edit(`'{"rating":9}'`)};`)
     equal(await value('select image_urls[1] from reviews '+where),'qa.png')
     equal(await value('select partner_ids[1] from user_games '+where),b)
   })
@@ -124,9 +129,9 @@ export async function auditPersistence(db) {
     await exec(`insert into reviews(user_id,game_id,status) values ('${a}',910002,'playing')`)
     equal(await count('activity_feed where game_id=910002'),1)
   })
-  await check('C02 portada ausente completada durante la importación', async () => {
+  await check('C02 se ignora la portada recibida del cliente', async () => {
     await exec(batch())
-    equal(await value('select cover_url from games where igdb_id=910001'),cover)
+    equal(await value('select cover_url from games where igdb_id=910001'),null)
   })
   await check('D01 grupos, duplicados, orden, nota y cascada', async () => {
     await exec(`insert into game_groups(id,user_id,name,is_ranked) values ('${r}','${a}','QA',true);
@@ -153,10 +158,10 @@ export async function auditPersistence(db) {
     equal(await value('select game_id from hall_of_fame'),910002)
   })
   await check('D03 retirar juego quita el puesto y conserva la edición física', async () => {
-    await exec(`${review};update reviews set status='beaten' ${where};
+    await exec(`${review};${edit(`'{"status":"beaten"}'`)};
       insert into hall_of_fame(user_id,pin_order,game_id) values ('${a}',1,910001);
       insert into user_game_platforms(user_id,game_id,platform_name) values ('${a}',910001,'PC');
-      delete from reviews ${where};delete from user_games ${where};`)
+      ${remove()};`)
     equal([await count('hall_of_fame'),await count('user_game_platforms')],[0,1])
   })
   await check('E01 rechazo, cancelación, aceptación y retirada', async () => {
@@ -248,7 +253,9 @@ export async function auditPersistence(db) {
     const track = upload => `select track_library_media('${b}','user_uploads','{${path}}',${upload})`
     await exec(review)
     const post = await value(`select post_id from activity_feed where review_id='${r}' limit 1`)
-    await exec(`insert into review_comments(id,user_id,post_id,content) values ('${r}','${a}','${post}','Padre');`+actor(b))
+    await exec(`insert into review_comments(id,user_id,post_id,content) values ('${r}','${a}','${post}','Padre');
+      insert into friendships(requester_id,addressee_id) values ('${a}','${b}');`+actor(b)+
+      `update friendships set status='accepted' where requester_id='${a}' and addressee_id='${b}'`)
     equal(await value(track(true)),[])
     await exec(`insert into review_comments(user_id,post_id,parent_comment_id,image_url)
       values ('${b}','${post}','${r}','${url}');`)
@@ -270,19 +277,22 @@ export async function auditPersistence(db) {
   await check('F01 Steam, reenvío del lote, dos trabajos y desvinculación', async () => {
     const second = randomUUID()
     const start = job => `select start_steam_snapshot('${a}','${job}','123',300,'[{"appid":42}]');`
-    const page = `select save_steam_page('${r}',0,1,1,0,'{"done":true}')`
-    await exec(`update users set steam_id='123' where id='${a}';
+    const page = `select save_steam_page('${r}',0,1,1,0,'{"done":true,"catalogGames":[{"igdb_id":-42,"title":"QA","steam_app_id":42}]}')`
+    await rejected(`update users set steam_id='123' where id='${a}'`,'42501')
+    await exec(`set local role service_role; update users set steam_id='123' where id='${a}';
       update users set currently_playing_appid=42,currently_playing_name='A',steam_presence_updated_at=now() where id='${a}';
-      reset role; insert into games(igdb_id,title,steam_app_id) values(-42,'QA',42);
-      set local role service_role;`+start(r)+start(second)+page)
+      `+start(r)+start(second)+page)
     await rejected(page)
     equal(await count(`steam_import_pages where job_id='${r}'`),2)
     const save = `select import_library_batch('${a}','[{"review":{"user_id":"${a}","game_id":-42,"id":"${r}","status":"beaten"},
       "steam":{"jobId":"${r}","appId":42,"minutes":555,"imported":"2025-01-01"}}]')`
     await exec(actor(a))
+    await rejected(save.replace('-42','-43').replace('"appId":42','"appId":43'))
     equal(await value(save),1)
+    equal(await value('select title from games where igdb_id=-42'),'QA')
     equal(await count('user_games where game_id=-42 and steam_playtime_minutes=555 and is_steam_only'),1)
-    await exec(`update users set steam_id=null where id='${a}'`)
+    await rejected(`update users set steam_id=null where id='${a}'`,'42501')
+    await exec(`set local role service_role; update users set steam_id=null where id='${a}'; ${actor(a)}`)
     equal(await count(`users where id='${a}' and currently_playing_appid is null and currently_playing_name is null
       and steam_linked_at is null and steam_presence_updated_at is null`),1)
     equal(await count("steam_import_jobs where status='running'"),0)

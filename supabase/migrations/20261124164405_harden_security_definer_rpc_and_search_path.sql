@@ -7,8 +7,16 @@
 -- =============================================================================
 
 -- 1. Fijar search_path en las 5 funciones con search_path mutable
-ALTER FUNCTION public.webhook_notify_friend_activity() SET search_path = public, pg_temp;
-ALTER FUNCTION public.webhook_notify_comment() SET search_path = public, pg_temp;
+DO $$ BEGIN
+  IF to_regprocedure('public.webhook_notify_friend_activity()') IS NOT NULL THEN
+    ALTER FUNCTION public.webhook_notify_friend_activity() SET search_path = public, pg_temp;
+  END IF;
+END $$;
+DO $$ BEGIN
+  IF to_regprocedure('public.webhook_notify_comment()') IS NOT NULL THEN
+    ALTER FUNCTION public.webhook_notify_comment() SET search_path = public, pg_temp;
+  END IF;
+END $$;
 ALTER FUNCTION public.update_modified_column() SET search_path = public, pg_temp;
 ALTER FUNCTION public.search_active_bundles(text) SET search_path = public, pg_temp;
 ALTER FUNCTION public.touch_user_settings_updated_at() SET search_path = public, pg_temp;

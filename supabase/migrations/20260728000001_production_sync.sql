@@ -204,24 +204,6 @@ FOR SELECT
 USING (bucket_id = 'banners');
 
 
--- >>> INCLUSIÓN DE: setup_cron_feed.sql <<<
--- Instrucciones: Ejecuta esto en el SQL Editor de Supabase.
--- REEMPLAZA [TU_ANON_KEY_AQUI] por tu anon_key de Supabase (Settings -> API)
--- REEMPLAZA [TU_PROJECT_REF] por el ID de tu proyecto (está en la URL, ej: rhcgjiwmlqswlideqzid)
-
-select cron.schedule(
-  'fetch-stash-feed-every-4-hours',
-  '0 */4 * * *',
-  $$
-    select net.http_post(
-        url:='https://rhcgjiwmlqswlideqzid.supabase.co/functions/v1/fetch-stash-feed',
-        headers:='{"Content-Type": "application/json", "Authorization": "Bearer sb_publishable_IaEQtKAtjt7Wqpy7WywRog_a83R4u8m"}'::jsonb,
-        body:='{}'::jsonb
-    ) as request_id;
-  $$
-);
-
-
 -- >>> INCLUSIÓN DE: active_bundles_setup.sql <<<
 -- 1. Crear tabla principal para bundles procesados
 CREATE TABLE IF NOT EXISTS public.active_bundles (
@@ -258,34 +240,11 @@ CREATE TRIGGER update_active_bundles_modtime
     FOR EACH ROW
     EXECUTE FUNCTION public.update_modified_column();
 
--- Habilitar extensiones necesarias
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 CREATE EXTENSION IF NOT EXISTS pg_net;
 
--- 4. Programar la ejecución de la Edge Function cada hora
--- (Reemplaza TU_SERVICE_ROLE_KEY con tu clave secreta service_role)
-SELECT cron.schedule(
-  'sync-bundles-cron',
-  '0 * * * *', -- Cada hora en punto
-  $$
-  SELECT net.http_post(
-      url:='https://rhcgjiwmlqswlideqzid.supabase.co/functions/v1/sync-bundles',
-      headers:='{"Content-Type": "application/json", "Authorization": "Bearer TU_SERVICE_ROLE_KEY"}'::jsonb,
-      body:='{}'::jsonb
-  ) as request_id;
-  $$
-);
-
--- 5. Programar una tarea de limpieza diaria para purgar bundles caducados
-SELECT cron.schedule(
-  'purge-expired-bundles',
-  '0 3 * * *', -- Todos los días a las 03:00 UTC
-  $$
-  DELETE FROM public.active_bundles WHERE end_date < now();
-  $$
-);
-
-
+-- El destino y la programación se concilian en 20261229132000_secure_edge_contracts.sql.
+-- Conservar esta versión para bases ya migradas. No iniciar tráfico durante una restauración.
 -- >>> INCLUSIÓN DE: fix_achievements_and_xp.sql <<<
 -- =====================================================================
 -- CORRECCIÓN DE BUG: Revocación de Logros y Cálculo de XP

@@ -1,6 +1,6 @@
 import { platforms as systems } from '../library/platforms'
 import type { ReactNode, CSSProperties } from 'react'
-import { IconDeviceGamepad2 } from '@tabler/icons-react'
+import { IconDeviceDesktop, IconDeviceGamepad2 } from '@tabler/icons-react'
 import s from './filters.module.css'
 
 const assets = import.meta.glob<string>(
@@ -44,6 +44,88 @@ export function platformStyle(name: string) {
     systems.find((p) => [p.id, p.label, p.short].some((n) => n.toLowerCase() === key)) ??
     systems.find((p) => p.family.toLowerCase() === family || (p.id === 'PC' && /windows|^pc\b/i.test(name)))
   return { '--platform': platform?.color ?? 'var(--seed)' } as CSSProperties
+}
+const neutralMosaicKeys = new Set([
+  'pc',
+  'windows',
+  'pc (microsoft windows)',
+  'mac',
+  'apple',
+  'ios',
+  'iphone',
+  'wii',
+  'ds',
+  'nintendo ds',
+  'game boy',
+  'vr',
+  'realidad virtual',
+  'steam',
+  'epic',
+  'epic games',
+  'epic games store',
+])
+const mosaicAliases: Record<string, { label: string; short: string }> = {
+  pc: { label: 'PC', short: 'PC' },
+  playstation: { label: 'PlayStation', short: 'PS' },
+  xbox: { label: 'Xbox', short: 'Xbox' },
+  switch: { label: 'Nintendo Switch', short: 'Switch' },
+  switch2: { label: 'Nintendo Switch 2', short: 'Switch 2' },
+  wii: { label: 'Nintendo Wii', short: 'Wii' },
+  wiiu: { label: 'Nintendo Wii U', short: 'Wii U' },
+  '3ds': { label: 'Nintendo 3DS', short: '3DS' },
+  ds: { label: 'Nintendo DS', short: 'DS' },
+  mac: { label: 'Mac', short: 'Mac' },
+  android: { label: 'Android', short: 'Android' },
+  ios: { label: 'iOS', short: 'iOS' },
+  vr: { label: 'Realidad virtual', short: 'VR' },
+}
+function mosaicColor(name: string, exactColor?: string) {
+  const key = name.trim().toLowerCase()
+  if (/3ds/i.test(key)) return '#d9232a'
+  if (/wii ?u/i.test(key)) return '#009ac7'
+  if (/gamecube|game ?boy advance|\bgba\b/i.test(key)) return '#7c6ae6'
+  if (/playstation|^ps[1-5pv]/i.test(key)) return '#1b74e4'
+  if (/xbox/i.test(key)) return '#1db91d'
+  if (/switch|nes|n64|nintendo/i.test(key)) return '#ee1c25'
+  if (/android/i.test(key)) return '#3ddc84'
+  if (/linux/i.test(key)) return '#f06215'
+  if (/gog/i.test(key)) return '#a84aad'
+  if (/dreamcast/i.test(key)) return '#ff6d00'
+  if (/mega ?drive|genesis/i.test(key)) return '#1976d2'
+  if (/master system/i.test(key)) return '#d32f2f'
+  return exactColor ?? 'var(--seed)'
+}
+export function platformMosaicMeta(name: string) {
+  const trimmed = name.trim()
+  const key = trimmed.toLowerCase()
+  const exact = systems.find((p) => [p.id, p.label, p.short].some((n) => n.toLowerCase() === key))
+  const alias = mosaicAliases[key]
+  const label = alias?.label ?? (exact?.id === 'PC' ? 'PC' : exact?.label.replace(/\s*\(.*\)$/, '') ?? trimmed)
+  const short = alias?.short ?? exact?.short ?? trimmed
+  const neutral = neutralMosaicKeys.has(key) || (exact ? neutralMosaicKeys.has(exact.id.toLowerCase()) : false)
+  const color = neutral ? '#9e9ea7' : mosaicColor(trimmed, exact?.color)
+  return {
+    label,
+    short,
+    neutral,
+    style: { '--tile-color': color } as CSSProperties,
+  }
+}
+export function PlatformMosaicIcon({ name, size = 24 }: { name: string; size?: number }) {
+  if (/^(pc|windows|pc \(microsoft windows\))$/i.test(name.trim())) {
+    return <IconDeviceDesktop className={s.mosaicIcon} size={size} stroke={1.9} aria-hidden />
+  }
+  const [, file] = brand(name)
+  const src = file && assets['../../../assets/images/' + file + '.png']
+  return src ? (
+    <span
+      className={s.mosaicLogo}
+      aria-hidden
+      style={{ '--logo-url': `url("${src}")`, width: size, height: size } as CSSProperties}
+    />
+  ) : (
+    <IconDeviceGamepad2 className={s.mosaicIcon} size={size} aria-hidden />
+  )
 }
 export function PlatformLogo({ name }: { name: string }) {
   const [, file] = brand(name)

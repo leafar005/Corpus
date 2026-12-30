@@ -123,14 +123,15 @@
 .strip i {
   aspect-ratio: 3/4;
 }
-.grid {
-  max-height: 78svh;
-  overflow: hidden;
-}
 .button {
   height: 2.8rem;
 }
 @media (max-width: 600px) {
+  .grid {
+    gap: 1rem 0.6rem;
+  }
+}
+@container workspace (max-width: 600px) {
   .grid {
     gap: 1rem 0.6rem;
   }

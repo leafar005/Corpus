@@ -198,7 +198,12 @@ test('Steam privado, progreso Realtime, varios lotes y un juego sin IGDB', async
   const pause = gate()
   const calls: Row[] = []
   await context.route('**/functions/v1/resolve-steam-id', async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ urlOrId: 'https://steamcommunity.com/id/ana' })
+    if (route.request().postDataJSON().unlink) {
+      expect(route.request().postDataJSON()).toEqual({ owner: first, unlink: true })
+      Object.assign(user, { steam_id: null, steam_name: null })
+      return route.fulfill({ json: { success: true } })
+    }
+    expect(route.request().postDataJSON()).toEqual({ owner: first, urlOrId: 'https://steamcommunity.com/id/ana' })
     Object.assign(user, { steam_id: '76561190000000321', steam_name: 'Ana Steam' })
     await route.fulfill({ json: { success: true, steamName: user.steam_name, steamId: user.steam_id } })
   })

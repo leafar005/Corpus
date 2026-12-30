@@ -1,3 +1,5 @@
+import { quota, unavailable } from '../_shared/provider.ts';
+import { validId, canonicalGames, sameTitle } from '../_shared/catalog.ts';
 // supabase/functions/fetch-duracionde-time/index.ts
 //
 // Scraper de duracionde.com para obtener tiempos de duración de juegos.
@@ -6,9 +8,9 @@
 //   2. Slugify del título → GET https://duracionde.com/{slug}
 //   3. Parseo del JSON-LD <script type="application/ld+json"> con @type VideoGame
 //      → additionalProperty[]: Main Story, Main + Extras, Completionist (en ISO 8601)
-//   4. Si falla (404 / sin datos) → { found: false } guardado igualmente en caché.
+//   4. Si falla (404 / sin datos) → { found: false } sin sobrescribir los datos anteriores.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { corsHeadersForRequest, handleCorsPreflight } from "../_shared/cors.ts";
 
 // ---------------------------------------------------------------------------
@@ -106,7 +108,7 @@ function parseJsonLd(html: string, slug: string, title: string): DuracionResult 
     }
 
     // Buscamos el bloque VideoGame
-    if (json["@type"] !== "VideoGame") continue;
+    if (json["@type"] !== "VideoGame" || !sameTitle(title, json.name)) continue;
 
     const props = json["additionalProperty"] as Array<{
       name: string;
@@ -154,6 +156,7 @@ Deno.serve(async (req) => {
   if (preflight) return preflight;
   const corsHeaders = corsHeadersForRequest(req);
 
+  let cached: DuracionResult | undefined;
   try {
     // Autenticación: requerimos un usuario válido (no es una función pública)
     const authHeader = req.headers.get("Authorization");
@@ -172,92 +175,42 @@ Deno.serve(async (req) => {
     // Usamos service role para operaciones de BD
     const supabase = createClient(supabaseUrl, serviceKey);
 
-    // Input
     const body = await req.json();
-    const igdbId = parseInt(body?.igdb_id ?? body?.igdbId ?? "0", 10);
-    const title = (body?.title ?? "").toString().trim();
+    const igdbId = Number(body?.igdb_id ?? body?.igdbId);
+    if (!validId(igdbId)) return Response.json({ error: 'Invalid igdb_id' }, { headers: corsHeaders, status: 400 });
 
-    if (!Number.isInteger(igdbId) || igdbId <= 0 || !title) {
-      return new Response(
-        JSON.stringify({ error: "igdb_id y title son requeridos" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // Caché de 30 días: si ya tenemos datos recientes, los devolvemos sin llamar al sitio
-    const { data: existing } = await supabase
-      .from("games")
-      .select("duracionde_time")
-      .eq("igdb_id", igdbId)
-      .maybeSingle();
-
-    const cached = existing?.duracionde_time as DuracionResult | null;
+    const { data: existing } = await supabase.from('games').select('title,duracionde_time')
+      .eq('igdb_id', igdbId).maybeSingle().throwOnError();
+    cached = existing?.duracionde_time;
     if (cached?.checked_at) {
-      const diffDays =
-        (Date.now() - new Date(cached.checked_at).getTime()) / 86_400_000;
-      if (diffDays < 30) {
-        log("INFO", "Devolviendo caché", { igdbId, diffDays: diffDays.toFixed(1) });
-        return new Response(JSON.stringify(cached), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
+      const age = Date.now() - Date.parse(cached.checked_at);
+      if (age >= 0 && age < 30 * 86400000) return Response.json(cached, { headers: corsHeaders });
     }
 
-    // Slug y fetch
+    const reserve = quota(supabase, user.id, 'duracionde');
+    await reserve();
+    const title = existing?.title ?? (await canonicalGames(supabase, user.id, [igdbId]))[0].title;
     const slug = slugify(title);
-    const url = `https://duracionde.com/${slug}`;
-    log("INFO", "Fetching", { igdbId, title, slug, url });
-
+    if (!slug) throw new Error('Empty slug');
     await jitter();
-
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": randomUA(),
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "es-ES,es;q=0.9",
-        "Cache-Control": "no-cache",
-      },
-      redirect: "follow",
+    const res = await fetch('https://duracionde.com/' + slug, {
+      headers: { "User-Agent": randomUA(), Accept: "text/html", "Accept-Language": "es-ES,es;q=0.9" },
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
     });
-
-    const now = new Date().toISOString();
-    let result: DuracionResult;
-
-    if (res.status === 404) {
-      log("WARN", "404 - juego no encontrado en duracionde.com", { slug });
-      result = { found: false, checked_at: now };
-    } else if (!res.ok) {
-      log("ERROR", "Respuesta no OK", { slug, status: res.status });
-      result = { found: false, checked_at: now };
-    } else {
-      const html = await res.text();
-      result = parseJsonLd(html, slug, title);
+    await reserve(res);
+    if (!res.ok) {
+      if (res.status === 404 && !cached) return Response.json({ found: false }, { headers: corsHeaders });
+      throw new Error('Source unavailable');
     }
-
-    // Actualizamos en BD solo si el juego ya existe en `public.games` (p. ej.
-    // en la biblioteca de alguien). Evitamos insertar filas esqueleto sin
-    // cover_url cuando un usuario solo curiosea una ficha sin guardarla.
-    const { error: upsertError } = await supabase
-      .from("games")
-      .update({ duracionde_time: result })
-      .eq("igdb_id", igdbId);
-
-    if (upsertError) {
-      log("WARN", "Error actualizando duracionde_time", {
-        error: upsertError.message,
-      });
+    const result = parseJsonLd(await res.text(), slug, title);
+    if (!result.found || !sameTitle(title, result.matched_title)) throw new Error('Unconfirmed result');
+    if (existing) {
+      await supabase.from('games').update({ duracionde_time: result })
+        .eq('igdb_id', igdbId).eq('title', title).throwOnError();
     }
-
-    return new Response(JSON.stringify(result), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    log("ERROR", "Error fatal", { error: msg });
-    return new Response(JSON.stringify({ error: msg }), {
-      status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return Response.json(result, { headers: corsHeaders });
+  } catch (error) {
+    return unavailable(error, corsHeaders, cached?.found ? cached : undefined);
   }
 });

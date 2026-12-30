@@ -117,6 +117,8 @@ Antes de publicar el cliente, revisa [las migraciones, las funciones Edge y las 
 - `SUPABASE_URL` y `SUPABASE_ANON_KEY`
 - `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID` y `FIREBASE_VAPID_KEY`
 
+La política de contenido de `vercel.json` permite conexiones HTTPS y WebSocket seguro con `*.supabase.co`, además de los dos servicios de Firebase para avisos. Si usas un dominio personalizado de Supabase, añade los orígenes HTTPS y WSS específicos a `connect-src`. Los scripts y los workers proceden del propio sitio. El CSS integrado en el HTML y los estilos dinámicos requieren `'unsafe-inline'` en `style-src`. Antes de publicar, contrasta acceso, recuperación, imágenes y avisos en HTTPS de ensayo. Las pruebas de navegador comprueban la recuperación con la política en modo informe y en modo obligatorio.
+
 `APP_REDIRECT_URL` permite cambiar el retorno HTTPS de Auth. Debe estar admitido en Supabase. Para los App Links, proporciona en `ANDROID_APP_LINKS_SHA256` las huellas SHA-256 de los certificados de distribución que firmaron los APK instalados, con pares hexadecimales separados por dos puntos y una coma entre huellas. Verifica la firma de distribución si usas Play App Signing. Si la variable falta, el build omite `/.well-known/assetlinks.json`.
 
 `npm run verify:build` analiza las funciones, el service worker, el precaché, el tamaño de entrada y los archivos públicos de rastreo. Escribe las sumas fuera del directorio público en `artifacts/web-SHA256SUMS.txt`.
@@ -144,7 +146,7 @@ npm.cmd run android:sync -- --fixture
 .\android\gradlew.bat -p android :app:connectedDebugAndroidTest
 ```
 
-La suite comprueba la apertura de enlaces, Atrás, la reanudación del formulario, el tema del sistema, el canal de notificaciones y el traslado de una sesión ficticia del cliente anterior a Android Keystore. El informe queda en `android/app/build/reports/androidTests/connected/`. Con `--fixture` las API apuntan a dominios de prueba. Las respuestas de red de Playwright solo están disponibles en las pruebas de navegador.
+La suite comprueba la apertura de enlaces en frío y en caliente, los retornos de correo caducados, Atrás, la reanudación del formulario, el tema del sistema, el canal de notificaciones y el traslado de una sesión ficticia del cliente anterior a Android Keystore. Verifica por separado la redirección de invitados y la navegación por Cuenta con una identidad ficticia temporal. El informe queda en `android/app/build/reports/androidTests/connected/`. Con `--fixture` las API apuntan a dominios de prueba. Las respuestas de red de Playwright solo están disponibles en las pruebas de navegador.
 
 ### Actualizaciones desde versiones anteriores
 

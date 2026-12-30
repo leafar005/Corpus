@@ -7,6 +7,7 @@ import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
 import { configured } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
+import { Dialog } from '../../ui/Dialog'
 import { useAccount } from './AccountLayout'
 import { useSessionUser } from '../../app/SessionLayout'
 import { register, requestPassword, signIn, signOut, updateAccount } from './auth'
@@ -46,8 +47,55 @@ export function AccountPanel() {
     <Link to="/cuenta/correo">Cambiar correo</Link>
     <Link to="/cuenta/contrasena">Cambiar contraseña</Link>
     <Button disabled={busy} onClick={() => void logout()}>{busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</Button>
+    {user.email && <CloseAccount owner={user.id} email={user.email} />}
     {issue && <p role="alert">{issue}</p>}
   </section>
+}
+
+function CloseAccount({ owner, email }: { owner: string; email: string }) {
+  const [open, setOpen] = useState(false)
+  const [issue, setIssue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const close = () => { if (!busy) { setIssue(''); setOpen(false) } }
+  async function download() {
+    setBusy(true)
+    setIssue('')
+    try { await (await import('./erasure')).exportDiary(owner) }
+    catch { setIssue('No se pudo descargar el diario. Vuelve a intentarlo antes de eliminar la cuenta.') }
+    finally { setBusy(false) }
+  }
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    if (busy || fields.get('confirmation') !== 'ELIMINAR') return
+    form.reset()
+    setBusy(true)
+    setIssue('')
+    try {
+      await (await import('./erasure')).eraseAccount(owner, email, String(fields.get('password')))
+    } catch (error) {
+      setIssue(message(error))
+      setBusy(false)
+    }
+  }
+  return <>
+    <Button variant="outline" onClick={() => setOpen(true)}>Eliminar mi cuenta</Button>
+    {open && <Dialog title="¿Eliminar tu cuenta de Corpus?" onCancel={close}>
+      <form className={styles.card} onSubmit={event => void confirm(event)}>
+        <p>Se eliminarán tu perfil, tus juegos, tus reseñas, tus imágenes y tus amistades. Esta acción es irreversible.</p>
+        <Button variant="outline" disabled={busy} onClick={() => void download()}>Descargar biblioteca y reseñas en JSON</Button>
+        <p>La descarga no incluye los archivos de imagen.</p>
+        <Password login />
+        <label>Escribe ELIMINAR para confirmar
+          <input required name="confirmation" pattern="ELIMINAR" autoComplete="off" />
+        </label>
+        {issue && <p role="alert">{issue}</p>}
+        <Button disabled={busy} variant="outline" onClick={close}>Cancelar</Button>
+        <Button disabled={busy} type="submit">Eliminar definitivamente</Button>
+      </form>
+    </Dialog>}
+  </>
 }
 
 function Password({ login = false, reset = false, confirm = false }: { login?: boolean; reset?: boolean; confirm?: boolean }) {

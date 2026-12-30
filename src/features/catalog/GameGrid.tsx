@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { windowOffset } from '../../ui/windowOffset'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { CoverLink } from '../../ui/CoverLink'
+import { Bone } from '../../ui/Skeleton'
 import { useAccount } from '../account/AccountLayout'
 import { Art, useCatalogSettings, useCatalogTab } from './CatalogUI'
 import { useCoverMarks } from './useCoverMarks'
@@ -20,6 +21,7 @@ type Props = {
   onSelect?: (game: Game) => void
   caption?: (game: Game) => ReactNode
   showStatus?: boolean
+  loadingMore?: boolean
 }
 // Scrolling changes the visible rows, but most cards stay in the same row.
 const GameCard = memo(function GameCard({
@@ -30,7 +32,7 @@ const GameCard = memo(function GameCard({
   caption,
   onSelect,
   showStatus = false,
-}: Omit<Props, 'list'> & { game: Game; tab: string }) {
+}: Omit<Props, 'list' | 'loadingMore'> & { game: Game; tab: string }) {
   const badge = badges?.get(game.id)
   const status = badge && (statusLabels[badge.status] || badge.status)
   const type = types?.get(game.id)
@@ -101,7 +103,7 @@ const GameCard = memo(function GameCard({
   )
 })
 
-export function GameGrid({ list, badges, types, onSelect, caption, showStatus = false }: Props) {
+export function GameGrid({ list, badges, types, onSelect, caption, showStatus = false, loadingMore = false }: Props) {
   const personal = useCoverMarks(!badges)
   const tab = useCatalogTab()
   const mobile = useCatalogSettings().mobile_grid_columns
@@ -112,6 +114,9 @@ export function GameGrid({ list, badges, types, onSelect, caption, showStatus = 
   const columns = desktopColumns(geometry.width) ?? mobile
   const virtual = list.length >= 35
   const ready = virtual && geometry.width > 0
+  const remainder = list.length % columns
+  const skeletonCount = loadingMore ? (remainder === 0 ? 0 : columns - remainder) + columns : 0
+  const total = list.length + skeletonCount
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
@@ -132,7 +137,7 @@ export function GameGrid({ list, badges, types, onSelect, caption, showStatus = 
     observeElementOffset: windowOffset,
     // Reserve the scroll range on the first commit. The router restores the
     // previous offset before the width measurement can cause another render.
-    count: virtual ? Math.ceil(list.length / columns) : 0,
+    count: virtual ? Math.ceil(total / columns) : 0,
     directDomUpdates: true,
     estimateSize: () => rowHeight.current || (geometry.width ? (geometry.width / columns) * (4 / 3) + 16 : 256),
     scrollMargin: geometry.top,
@@ -174,23 +179,41 @@ export function GameGrid({ list, badges, types, onSelect, caption, showStatus = 
       showStatus={showStatus}
     />
   )
+  const skeletonCard = (index: number) => (
+    <div key={'skeleton-' + index} aria-hidden="true" data-skeleton-card="" className={onSelect ? s.pick : s.game}>
+      <i className={s.coverBone} />
+      {titles && <Bone width="72%" height="0.92rem" />}
+      {onSelect && <Bone width="100%" height="44px" />}
+    </div>
+  )
   return (
     <div ref={root} style={{ '--grid-count': columns } as CSSProperties}>
+      {loadingMore && <span role="status" aria-busy="true" data-skeleton="more" className="srOnly">Cargando…</span>}
       {virtual ? (
         <div ref={windowRows.containerRef} style={{ position: 'relative' }}>
-          {ready && windowRows.getVirtualItems().map((row) => (
-            <div
-              key={row.key}
-              className={s.grid + ' ' + s.virtualRow}
-              ref={windowRows.measureElement}
-              data-index={row.index}
-            >
-              {list.slice(row.index * columns, (row.index + 1) * columns).map(card)}
-            </div>
-          ))}
+          {ready && windowRows.getVirtualItems().map((row) => {
+            const start = row.index * columns
+            const end = Math.min(total, start + columns)
+            return (
+              <div
+                key={row.key}
+                className={s.grid + ' ' + s.virtualRow}
+                ref={windowRows.measureElement}
+                data-index={row.index}
+              >
+                {Array.from({ length: end - start }, (_, offset) => {
+                  const idx = start + offset
+                  return idx < list.length ? card(list[idx]!) : skeletonCard(idx)
+                })}
+              </div>
+            )
+          })}
         </div>
       ) : (
-        <div className={s.grid}>{list.map(card)}</div>
+        <div className={s.grid}>
+          {list.map(card)}
+          {Array.from({ length: skeletonCount }, (_, i) => skeletonCard(list.length + i))}
+        </div>
       )}
     </div>
   )

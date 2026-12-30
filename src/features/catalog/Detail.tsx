@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { GameTabs, PageBar } from '../../ui/BackButton'
 import { reduceMotion } from '../../ui/motion'
 import { ProfileSkeleton } from '../library/ProfileSkeleton'
@@ -30,7 +31,7 @@ import { localDay, reviewStatus, statusOf } from '../library/reviewModel'
 import { uuid } from '../library/profileModel'
 const ReviewEditor = lazy(async () => ({ default: (await import('../library/ReviewEditor')).ReviewEditor }))
 const PublicProfile = lazy(async () => ({ default: (await import('../library/Profile')).Profile }))
-import type { Game, Row } from './model'
+import type { Artwork, Game, Row } from './model'
 import { detailFields } from './queries'
 import s from './catalog.module.css'
 import d from './detail.module.css'
@@ -60,6 +61,32 @@ import {
   IconWorld,
 } from '@tabler/icons-react'
 
+const artworkGroupOrder = [2, 3, 1, 4, 15, 9, 10, 11, 8, 7, 5, 6, 13, 12, 14]
+function groupArtworks(artworks: Artwork[]) {
+  const rank = (typeId?: number) => {
+    const idx = typeId !== undefined ? artworkGroupOrder.indexOf(typeId) : -1
+    return idx === -1 ? artworkGroupOrder.length : idx
+  }
+  const map = new Map<string, { title: string; order: number; items: Artwork[] }>()
+  for (const item of artworks) {
+    const order = rank(item.typeId)
+    const existing = map.get(item.type)
+    if (existing) {
+      existing.order = Math.min(existing.order, order)
+      existing.items.push(item)
+    } else {
+      map.set(item.type, { title: item.type, order, items: [item] })
+    }
+  }
+  let start = 0
+  return [...map.values()]
+    .sort((a, b) => a.order - b.order)
+    .map((group) => {
+      const entry = { title: group.title, items: group.items, start, count: group.items.length }
+      start += group.items.length
+      return entry
+    })
+}
 function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
   const [mode, setMode] = useState('Todo')
   const modes = [
@@ -80,8 +107,10 @@ function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
     </a>
   ))
   const fullSize = (url: string) => igdbImageSize(url, 'original')
-  const allUrls = [...game.screens, ...game.art]
-  const allLabels = [...game.screens.map(() => undefined), ...game.artworks.map((item) => item.type)]
+  const artGroups = groupArtworks(game.artworks)
+  const artUrls = artGroups.flatMap((group) => group.items.map((item) => item.url))
+  const artLabels = artGroups.flatMap((group) => group.items.map((item) => item.type))
+  const allUrls = [...game.screens, ...artUrls]
   return (
     <section className={s.section}>
       <h2>Medios</h2>
@@ -97,7 +126,7 @@ function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
       {!hasMedia ? (
         enriching ? <Skeleton shape="grid" /> : <p>No hay medios disponibles.</p>
       ) : activeMode === 'Todo' ? (
-        <Gallery urls={allUrls} labels={allLabels} title={game.title} fullSize={fullSize}>
+        <Gallery urls={allUrls} title={game.title} fullSize={fullSize}>
           {(renderItems) => (
             <div className={s.stack}>
               {game.screens.length > 0 && (
@@ -112,10 +141,10 @@ function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
                   <div className={s.gallery}>{trailers}</div>
                 </section>
               )}
-              {game.artworks.length > 0 && (
+              {artUrls.length > 0 && (
                 <section className={s.section}>
                   <h3>Ilustraciones</h3>
-                  <div className={s.gallery}>{renderItems(game.screens.length, game.artworks.length)}</div>
+                  <div className={s.gallery}>{renderItems(game.screens.length, artUrls.length)}</div>
                 </section>
               )}
             </div>
@@ -128,9 +157,18 @@ function Media({ game, enriching }: { game: Game; enriching?: boolean }) {
       ) : activeMode === 'Tráilers' ? (
         <div className={s.gallery}>{trailers}</div>
       ) : (
-        <div className={s.gallery}>
-          <Gallery urls={game.art} labels={game.artworks.map((item) => item.type)} title={game.title} fullSize={fullSize} />
-        </div>
+        <Gallery urls={artUrls} labels={artLabels} title={game.title} fullSize={fullSize}>
+          {(renderItems) => (
+            <div className={s.stack}>
+              {artGroups.map((group) => (
+                <section key={group.title} className={s.section}>
+                  <h3>{group.title}</h3>
+                  <div className={s.gallery}>{renderItems(group.start, group.count)}</div>
+                </section>
+              ))}
+            </div>
+          )}
+        </Gallery>
       )}
     </section>
   )
@@ -497,7 +535,7 @@ function Owners({ game }: { game: Game }) {
                       }
                     >
                       {avatar ? (
-                        <img src={avatar} alt="" width="34" height="34" loading="lazy" />
+                        <MediaImage src={avatar} alt="" width="34" height="34" loading="lazy" />
                       ) : (
                         <b aria-hidden>{name.slice(0, 1)}</b>
                       )}

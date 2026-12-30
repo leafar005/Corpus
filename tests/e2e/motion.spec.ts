@@ -107,8 +107,12 @@ test('a mitad del cambio las dos vistas comparten el borde y solo la nueva admit
   expect(oldSection.x + oldSection.width).toBeCloseTo(section.x, 0)
   // Interrupt a section slide with a main tab change.
   await tabs.getByRole('link', { name: 'Mis juegos', exact: true }).click()
+  // The pending section also has one exit layer. Wait for its replacement
+  // before measuring the page, otherwise WebKit can detach the old element.
+  const pageExit = page.locator('main#contenido + [data-tab-exit] > div')
+  await expect(pageExit).toBeVisible()
   await expect(exit).toHaveCount(1)
-  const oldPage = (await exit.locator(':scope > div').boundingBox())!
+  const oldPage = (await pageExit.boundingBox())!
   const main = (await page.locator('main#contenido').boundingBox())!
   expect(main.x).toBeLessThan(0)
   expect(main.x + main.width).toBeCloseTo(oldPage.x, 0)
@@ -232,6 +236,23 @@ test('al avanzar y volver se deslizan las páginas y al cambiar de sección solo
   await expect(root).toHaveAttribute('data-test-motion', 'section-slide')
   await expect(page.locator('[data-section-panel]')).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
+test('Perfil y Ajustes conservan el foco del teclado en móvil sin copiar la página', async ({ context, page }) => {
+  await libraryFixture(context)
+  await pauseMotions(page, ['page-forward', 'page-back'])
+  await page.goto('/perfil')
+  const settings = page.locator('main a[aria-label="Ajustes"]')
+  const back = page.locator('main a[aria-label="Volver al perfil"]')
+  await settings.focus()
+  await settings.press('Enter')
+  await expect(back).toBeFocused()
+  await expect(page.locator('[data-page-layer]')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-test-start', 'translateX(24px)')
+  await back.press('Enter')
+  await expect(settings).toBeFocused()
+  await expect(page.locator('[data-page-layer]')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-test-start', 'translateX(-24px)')
 })
 
 test('volver restaura el desplazamiento horizontal de la fila y limpia la portada si se interrumpe', async ({ page, context }) => {

@@ -10,7 +10,9 @@ import {
   IconLibrary,
   IconLayoutGrid,
 } from '@tabler/icons-react'
-import { useCallback, useState } from 'react'
+import { OfflineLibrary, useOffline } from './OfflineLibrary'
+import { saveSnapshot } from '../../data/offlineLibrary'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
@@ -257,17 +259,25 @@ export function LibraryGrid({
 export function Library() {
   const { user } = useAccount()
   const [params] = useSearchParams()
+  const offline = useOffline()
+  const [failed, setFailed] = useState(false)
   const requested = params.get('vista') ?? ''
   const view = ['biblioteca', 'estanteria', 'colecciones'].includes(requested) ? requested : 'activos'
   const query = useRead(
     'library',
     [user.id],
     (signal) => library(user.id, signal),
-    ['activos', 'biblioteca'].includes(view),
+    !offline && ['activos', 'biblioteca'].includes(view),
   )
+  const { data, dataUpdatedAt } = query
+  useEffect(() => {
+    if (!data || !dataUpdatedAt) return
+    void saveSnapshot(user.id, data, dataUpdatedAt).then(() => setFailed(false), () => setFailed(true))
+  }, [data, dataUpdatedAt, user.id])
   return (
     <div className={s.page}>
       <h1>Mis juegos</h1>
+      {failed && <p role="status">No se pudo actualizar la copia sin conexión. Comprueba el espacio disponible.</p>}
       <SectionNav label="Secciones de Mis juegos" current={view}>
         {views.map(([k, label, Icon]) => (
           <SectionLink key={k} to={'?vista=' + k} aria-current={view === k ? 'page' : undefined}>
@@ -277,7 +287,11 @@ export function Library() {
         ))}
       </SectionNav>
       <SectionPanel current={view} order={views.map(([key]) => key)}>
-        {view === 'estanteria' ? (
+        {offline ? (
+          view === 'activos' || view === 'biblioteca'
+            ? <OfflineLibrary owner={user.id} active={view === 'activos'} />
+            : <p>Abre Mi biblioteca para consultar tus juegos sin conexión.</p>
+        ) : view === 'estanteria' ? (
           <Shelf owner={user.id} />
         ) : view === 'colecciones' ? (
           <Groups owner={user.id} />

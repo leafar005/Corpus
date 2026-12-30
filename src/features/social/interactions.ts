@@ -3,6 +3,7 @@ import { assertOwner } from '../library/data'
 import { uploadImages, removeImages, cleanAfterSave } from '../library/media'
 import { uuid } from '../library/profileModel'
 import type { Game } from '../catalog/model'
+import { commentText } from './model'
 export type Target = { postId: string; reviewId?: string; status?: string }
 // With tied timestamps the legacy RPC can pick a different state of the same review.
 export async function matchesPostStatus(postId: string, status: string, signal?: AbortSignal) {
@@ -50,6 +51,7 @@ async function publish(
   id: string,
 ) {
   if (!text.trim() && !game && !photo) throw new Error('Comentario vacío')
+  if (commentText(text).remaining < 0) throw new Error('El comentario supera el límite.')
   const post_id = await writablePost(owner, target)
   const uploaded = photo ? await uploadImages(owner, 'user_uploads', [{ file: photo }]) : []
   let rejected = false

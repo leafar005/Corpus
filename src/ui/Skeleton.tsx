@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { desktopColumns } from './gridColumns'
 import s from './skeleton.module.css'
 
@@ -36,20 +36,28 @@ function Post() {
 }
 function Grid() {
   const ref = useRef<HTMLDivElement>(null)
+  const [count, setCount] = useState(9)
   useLayoutEffect(() => {
     const grid = ref.current!
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return
-      const count = desktopColumns(entry.contentRect.width)
-      if (count) grid.style.setProperty('--grid-count', String(count))
-      else grid.style.removeProperty('--grid-count')
-    })
+    const sync = (width: number) => {
+      const cols = desktopColumns(width)
+      if (cols) {
+        grid.style.setProperty('--grid-count', String(cols))
+        setCount(cols * 3)
+      } else {
+        grid.style.removeProperty('--grid-count')
+        const mobile = Number(getComputedStyle(grid).getPropertyValue('--columns')) || 3
+        setCount(mobile * 3)
+      }
+    }
+    const observer = new ResizeObserver(() => sync(grid.getBoundingClientRect().width))
+    sync(grid.getBoundingClientRect().width)
     observer.observe(grid)
     return () => observer.disconnect()
   }, [])
   return (
     <div ref={ref} className={s.grid}>
-      {repeat(24)}
+      {repeat(count)}
     </div>
   )
 }

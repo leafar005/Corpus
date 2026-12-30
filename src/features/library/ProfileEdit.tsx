@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { validUsername, usernameHint } from '../account/username'
 import { PageBar } from '../../ui/BackButton'
 import { FavoritePlatforms } from './FavoritePlatforms'
@@ -47,7 +48,7 @@ function ImageField({
       <legend className="srOnly">{label}</legend>
       <div className={p.camera}>
         {choice && url ? (
-          <img
+          <MediaImage
             alt={'Vista previa de ' + label}
             src={url}
             draggable={false}
@@ -72,7 +73,7 @@ function ImageField({
             }}
           />
         ) : (
-          current && <img alt="" src={current} />
+          current && <MediaImage alt="" src={current} />
         )}
         <label title={'Cambiar ' + label}>
           <IconCamera size={24} aria-hidden />

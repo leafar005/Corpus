@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { PageBar, ProfileBar } from '../../ui/BackButton'
 import { SettingsLink } from '../../ui/SettingsLink'
 import { Playing, usePlayingSync } from './Playing'
@@ -277,7 +278,7 @@ export function Profile({ target }: { target?: string }) {
             )}
             <header className={p.hero} data-top-art>
               {httpUrl(person.banner_url) && (
-                <img className={p.banner} src={httpUrl(person.banner_url)} alt="" />
+                <MediaImage className={p.banner} src={httpUrl(person.banner_url)} alt="" />
               )}
               <div className={p.actions}>
                 {mine && (
@@ -299,7 +300,7 @@ export function Profile({ target }: { target?: string }) {
                   data={profileStories.data}
                 >
                   {httpUrl(person.avatar_url) ? (
-                    <img className={p.avatar} src={httpUrl(person.avatar_url)} alt="" />
+                    <MediaImage className={p.avatar} src={httpUrl(person.avatar_url)} alt="" />
                   ) : (
                     <span className={p.avatar} aria-hidden>
                       {(person.display_name || person.username).slice(0, 1).toUpperCase()}

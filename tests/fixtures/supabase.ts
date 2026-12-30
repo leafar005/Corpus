@@ -39,7 +39,11 @@ export async function mockSupabase(context: BrowserContext) {
     socket.onClose(() => channels.forEach((_, topic) => leave(topic)))
     socket.onMessage(raw => {
       const [join, ref, topic, event, payload] = JSON.parse(String(raw))
-      if (event === 'phx_join') state.joins++
+      if (event === 'phx_join') {
+        state.joins++
+        if (topic.includes('corpus-presence:') && payload.config.private !== true)
+          state.errors.push('La presencia debe usar un canal privado')
+      }
       if (event === 'phx_leave') state.leaves++
       if (event === 'presence' && payload.event === 'track') state.presence.push(payload.payload.user_id)
       const bindings = payload?.config?.postgres_changes?.map((b: {table:string}, i:number)=>({...b,id:i+1}))
@@ -102,7 +106,7 @@ export async function mockSupabase(context: BrowserContext) {
     if (url.pathname === '/rest/v1/rpc/get_unread_activity_summary') return reply([{unread_count:0}])
     if (url.pathname === '/rest/v1/rpc/get_unread_notifications_count') return reply(0)
     if (url.pathname === '/rest/v1/rpc/current_post_for_review') return reply(null)
-    if (url.pathname === '/rest/v1/friendships') return reply([])
+    if (url.pathname === '/rest/v1/friendships' || url.pathname === '/rest/v1/v_friend_pairs') return reply([])
     if (url.pathname === '/rest/v1/user_settings') {
       if (state.offline) return route.abort('internetdisconnected')
       if (!id || (method === 'GET' ? url.searchParams.get('user_id') !== 'eq.' + id : payload.user_id !== id)) {

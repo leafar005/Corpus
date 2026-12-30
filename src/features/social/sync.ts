@@ -3,11 +3,16 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { getBackend } from '../../data/backend'
 import { useRead } from '../catalog/CatalogUI'
 import { assertOwner } from '../library/data'
+import { reviewBatch } from '../library/cache'
 import { useAccount } from '../account/AccountLayout'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 
 const scopes = {
   friends: [
+    'presence',
+    'private-media',
+    'pending-users',
+    'comments',
     'requests',
     'relationships',
     'friend-list',
@@ -33,10 +38,15 @@ const scopes = {
 }
 type Scope = keyof typeof scopes
 export function refresh(client: QueryClient, ...names: Scope[]) {
+  return invalidate(client, names, reviewBatch())
+}
+function invalidate(client: QueryClient, names: Scope[], changes: ReturnType<typeof reviewBatch>) {
+  // Al reanudar o al cambiar una amistad, también puede cambiar la visibilidad.
+  if (names.includes('friends')) changes.add({})
   const keys = new Set(names.flatMap((name) => scopes[name]))
   return client.invalidateQueries({
     queryKey: ['catalog'],
-    predicate: (q) => keys.has(String(q.queryKey[1])),
+    predicate: (q) => keys.has(String(q.queryKey[1])) || changes.matches(q.queryKey),
   })
 }
 export function SocialSync({ owner }: { owner: string }) {
@@ -45,6 +55,7 @@ export function SocialSync({ owner }: { owner: string }) {
     let active = true
     let subscription: RealtimeChannel | undefined
     const queued = new Set<Scope>()
+    let changes = reviewBatch()
     let connected = false
     let timer: number | undefined
     let lastFlush = 0
@@ -52,7 +63,8 @@ export function SocialSync({ owner }: { owner: string }) {
       timer = undefined
       if (!active || document.visibilityState !== 'visible') return
       lastFlush = Date.now()
-      void refresh(client, ...queued)
+      void invalidate(client, [...queued], changes)
+      changes = reviewBatch()
       queued.clear()
     }
     function schedule(...names: Scope[]) {
@@ -75,7 +87,10 @@ export function SocialSync({ owner }: { owner: string }) {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_feed' }, () =>
           schedule('feed'),
         )
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, () => schedule('feed'))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, ({ new: next, old }) => {
+          changes.add('user_id' in next ? next : old)
+          schedule('feed')
+        })
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'friendships' },

@@ -1,12 +1,9 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "npm:@supabase/supabase-js@2.112.4"
 import { corsHeadersForRequest, handleCorsPreflight, randomUserAgent, jitter, buildStashHeaders, makeLogger } from '../_shared/stash-client.ts';
-import { checkRateLimit } from '../_shared/rate-limit.ts';
+import { ProviderBusy, quota, unavailable } from '../_shared/provider.ts';
 
 const log = makeLogger('fetch-stash-feed');
 
-const STASH_RATE_LIMIT_BUCKET = 'stash-shared-account';
-const STASH_RATE_LIMIT_MAX = 20;
-const STASH_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -31,24 +28,12 @@ Deno.serve(async (req) => {
     });
   }
 
-  const rateLimit = await checkRateLimit({
-    bucketKey: STASH_RATE_LIMIT_BUCKET,
-    maxRequests: STASH_RATE_LIMIT_MAX,
-    windowSeconds: STASH_RATE_LIMIT_WINDOW_SECONDS,
-  });
-  if (!rateLimit.allowed) {
-    log('WARN', 'Rate limit de Stash excedido, petición rechazada');
-    return new Response(JSON.stringify({ error: 'Too many requests, please slow down' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(STASH_RATE_LIMIT_WINDOW_SECONDS) },
-      status: 429,
-    });
-  }
-
   try {
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    const reserve = quota(supabase, null, 'stash');
     const stashToken = Deno.env.get('STASH_JWT_TOKEN') ?? '';
     if (!stashToken) {
       console.error('STASH_JWT_TOKEN environment variable is not set');
@@ -66,11 +51,14 @@ Deno.serve(async (req) => {
     const randomUA = randomUserAgent();
     const headers = buildStashHeaders(stashToken, randomUA);
 
+    await reserve();
     const res = await fetch(stashUrl, {
+      signal: AbortSignal.timeout(8000),
       method: 'GET',
       headers,
     });
 
+    await reserve(res);
     if (!res.ok) {
       const errText = await res.text();
       log('ERROR', 'Stash API devolvió error HTTP', { status: res.status, errorText: errText });
@@ -166,6 +154,7 @@ Deno.serve(async (req) => {
       status: 200,
     });
   } catch (error: any) {
+    if (error instanceof ProviderBusy) return unavailable(error, corsHeaders);
     log('ERROR', 'Error fatal en fetch-stash-feed', { error: error.message || String(error) });
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

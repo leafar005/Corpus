@@ -4,7 +4,7 @@
 // que crea `public.igdb_proxy_rate_limits` y `public.check_igdb_rate_limit`
 // (ver sección 4 de esta especificación).
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 
 export interface RateLimitOptions {
   bucketKey: string;
@@ -14,8 +14,6 @@ export interface RateLimitOptions {
 
 export interface RateLimitResult {
   allowed: boolean;
-  /** true si el check falló (ej. problema de BD) y se dejó pasar por defecto */
-  failedOpen: boolean;
 }
 
 /**
@@ -68,45 +66,19 @@ async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
-/**
- * Comprueba (y consume) el rate limit para un bucket dado, vía la función
- * SQL `check_igdb_rate_limit`. Falla ABIERTO deliberadamente: si el propio
- * chequeo falla por un problema de infraestructura, se permite la petición
- * en vez de tumbar IGDB por un fallo del rate limiter en sí. Esto es una
- * decisión de "protección de coste/abuso", no de seguridad crítica — si en
- * algún momento prefieres fail-closed, cambia `allowed: true` por `false`
- * en los dos catch/error de abajo.
- */
 export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitResult> {
-  const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-
-  if (!supabaseUrl || !serviceRoleKey) {
-    console.log(JSON.stringify({
-      level: 'ERROR',
-      service: 'rate-limit',
-      message: 'Faltan SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY, rate limiter deshabilitado (fail-open)',
-    }));
-    return { allowed: true, failedOpen: true };
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (url && key) {
+    try {
+      const { data, error } = await createClient(url, key).rpc('check_igdb_rate_limit', {
+        p_bucket_key: opts.bucketKey,
+        p_max_requests: opts.maxRequests,
+        p_window_seconds: opts.windowSeconds,
+      }).abortSignal(AbortSignal.timeout(3000));
+      if (!error) return { allowed: data === true };
+    } catch { /* No external requests when the counter is unavailable. */ }
   }
-
-  const client = createClient(supabaseUrl, serviceRoleKey);
-
-  const { data, error } = await client.rpc('check_igdb_rate_limit', {
-    p_bucket_key: opts.bucketKey,
-    p_max_requests: opts.maxRequests,
-    p_window_seconds: opts.windowSeconds,
-  });
-
-  if (error) {
-    console.log(JSON.stringify({
-      level: 'ERROR',
-      service: 'rate-limit',
-      message: 'Fallo al comprobar el rate limit, se permite la petición (fail-open)',
-      error: error.message,
-    }));
-    return { allowed: true, failedOpen: true };
-  }
-
-  return { allowed: data === true, failedOpen: false };
+  console.warn('Rate limiter unavailable');
+  return { allowed: false };
 }

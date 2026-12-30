@@ -63,6 +63,8 @@ async function checkOrigin(origin) {
   for (const [path, type] of Object.entries({
     '/': 'text/html',
     '/inicio': 'text/html',
+    '/cuenta/entrar': 'text/html',
+    '/auth/confirmar': 'text/html',
     '/robots.txt': 'text/plain',
     '/llms.txt': 'text/plain',
     '/.well-known/ard.json': 'application/json',
@@ -78,6 +80,12 @@ async function checkOrigin(origin) {
     assert.ok(received === type, url + ' devolvió ' + received + '. Se esperaba ' + type)
     const body = await response.text()
     if (type === 'text/html') {
+      assert.equal(response.headers.get('x-frame-options'), 'DENY', url)
+      assert.equal(response.headers.get('referrer-policy'), 'no-referrer', url)
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff', url)
+      const policy = response.headers.get('content-security-policy') ?? ''
+      assert.match(policy, /frame-ancestors 'none'(?:;|$)/, url)
+      assert.match(policy, /script-src 'self'(?:;|$)/, url)
       const directive = response.headers.get('x-robots-tag') ?? ''
       assert.doesNotMatch(directive, blocked, url + ' X-Robots-Tag: ' + directive)
       checkIndexing(body, url)

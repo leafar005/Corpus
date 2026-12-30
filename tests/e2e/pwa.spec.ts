@@ -1,9 +1,50 @@
 import { test, expect } from './browser'
 import { socialFixture, current, comment } from '../fixtures/social'
+import { libraryFixture } from '../fixtures/library'
 import { first, mockSupabase } from '../fixtures/supabase'
 import type { Page } from '@playwright/test'
 
 test.use({ serviceWorkers: 'allow' })
+test('la biblioteca sin red ofrece la última copia de lectura y se borra al salir', async ({ context, page, browserName }) => {
+  await libraryFixture(context)
+  // WebKit reenvía las peticiones del worker fuera de los interceptores de
+  // Playwright. Completar la lectura ficticia antes de que tome el control.
+  if (browserName === 'webkit') await page.addInitScript(() => {
+    if (navigator.serviceWorker.controller || location.pathname !== '/mis-juegos') return
+    const sw = navigator.serviceWorker
+    const register = sw.register.bind(sw)
+    const ready = new Promise<void>(resolve => window.addEventListener('fixture-ready', () => resolve(), { once: true }))
+    sw.register = async (...args) => { await ready; return register(...args) }
+  })
+  await page.goto('/mis-juegos?vista=biblioteca')
+  await expect(page.getByRole('link', { name: /Final Fantasy VII/ }).first()).toBeVisible({ timeout: 10000 })
+  await page.evaluate(() => window.dispatchEvent(new Event('fixture-ready')))
+  await ready(page)
+  const saved = () => page.evaluate(() => new Promise<boolean>((resolve, reject) => {
+    const request = indexedDB.open('corpus-library-v1:https://supabase.corpus.test')
+    request.onsuccess = () => {
+      const db = request.result
+      const read = db.transaction('library').objectStore('library').get('current')
+      read.onsuccess = () => { resolve(Boolean(read.result?.rows.length)); db.close() }
+      read.onerror = () => reject(read.error)
+    }
+    request.onerror = () => reject(request.error)
+  }))
+  await expect.poll(saved).toBe(true)
+  await cachedRoute(page)
+  await context.setOffline(true)
+  await context.unrouteAll({ behavior: 'wait' })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('Final Fantasy VII', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/Solo lectura · Copia del/)).toBeVisible()
+  if (browserName === 'webkit') await page.evaluate(async () => (await navigator.serviceWorker.ready).unregister())
+  await context.setOffline(false)
+  await mockSupabase(context)
+  await page.goto('/cuenta')
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect.poll(saved).toBe(false)
+})
+
 const preferences = '/ajustes/notificaciones'
 async function ready(page: Page) {
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 10000 })
@@ -18,6 +59,20 @@ const cachePaths = (page: Page) =>
     )
     return lists.flat()
   })
+// Al activarse por primera vez, el worker aún está incorporando los módulos que
+// la página cargó antes de tener controlador. Esperar también esa segunda fase.
+async function cachedRoute(page: Page) {
+  const resources = await page.evaluate(() =>
+    performance.getEntriesByType('resource')
+      .map(e => new URL(e.name).pathname)
+      .filter(path => /^\/assets\/.*\.(js|css)$/.test(path)),
+  )
+  await expect.poll(async () => {
+    const cached = new Set((await cachePaths(page)).map(u => new URL(u).pathname))
+    return resources.filter(path => !cached.has(path))
+  }).toEqual([])
+  return resources
+}
 test('Instalación de la PWA, caché pública acotada y reinicio sin conexión', async ({
   page,
   context,
@@ -45,19 +100,8 @@ test('Instalación de la PWA, caché pública acotada y reinicio sin conexión',
   expect(start.some((url) => url.includes('/assets/logo_full_light-'))).toBe(true)
   expect(requests.some((url) => /\.(?:jpg|mp3|wav|webp)(?:$|\?)/.test(url))).toBe(false)
   expect(start.every((url) => !/\.(?:jpg|webp|mp3|wav)|splash|storage\/|auth\/|rest\//.test(url))).toBe(true)
-  const resources = await page.evaluate(() =>
-    performance
-      .getEntriesByType('resource')
-      .map((e) => new URL(e.name).pathname)
-      .filter((path) => /^\/assets\/.*\.(js|css)$/.test(path)),
-  )
+  const resources = await cachedRoute(page)
   expect(resources.some((path) => path.includes('/Settings-'))).toBe(true)
-  await expect
-    .poll(async () => {
-      const cached = new Set((await cachePaths(page)).map((u) => new URL(u).pathname))
-      return resources.filter((path) => !cached.has(path))
-    })
-    .toEqual([])
   await context.setOffline(true)
   // Firefox aborta la navegación interceptada antes de que pueda resolverla el SW.
   // Quitamos los interceptores una vez cortada la red y dejamos el contexto sin conexión.

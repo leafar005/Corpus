@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   before,
+  commentText,
   pageOf,
   groupPosts,
   threaded,
@@ -12,6 +13,7 @@ import {
   type Activity,
 } from '../../src/features/social/model'
 import type { Notice } from '../../src/features/social/tables'
+import { reviewBatch } from '../../src/features/library/cache'
 
 const a = '00000000-0000-4000-8000-000000000001',
   b = '00000000-0000-4000-8000-000000000002',
@@ -41,6 +43,39 @@ const notification: Notice = {
   type: 'reply',
 }
 describe('Identidad y orden de las publicaciones', () => {
+  it('cuenta los caracteres de la mención y los emoji como char_length', () => {
+    for (const length of [493, 494, 500]) {
+      expect(commentText('⭐'.repeat(length), 'juego').remaining).toBe(493 - length)
+      expect(commentText(' 🎮' + 'x'.repeat(length - 1) + ' ', 'juego').remaining).toBe(493 - length)
+    }
+    expect(commentText('x'.repeat(500)).remaining).toBe(0)
+    expect(commentText('x'.repeat(493), 'jugador').remaining).toBe(-2)
+  })
+  it('usa la secuencia del servidor para el empate de las filas 30 y 31 y conserva ambos hilos', () => {
+    const newest = { ...event, event_order: 2 }
+    const older = { ...event, id: b, post_id: b, event_order: 1 }
+    const page = pageOf([...Array<Activity>(29).fill(event), newest], 30)
+    expect(before(page.next!)).toContain(',event_order.lt.2)')
+    expect(() => before({ ...event, event_order: 1.5 })).toThrow()
+    const posts = groupPosts([older, newest, older])
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ id: a, activities: [a, b], previous: [b] })
+    expect(groupPosts([older, newest], false).map(p => p.id)).toEqual([a,b])
+  })
+  it('invalida por cuenta y juego y admite borrados sin datos identificativos', () => {
+    const pending = reviewBatch()
+    pending.add({ user_id: a, game_id: 9 })
+    pending.add({ user_id: a, game_id: 9 })
+    pending.add({ user_id: b, game_id: 10 })
+    for (const key of [['library', a], ['profile-reviews', a], ['library-game-reviews', a, 9], ['own-reviews', 9, a]])
+      expect(pending.matches(['catalog', ...key])).toBe(true)
+    expect(pending.matches(['catalog', 'library', c])).toBe(false)
+    expect(pending.matches(['catalog', 'library-game-reviews', a, 10])).toBe(false)
+    expect(pending.matches(['catalog', 'own-reviews', 9, b])).toBe(false)
+    pending.add({})
+    expect(pending.matches(['catalog', 'library', c])).toBe(true)
+    expect(pending.matches(['catalog', 'search', c])).toBe(false)
+  })
   it('preserva microsegundos e id de la última fila aunque el grupo tenga una sola tarjeta', () => {
     const last = { ...event, id: b, game_id: 10 }
     const page = pageOf([event, last], 2)

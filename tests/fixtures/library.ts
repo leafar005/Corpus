@@ -124,21 +124,52 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
     await route.fulfill({ json: { Key: key } })
   })
   const { tables } = state
+  await context.route('**/functions/v1/ensure-catalog', async route => {
+    const { ids } = route.request().postDataJSON()
+    for (const id of ids) {
+      if (!tables.games!.some(g => g.igdb_id === id))
+        tables.games!.push({ igdb_id: id, title: 'Juego ' + id })
+    }
+    await route.fulfill({ json: { ok: true } })
+  })
   await context.route(/^https:\/\/supabase\.corpus\.test\/rest\/v1\//, async (route) => {
     const req = route.request(),
       url = new URL(req.url()),
       p = url.searchParams
-    const name = url.pathname.split('/').at(-1)!,
-      table = tables[name]
-    const method = req.method(),
-      body = req.postDataJSON()
+    const rpc = url.pathname.split('/').at(-1)!
+    const edit = rpc === 'edit_library_review' ? req.postDataJSON() : undefined
+    const name = edit ? 'reviews' : rpc
+    const table = name === 'member_directory'
+      ? tables.users?.map(({ id, username, display_name }): Row => ({ id, username, display_name }))
+      : name === 'activity_feed' && req.method() === 'GET'
+        ? tables.activity_feed?.map((row, i): Row => ({ event_order: i + 1, ...row }))
+        : tables[name]
+    const method = edit ? 'PATCH' : req.method()
+    const body = edit ? edit.p_changes : req.postDataJSON()
     const respond = (json: unknown, status = 200) => route.fulfill({ status, json })
+    if (name === 'reviews') {
+      for (const row of tables.reviews!) row.updated_at ??= date
+      if (edit) {
+        p.set('id', 'eq.' + edit.p_id)
+        p.set('game_id', 'eq.' + edit.p_game)
+        p.set('user_id', 'eq.' + edit.p_owner)
+        p.set('updated_at', 'eq.' + edit.p_version)
+      } else if (method === 'PATCH' || method === 'DELETE') return respond({ code: '42501' }, 403)
+    }
     if (url.pathname.includes('/rpc/') && body?.p_owner) {
       const jwt = req.headers().authorization?.split('.')[1]
       const owner = jwt && JSON.parse(Buffer.from(jwt, 'base64url').toString()).sub
       const changed = () => respond({ code: 'P0001', message: 'La fila ha cambiado' }, 400)
       if (!owner || owner !== body.p_owner) return respond({ message: 'Cuenta incorrecta' }, 403)
       const sameGame = (row: Row) => row.user_id === owner && row.game_id === body.p_game
+      if (name === 'edit_library_group') {
+        const group = tables.game_groups!.find(g => g.id === body.p_group && g.user_id === owner)
+        const row = group && (body.p_item == null ? group :
+          tables.game_group_items!.find(item => item.group_id === group.id && item.id === body.p_item))
+        if (!row || Object.entries(body.p_before).some(([k,v]) => (row[k] ?? null) !== v)) return respond(false)
+        Object.assign(row, body.p_changes)
+        return respond(true)
+      }
       if (name === 'track_library_media') {
         const used = [...tables.reviews!.flatMap(r => Array.isArray(r.image_urls) ? r.image_urls : []),
           ...tables.review_comments!.map(r => r.image_url),
@@ -182,16 +213,31 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
         targets.forEach((r, i) => { r!.sort_order = i })
         return respond(null)
       }
+      if (name === 'reorder_shelf') {
+        const source = tables.user_game_platforms!.filter((r) => r.user_id === owner)
+        const order = body.p_order as Row[]
+        if (source.length !== order.length) return changed()
+        const targets = order.map((r) =>
+          source.find(
+            (t) =>
+              Number(t.game_id) === Number(r.game_id) &&
+              String(t.platform_name) === String(r.platform_name),
+          ),
+        )
+        if (targets.includes(undefined) || new Set(targets).size !== source.length) return changed()
+        targets.forEach((r, i) => {
+          r!.sort_order = i
+        })
+        return respond(null)
+      }
       if (name === 'import_library_batch') {
         let added = 0
-        for (const { review, steam, cover } of body.p_items) {
+        for (const { review, steam } of body.p_items) {
           const matches = (r: Row) => r.user_id === owner && r.game_id === review.game_id
           const existing = tables.reviews!.find(matches)
           let lib = tables.user_games!.find(matches)
           if (existing?.id === review.id) added++
           if (!existing && !lib) {
-            const game = tables.games!.find(g => g.igdb_id === review.game_id)
-            if (game && !game.cover_url && cover) game.cover_url = cover
             const updated_at = new Date().toISOString()
             tables.reviews!.push({ ...review, updated_at })
             lib = { user_id: owner, game_id: review.game_id, status: review.status, rating: review.rating,
@@ -230,6 +276,9 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
         if (v.startsWith('gt.')) return String(row[k]) > v.slice(3)
         if (v.startsWith('lte.')) return String(row[k]) <= v.slice(4)
         if (k==='or' && v.startsWith('(created_at.lt.')){
+          const activity = v.match(/created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),event_order\.lt\.(\d+)/)
+          if (activity) return String(row.created_at)<activity[1]! ||
+            (row.created_at===activity[2] && Number(row.event_order)<Number(activity[3]))
           const [,date,,id]=v.match(/created_at\.lt\.([^,]+),and\(created_at\.eq\.([^,]+),id\.lt\.([\w-]+)/)??[]
           return !!date && !!id && (String(row.created_at)<date || (row.created_at===date&&String(row.id)<id))
         }
@@ -242,12 +291,19 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
     if (method === 'GET') {
       for (const part of (p.get('order') ?? '').split(',').reverse()) {
         if (!part) continue
-        const [key, direction] = part.split('.')
-        result.sort(
-          (a, b) =>
-            String(a[key!] ?? '').localeCompare(String(b[key!] ?? ''), 'en', { numeric: key !== 'id' || typeof a.id === 'number' }) *
-            (direction === 'desc' ? -1 : 1),
-        )
+        const [key, direction, nulls] = part.split('.')
+        const nullsLast = nulls ? nulls === 'nullslast' : direction !== 'desc'
+        result.sort((a, b) => {
+          const av = a[key!]
+          const bv = b[key!]
+          if (av == null && bv == null) return 0
+          if (av == null) return nullsLast ? 1 : -1
+          if (bv == null) return nullsLast ? -1 : 1
+          return (
+            String(av).localeCompare(String(bv), 'en', { numeric: key !== 'id' || typeof a.id === 'number' }) *
+            (direction === 'desc' ? -1 : 1)
+          )
+        })
       }
       const offset = Number(p.get('offset')) || 0
       if (name === 'user_games' && p.has('limit')) state.pages.push(offset)
@@ -338,6 +394,7 @@ export async function libraryFixture(context: BrowserContext, owner = first, sta
           }
         }
     }
+    if (edit) return respond(result.length === 1)
     if (req.headers().accept?.includes('vnd.pgrst.object')) {
       if (result.length !== 1) return respond({ code: 'PGRST116', message: 'La fila ha cambiado' }, 406)
       return respond(result[0])

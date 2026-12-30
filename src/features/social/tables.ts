@@ -3,7 +3,7 @@ import type { Row } from '../catalog/model'
 
 type Table<T extends Row, I = never, U = never> = { Row: T; Insert: I; Update: U; Relationships: [] }
 export type Pair = { requester_id: string; addressee_id: string; status: string }
-export type Cursor = { id: string; created_at: string }
+export type Cursor = { id: string; created_at: string; event_order?: number }
 export type Reaction = { user_id: string; post_id: string }
 export type StoryView = { user_id: string; activity_id: string }
 export type CommentBody = {
@@ -42,7 +42,7 @@ export type SocialTables = {
   feed_posts: Table<Cursor & { user_id: string; status: string | null; review_id: string | null }>
   friendships: Table<Pair, Pair, { status: 'accepted' }>
   user_games: LibraryTables['user_games'] & { Row: { partner_ids: string[] | null } }
-  activity_feed: LibraryTables['activity_feed'] & { Row: Cursor & { metadata: Row | null } }
+  activity_feed: LibraryTables['activity_feed'] & { Row: Cursor & { metadata: Row | null; event_order: number } }
   story_views: Table<StoryView, StoryView>
   review_comments: Table<LibraryTables['review_comments']['Row'] & Cursor & CommentBody, Reaction & CommentBody & { id: string }>
   review_likes: Table<Reaction, Reaction>

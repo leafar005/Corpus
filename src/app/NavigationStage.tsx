@@ -9,7 +9,8 @@ type Props = { location: Location; children: ReactNode }
 type Origin = { key: string; href: string; strip?: string; scrollLeft?: number; index: number }
 type Flight = { origin: Origin; opening: boolean; src: string; box: DOMRect }
 type PageMotion = { page: 'forward' | 'back'; snapshot: NonNullable<TabSnapshot>; flight?: Flight }
-type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion
+type HeadingMotion = { heading: 'forward' | 'back'; keyboard: boolean; animate: boolean }
+type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion | HeadingMotion
 
 function direction(from: Location, to: Location, back: boolean) {
   const a = from.pathname
@@ -152,9 +153,21 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
   getSnapshotBeforeUpdate({ location: from }: Props): Motion | null {
     const to = this.props.location
     const stage = this.stage.current
-    if (from.key === to.key || !stage?.animate || reduceMotion()) return null
+    if (from.key === to.key || !stage) return null
     this.stop?.()
     this.stop = undefined
+    // On small screens the profile and settings pages are expensive to composite
+    // together. Keep the direction cue on the new heading and avoid a second DOM.
+    const openingSettings = from.pathname === '/perfil' && to.pathname === '/ajustes'
+    const returningToProfile = from.pathname === '/ajustes' && to.pathname === '/perfil'
+    if ((openingSettings || returningToProfile) && matchMedia('(max-width: 799px)').matches) {
+      return {
+        heading: openingSettings ? 'forward' : 'back',
+        keyboard: Boolean(stage.querySelector('a:focus-visible')),
+        animate: typeof stage.animate === 'function' && !reduceMotion(),
+      }
+    }
+    if (!stage.animate || reduceMotion()) return null
     const move = direction(from, to, window.history.state?.idx < this.index)
     if (!move) return null
     if (move === 'next' || move === 'previous') {
@@ -182,6 +195,20 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     this.picked = undefined
     if (!motion) return
     const stage = this.stage.current!
+    if ('heading' in motion) {
+      if (motion.keyboard) {
+        const selector = motion.heading === 'forward' ? '[data-page-bar] a' : 'a[href="/ajustes"]'
+        const target = stage.querySelector<HTMLElement>(selector) ?? stage
+        target.focus({ preventScroll: true })
+      }
+      if (!motion.animate) return
+      const animation = stage.querySelector('h1')?.animate([
+        { transform: motion.heading === 'forward' ? 'translateX(24px)' : 'translateX(-24px)', opacity: .7 },
+        { transform: 'translateX(0)', opacity: 1 },
+      ], { id: 'page-' + motion.heading, duration: 200, easing })
+      if (animation) this.stop = () => animation.cancel()
+      return
+    }
     if ('tab' in motion) {
       this.stop = slideTab(stage, motion.snapshot, motion.tab === 'next', 'page-' + motion.tab)
       return

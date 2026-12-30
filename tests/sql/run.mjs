@@ -21,7 +21,7 @@ try {
     if (file !== 'setup') processed++
   }
   console.log('Migraciones locales procesadas', processed)
-  for (const name of ['social_rls', 'imports', 'push']) {
+  for (const name of ['erasure', 'edge', 'circle', 'versioned_reviews', 'social_rls', 'imports', 'push']) {
     const file = 'tests/sql/' + name + '.sql'
     await run(file, await read(file))
     console.log('PASS', file)

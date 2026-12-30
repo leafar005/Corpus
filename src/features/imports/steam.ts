@@ -25,6 +25,8 @@ async function invoke(name: string, body: Row, signal: AbortSignal) {
     throw new Error(
       'Biblioteca privada. En los ajustes de privacidad de Steam haz públicos el perfil y los detalles de juegos, incluidas las horas jugadas.',
     )
+  if (result.error === 'UPDATE_REQUIRED')
+    throw new Error('Actualiza Corpus antes de iniciar una importación de Steam.')
   if (error || result.error)
     throw new Error(
       name === 'resolve-steam-id'
@@ -36,18 +38,10 @@ async function invoke(name: string, body: Row, signal: AbortSignal) {
 export async function link(owner: string, urlOrId: string | null, signal: AbortSignal) {
   await assertOwner(owner)
   signal.throwIfAborted()
-  if (urlOrId === null) {
-    await getBackend()
-      .from('users')
-      .update({ steam_id: null, steam_name: null })
-      .eq('id', owner)
-      .select('id')
-      .single()
-      .throwOnError()
-  } else {
-    const result = await invoke('resolve-steam-id', { urlOrId: urlOrId.trim() }, signal)
-    if (result.success !== true || !result.steamId) throw new Error('Comprueba tu enlace o identificador de Steam.')
-  }
+  const action = urlOrId === null ? { unlink: true } : { urlOrId: urlOrId.trim() }
+  const result = await invoke('resolve-steam-id', { owner, ...action }, signal)
+  if (result.success !== true || (urlOrId !== null && !result.steamId))
+    throw new Error('Comprueba tu enlace o identificador de Steam.')
 }
 function stamp(raw: unknown) {
   const time = Date.parse(str(raw))

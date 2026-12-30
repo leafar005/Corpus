@@ -1,15 +1,19 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { CoverLink } from '../../ui/CoverLink'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
+import { useLiveReorder } from '../../ui/useLiveReorder'
 import { useLongPress } from '../../ui/useLongPress'
+import { catalogKey } from '../catalog/api'
 import { parseGame, str, type Game } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { useAccount } from '../account/AccountLayout'
 import { useLibraryAction } from './data'
-import { changeBox, shelf } from './collections'
+import { changeBox, reorderShelf, shelf } from './collections'
+import { moveItem } from './moveItem'
 import { IconPencil } from '@tabler/icons-react'
 import { PlatformLogo } from '../catalog/FilterChoices'
 import { EditPlatforms, ShelfPicker } from './ShelfPicker'
@@ -35,6 +39,7 @@ function Platform({ initial }: { initial?: string }) {
 export function Shelf({ owner }: { owner: string }) {
   const mine = useAccount().user.id === owner
   const tab = useCatalogTab()
+  const queryClient = useQueryClient()
   const boxes = useRead('shelf', [owner], (signal) => shelf(owner, signal))
   const [dialog, setDialog] = useState<Row | 'add'>()
   const [editing, setEditing] = useState<Game>()
@@ -61,6 +66,32 @@ export function Shelf({ owner }: { owner: string }) {
   const visible = editions.filter(({system, title}) =>
     (!selected || system === selected) && title.includes(needle))
   const action = useLibraryAction(owner)
+  const canReorder = Boolean(mine && !selected && !needle && visible.length > 1 && !action.busy)
+  function moveEdition(from: number, to: number) {
+    const fromItem = visible[from]
+    const toItem = visible[to]
+    const rawList = boxes.data ?? []
+    if (!fromItem || !toItem || from === to || action.busy) return
+    const rawFrom = rawList.findIndex(
+      (r) => Number(r.game_id) === Number(fromItem.row.game_id) && str(r.platform_name) === str(fromItem.row.platform_name),
+    )
+    const rawTo = rawList.findIndex(
+      (r) => Number(r.game_id) === Number(toItem.row.game_id) && str(r.platform_name) === str(toItem.row.platform_name),
+    )
+    if (rawFrom === -1 || rawTo === -1 || rawFrom === rawTo) return
+    const snapshot = rawList
+    queryClient.setQueryData<Row[]>(
+      catalogKey('shelf', owner),
+      moveItem(snapshot, rawFrom, rawTo).map((r, idx) => ({ ...r, sort_order: idx })),
+    )
+    void action.run(() => reorderShelf(owner, snapshot, rawFrom, rawTo))
+  }
+  const shelfReorder = useLiveReorder<HTMLDivElement>({
+    mode: 'shelf',
+    count: visible.length,
+    enabled: canReorder,
+    onMove: moveEdition,
+  })
   const close = () => {
     setDialog(undefined)
     setEditing(undefined)
@@ -88,8 +119,14 @@ export function Shelf({ owner }: { owner: string }) {
       <Read query={boxes} shape="strip">
         {() =>
           visible.length ? (
-            <div className={s.shelf}>
-              {visible.map(({row, game: g, system}) => {
+            <div
+              ref={shelfReorder.boardRef}
+              className={s.shelf}
+              data-dragging={shelfReorder.dragging || undefined}
+              data-reorderable={canReorder || undefined}
+              onClickCapture={shelfReorder.onClickCapture}
+            >
+              {visible.map(({row, game: g, system}, i) => {
                 const p = platforms.find((opt) => opt.id === system)
                 const title = g.title + ' · ' + str(row.platform_name)
                 const { width, height, spine, label } = caseSize(system)
@@ -104,12 +141,16 @@ export function Shelf({ owner }: { owner: string }) {
                   return (
                     <div
                       key={g.id + ':' + row.platform_name}
+                      data-order={i}
+                      data-dragging={shelfReorder.isDragged(i) || undefined}
                       className={s.box}
                       style={{
                         width: width * 1.14,
                         height: height * 1.14,
                         backgroundColor: p?.color ?? '#424242',
+                        ...shelfReorder.itemStyle(i),
                       }}
+                      {...shelfReorder.itemProps(i)}
                     >
                       {mine ? (
                         <button type="button" aria-label={title} onClick={() => setDialog(row)}>
@@ -117,7 +158,13 @@ export function Shelf({ owner }: { owner: string }) {
                           <IconPencil size={14} aria-hidden />
                         </button>
                       ) : <b>{brand}</b>}
-                      <CoverLink cover={g.cover} to={tab + '/' + g.id} title={g.title} aria-label={g.title}>
+                      <CoverLink
+                        cover={g.cover}
+                        to={tab + '/' + g.id}
+                        title={g.title}
+                        aria-label={g.title}
+                        onKeyDown={(e) => canReorder && shelfReorder.onKeyReorder(i, e)}
+                      >
                         {g.cover && <img src={g.cover} alt="" loading="lazy" />}
                         {imprint && <small>{imprint}</small>}
                         <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
@@ -127,15 +174,24 @@ export function Shelf({ owner }: { owner: string }) {
                 return (
                   <div
                     key={g.id + ':' + row.platform_name}
+                    data-order={i}
+                    data-dragging={shelfReorder.isDragged(i) || undefined}
                     className={s.spine}
                     style={{
                       height: height * 1.48,
                       width: Math.max(26, spine * 1.9),
                       backgroundColor: p?.color ?? '#424242',
+                      ...shelfReorder.itemStyle(i),
                     }}
+                    {...shelfReorder.itemProps(i)}
                   >
-                    <Link to={tab + '/' + g.id} aria-label={title} title={title}
-                      {...(mine ? press(() => setEditing(g)) : {})}>
+                    <Link
+                      to={tab + '/' + g.id}
+                      aria-label={title}
+                      title={title}
+                      onKeyDown={(e) => canReorder && shelfReorder.onKeyReorder(i, e)}
+                      {...(mine ? press(() => setEditing(g)) : {})}
+                    >
                       <b><PlatformLogo name={system} />{label}</b>
                       <span>{g.title}</span>
                       {g.cover && <img src={g.cover} alt="" loading="lazy" />}
@@ -148,6 +204,14 @@ export function Shelf({ owner }: { owner: string }) {
                   </div>
                 )
               })}
+              {shelfReorder.placeholderStyle && (
+                <div
+                  aria-hidden="true"
+                  data-drag-placeholder
+                  className={s.shelfPlaceholder}
+                  style={shelfReorder.placeholderStyle}
+                />
+              )}
             </div>
           ) : (
             <p>{editions.length ? 'No hay ediciones que coincidan con los filtros.' : 'La estantería está vacía.'}</p>

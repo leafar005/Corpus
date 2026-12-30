@@ -5,10 +5,13 @@ import { corpusRoutes } from './routes'
 const router = createBrowserRouter(corpusRoutes())
 
 export function navigateApp(path: string, replace = false) {
-  if (path === location.pathname + location.search + location.hash) return
-  // Email confirmation reads the hash as well as the query before the router commits the navigation.
-  if (path.startsWith('/auth/confirmar')) history.replaceState(history.state, '', path)
-  void router.navigate(path, { replace })
+  const { pathname, search, hash } = router.state.navigation.location ?? router.state.location
+  if (path === pathname + search + hash) return
+  // React Router strips the hash from loader requests. Publish the callback once,
+  // before the loader reads it, without leaving credentials in the back stack.
+  const callback = path.startsWith('/auth/confirmar')
+  if (callback) history.replaceState(history.state, '', path)
+  return router.navigate(path, { replace: callback || replace })
 }
 
 export function RouterApp({ initialPath }: { initialPath?: string }) {

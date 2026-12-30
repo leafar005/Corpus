@@ -80,8 +80,10 @@ try {
   equal(await sql('select count(*) from reviews where game_id=555'), '1')
   equal(await sql('select count(*) from activity_feed where game_id=555'), '0')
   const stamp = await sql('select updated_at from reviews where game_id=555')
-  const edits = await race(() => `update reviews set comment='${randomUUID()}' where game_id=555 and updated_at='${stamp}' returning id`)
-  equal(edits.filter(Boolean).length,1)
+  const id = await sql('select id from reviews where game_id=555')
+  const edits = await race(() => `select edit_library_review('${owner}',555,'${id}','${stamp}','{"comment":"${randomUUID()}"}')`)
+  equal(edits.filter(result => result==='t').length,1)
+  equal(edits.filter(result => result==='f').length,7)
   console.log('PASS PostgreSQL, 8 simultaneous imports and 8 edits, one commit per operation')
 } finally {
   ctl('pg_ctl', ['-D',dir,'-m','fast','-w','stop'])

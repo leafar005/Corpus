@@ -48,7 +48,8 @@ const owner = signup.data.session.user.id
 const rpc = async (fn,params) => (await client.rpc(fn,{ p_owner:owner,...params }).throwOnError()).data
 const profile = await client.from('users').select('username').eq('id',owner).single().throwOnError()
 equal(profile.data.username,'qa_http')
-await client.from('games').insert({ igdb_id:555,title:'QA' }).throwOnError()
+ok((await client.from('games').insert({ igdb_id:555,title:'QA' })).error)
+localSql("insert into public.games(igdb_id,title) values(555,'QA')")
 const review = { id:randomUUID(),user_id:owner,game_id:555,status:'beaten',play_time_hours:3 }
 const insert = id => rpc('import_library_batch',{ p_items:[{ review:{ ...review,id } }] })
 equal(await insert(review.id),1)
@@ -63,10 +64,36 @@ await media(true)
 const upload = await files.upload(path,await readFile('public/icons/Icon-192.png'),{ contentType:'image/png' })
 ok(!upload.error, 'Storage upload')
 const url = files.getPublicUrl(path).data.publicUrl
-const saved = await client.from('reviews').update({ image_urls:[url] }).eq('id',review.id)
-  .select('id,updated_at').single().throwOnError()
+const snapshot = () => client.from('reviews').select('id,updated_at').eq('id',review.id).single().throwOnError()
+const initial = await snapshot()
+equal(await rpc('edit_library_review',{ p_game:555,p_id:review.id,p_version:initial.data.updated_at,p_changes:{ image_urls:[url] } }),true)
+const saved = await snapshot()
 equal(await media(false),[])
 ok(!(await files.download(path)).error)
+// Auth y Storage reales del proyecto efímero. Mantener el ID de objeto anterior
+// no debe convertirlo en una URL de descarga pública.
+const peer = createClient(api.origin,config.ANON_KEY ?? config.PUBLISHABLE_KEY, {
+  auth: { persistSession:false, autoRefreshToken:false, detectSessionInUrl:false },
+})
+const outside = peer.storage.from(bucket)
+ok((await outside.download(path)).error)
+const publicRead = await globalThis.fetch(url)
+ok(!publicRead.ok)
+const peerSignup = await peer.auth.signUp({ email:'peer-'+randomUUID()+'@example.com', password:randomUUID() })
+const other = peerSignup.data.session.user.id
+const pair = { requester_id:owner, addressee_id:other }
+const visible = async () => (await peer.from('reviews').select('id').eq('id',review.id).throwOnError()).data
+equal(await visible(),[])
+ok((await outside.download(path)).error)
+equal((await peer.from('member_directory').select('id').eq('id',owner).throwOnError()).data,[{id:owner}])
+await client.from('friendships').insert({ ...pair,status:'pending' }).throwOnError()
+await peer.from('friendships').update({ status:'accepted' }).match(pair).throwOnError()
+equal(await visible(),[{id:review.id}])
+ok(!(await outside.download(path)).error)
+await peer.from('friendships').delete().match(pair).throwOnError()
+equal(await visible(),[])
+ok((await outside.download(path)).error)
+await peer.auth.signOut()
 await rpc('remove_library_reviews',{ p_game:555,p_expected:[saved.data],p_all:true })
 equal((await client.from('user_games').select('game_id').eq('user_id',owner).throwOnError()).data,[])
 equal(await media(false),[path])

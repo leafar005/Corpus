@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { igdbGamesRequest, IGDB_FIELDS, getIgdbAccessToken } from '../_shared/igdb-client.ts';
 import { corsHeadersForRequest, handleCorsPreflight } from '../_shared/cors.ts';
 
@@ -51,6 +51,13 @@ Deno.serve(async (req) => {
       throw new Error('Unauthorized');
     }
 
+    const body = await req.json().catch(() => ({}));
+    if (body && body.jobId == null && body.cursor == null) {
+      return Response.json({
+        error: 'UPDATE_REQUIRED',
+        message: 'Actualiza Corpus para importar Steam. El cliente anterior no permite reanudar la descarga.',
+      }, { status: 426, headers: corsHeaders });
+    }
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     const { data: userData, error: userError } = await supabase
@@ -64,9 +71,8 @@ Deno.serve(async (req) => {
     }
 
     const steamId = userData.steam_id;
-    const body = await req.json().catch(() => ({}));
     const { jobId, cursor, minPlaytimeMinutes } = body;
-    if (typeof jobId !== 'string' || !/^[0-9a-f-]{36}$/i.test(jobId) ||
+    if (typeof jobId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(jobId) ||
         !Number.isSafeInteger(cursor) || cursor < 0 ||
         !Number.isSafeInteger(minPlaytimeMinutes) || minPlaytimeMinutes < 0)
       throw new Error('INVALID_IMPORT_REQUEST');
@@ -93,7 +99,7 @@ Deno.serve(async (req) => {
       gamesToProcess = await readPage(-1);
     } else {
       if (cursor !== 0) throw new Error('STEAM_JOB_CHANGED');
-      const steamRes = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${STEAM_WEB_API_KEY}&steamid=${steamId}&include_appinfo=1&include_played_free_games=1&format=json`);
+      const steamRes = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${STEAM_WEB_API_KEY}&steamid=${steamId}&include_appinfo=1&include_played_free_games=1&format=json`, { signal: AbortSignal.timeout(10000) });
       if (!steamRes.ok) throw new Error(`STEAM_API_ERROR: ${steamRes.status}`);
       const { response: source } = await steamRes.json();
       const visible = !!source && Object.keys(source).length > 0;
@@ -122,6 +128,7 @@ Deno.serve(async (req) => {
     {
       const token = await getIgdbAccessToken();
       const res = await fetch('https://api.igdb.com/v4/external_game_sources', {
+        signal: AbortSignal.timeout(8000),
         method: 'POST',
         headers: {
           'Client-ID': IGDB_CLIENT_ID,
@@ -149,6 +156,7 @@ Deno.serve(async (req) => {
       
       const token = await getIgdbAccessToken();
       const igdbExtRes = await fetch('https://api.igdb.com/v4/external_games', {
+        signal: AbortSignal.timeout(8000),
         method: 'POST',
         headers: { 'Client-ID': IGDB_CLIENT_ID, 'Authorization': `Bearer ${token}`, 'Accept': 'application/json' },
         body: query
@@ -207,7 +215,7 @@ Deno.serve(async (req) => {
         // Fallback únicamente si no hubo match IGDB (evita 150ms + appdetails por juego ya resuelto)
         if (!gameObj) {
           if (timeLeft() <= 5000) throw new Error('INCOMPLETE_PAGE');
-          const fallbackRes = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=spanish`);
+          const fallbackRes = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=spanish`, { signal: AbortSignal.timeout(10000) });
           if (!fallbackRes.ok) throw new Error('STEAM_STORE_UNAVAILABLE');
           const fallbackJson = await fallbackRes.json();
           const appData = fallbackJson[appId.toString()];

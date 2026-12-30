@@ -79,6 +79,8 @@
 }
 @media (max-width: 799px) {
   .tabContent { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) }
+  /* The cards already have borders. Blurred shadows stall mobile WebKit on entry. */
+  .tabContent[data-settings="true"] { --shadow: none }
   .tabNav {
     position: fixed;
     z-index: 3;

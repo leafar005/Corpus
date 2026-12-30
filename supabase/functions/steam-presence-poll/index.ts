@@ -1,12 +1,12 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "npm:@supabase/supabase-js@2.112.4"
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const STEAM_WEB_API_KEY = Deno.env.get('STEAM_WEB_API_KEY') ?? '';
 
 Deno.serve(async (req) => {
-  // Use a custom header to bypass Supabase Kong JWT verification
+  // Scheduled requests authenticate with the project-specific Vault secret.
   const authHeader = req.headers.get('x-cron-secret');
-  if (authHeader !== Deno.env.get('CRON_SECRET')) {
+  if (!authHeader?.trim() || authHeader !== Deno.env.get('CRON_SECRET')) {
     console.warn('steam-presence-poll invoked without valid cron secret');
     return new Response('Unauthorized', { status: 401 });
   }
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
     }
 
     const chunks = (arr: any[], size: number) =>
-      Array.from({ length: Math.ceil(arr.length / size) }, (v, i) =>
+      Array.from({ length: Math.ceil(arr.length / size) }, (_, i) =>
         arr.slice(i * size, i * size + size)
       );
 
@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
 
     for (const batch of userChunks) {
       const steamIds = batch.map((u: any) => u.steam_id).join(',');
-      const res = await fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${STEAM_WEB_API_KEY}&steamids=${steamIds}`);
+      const res = await fetch(`https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=${STEAM_WEB_API_KEY}&steamids=${steamIds}`, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) {
         console.error('Steam API error:', await res.text());
         continue;

@@ -1,7 +1,7 @@
 import { getBackend } from '../../data/backend'
 import { str, type Game } from '../catalog/model'
 import { assertOwner } from '../library/data'
-import { catalogPayload } from '../library/reviewRepository'
+import { ensureCatalog } from '../library/reviewRepository'
 import { importedReview } from '../library/reviewModel'
 import type { Entry, Progress } from './match'
 
@@ -27,28 +27,17 @@ function prepare(owner: string, entry: Ready) {
   }
 }
 type Item = ReturnType<typeof prepare>
-async function catalog(batch: Item[], signal: AbortSignal) {
-  const db = getBackend()
-  await db
-    .from('games')
-    .upsert(
-      batch.map(({ game }) => catalogPayload(game)),
-      { onConflict: 'igdb_id', ignoreDuplicates: true },
-    )
-    .abortSignal(signal)
-    .throwOnError()
-}
 async function saveBatch(owner: string, batch: Item[], signal: AbortSignal) {
   await assertOwner(owner)
   signal.throwIfAborted()
-  await catalog(batch, signal)
+  await ensureCatalog(batch.filter(item => !item.steam).map(item => item.game.id), signal)
   await assertOwner(owner)
   signal.throwIfAborted()
   // Finish a started transaction even when the user cancels the next batch.
   const db = getBackend()
   const { data: count } = await db.rpc('import_library_batch', {
     p_owner: owner,
-    p_items: batch.map(({ review, game, steam }) => ({ review, steam, cover: game.cover })),
+    p_items: batch.map(({ review, steam }) => ({ review, steam })),
   }).throwOnError()
   // Detect unexpected triggers on an older deployment without deleting manual activity.
   const check = await db.from('activity_feed').select('review_id').eq('user_id', owner)

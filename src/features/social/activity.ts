@@ -5,7 +5,7 @@ import { str, rows, type Row } from '../catalog/model'
 import { before, groupPosts, matchesReview, pageOf, type Activity } from './model'
 import type { Cursor } from './tables'
 export const activityFields =
-  'id,user_id,game_id,action_type,review_id,post_id,metadata,created_at,users!activity_feed_user_id_fkey(id,username,display_name,avatar_url),games!activity_feed_game_id_fkey(igdb_id,title,cover_url)'
+  'id,user_id,game_id,action_type,review_id,post_id,metadata,created_at,event_order,users!activity_feed_user_id_fkey(id,username,display_name,avatar_url),games!activity_feed_game_id_fkey(igdb_id,title,cover_url)'
 const distinct = <T>(values: T[]) => [...new Set(values)]
 async function batches<T, R>(values: T[], read: (ids: T[]) => PromiseLike<{ data: R[] }>) {
   const results: R[] = []
@@ -81,7 +81,7 @@ export async function activityPage(cursor: Cursor | null, signal: AbortSignal) {
   if (cursor) query = query.or(before(cursor))
   const { data } = await query
     .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
+    .order('event_order', { ascending: false })
     .limit(30)
     .abortSignal(signal)
     .throwOnError()
@@ -94,7 +94,7 @@ export async function postById(id: string, signal: AbortSignal) {
       .select(activityFields)
       .eq('post_id', id)
       .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
+      .order('event_order', { ascending: false })
       .range(a, b)
       .abortSignal(signal),
   )
@@ -157,7 +157,7 @@ export async function stories(owner: string, ids: string[], signal: AbortSignal)
         .gt('created_at', since)
         .lte('created_at', new Date(now).toISOString())
         .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
+        .order('event_order', { ascending: false })
         .limit(limit)
         .abortSignal(signal)
         .throwOnError()

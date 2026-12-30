@@ -1,13 +1,21 @@
 import { lazy, StrictMode, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { publicStart } from './app/entry'
-import { Startup } from './app/Startup'
+import { LoadNotice, Startup } from './app/Startup'
 import { GuestHome } from './features/catalog/GuestHome'
 import { isAndroid } from './platform/runtime'
 import { startWeb } from './platform/pwa'
 import './ui/tokens.css'
 
-const RouterApp = lazy(async () => ({ default: (await import('./app/routerApp')).RouterApp }))
+const loadRouter = () => import('./app/routerApp')
+const RouterApp = lazy(async () => {
+  try {
+    return { default: (await loadRouter()).RouterApp }
+  } catch {
+    // The route errorElement is inside this chunk and cannot handle its own absence.
+    return { default: () => <Startup failed /> }
+  }
+})
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Falta el contenedor de Corpus.')
@@ -30,23 +38,23 @@ if (guestLanding && window.location.pathname === '/') {
   window.history.replaceState(window.history.state, '', '/inicio')
 }
 
-let pendingPath: string | undefined
 function open(path: string, replace = false) {
-  if (path === location.pathname + location.search + location.hash) return
-  if (path.startsWith('/auth/confirmar')) history.replaceState(history.state, '', path)
-  pendingPath = path
-  void import('./app/routerApp').then(({ navigateApp }) => navigateApp(path, replace))
+  void loadRouter().then(({ navigateApp }) => navigateApp(path, replace)).catch(reportLoadError)
 }
+
+function reportLoadError() {
+  window.dispatchEvent(new Event('corpus:load-error'))
+}
+window.addEventListener('vite:preloadError', reportLoadError)
 
 function Bootstrap() {
   const [bootRouter, setBootRouter] = useState(!guestLanding)
-  const [initialPath, setInitialPath] = useState<string | undefined>(pendingPath)
+  const [initialPath, setInitialPath] = useState<string>()
 
   useEffect(() => {
     if (bootRouter) return
     const check = () => {
       if (!publicStart()) {
-        setInitialPath(pendingPath)
         setBootRouter(true)
       }
     }
@@ -93,8 +101,9 @@ function Bootstrap() {
 createRoot(root).render(
   <StrictMode>
     <Bootstrap />
+    <LoadNotice />
   </StrictMode>,
 )
 
-if (isAndroid()) void import('./platform/android').then(({ startAndroid }) => startAndroid(open))
+if (isAndroid()) void import('./platform/android').then(({ startAndroid }) => startAndroid(open)).catch(reportLoadError)
 else startWeb(open)

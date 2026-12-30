@@ -31,6 +31,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  edge:
+    name: Deno, contratos de Edge y cuota de lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: supabase/functions
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.10
+      - run: deno check --no-config --lock=deno.lock --frozen */index.ts
+      - run: deno check --no-config --lock=deno.lock --frozen --cached-only */index.ts
+      - run: deno test --no-config --lock=deno.lock --frozen --cached-only --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,IGDB_CLIENT_ID,IGDB_CLIENT_SECRET,STEAM_WEB_API_KEY,WEBHOOK_SECRET --allow-read=. --deny-net ../tests/edge_test.ts delete-account/erase_test.ts
+      - name: Evitar nuevos diagnósticos de lint
+        run: |
+          deno lint --no-config --json . ../tests/edge_test.ts > "$RUNNER_TEMP/edge-lint.json" || test $? = 1
+          jq -e '(.errors | length == 0) and (.diagnostics | length <= 80 and all(.code == "no-explicit-any"))' "$RUNNER_TEMP/edge-lint.json"
+
   analyze-and-test:
     name: TypeScript, coverage, SQL and production build
     runs-on: ubuntu-latest

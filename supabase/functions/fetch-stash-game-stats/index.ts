@@ -1,14 +1,10 @@
 // supabase/functions/fetch-stash-game-stats/index.ts
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { createClient } from "npm:@supabase/supabase-js@2.112.4"
 import { corsHeadersForRequest, handleCorsPreflight, randomUserAgent, jitter, buildStashHeaders, makeLogger } from '../_shared/stash-client.ts';
-import { checkRateLimit, bucketKeyFromRequest } from '../_shared/rate-limit.ts';
+import { ProviderBusy, quota, unavailable } from '../_shared/provider.ts';
 
 const log = makeLogger('fetch-stash-game-stats');
 
-const STASH_RATE_LIMIT_BUCKET = 'stash-shared-account';
-const STASH_RATE_LIMIT_MAX = 20;
-const STASH_USER_RATE_LIMIT_MAX = 10;
-const STASH_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 // Rutas confirmadas contra la API real de Stash
 const STASH_GAME_DETAIL_URL = (id: number) => `https://api.stash.games/api/v1/games/${id}`;
@@ -54,34 +50,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Bucket por usuario primero para impedir que un solo usuario agote la cuota global
-    const userBucketKey = `stash:${await bucketKeyFromRequest(req)}`;
-    const userRateLimit = await checkRateLimit({
-      bucketKey: userBucketKey,
-      maxRequests: STASH_USER_RATE_LIMIT_MAX,
-      windowSeconds: STASH_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!userRateLimit.allowed) {
-      log('WARN', 'Rate limit por usuario de Stash excedido', { userId: user.id });
-      return new Response(JSON.stringify({ error: 'Too many requests, please slow down' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(STASH_RATE_LIMIT_WINDOW_SECONDS) },
-        status: 429,
-      });
-    }
-
-    const rateLimit = await checkRateLimit({
-      bucketKey: STASH_RATE_LIMIT_BUCKET,
-      maxRequests: STASH_RATE_LIMIT_MAX,
-      windowSeconds: STASH_RATE_LIMIT_WINDOW_SECONDS,
-    });
-    if (!rateLimit.allowed) {
-      log('WARN', 'Rate limit de Stash excedido, petición rechazada');
-      return new Response(JSON.stringify({ error: 'Too many requests, please slow down' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Retry-After': String(STASH_RATE_LIMIT_WINDOW_SECONDS) },
-        status: 429,
-      });
-    }
-
+    const reserve = quota(supabase, user.id, 'stash');
     const body = await req.json();
     const igdbId = parseInt(body?.igdb_id);
     if (!Number.isInteger(igdbId) || igdbId <= 0) {
@@ -108,7 +77,9 @@ Deno.serve(async (req) => {
 
     // --- Llamada 1: detalle del juego (trae stashRating) ---
     await jitter();
-    const detailRes = await fetch(STASH_GAME_DETAIL_URL(igdbId), { method: 'GET', headers });
+    await reserve();
+    const detailRes = await fetch(STASH_GAME_DETAIL_URL(igdbId), { method: 'GET', headers, signal: AbortSignal.timeout(8000) });
+    await reserve(detailRes);
 
     let stashRating: number | null = null;
     let gameName: string | null = null;
@@ -126,7 +97,9 @@ Deno.serve(async (req) => {
 
     // --- Llamada 2: status counts (want/playing/played) ---
     await jitter();
-    const countsRes = await fetch(STASH_STATUS_STATISTIC_URL(igdbId), { method: 'GET', headers });
+    await reserve();
+    const countsRes = await fetch(STASH_STATUS_STATISTIC_URL(igdbId), { method: 'GET', headers, signal: AbortSignal.timeout(8000) });
+    await reserve(countsRes);
 
     let wantCount: number | null = null;
     let playingCount: number | null = null;
@@ -192,6 +165,7 @@ Deno.serve(async (req) => {
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
     );
   } catch (error: any) {
+    if (error instanceof ProviderBusy) return unavailable(error, corsHeaders);
     log('ERROR', 'Error fatal en fetch-stash-game-stats', { error: error.message || String(error) });
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

@@ -1,3 +1,4 @@
+import { MediaImage } from './MediaImage'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { Link, useNavigate, type To } from 'react-router'
@@ -113,7 +114,7 @@ export function ProfileBar({ name, username, avatar, hasBack, children }: {
     <div ref={ref} className={s.profile} data-profile-bar data-public={hasBack || undefined}>
       {!pinned && <strong aria-hidden className={s.profileLabel}>Perfil</strong>}
       {pinned && <div className={s.identity} data-back={hasBack || undefined}>
-        {avatar ? <img src={avatar} alt="" /> : <b aria-hidden>{name[0]?.toUpperCase()}</b>}
+        {avatar ? <MediaImage src={avatar} alt="" /> : <b aria-hidden>{name[0]?.toUpperCase()}</b>}
         <div aria-hidden><strong>{name}</strong><small>@{username}</small></div>
       </div>}
       {children}

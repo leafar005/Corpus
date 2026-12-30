@@ -8,7 +8,7 @@
 //   supabase functions invoke backfill-covers --project-ref <ref>
 // o con curl desde el dashboard de Supabase usando la service_role key.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.112.4';
 import { igdbApiRequest } from '../_shared/igdb-client.ts';
 
 const log = (level: 'INFO' | 'WARN' | 'ERROR', msg: string, meta: Record<string, any> = {}) =>

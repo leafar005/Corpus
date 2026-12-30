@@ -2,15 +2,12 @@
 -- PostgreSQL database dump
 --
 
-\restrict 0cDrm7FoDe6HlmT2s9dUrgvsspdJksfxM3Mz5DdjB0RA261uTPkvtrDFQqt4HnY
-
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 18.4
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
-SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
 SELECT pg_catalog.set_config('search_path', '', false);
@@ -23,7 +20,7 @@ SET row_security = off;
 -- Name: public; Type: SCHEMA; Schema: -; Owner: -
 --
 
-CREATE SCHEMA public;
+CREATE SCHEMA IF NOT EXISTS public;
 
 
 --
@@ -1907,5 +1904,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON T
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 0cDrm7FoDe6HlmT2s9dUrgvsspdJksfxM3Mz5DdjB0RA261uTPkvtrDFQqt4HnY
-
+RESET ALL;
+SET search_path = public, extensions;

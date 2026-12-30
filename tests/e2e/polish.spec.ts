@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { test, expect } from './browser'
 import { catalogFixture } from '../fixtures/catalog'
 import { libraryFixture } from '../fixtures/library'
@@ -247,4 +248,289 @@ test('Inicio mantiene a la misma altura el saludo, el título y los botones entr
       expect(Math.abs(shortPos[key] - longPos[key]), viewport.width + ':' + key).toBeLessThan(1)
     }
   }
+})
+
+test('el skeleton inicial y el de paginación de Explorar coinciden con las columnas de la cuadrícula', async ({
+  context,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await catalogFixture(context, true)
+  let releaseFirst!: () => void
+  const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+  let releaseSecond!: () => void
+  const secondGate = new Promise<void>((resolve) => { releaseSecond = resolve })
+  await context.route('**/functions/v1/igdb-proxy', async (route) => {
+    const query = String(route.request().postDataJSON()?.query ?? '')
+    if (query.includes('offset 0;')) {
+      await firstGate
+      return route.fallback()
+    }
+    if (query.includes('offset 35;')) {
+      await secondGate
+      return route.fallback()
+    }
+    return route.fallback()
+  })
+  await page.goto('/buscar')
+  const skeletonGrid = page.locator('[data-skeleton="grid"] i')
+  await expect(skeletonGrid.first()).toBeVisible()
+  const skelBoxes = await skeletonGrid.evaluateAll((els) => {
+    const firstY = els[0]!.getBoundingClientRect().top
+    return els
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => Math.abs(r.top - firstY) < 2)
+      .map((r) => ({ x: r.x, width: r.width }))
+  })
+  const cols = skelBoxes.length
+  expect(cols).toBeGreaterThanOrEqual(5)
+  releaseFirst()
+  const firstRowCards = page.locator('#populares [data-index="0"] a[href^="/buscar/"]')
+  await expect(firstRowCards).toHaveCount(cols)
+  const realBoxes = await firstRowCards.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x, width: r.width }
+    }),
+  )
+  for (let i = 0; i < cols; i++) {
+    expect(Math.abs(skelBoxes[i]!.x - realBoxes[i]!.x)).toBeLessThan(1.5)
+    expect(Math.abs(skelBoxes[i]!.width - realBoxes[i]!.width)).toBeLessThan(1.5)
+  }
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const moreCards = page.locator('#populares [data-skeleton-card]')
+  await expect(moreCards).toHaveCount(cols)
+  await expect(page.getByRole('button', { name: 'Cargando…' })).toHaveCount(0)
+  const moreBoxes = await moreCards.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x, width: r.width }
+    }),
+  )
+  for (let i = 0; i < cols; i++) {
+    expect(Math.abs(moreBoxes[i]!.x - realBoxes[i]!.x)).toBeLessThan(1.5)
+    expect(Math.abs(moreBoxes[i]!.width - realBoxes[i]!.width)).toBeLessThan(1.5)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  releaseSecond()
+  await expect(moreCards).toHaveCount(0)
+})
+
+test('las colecciones muestran hasta cuatro portadas en fila horizontal y los bundles cuatro en escritorio y tres en móvil', async ({
+  context,
+  page,
+}) => {
+  const { tables } = await libraryFixture(context)
+  const group_id = crypto.randomUUID()
+  tables.game_groups!.push({ id: group_id, user_id: first, name: 'Saga completa', is_ranked: false, sort_order: 0 })
+  for (const [igdb_id, title] of [[45, 'Juego 3'], [46, 'Juego 4'], [47, 'Juego 5']] as const) {
+    tables.games!.push({ igdb_id, title })
+  }
+  for (const game of tables.games!) game.cover_url = 'https://images.igdb.com/' + game.igdb_id + '.jpg'
+  tables.game_group_items = [41, 43, 45, 46, 47].map((game_id, sort_order) => ({
+    id: crypto.randomUUID(),
+    game_id,
+    group_id,
+    sort_order,
+  }))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/mis-juegos?vista=colecciones')
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Saga completa', exact: true }) })
+  const covers = card.locator('img')
+  await expect(covers).toHaveCount(4)
+  const boxes = await covers.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }),
+  )
+  for (let i = 0; i < 4; i++) {
+    expect(Math.abs(boxes[i]!.y - boxes[0]!.y)).toBeLessThan(1.5)
+    expect(Math.abs(boxes[i]!.height - boxes[0]!.height)).toBeLessThan(1.5)
+    if (i > 0) {
+      expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x)
+      expect(boxes[i]!.x).toBeLessThan(boxes[i - 1]!.x + boxes[i - 1]!.width)
+    }
+  }
+
+  await catalogFixture(context, true)
+  const fiveGames = [1, 2, 3, 4, 5].map((id) => ({
+    id,
+    igdb_id: id,
+    title: 'Oferta ' + id,
+    cover_url: 'https://images.igdb.com/b' + id + '.jpg',
+  }))
+  await context.route('**/rest/v1/active_bundles?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'five-pack',
+          title: 'Mega Pack',
+          store_name: 'Humble Bundle',
+          url: 'https://www.humblebundle.com/',
+          end_date: new Date(Date.now() + 86400000).toISOString(),
+          tiers: [{ name: 'Nivel 1', games: fiveGames }],
+        },
+      ],
+    }),
+  )
+  await page.goto('/buscar')
+  const bundleCovers = page.locator('#bundles li a[aria-label^="Abrir ficha de "]')
+  await expect(bundleCovers).toHaveCount(4)
+  for (let i = 0; i < 4; i++) await expect(bundleCovers.nth(i)).toBeVisible()
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport)
+    for (let i = 0; i < 3; i++) await expect(bundleCovers.nth(i)).toBeVisible()
+    await expect(bundleCovers.nth(3)).toBeHidden()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+})
+
+test('el perfil muestra las plataformas en mosaico y Editar perfil permite arrastrarlas en vivo', async ({
+  context,
+  page,
+}) => {
+  const state = await libraryFixture(context)
+  state.tables.users![0]!.platforms = ['pc', 'playstation', 'xbox', 'switch', '3ds']
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/perfil')
+  const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Plataformas', exact: true }) })
+  const tiles = section.locator('li')
+  await expect(tiles).toHaveCount(5)
+  const expectedLabels = ['PC', 'PlayStation', 'Xbox', 'Nintendo Switch', 'Nintendo 3DS']
+  for (let i = 0; i < expectedLabels.length; i++) {
+    await expect(tiles.nth(i)).toHaveAttribute('title', expectedLabels[i]!)
+    const box = (await tiles.nth(i).boundingBox())!
+    expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(2)
+    expect(box.width).toBeGreaterThanOrEqual(36)
+    expect(box.width).toBeLessThanOrEqual(48)
+  }
+  const a11yProfile = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yProfile.violations).toEqual([])
+
+  await page.getByRole('button', { name: 'Editar perfil' }).click()
+  const source = page.getByRole('button', { name: 'Reordenar 3ds' })
+  const target = page.getByRole('button', { name: 'Reordenar pc' })
+  await source.scrollIntoViewIfNeeded()
+  const from = (await source.boundingBox())!
+  const to = (await target.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+  const pcTile = target.locator('..')
+  await expect(pcTile).not.toHaveCSS('transform', 'none')
+  await page.mouse.up()
+  const a11yEdit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yEdit.violations).toEqual([])
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await expect.poll(() => state.tables.users![0]!.platforms).toEqual([
+    '3ds',
+    'pc',
+    'playstation',
+    'xbox',
+    'switch',
+  ])
+  await expect(tiles.first()).toHaveAttribute('title', 'Nintendo 3DS')
+})
+
+test('Colecciones, juegos de una colección clasificada y Estantería tienen drag and drop en vivo persistente', async ({
+  context,
+  page,
+}) => {
+  test.slow()
+  const { tables } = await libraryFixture(context)
+  const rankedId = crypto.randomUUID()
+  tables.game_groups = [
+    { id: rankedId, user_id: first, name: 'Favoritos', description: 'Top', is_ranked: true, sort_order: 0 },
+    { id: crypto.randomUUID(), user_id: first, name: 'Pendientes', sort_order: 1 },
+    { id: crypto.randomUUID(), user_id: first, name: 'Sagas', sort_order: 2 },
+  ]
+  tables.games!.push({ igdb_id: 45, title: 'Chrono Trigger', cover_url: 'https://images.igdb.com/45.jpg' })
+  tables.game_group_items = [41, 43, 45].map((game_id, sort_order) => ({
+    id: crypto.randomUUID(),
+    group_id: rankedId,
+    game_id,
+    sort_order,
+  }))
+  tables.user_game_platforms = [
+    { user_id: first, game_id: 41, platform_name: 'SNES', created_at: '2026-01-03T10:00:00Z' },
+    { user_id: first, game_id: 43, platform_name: 'PS5', created_at: '2026-01-02T10:00:00Z' },
+    { user_id: first, game_id: 45, platform_name: 'Nintendo Switch', created_at: '2026-01-01T10:00:00Z' },
+  ]
+  await page.setViewportSize({ width: 1280, height: 900 })
+
+  // 1. Mosaico de colecciones
+  await page.goto('/mis-juegos?vista=colecciones')
+  const colFrom = (await page.getByRole('button', { name: 'Reordenar Sagas' }).boundingBox())!
+  const colTo = (await page.getByRole('button', { name: 'Reordenar Favoritos' }).boundingBox())!
+  await page.mouse.move(colFrom.x + colFrom.width / 2, colFrom.y + colFrom.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(colTo.x + colTo.width / 2, colTo.y + colTo.height / 2, { steps: 10 })
+  await expect(page.locator('[data-drag-placeholder]')).toBeVisible()
+  await expect(page.locator('ol > li[data-order="0"]')).not.toHaveCSS('transform', 'none')
+  await page.mouse.up()
+  await expect(page.locator('ol > li').first()).toContainText('Sagas')
+  await page.reload()
+  await expect(page.locator('ol > li').first()).toContainText('Sagas')
+  const a11yGroups = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yGroups.violations).toEqual([])
+
+  // 2. Juegos dentro de una colección clasificada
+  await page.getByRole('button', { name: 'Favoritos', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Favoritos', exact: true })).toBeVisible()
+  await expect(page.locator('[data-tab-exit], [data-page-layer="back"]')).toHaveCount(0)
+  const itemGrip = page.getByRole('button', { name: 'Reordenar Chrono Trigger' })
+  const firstItemCard = page.locator('ol > li[data-order="0"]')
+  const iFrom = (await itemGrip.boundingBox())!
+  const iTo = (await firstItemCard.boundingBox())!
+  await page.mouse.move(iFrom.x + iFrom.width / 2, iFrom.y + iFrom.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(iTo.x + iTo.width / 2, iTo.y + iTo.height / 2, { steps: 10 })
+  await expect(page.locator('[data-drag-placeholder]')).toBeVisible()
+  await expect(firstItemCard).not.toHaveCSS('transform', 'none')
+  await expect(page.locator('ol > li[data-order="2"]')).toContainText('#1')
+  await page.mouse.up()
+  await expect(page.locator('ol > li').first()).toContainText('Chrono Trigger')
+  await page.reload()
+  await expect(page.locator('ol > li').first()).toContainText('Chrono Trigger')
+  const a11yItems = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yItems.violations).toEqual([])
+
+  // 3. Estantería (vista lomos)
+  await page.goto('/mis-juegos?vista=estanteria')
+  const spineFirst = page.locator('[data-reorderable] > [data-order="0"]')
+  const spineThird = page.locator('[data-reorderable] > [data-order="2"]')
+  const sFrom = (await spineThird.boundingBox())!
+  const sTo = (await spineFirst.boundingBox())!
+  await page.mouse.move(sFrom.x + sFrom.width / 2, sFrom.y + sFrom.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(sTo.x + sTo.width / 2, sTo.y + sTo.height / 2, { steps: 10 })
+  await expect(page.locator('[data-drag-placeholder]')).toBeVisible()
+  await expect(spineFirst).not.toHaveCSS('transform', 'none')
+  await page.mouse.up()
+  await expect(spineFirst).toContainText('Chrono Trigger')
+  await page.reload()
+  await expect(page.locator('[data-reorderable] > [data-order="0"]')).toContainText('Chrono Trigger')
+
+  // 4. Estantería (vista carátulas)
+  await page.getByRole('button', { name: 'Ver carátulas' }).click()
+  const boxFirst = page.locator('[data-reorderable] > [data-order="0"]')
+  const boxThird = page.locator('[data-reorderable] > [data-order="2"]')
+  const bFrom = (await boxThird.boundingBox())!
+  const bTo = (await boxFirst.boundingBox())!
+  await page.mouse.move(bFrom.x + bFrom.width / 2, bFrom.y + bFrom.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bTo.x + bTo.width / 2, bTo.y + bTo.height / 2, { steps: 10 })
+  await expect(page.locator('[data-drag-placeholder]')).toBeVisible()
+  await expect(boxFirst).not.toHaveCSS('transform', 'none')
+  await page.mouse.up()
+  await expect(boxFirst).toContainText('Final Fantasy VII')
+  await page.reload()
+  await expect(page.locator('[data-reorderable] > [data-order="0"]')).toContainText('Final Fantasy VII')
+  const a11yShelf = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yShelf.violations).toEqual([])
 })

@@ -72,6 +72,23 @@
   outline: 1px solid var(--edge);
   outline-offset: -1px;
 }
+.coverBone {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3/4;
+  border-radius: var(--small);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-no-motion]) .coverBone {
+    animation: bonePulse 1.3s ease-in-out infinite alternate;
+  }
+}
+@keyframes bonePulse {
+  to {
+    opacity: 0.48;
+  }
+}
 .noArt {
   display: grid;
   place-content: center;
@@ -200,15 +217,16 @@
 .montage > * {
   position: relative;
   z-index: 0;
+  flex: none;
   transition: transform 0.18s ease;
-  width: clamp(3.4rem, 6vw, 5.3rem);
+  width: clamp(3.3rem, 5.5vw, 4.9rem);
   aspect-ratio: 3/4;
   object-fit: cover;
   border-radius: 0.45rem;
   outline: 2px solid var(--surface);
 }
 .montage > * + * {
-  margin-left: clamp(-2.2rem, -2.5vw, -1.7rem);
+  margin-left: clamp(-2.1rem, -2.3vw, -1.6rem);
 }
 .row,
 .feedback,
@@ -376,7 +394,7 @@
     width: 3.9rem;
   }
   .montage > * + * {
-    margin-left: -2rem;
+    margin-left: -1.85rem;
   }
 }
 @container workspace (max-width: 600px) {
@@ -420,16 +438,28 @@
   .offerInfo time {
     font-size: 0.77rem;
   }
-  .montage > :nth-child(3) {
+  .montage {
+    margin-right: 0.8rem;
+  }
+  .montage > :nth-child(n + 4) {
     display: none;
   }
   .montage > * {
-    width: clamp(3.25rem, 16vw, 5rem);
+    width: clamp(2.95rem, 14vw, 4.3rem);
+  }
+  .montage > * + * {
+    margin-left: -1.75rem;
   }
 }
 @media (max-width: 359px) {
-  .montage > :nth-child(2) {
-    display: none;
+  .montage {
+    margin-right: 0.6rem;
+  }
+  .montage > * {
+    width: 2.75rem;
+  }
+  .montage > * + * {
+    margin-left: -1.55rem;
   }
   .search > svg {
     display: none;

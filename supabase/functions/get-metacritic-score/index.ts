@@ -1,3 +1,5 @@
+import { quota, unavailable } from '../_shared/provider.ts';
+import { validId, canonicalGames, identifiesGame } from '../_shared/catalog.ts';
 // supabase/functions/get-metacritic-score/index.ts
 //
 // SCRAPER REAL DE METACRITIC (sin depender de la API de Steam)
@@ -5,7 +7,6 @@
 // Estrategia en 2 pasos:
 //   1) RESOLVER el slug de metacritic a partir del título del juego,
 //      usando el buscador público de metacritic.com/search/{query}/
-//      (a menos que ya tengas el slug guardado en tu tabla `games`).
 //   2) SCRAPEAR la ficha del juego en metacritic.com/game/{slug}/
 //      y extraer metascore, user score, y metadata.
 //
@@ -14,7 +15,7 @@
 //   b) JSON-LD (<script type="application/ld+json">)
 //   c) Fallback por regex sobre el texto plano visible
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.112.4";
 import { corsHeadersForRequest, handleCorsPreflight } from "../_shared/cors.ts";
 
 // ---------------------------------------------------------------------------
@@ -95,25 +96,15 @@ function detectBlocked(status: number, html: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// 4. FETCH con reintento simple (2 reintentos con backoff si hay 429/503)
-// ---------------------------------------------------------------------------
-
-async function fetchWithRetry(url: string, attempt = 0): Promise<{ status: number; html: string }> {
-  const ua = randomUserAgent();
-  const res = await fetch(url, { headers: buildHeaders(ua) });
-  const html = await res.text();
-
-  if ((res.status === 429 || res.status === 503) && attempt < 2) {
-    const backoffMs = 3000 * (attempt + 1);
-    log('WARN', 'Reintentando tras backoff', { url, status: res.status, attempt, backoffMs });
-    await delay(backoffMs);
-    return fetchWithRetry(url, attempt + 1);
-  }
-
-  return { status: res.status, html };
+// 4. Cada salida consume cuota. Tras 429 se informa del bloqueo a todas las instancias.
+async function fetchPage(url: string, reserve: ReturnType<typeof quota>) {
+  const res = await fetch(url, {
+    headers: buildHeaders(randomUserAgent()), signal: AbortSignal.timeout(8000), redirect: 'error',
+  });
+  await reserve(res);
+  return { status: res.status, html: await res.text() };
 }
 
-// ---------------------------------------------------------------------------
 // 5. RESOLVER SLUG a partir del título, usando el buscador de metacritic
 // ---------------------------------------------------------------------------
 
@@ -123,12 +114,12 @@ interface SearchResult {
   url: string;
 }
 
-async function searchMetacriticSlug(gameTitle: string): Promise<SearchResult | null> {
+async function searchMetacriticSlug(gameTitle: string, reserve: ReturnType<typeof quota>): Promise<SearchResult | null> {
   const query = encodeURIComponent(gameTitle.trim());
   const searchUrl = `https://www.metacritic.com/search/${query}/`;
 
   await jitter();
-  const { status, html } = await fetchWithRetry(searchUrl);
+  const { status, html } = await fetchPage(searchUrl, reserve);
 
   const blocked = detectBlocked(status, html);
   if (blocked) {
@@ -258,12 +249,12 @@ function tryParseRegexFallback(html: string): Partial<MetacriticData> | null {
   };
 }
 
-async function scrapeMetacriticGame(
+function scrapeMetacriticGame(
   slug: string,
   url: string,
-  prefetched?: { status: number; html: string },
-): Promise<MetacriticData> {
-  const { status, html } = prefetched ?? await fetchWithRetry(url);
+  prefetched: { status: number; html: string },
+): MetacriticData {
+  const { status, html } = prefetched;
 
   const blocked = detectBlocked(status, html);
   if (blocked) {
@@ -319,13 +310,8 @@ async function scrapeMetacriticGame(
                           : userScoreStrategy !== 'none' ? userScoreStrategy
                           : 'none';
 
-  // No confiamos en el metascore si SOLO vino del regex de última instancia:
-  // lo devolvemos igual al front (mejor un dato dudoso visible que nada),
-  // pero marcamos que no se debe persistir en BD.
-  (merged as any)._metascoreLowConfidence = metascoreStrategy === 'regex_fallback';
-
   if (results.every((r) => r === null)) {
-    log('ERROR', 'Ninguna estrategia de parseo encontró datos', { slug, htmlPreview: html.slice(0, 1500) });
+    log('ERROR', 'Ninguna estrategia de parseo encontró datos', { slug });
   } else {
     log('INFO', 'Parseo exitoso', { slug, metascoreStrategy, userScoreStrategy });
   }
@@ -342,6 +328,7 @@ Deno.serve(async (req) => {
   if (preflight) return preflight;
   const corsHeaders = corsHeadersForRequest(req);
 
+  let cached: unknown;
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) throw new Error('No authorization header provided');
@@ -356,94 +343,61 @@ Deno.serve(async (req) => {
     if (authError || !user) throw new Error('Unauthorized');
 
     const body = await req.json();
-    // gameId: id interno en tu tabla `games` (para cachear el resultado)
-    // gameTitle: título del juego para resolver el slug via búsqueda
-    // metacriticSlug: si ya tienes el slug cacheado, omite la búsqueda
-    const gameId: string | undefined = body?.gameId;
-    const gameTitle: string | undefined = body?.gameTitle;
-    const metacriticSlug: string | undefined = body?.metacriticSlug;
+    const gameId = Number(body?.gameId);
+    if (!validId(gameId)) return Response.json({ error: 'Invalid gameId' }, { headers: corsHeaders, status: 400 });
+    const db = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data: row } = await db.from('games')
+      .select('title,metacritic_score,metacritic_user_score,metacritic_url,metacritic_updated_at,metacritic_critic_count,metacritic_user_rating_count')
+      .eq('igdb_id', gameId).maybeSingle().throwOnError();
 
-    if (!gameTitle && !metacriticSlug) {
-      throw new Error('Debes proporcionar gameTitle o metacriticSlug');
-    }
-
-    let resolved: { slug: string; url: string };
-    let prefetched: { status: number; html: string } | undefined;
-
-    if (metacriticSlug) {
-      // Slug ya conocido — ir directo a la ficha
-      resolved = { slug: metacriticSlug, url: `https://www.metacritic.com/game/${metacriticSlug}/` };
-    } else {
-      // Primero intentamos el slug "adivinado" (1 request). Si falla,
-      // recurrimos al buscador (1 request extra).
-      const guessedSlug = slugifyTitle(gameTitle!);
-      const guessedUrl = `https://www.metacritic.com/game/${guessedSlug}/`;
-
-      const guessRes = await fetchWithRetry(guessedUrl);
-
-      if (guessRes.status === 200 && !detectBlocked(guessRes.status, guessRes.html)) {
-        log('INFO', 'Slug adivinado directamente funcionó', { gameTitle, guessedSlug });
-        resolved = { slug: guessedSlug, url: guessedUrl };
-        prefetched = guessRes;
-      } else {
-        log('INFO', 'Slug adivinado falló, recurriendo al buscador', {
-          gameTitle,
-          guessedSlug,
-          status: guessRes.status,
-        });
-        const searchResult = await searchMetacriticSlug(gameTitle!);
-        if (!searchResult) {
-          throw new Error(`No se encontró ninguna ficha de Metacritic para "${gameTitle}"`);
-        }
-        resolved = searchResult;
-      }
-    }
-
-    const data = await scrapeMetacriticGame(resolved.slug, resolved.url, prefetched);
-
-    // Guardar en BD si tenemos datos válidos (lazy backfill)
-    if (gameId && data.parse_strategy !== 'none' && !(data as any)._metascoreLowConfidence) {
-      const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-      const supabase = createClient(supabaseUrl, SUPABASE_SERVICE_ROLE_KEY);
-      const baseFields = {
-        metacritic_slug: data.slug,
-        metacritic_score: data.metascore,
-        metacritic_url: data.url,
-        metacritic_user_score: data.user_score,
-        metacritic_updated_at: new Date().toISOString(),
+    if (row && (row.metacritic_score != null || row.metacritic_user_score != null)) {
+      cached = {
+        metascore: row.metacritic_score, user_score: row.metacritic_user_score,
+        url: row.metacritic_url, critic_review_count: row.metacritic_critic_count,
+        user_rating_count: row.metacritic_user_rating_count,
       };
-
-      const { error: updateError } = await supabase
-        .from('games')
-        .update({
-          ...baseFields,
-          metacritic_critic_count: data.critic_review_count,
-          metacritic_user_rating_count: data.user_rating_count,
-        })
-        .eq('igdb_id', gameId);
-
-      if (updateError) {
-        // Fallback si las columnas de conteo aún no existen en BD
-        const { error: fallbackErr } = await supabase
-          .from('games')
-          .update(baseFields)
-          .eq('igdb_id', gameId);
-        if (fallbackErr) {
-          log('ERROR', 'Error guardando en la tabla games', { error: fallbackErr.message });
-        }
-      }
+      const age = Date.now() - Date.parse(row.metacritic_updated_at);
+      if (age >= 0 && age < 30 * 86400000) return Response.json(cached, { headers: corsHeaders });
     }
-
-    return new Response(JSON.stringify(data), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 200,
-    });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    log('ERROR', 'Error fatal en get-metacritic-score', { error: message });
-    return new Response(JSON.stringify({ error: message }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 400,
-    });
+    const reserve = quota(db, user.id, 'metacritic');
+    await reserve();
+    const title = row?.title ?? (await canonicalGames(db, user.id, [gameId]))[0].title;
+    // The client cannot choose a slug. Verify the destination as well as the game ID.
+    let slug = slugifyTitle(title);
+    if (!slug) throw new Error('Empty slug');
+    let url = 'https://www.metacritic.com/game/' + slug + '/';
+    let page = await fetchPage(url, reserve);
+    if (page.status === 404) {
+      await reserve();
+      const entry = await searchMetacriticSlug(title, reserve);
+      if (!entry || entry.slug === slug) throw new Error('Match not found');
+      slug = entry.slug;
+      url = entry.url;
+      await reserve();
+      page = await fetchPage(url, reserve);
+    }
+    if (page.status !== 200 || !identifiesGame(page.html, title)) throw new Error('Unconfirmed identity');
+    const data = scrapeMetacriticGame(slug, url, page);
+    if (data.parse_strategy === 'none' || data.parse_strategy === 'regex_fallback' ||
+        (data.metascore == null && data.user_score == null) ||
+        (data.metascore != null && (!Number.isFinite(data.metascore) || data.metascore < 0 || data.metascore > 100)) ||
+        (data.user_score != null && (!Number.isFinite(data.user_score) || data.user_score < 0 || data.user_score > 100))) {
+      throw new Error('No reliable scores');
+    }
+    if (row) {
+      const patch = {
+        metacritic_slug: slug,
+        metacritic_url: url,
+        metacritic_updated_at: new Date().toISOString(),
+        metacritic_score: data.metascore ?? undefined,
+        metacritic_user_score: data.user_score ?? undefined,
+        metacritic_critic_count: data.critic_review_count ?? undefined,
+        metacritic_user_rating_count: data.user_rating_count ?? undefined,
+      };
+      await db.from('games').update(patch).eq('igdb_id', gameId).eq('title', title).throwOnError();
+    }
+    return Response.json(data, { headers: corsHeaders });
+  } catch (error) {
+    return unavailable(error, corsHeaders, cached);
   }
 });

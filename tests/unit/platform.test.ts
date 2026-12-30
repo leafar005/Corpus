@@ -81,10 +81,15 @@ describe('Destinos de Corpus', () => {
   })
   it('limita navegación a rutas, esquema y dominio propios', () => {
     expect(nativeTarget('https://corpus-games.vercel.app/?code=a')).toBe('/auth/confirmar?code=a')
+    expect(nativeTarget('https://corpus-games.vercel.app/?error=expired')).toBe('/auth/confirmar?error=expired')
+    expect(nativeTarget('https://corpus-games.vercel.app/#error_code=otp_expired')).toBe('/auth/confirmar#error_code=otp_expired')
     expect(nativeTarget('corpus://app/buscar/23')).toBe('/buscar/23')
     for (const path of [
       'https://otro.test/actividad',
       'corpus://app/auth/confirmar?code=a',
+      'corpus://app/?refresh_token=fake',
+      'corpus://app/#access_token=fake',
+      'corpus://app/?code=fixture',
       'corpus://app//evil.test',
       'javascript:alert(1)',
       'corpus://app/../rest/v1/users',

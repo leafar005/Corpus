@@ -53,6 +53,9 @@ BEGIN
     (v_game_4, 'Test Game 4', 'https://example.com/c4.jpg')
   ON CONFLICT (igdb_id) DO NOTHING;
 
+  INSERT INTO public.friendships(requester_id,addressee_id,status) VALUES (v_author,v_friend,'pending');
+  UPDATE public.friendships SET status='accepted' WHERE requester_id=v_author AND addressee_id=v_friend;
+
   -- Simular que el usuario autenticado es v_friend para liked_by_me
   PERFORM set_config('request.jwt.claim.sub', v_friend::text, true);
 

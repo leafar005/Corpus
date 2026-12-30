@@ -5,21 +5,31 @@ import { uuid } from '../library/profileModel'
 import { createdAt } from '../library/reviewModel'
 import type { Cursor, Notice, Pair, Stats } from './tables'
 
+export const maxCommentLength = 500
+export function commentText(text: string, username?: string) {
+  const message = ((username ? '@' + username + ' ' : '') + text.trim()).trim()
+  // char_length de PostgreSQL cuenta puntos de código, no unidades UTF-16.
+  return { message, remaining: maxCommentLength - Array.from(message).length }
+}
+
 export function before(cursor: Cursor) {
   // Preserve PostgreSQL microseconds. Millisecond rounding can skip a whole page.
   if (
     !uuid.test(cursor.id) ||
     !/^[-0-9T:.+Z]+$/.test(cursor.created_at) ||
-    !Number.isFinite(Date.parse(cursor.created_at))
+    !Number.isFinite(Date.parse(cursor.created_at)) ||
+    (cursor.event_order !== undefined && (!Number.isSafeInteger(cursor.event_order) || cursor.event_order < 1))
   )
     throw new Error('Página no válida.')
-  return (
-    'created_at.lt.' + cursor.created_at + ',and(created_at.eq.' + cursor.created_at + ',id.lt.' + cursor.id + ')'
-  )
+  const tie = cursor.event_order === undefined ? 'id.lt.' + cursor.id : 'event_order.lt.' + cursor.event_order
+  return 'created_at.lt.' + cursor.created_at + ',and(created_at.eq.' + cursor.created_at + ',' + tie + ')'
 }
 export function pageOf<T extends Cursor>(items: T[], size: number) {
   const last = items.at(-1)
-  return { items, next: items.length === size && last ? { id: last.id, created_at: last.created_at } : undefined }
+  const next = items.length === size && last
+    ? { id: last.id, created_at: last.created_at, event_order: last.event_order }
+    : undefined
+  return { items, next }
 }
 export const nameOf = (person: Row) => str(person.display_name) || str(person.username) || 'Perfil no disponible'
 export function relationships(owner: string, pairs: Pair[]) {
@@ -109,11 +119,14 @@ export function matchesReview(row: Activity, review: Row, current?: string) {
     (row.action_type !== 'status_change' || !row.metadata?.status || row.metadata.status === review.status)
   )
 }
-// Input is newest first, including across page boundaries. Keep older threads addressable.
+// La secuencia de Postgres decide qué hilo es vigente incluso si se juntan
+// páginas que se solapan. Las notificaciones siguen usando su propio UUID.
 export function groupPosts(events: Activity[], mergeDay = true) {
   const posts = new Map<string, Post>()
   const seen = new Set<string>()
-  for (const event of events) {
+  const ordered = [...events].sort((a, b) =>
+    createdAt(b) - createdAt(a) || (b.event_order ?? 0) - (a.event_order ?? 0))
+  for (const event of ordered) {
     if (!event.post_id || seen.has(event.id)) continue
     seen.add(event.id)
     let post = posts.get(event.post_id)

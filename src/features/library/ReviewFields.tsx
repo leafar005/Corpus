@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { useEffect, useRef } from 'react'
 import {
   IconDeviceGamepad2,
@@ -124,7 +125,7 @@ function Preview({ image, index, remove }: { image: File | string; index: number
   }, [image])
   return (
     <div>
-      <img ref={ref} src={typeof image === 'string' ? image : undefined} alt={'Foto ' + index} />
+      <MediaImage ref={ref} src={typeof image === 'string' ? image : undefined} alt={'Foto ' + index} />
       <button type="button" onClick={remove} aria-label={'Quitar foto ' + index}>
         <IconX size={18} aria-hidden />
       </button>

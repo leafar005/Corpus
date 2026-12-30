@@ -1,5 +1,4 @@
 import { PageBar } from '../../ui/BackButton'
-import { Skeleton } from '../../ui/Skeleton'
 import { Choices } from './FilterChoices'
 import { FilterPanel } from './FilterPanel'
 import { useEffect, useLayoutEffect, useRef } from 'react'
@@ -192,11 +191,10 @@ export function CatalogSearch({ onSelect }: { onSelect?: (game: Game) => void })
     {popular && <section id="bundles" className={s.section}><h2>Bundles activos</h2><Bundles offer={params.get('oferta')} /></section>}
     <section id={popular ? 'populares' : undefined} className={s.section}><h2>{popular ? 'Juegos populares' : 'Resultados'}</h2><Read query={query} shape="grid">{data => {
       const list = [...new Map(data.pages.flatMap(p=>p.list).map(g=>[g.id,g])).values()]
-      return <>{list.length ? <GameGrid list={list} onSelect={onSelect} showStatus /> : <p>No se encontraron juegos.</p>}
-        {query.isFetchingNextPage && <Skeleton shape="strip" />}
+      return <>{list.length ? <GameGrid list={list} onSelect={onSelect} showStatus loadingMore={query.isFetchingNextPage} /> : <p>No se encontraron juegos.</p>}
         {query.isFetchNextPageError && <p role="alert">No se pudo cargar la siguiente página.</p>}
-        {query.hasNextPage && <div ref={more}><Button variant="outline" disabled={query.isFetchingNextPage} onClick={()=>void query.fetchNextPage({ cancelRefetch:false })}>
-          {query.isFetchingNextPage ? 'Cargando…' : query.isFetchNextPageError ? 'Reintentar página' : 'Cargar más'}</Button></div>}</>
+        {query.hasNextPage && <div ref={more}>{!query.isFetchingNextPage && <Button variant="outline" onClick={()=>void query.fetchNextPage({ cancelRefetch:false })}>
+          {query.isFetchNextPageError ? 'Reintentar página' : 'Cargar más'}</Button>}</div>}</>
     }}</Read></section>
   </div>
 }

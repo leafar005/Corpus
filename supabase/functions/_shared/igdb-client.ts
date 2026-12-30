@@ -43,7 +43,7 @@ export async function getIgdbAccessToken(): Promise<string> {
 
   log('INFO', 'Solicitando nuevo token de acceso a Twitch/IGDB');
   const authUrl = `https://id.twitch.tv/oauth2/token?client_id=${clientId}&client_secret=${clientSecret}&grant_type=client_credentials`;
-  const res = await fetch(authUrl, { method: 'POST' });
+  const res = await fetch(authUrl, { method: 'POST', signal: AbortSignal.timeout(6000) });
 
   if (!res.ok) {
     const errorText = await res.text();
@@ -63,7 +63,7 @@ export async function getIgdbAccessToken(): Promise<string> {
 
 export type IgdbApiResult =
   | { ok: true; status: number; data: any }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; retryAfter: string | null };
 
 /**
  * Petición genérica de bajo nivel a cualquier endpoint de la API v4 de IGDB.
@@ -88,13 +88,14 @@ export async function igdbApiRequest(endpoint: string, query: string): Promise<I
       'Content-Type': 'text/plain',
     },
     body: query,
+    signal: AbortSignal.timeout(8000),
   });
 
   const responseText = await res.text();
 
   if (!res.ok) {
     log('ERROR', 'Error devuelto por IGDB API', { status: res.status, endpoint, error: responseText });
-    return { ok: false, status: res.status, error: responseText };
+    return { ok: false, status: res.status, error: responseText, retryAfter: res.headers.get("Retry-After") };
   }
 
   let parsed: any = responseText;

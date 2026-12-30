@@ -52,7 +52,7 @@ export type LibraryTables = {
       is_steam_only: boolean
     }
   >
-  user_game_platforms: Table<{ user_id: string; game_id: number; platform_name: string; created_at: string }>
+  user_game_platforms: Table<{ user_id: string; game_id: number; platform_name: string; sort_order: number | null; created_at: string }>
   game_groups: Table<{
     id: string
     user_id: string
@@ -102,9 +102,12 @@ export type LibraryTables = {
 
 type OwnedRpc<Args, Returns = undefined> = { Args: { p_owner: string } & Args; Returns: Returns }
 export type LibraryFunctions = {
+  edit_library_review: OwnedRpc<{ p_game: number; p_id: string; p_version: string; p_changes: Row }, boolean>
+  edit_library_group: OwnedRpc<{ p_group: string; p_item: string | null; p_before: Row; p_changes: Row }, boolean>
   track_library_media: OwnedRpc<{ p_bucket: string; p_paths: string[]; p_upload: boolean }, string[]>
   remove_library_reviews: OwnedRpc<{ p_game: number; p_expected: Row[]; p_all: boolean }>
   change_editions: OwnedRpc<{ p_game: number; p_add: string[]; p_remove: string[] }>
   reorder_library: OwnedRpc<{ p_group: string | null; p_order: { id: string; prior: number }[] }>
+  reorder_shelf: OwnedRpc<{ p_order: { game_id: number; platform_name: string }[] }>
   import_library_batch: OwnedRpc<{ p_items: Row[] }, number>
 }

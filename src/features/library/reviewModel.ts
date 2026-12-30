@@ -214,3 +214,27 @@ function validateReview(
   }
 }
 export const maxReviewPhotos = 4
+
+// Las reseñas importadas pueden incluir datos que el editor no muestra.
+// En los estados sin puntuación solo se escriben los controles visibles.
+export function reviewChanges(previous: Row, payload: Row, touched: ReadonlySet<string>) {
+  const unchanged = statusOf(previous.status) === payload.status
+  const wishlist = unchanged && payload.status === 'wishlist'
+  const pending = unchanged && payload.status === 'to_play'
+  return Object.fromEntries(Object.entries(payload).filter(([key, value]) => {
+    if (key === 'user_id' || key === 'game_id') return false
+    if (key !== 'created_at') {
+      if (wishlist) return false
+      if (pending && !touched.has(key)) return false
+    }
+    return JSON.stringify(previous[key]) !== JSON.stringify(value)
+  }))
+}
+
+export function discardsReviewData(previous: Row | undefined, next: Status) {
+  if (!previous || statusOf(previous.status) === next || !['wishlist', 'to_play'].includes(next)) return false
+  const hidden = ['rating', ...Object.keys(subratings), 'progress_percent', 'played_from', 'played_until', 'replay_number']
+  if (next === 'wishlist') hidden.push('comment', 'platform', 'play_time_hours', 'partner_ids', 'image_urls')
+  return Boolean(previous.is_replay || (previous.completion_type && previous.completion_type !== 'none')) ||
+    hidden.some(key => Array.isArray(previous[key]) ? previous[key].length > 0 : previous[key] != null)
+}

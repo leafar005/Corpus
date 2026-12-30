@@ -5,7 +5,16 @@ test('Intro distingue escritorio, salto de línea y composición de texto al com
   await socialFixture(context)
   await page.goto('/actividad/resena/' + review)
   const field = page.getByRole('textbox', { name: 'Comentario', exact: true })
-  await expect(field).toHaveAttribute('maxlength', '500')
+  // El límite del servidor cuenta caracteres Unicode. maxlength cuenta unidades
+  // UTF-16 y recortaría el borrador antes de poder corregirlo.
+  const publish = page.getByRole('button', { name: 'Publicar' })
+  await field.fill('a'.repeat(501))
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await expect(field).toHaveValue('a'.repeat(501))
+  await expect(publish).toBeDisabled()
+  await field.fill('a'.repeat(500))
+  await expect(field).toHaveAttribute('aria-invalid', 'false')
+  await expect(publish).toBeEnabled()
   await page.setViewportSize({ width: 390, height: 830 })
   await field.fill('Uno')
   await field.press('Enter')

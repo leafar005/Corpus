@@ -53,6 +53,11 @@ public class CorpusAndroidTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
+    private Intent emailLink(String path) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://corpus-games.vercel.app" + path), context, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
     @Test public void resumeKeepsLoginFormAndNotifiesWebView() throws Exception {
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta/entrar"))) {
             await(activity, "document.querySelector('input[name=email]')");
@@ -66,8 +71,8 @@ public class CorpusAndroidTest {
     }
 
     @Test public void webViewMatchesSystemAndCreatesNotificationChannel() throws Exception {
-        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta"))) {
-            await(activity, "document.documentElement.dataset.theme === 'system' && location.pathname === '/cuenta'");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta/entrar"))) {
+            await(activity, "document.documentElement.dataset.theme === 'system' && location.pathname === '/cuenta/entrar'");
             int mode = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
             boolean night = mode == Configuration.UI_MODE_NIGHT_YES;
             assertEquals(String.valueOf(night), evaluate(activity, "matchMedia('(prefers-color-scheme: dark)').matches"));
@@ -83,8 +88,8 @@ public class CorpusAndroidTest {
     }
 
     @Test public void barIconsFollowThemeChangesWithoutRestart() throws Exception {
-        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta"))) {
-            await(activity, "location.pathname === '/cuenta' && document.querySelector('h2')");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta/entrar"))) {
+            await(activity, "location.pathname === '/cuenta/entrar' && document.querySelector('input[name=email]')");
             // Only override the Activity. WebView's media query follows the device-wide mode.
             for (int mode : new int[]{AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.MODE_NIGHT_NO}) {
                 activity.onActivity(a -> a.getDelegate().setLocalNightMode(mode));
@@ -100,13 +105,44 @@ public class CorpusAndroidTest {
                     }
                 });
             }
-            await(activity, "location.pathname === '/cuenta' && document.querySelector('h2')");
+            await(activity, "location.pathname === '/cuenta/entrar' && document.querySelector('input[name=email]')");
+        }
+    }
+
+    @Test public void signedOutAccountRedirectsToGuestHome() throws Exception {
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta/entrar"))) {
+            await(activity, "document.querySelector('input[name=email]')");
+            context.startActivity(link("/cuenta"));
+            await(activity, "location.pathname === '/inicio' && document.querySelector('a[href=\"/cuenta/entrar\"]')");
+        }
+    }
+
+    @Test public void coldAndWarmEmailErrorsAreConsumed() throws Exception {
+        String invalid = "location.pathname === '/cuenta/enlace-invalido' && !location.search && !location.hash";
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(emailLink("/?error=expired"))) {
+            await(activity, invalid);
+            context.startActivity(link("/cuenta/recuperar"));
+            await(activity, "location.pathname === '/cuenta/recuperar' && document.querySelector('input[name=email]')");
+            context.startActivity(emailLink("/auth/confirmar#error_code=otp_expired"));
+            await(activity, invalid);
+            await(activity, "document.querySelector('a[href=\"/cuenta/recuperar\"]')");
         }
     }
 
     @Test public void coldAndWarmLinksAndSystemBack() throws Exception {
+        // Only the android-fixture build uses this project key. The server is not involved.
+        String key = "sb-supabase-auth-token";
+        String old = "flutter." + key;
+        SharedPreferences flutter = context.getSharedPreferences("FlutterSharedPreferences", 0);
+        SharedPreferences current = context.getSharedPreferences("corpus.session.v1", 0);
+        assertFalse("Se necesita un emulador limpio", flutter.contains(old) || current.contains(key));
+        JSONObject user = new JSONObject().put("id", UUID.randomUUID().toString()).put("email", "android@corpus.test");
+        String raw = new JSONObject().put("access_token", "fixture-access")
+            .put("refresh_token", "fixture-refresh").put("expires_at", System.currentTimeMillis() / 1000 + 3600)
+            .put("user", user).toString();
+        assertTrue(flutter.edit().putString(old, raw).commit());
         try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta"))) {
-            await(activity, "location.pathname === '/cuenta' && document.querySelector('a[href=\"/cuenta/entrar\"]')");
+            await(activity, "location.pathname === '/cuenta' && document.querySelector('a[href=\"/cuenta/correo\"]')");
             assertEquals("\"android\"", evaluate(activity, "Capacitor.getPlatform()"));
             context.startActivity(link("/ajustes"));
             await(activity, "location.pathname === '/ajustes' && document.querySelector('a[aria-label=\"Apariencia\"]')");
@@ -117,6 +153,9 @@ public class CorpusAndroidTest {
             await(activity, "location.pathname === '/ajustes' && !location.search && document.querySelector('a[aria-label=\"Apariencia\"]')");
             getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             await(activity, "location.pathname === '/cuenta'");
+        } finally {
+            flutter.edit().remove(old).commit();
+            current.edit().remove(key).remove("owner." + key).remove("push." + key).commit();
         }
     }
 
@@ -129,8 +168,8 @@ public class CorpusAndroidTest {
         String raw = new JSONObject().put("access_token", "fixture-access")
             .put("refresh_token", "fixture-refresh").put("user", new JSONObject().put("id", id)).toString();
         assertTrue(flutter.edit().putString(old, raw).commit());
-        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta"))) {
-            await(activity, "location.pathname === '/cuenta' && window.Capacitor && Capacitor.isPluginAvailable('CorpusSession')");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(link("/cuenta/entrar"))) {
+            await(activity, "location.pathname === '/cuenta/entrar' && window.Capacitor && Capacitor.isPluginAvailable('CorpusSession')");
             String plugin = "Capacitor.Plugins.CorpusSession.storage";
             String read = plugin + "({op:'get',key:'" + key + "'})";
             evaluate(activity, read + ".then(r => window.firstRead = r.value)");

@@ -46,10 +46,12 @@ export function corpusRoutes(features: Record<TabPath, RouteObject[]> = catalogR
     errorElement: <Startup failed />,
     children: [
       { index: true, element: <Start /> },
-      { path: 'auth/confirmar', loader: async () => {
+      { path: 'auth/confirmar', loader: async ({ request }) => {
+        const url = new URL(request.url)
+        url.hash = window.location.hash
+        const { completeEmailLink } = await import('../features/account/auth')
         try {
-          const { completeEmailLink } = await import('../features/account/auth')
-          const recovery = await completeEmailLink(new URL(window.location.href))
+          const recovery = await completeEmailLink(url)
           return replace(recovery ? '/cuenta/contrasena' : '/inicio')
         } catch { return replace('/cuenta/enlace-invalido') }
       } },

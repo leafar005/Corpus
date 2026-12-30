@@ -3,40 +3,18 @@ import type { Game, Row } from '../catalog/model'
 import { str } from '../catalog/model'
 import { allPages, assertOwner, reviewFields } from './data'
 import { cleanAfterSave, removeImages, uploadImages } from './media'
-import { reviewPayload } from './reviewModel'
+import { reviewChanges, reviewPayload } from './reviewModel'
 import { awardTier, groupMilestones, slugOf } from './awardModel'
 
-export function catalogPayload(game: Game) {
-  return {
-    igdb_id: game.id,
-    title: game.title,
-    cover_url: game.cover || null,
-    release_date: game.release || null,
-    summary: game.summary || null,
-    developer: game.developer.name || null,
-    publisher: game.publisher.name || null,
-    publisher_id: game.publisher.id,
-    category: game.category,
-    game_type: game.category,
-    platforms: game.platforms,
-    genres: game.genres,
-    themes: game.themes,
-    game_modes: game.modes,
-    parent_game: game.parent,
-    version_parent: game.version,
-    player_perspectives: game.perspectives,
-    collection: game.collections[0] ? JSON.stringify(game.collections[0]) : null,
-    franchises: game.franchises.map((item) => item.name),
-    steam_app_id: game.steam,
-    game_engines: game.engines,
-  }
+export async function ensureCatalog(ids: number[], signal?: AbortSignal) {
+  if (!ids.length) return
+  const { data, error } = await getBackend().functions.invoke<{ ok?: boolean }>('ensure-catalog', {
+    body: { ids }, signal,
+  })
+  signal?.throwIfAborted()
+  if (error || data?.ok !== true) throw new Error('No se pudo verificar el juego en el catálogo. Vuelve a intentarlo.')
 }
-async function ensureGame(game: Game) {
-  await getBackend()
-    .from('games')
-    .upsert(catalogPayload(game), { onConflict: 'igdb_id', ignoreDuplicates: true })
-    .throwOnError()
-}
+
 export async function gameReviews(owner: string, id: number, signal: AbortSignal) {
   return allPages((a,b) => getBackend()
     .from('reviews')
@@ -85,11 +63,14 @@ export async function saveReview(
   id: string,
   files: File[],
   previous?: Row,
+  touched: ReadonlySet<string> = new Set(),
 ) {
   const db = getBackend()
+  if (previous && !str(previous.updated_at))
+    throw new Error('Falta la versión de la reseña. Actualiza la aplicación y vuelve a abrir la ficha.')
   const payload = reviewPayload(owner, game.id, draft, previous, new Date(), game.steam)
   await assertOwner(owner)
-  const [unlocked] = await Promise.all([achievementIds(owner), game.id > 0 && ensureGame(game)])
+  const [unlocked] = await Promise.all([achievementIds(owner), !previous && game.id > 0 && ensureCatalog([game.id])])
   const added = await uploadImages(
     owner,
     'user_uploads',
@@ -98,6 +79,7 @@ export async function saveReview(
       : files.map((file) => ({ file })),
   )
   payload.image_urls.push(...added)
+  const changes = previous ? reviewChanges(previous, payload, touched) : payload
   let uncertain = false
   // Una respuesta perdida se reconcilia con la misma identidad de reseña antes de limpiar fotos.
   try {
@@ -114,13 +96,17 @@ export async function saveReview(
         throw new Error(
           'Esta reseña ha cambiado en otra sesión. Vuelve a abrirla para editar la versión actual.',
         )
-      let update = db.from('reviews').update(payload).eq('id', id).eq('user_id', owner).eq('game_id', game.id)
-      if (previous.updated_at) update = update.eq('updated_at', str(previous.updated_at))
       uncertain = true
-      const result = await update.select('id').single()
+      const result = await db.rpc('edit_library_review', {
+        p_owner: owner, p_game: game.id, p_id: id, p_version: str(previous.updated_at), p_changes: changes,
+      })
       if (result.error) {
         uncertain = result.status === 0 || result.status >= 500 || result.status === 408
         throw result.error
+      }
+      if (result.data !== true) {
+        uncertain = false
+        throw new Error('Esta reseña ha cambiado en otra sesión. Vuelve a abrirla para editar la versión actual.')
       }
     } else {
       uncertain = true
@@ -149,9 +135,11 @@ export async function saveReview(
       'user_uploads',
       added.filter((url) => !persistedImages.includes(url)),
     )
-    if (!row || !sameReview(row, payload)) throw error
+    if (!row || !Object.keys(changes).length || !sameReview(row, changes)) throw error
   }
-  const removed = imageList(previous?.image_urls).filter((url) => !payload.image_urls.includes(url))
+  const removed = 'image_urls' in changes
+    ? imageList(previous?.image_urls).filter((url) => !payload.image_urls.includes(url))
+    : []
   const [message, awards] = await Promise.all([
     cleanAfterSave(owner, 'user_uploads', removed),
     achievementNotice(owner, unlocked),

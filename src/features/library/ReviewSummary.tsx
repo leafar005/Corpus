@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import {
   IconClockHour4,
   IconStarFilled,
@@ -40,7 +41,7 @@ export function Partners({ people, label = 'En compañía de' }: { people: Row[]
         const avatar = httpUrl(person.avatar_url)
         return (
           <Link to={tab + '/' + person.id} key={str(person.id)} aria-label={name}>
-            {avatar ? <img src={avatar} alt="" loading="lazy" /> : <IconUser size={17} aria-hidden />}
+            {avatar ? <MediaImage src={avatar} alt="" loading="lazy" /> : <IconUser size={17} aria-hidden />}
             {str(person.username) ? '@' + str(person.username) : name}
           </Link>
         )

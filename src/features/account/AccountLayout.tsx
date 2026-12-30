@@ -3,8 +3,9 @@ import type { Award } from '../library/Unlock'
 import { useLocalToggle } from './display'
 import { observePush } from '../../platform/push'
 import { isAndroid } from '../../platform/runtime'
-import type { RealtimeChannel, User } from '@supabase/supabase-js'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { User } from '@supabase/supabase-js'
+import type { Dispatch, SetStateAction } from 'react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { Outlet, useLocation, useOutletContext } from 'react-router'
 import { getBackend, initialOwner } from '../../data/backend'
 import { initializeCache } from '../../data/preferenceCache'
@@ -72,29 +73,11 @@ function AccountScope({ user }: { user: User }) {
     channel.onmessage = () => { void refreshLibrary(queries) }
     return () => channel.close()
   }, [queries])
-  useEffect(() => {
-    let active = true
-    let subscription: RealtimeChannel | undefined
-    queueMicrotask(() => {
-      if (!active) return
-      const channel = getBackend().channel('online-users')
-      subscription = channel
-      channel.on('presence', { event: 'sync' }, () => {
-        if (!active) return
-        const state = Object.values(channel.presenceState<{ user_id: string }>()).flat()
-        setOnline(new Set(state.map(person => person.user_id).filter(uid => typeof uid === 'string')))
-      }).subscribe(status => {
-        if (!active) return
-        if (status === 'SUBSCRIBED') void channel.track({ user_id: id })
-        else setOnline(new Set())
-      })
-    })
-    return () => { active = false; if (subscription) void getBackend().removeChannel(subscription) }
-  }, [id])
   const withTabs = Boolean(tabForPath(pathname)) || inSettings(pathname)
   const Container = withTabs ? 'div' : 'main'
   return <QueryClientProvider client={queries}>
     <SocialSync owner={id} />
+    <Presence owner={id} update={setOnline} />
     {awards[0] && <Suspense fallback={null}><Unlock key={awards[0].id} award={awards[0]} dismiss={dismiss} /></Suspense>}
     {!withTabs && <AppBar />}
     <Container id={withTabs ? undefined : 'contenido'} tabIndex={withTabs ? undefined : -1} className={styles.main} data-product={withTabs}>
@@ -102,6 +85,49 @@ function AccountScope({ user }: { user: User }) {
       <Outlet context={{ unlock, black, titles, disableTransitions, user, preferences, online, notify } satisfies Account} />
     </Container>
   </QueryClientProvider>
+}
+
+type SetPresence = Dispatch<SetStateAction<Set<string>>>
+function Presence({ owner, update }: { owner: string; update: SetPresence }) {
+  const { data: friends } = useQuery({
+    queryKey: ['catalog', 'presence', owner],
+    queryFn: async ({ signal }) => {
+      const { data } = await getBackend().from('v_friend_pairs').select('friend_id')
+        .eq('user_id', owner).order('friend_id').abortSignal(signal).throwOnError()
+      return data.map(row => row.friend_id)
+    },
+  })
+  return Array.from(new Set([owner, ...(friends ?? [])]), id =>
+    <PresenceChannel key={id} id={id} mine={id === owner} update={update} />)
+}
+
+function PresenceChannel({ id, mine, update }: { id: string; mine: boolean; update: SetPresence }) {
+  useEffect(() => {
+    let active = true
+    const sync = (present: boolean) => update(previous => {
+      if (previous.has(id) === present) return previous
+      const next = new Set(previous)
+      if (present) next.add(id)
+      else next.delete(id)
+      return next
+    })
+    let leave: (() => void) | undefined
+    queueMicrotask(() => {
+      if (!active) return
+      const channel = getBackend().channel('corpus-presence:' + id, { config: { private: true } })
+      leave = () => { void getBackend().removeChannel(channel) }
+      // Solo el propietario del canal puede publicar presencia.
+      channel.on('presence', { event: 'sync' }, () => {
+        if (active) sync(Object.keys(channel.presenceState()).length > 0)
+      }).subscribe(status => {
+        if (!active) return
+        if (status !== 'SUBSCRIBED') sync(false)
+        else if (mine) void channel.track({ user_id: id })
+      })
+    })
+    return () => { active = false; leave?.(); sync(false) }
+  }, [id, mine, update])
+  return null
 }
 
 function useAppearance(owner: string, values?: Settings) {

@@ -1,3 +1,4 @@
+import { MediaImage } from '../../ui/MediaImage'
 import { usePlayingSync } from '../library/Playing'
 import { StorySkeleton } from './FeedSkeleton'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -181,7 +182,7 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
                 const name = nameOf(person)
                 const url = httpUrl(person.avatar_url)
                 const avatar = url ? (
-                  <img className={s.avatar} data-story-avatar alt="" src={url} />
+                  <MediaImage className={s.avatar} data-story-avatar alt="" src={url} />
                 ) : (
                   <span className={s.avatar} data-story-avatar>{name.slice(0, 1)}</span>
                 )
