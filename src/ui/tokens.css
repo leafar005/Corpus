@@ -314,7 +314,7 @@ nav[data-segments] a[aria-current]::before {
   background: var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
-  nav[data-segments] a { transition: color .18s, background-color .18s }
+  /* Al cambiar de tema, texto y fondo deben adoptar sus colores a la vez. */
   :is(nav[data-segments], nav[data-floating]) a[aria-current]::before {
     animation: slide-selection .28s cubic-bezier(.22,.72,.18,1);
   }
