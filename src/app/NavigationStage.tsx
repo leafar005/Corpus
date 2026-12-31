@@ -121,6 +121,7 @@ function slidePage(stage: HTMLElement, { page, snapshot, flight }: PageMotion, r
     delete stage.dataset.pageEnter
     layer.remove()
     layer.replaceChildren()
+    snapshot.releaseImages()
     window.removeEventListener('resize', stop)
     release()
   }

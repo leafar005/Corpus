@@ -60,6 +60,26 @@ async function selectTab(nav: Locator, name: string, direction: 'left' | 'right'
   expect(Math.sign(start)).toBe(direction === 'right' ? -1 : 1)
 }
 
+test('el avatar sigue disponible durante la transición y se libera al terminar', async ({ context, page }) => {
+  const { tables } = await libraryFixture(context)
+  tables.users![0]!.avatar_url = 'https://supabase.corpus.test/storage/v1/object/public/avatars/' + first + '/foto.png'
+  await pauseMotions(page, ['page-previous', 'tab-exit'])
+  await page.goto('/perfil')
+  const photo = page.locator('[data-profile-avatar] img[src^="blob:"]')
+  await expect(photo).toBeVisible()
+  const url = await photo.getAttribute('src')
+  const available = () => page.evaluate(async src => {
+    try { return (await fetch(src!)).ok } catch { return false }
+  }, url)
+  const tabs = page.getByRole('navigation', { name: 'Pestañas de Corpus' })
+  await tabs.getByRole('link', { name: 'Mis juegos', exact: true }).click()
+  await expect(page.locator('[data-tab-exit] [data-profile-avatar] img')).toHaveAttribute('src', url!)
+  expect(await available()).toBe(true)
+  await finishMotion(page, 'page-previous')
+  await expect(page.locator('[data-tab-exit]')).toHaveCount(0)
+  expect(await available()).toBe(false)
+})
+
 test('el panel y el indicador siguen la posición elegida en Perfil y Mis juegos', async ({ context, page }) => {
   await libraryFixture(context)
   await page.goto('/perfil')

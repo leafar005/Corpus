@@ -1,4 +1,5 @@
 import { slideEasing } from './motion'
+import { retainSnapshotImages } from './blobImages'
 
 const strips = '[data-carousel], [data-segments]'
 
@@ -21,7 +22,7 @@ export function captureTab(panel: HTMLElement, shared?: HTMLImageElement) {
     node.removeAttribute('data-game-cover')
   }
   const scroll = Array.from(panel.querySelectorAll(strips), strip => strip.scrollLeft)
-  return { copy, box, scroll, poster }
+  return { copy, box, scroll, poster, releaseImages: retainSnapshotImages(panel) }
 }
 
 export type TabSnapshot = ReturnType<typeof captureTab>
@@ -66,6 +67,7 @@ export function slideTab(panel: HTMLElement, snapshot: TabSnapshot, fromRight: b
     exit = undefined
     layer?.remove()
     layer?.replaceChildren()
+    snapshot?.releaseImages()
     window.removeEventListener('resize', stop)
   }
   enter.onfinish = enter.oncancel = stop

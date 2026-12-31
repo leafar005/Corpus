@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useState, type ComponentProps } from 'react'
 import { getBackend } from '../data/backend'
+import { attachBlob } from './blobImages'
 
 type Props = ComponentProps<'img'>
 
@@ -61,24 +62,14 @@ function PrivateImage({ bucket, path, alt, ...props }: Props & { bucket: string;
   return <BlobImage {...props} loading={bucket === 'avatars' ? 'eager' : props.loading} alt={alt} blob={image.data} />
 }
 
-// Un mismo autor puede aparecer en varias historias, comentarios y avisos.
-// Comparte la imagen decodificable solo mientras haya elementos que la usen.
-const visibleImages = new WeakMap<Blob, { url: string; count: number }>()
-
 function BlobImage({ blob, alt, ref, ...props }: Props & { blob: Blob }) {
   const attach = useCallback((element: HTMLImageElement | null) => {
     if (!element) return
-    const image = visibleImages.get(blob) ?? { url: URL.createObjectURL(blob), count: 0 }
-    visibleImages.set(blob, image)
-    image.count++
-    element.src = image.url
+    const release = attachBlob(element, blob)
     const dispose = typeof ref === 'function' ? ref(element) : undefined
     if (ref && typeof ref !== 'function') ref.current = element
     return () => {
-      if (--image.count === 0) {
-        visibleImages.delete(blob)
-        URL.revokeObjectURL(image.url)
-      }
+      release()
       if (typeof dispose === 'function') dispose()
       else if (typeof ref === 'function') ref(null)
       else if (ref) ref.current = null
