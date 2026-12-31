@@ -66,3 +66,19 @@
 .badge[data-score="medium"] { background: #ffe3a3; color: #5e4000 }
 .badge[data-score="low"] { background: #ffd9df; color: #751f34 }
 .avatar { width: 48px; height: 48px; display: grid; place-items: center; background: var(--tint); color: var(--accent-ink); border-radius: 50%; font-weight: 800 }
+.avatarFrame {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  vertical-align: middle;
+}
+.online {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: clamp(12px, 30%, 21px);
+  aspect-ratio: 1;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: #248bff;
+}

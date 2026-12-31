@@ -74,7 +74,6 @@
 .profile[data-public] {
   grid-template-columns: minmax(0, min(42%, 15rem)) minmax(0, 1fr);
 }
-.profileLabel { display: none }
 .profile nav[data-segments], .gameTabs nav[data-segments] { scrollbar-width: none }
 .profile nav[data-segments] { grid-column: 2; grid-row: 1 }
 .gameTabs {
@@ -96,23 +95,21 @@
   .profile, .profile[data-public] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(2, var(--page-bar-height));
+    /* La identidad ocupa la fila superior solo al fijarse. Deja libre el nivel
+       mientras se desplaza, sin cambiar la altura de la página al fijarse. */
+    margin-block-start: calc(-1 * var(--page-bar-height));
   }
-  .profile nav[data-segments] { grid-area: 2 / 1 }
+  .profile:not([data-pinned]) { pointer-events: none }
+  .profile nav[data-segments] { grid-area: 2 / 1; pointer-events: auto }
   .profile nav[data-segments], .gameTabs nav[data-segments] { width: 100% }
   .gameTabs { top: calc(var(--safe-top) + var(--page-bar-height)) }
   .gameTabs::before { top: 0 }
   .gameTabs[data-pinned]::before { opacity: 1 }
-  .profileLabel {
-    display: block;
-    grid-area: 1 / 1;
-    font: 700 1.1rem var(--display);
-    letter-spacing: -.025em;
-  }
   .profile nav[data-segments], .gameTabs nav[data-segments] { gap: .35rem }
   .profile nav[data-segments] a, .gameTabs nav[data-segments] a { padding-inline: .5rem }
 }
 .identity small { color: var(--muted); font-size: .82rem }
-.identity img, .identity > b {
+.identity img, .identity b {
   flex: none;
   width: 38px;
   height: 38px;

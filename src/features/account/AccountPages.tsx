@@ -34,7 +34,7 @@ export function AccountHome() {
   </div></>
 }
 export function AccountPanel() {
-  const { user, online } = useAccount()
+  const { user } = useAccount()
   const [issue, setIssue] = useState('')
   const [busy, setBusy] = useState(false)
   async function logout() {
@@ -43,7 +43,7 @@ export function AccountPanel() {
   }
   return <section className={styles.card}>
     <h2>Sesión iniciada</h2>
-    <p>{user.email}</p>{online.has(user.id) && <p>En línea</p>}
+    <p>{user.email}</p>
     <Link to="/cuenta/correo">Cambiar correo</Link>
     <Link to="/cuenta/contrasena">Cambiar contraseña</Link>
     <Button disabled={busy} onClick={() => void logout()}>{busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</Button>

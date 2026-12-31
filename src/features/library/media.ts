@@ -9,7 +9,7 @@ let imageWorker: Worker | undefined
 let imageJobId = 1
 const imageJobs = new Map<number, (blob: Blob | null) => void>()
 
-function encodeInWorker(file: File, crop?: Crop) {
+function encodeInWorker(file: File, crop?: Crop, maxEdge?: number) {
   if (!imageWorker) {
     imageWorker = new Worker(new URL('../../workers/image.worker.ts', import.meta.url), { type: 'module' })
     imageWorker.onmessage = ({ data }: MessageEvent<{ id: number; blob: Blob | null }>) => {
@@ -30,17 +30,17 @@ function encodeInWorker(file: File, crop?: Crop) {
   const id = imageJobId++
   return new Promise<Blob | null>((resolve) => {
     imageJobs.set(id, resolve)
-    imageWorker!.postMessage({ id, file, crop })
+    imageWorker!.postMessage({ id, file, crop, maxEdge })
   })
 }
 
-export async function encodeImage(file: File, crop?: Crop) {
+export async function encodeImage(file: File, crop?: Crop, maxEdge?: number) {
   if (
     typeof Worker !== 'undefined' &&
     typeof OffscreenCanvas !== 'undefined' &&
     typeof createImageBitmap === 'function'
   ) {
-    const result = await encodeInWorker(file, crop)
+    const result = await encodeInWorker(file, crop, maxEdge)
     if (result) return result
   }
   // Algunos navegadores solo exponen ciertos decodificadores a HTMLImageElement.
@@ -49,7 +49,7 @@ export async function encodeImage(file: File, crop?: Crop) {
     const image = new Image()
     image.src = url
     await image.decode()
-    const area = sourceRect(image.naturalWidth, image.naturalHeight, crop)
+    const area = sourceRect(image.naturalWidth, image.naturalHeight, crop, maxEdge)
     const canvas = document.createElement('canvas')
     canvas.width = area.width
     canvas.height = area.height
@@ -107,7 +107,7 @@ export async function uploadImages(owner: string, bucket: Bucket, files: { file:
     for (let i = 0; i < files.length; i += 3) {
       const results = await Promise.allSettled(
         files.slice(i, i + 3).map(async (item) => {
-          const blob = await encodeImage(item.file, item.crop)
+          const blob = await encodeImage(item.file, item.crop, bucket === 'avatars' ? 512 : undefined)
           const path = owner + '/' + crypto.randomUUID() + (blob.type === 'image/png' ? '.png' : '.jpg')
           await assertOwner(owner)
           // Register the path before Storage can accept bytes and lose the response.

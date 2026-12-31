@@ -299,9 +299,6 @@
   .game {
     gap: 0.6rem;
   }
-  .comment {
-    padding: 0.55rem;
-  }
   .page nav a {
     padding: 0.45rem 0.65rem;
   }
@@ -310,12 +307,18 @@
   -webkit-touch-callout: none;
   user-select: none;
 }
+.storyName,
 .story small {
   display: block;
   max-width: 100%;
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
+}
+@media (max-width: 799px) {
+  .stories { gap: .3rem; margin-bottom: -.5rem }
+  .strip { padding-block: .35rem .1rem }
+  .story { padding-block: .25rem .1rem; gap: .45rem }
 }
 .virtual {
   position: absolute;
@@ -374,7 +377,7 @@ html:has([data-refresh]) {
   line-height: 1.55;
 }
 .eventText .person { display: inline; position: relative }
-.eventText .person .avatar {
+.eventText .person [data-avatar] {
   position: absolute;
   left: -3.25rem;
   top: 50%;
@@ -398,7 +401,8 @@ html:has([data-refresh]) {
 @container workspace (max-width: 530px) {
   .eventText { flex-basis: 9.5rem; font-size: .92rem; padding-inline-start: 2.85rem }
   .activityHeader { column-gap: .5rem; align-items: flex-start }
-  .eventText .person .avatar { left: -2.85rem; width: 2.25rem; height: 2.25rem }
+  .eventText .person [data-avatar] { left: -2.85rem }
+  .eventText .person .avatar { width: 2.25rem; height: 2.25rem }
   .activityHeader time { margin-top: .2rem; font-size: .78rem; gap: .25rem }
 }
 .panel.post {
@@ -417,10 +421,6 @@ html:has([data-refresh]) {
 .post .game {
   justify-content: flex-start;
   align-items: center;
-}
-.comment .avatar {
-  width: 2.1rem;
-  height: 2.1rem;
 }
 .comment .text {
   padding-inline: 0.25rem;
@@ -472,10 +472,6 @@ html:has([data-refresh]) {
 }
 .ring:hover {
   box-shadow: 0 0 0 3px var(--tint);
-}
-.comment .row time {
-  margin-left: auto;
-  font-size: 0.81rem;
 }
 .post {
   position: relative;
@@ -547,9 +543,28 @@ html:has([data-refresh]) {
   color: var(--muted);
 }
 .post .reactions :is(button[aria-pressed='true'], button:hover, a:hover) { color: var(--accent-ink) }
-:is(.post[data-detail='true'] > .row:first-child, [data-review-author]) .person strong { display: block }
-:is(.post[data-detail='true'] > .row:first-child, [data-review-author]) .person small { font-size: .83rem }
-:is(.post[data-detail='true'] > .row:first-child, [data-review-author]) .avatar { width: 3rem; height: 3rem }
+.byline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  line-height: 1.3;
+}
+.byline .person { width: fit-content; max-width: 100%; min-height: var(--button-height) }
+.byline .person strong, .byline .person small { display: block }
+.byline .person small { font-size: .83rem }
+.byline .avatar { width: 3rem; height: 3rem }
+.metadata {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--muted);
+  font-size: .86rem;
+}
+.metadata time span:last-child { display: none }
+.comment .metadata { font-size: .81rem }
+.byline .authorBadge { font-size: .76rem }
+.comment .byline .avatar { width: 2.1rem; height: 2.1rem }
 .thread {
   gap: 1rem;
 }
@@ -561,6 +576,7 @@ html:has([data-refresh]) {
   color: var(--accent-ink);
 }
 .comment {
+  --reply-indent: .85rem;
   scroll-margin-block: 6rem;
   padding: 0.9rem 1rem;
   background: var(--surface);
@@ -592,8 +608,27 @@ html:has([data-refresh]) {
   padding: 0.3rem 0.55rem;
 }
 .comment[data-reply='true']:not([data-linked='true']) {
-  margin-inline-start: 1rem;
   background: color-mix(in srgb, var(--tint) 42%, var(--surface));
+}
+@container workspace (max-width: 600px) {
+  .byline, .byline .person { gap: .5rem }
+  .byline .person small { font-size: .78rem }
+  .byline .metadata {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: .2rem;
+    font-size: .76rem;
+  }
+  .metadata time span:first-child { display: none }
+  .metadata time span:last-child { display: inline }
+  .comment {
+    --reply-indent: .5rem;
+    padding: .65rem .8rem .35rem;
+    gap: .35rem;
+  }
+  .comment .replyTo { padding: 0; font-size: .78rem }
+  .comment .row:last-child button { min-height: 44px }
+  .comment .deleteLabel { display: none }
 }
 .quoted {
   display: flex;
@@ -652,7 +687,7 @@ html:has([data-refresh]) {
     width: 24%;
   }
   .comment .text {
-    padding: 0.45rem 0;
+    padding: .15rem 0;
   }
   .composer .tools {
     gap: 0.35rem;
@@ -782,6 +817,13 @@ html:has([data-refresh]) {
   gap: 0.5rem;
 }
 @media (max-width: 360px) {
+  .thread > .row > button[aria-pressed] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   [data-skeleton] .post .row time {
     width: 100%;
     min-height: 1.15rem;

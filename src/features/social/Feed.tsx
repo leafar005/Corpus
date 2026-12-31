@@ -30,7 +30,7 @@ function Timeline({ owner }: { owner: string }) {
   const feed = useInfiniteQuery({
     queryKey: catalogKey('activity', owner),
     initialPageParam: null as Cursor | null,
-    queryFn: ({ signal, pageParam }) => activityPage(pageParam, signal),
+    queryFn: ({ signal, pageParam }) => activityPage(pageParam, signal, client),
     getNextPageParam: (page) => page.next,
   })
   const posts = useMemo(() => groupPosts(feed.data?.pages.flatMap((page) => page.items) ?? []), [feed.data])
@@ -117,8 +117,9 @@ export function Feed() {
 }
 export function PostPage() {
   const { user } = useAccount()
+  const client = useQueryClient()
   const { postId = '' } = useParams()
-  const query = useRead('post', [postId], (signal) => postById(postId, signal), uuid.test(postId))
+  const query = useRead('post', [postId], (signal) => postById(postId, signal, client), uuid.test(postId))
   if (!uuid.test(postId))
     return (
       <>

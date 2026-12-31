@@ -1,4 +1,5 @@
-import { MediaImage } from '../../ui/MediaImage'
+import { MediaImage, prefetchAvatar } from '../../ui/MediaImage'
+import { PresenceAvatar } from '../../ui/PresenceAvatar'
 import { usePlayingSync } from '../library/Playing'
 import { StorySkeleton } from './FeedSkeleton'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -156,6 +157,11 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
   const navigate = useNavigate()
   const press = useLongPress()
   const query = useStories(ids)
+  const client = useQueryClient()
+  useEffect(() => {
+    if (query.data || query.isError) return
+    for (const person of people.slice(0, 4)) prefetchAvatar(client, httpUrl(person.avatar_url))
+  }, [client, people, query.data, query.isError])
   const [viewer, setViewer] = useState<{ order: string[]; start: number }>()
   const close = useCallback(() => setViewer(undefined), [])
   return (
@@ -181,21 +187,23 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
               {ordered.map(({ person, list, unseen }) => {
                 const name = nameOf(person)
                 const url = httpUrl(person.avatar_url)
-                const avatar = url ? (
-                  <MediaImage className={s.avatar} data-story-avatar alt="" src={url} />
-                ) : (
-                  <span className={s.avatar} data-story-avatar>{name.slice(0, 1)}</span>
+                const avatar = (
+                  <PresenceAvatar online={online.has(person.id)}>
+                    {url ? (
+                      <MediaImage className={s.avatar} data-story-avatar alt="" src={url} loading="lazy" />
+                    ) : (
+                      <span className={s.avatar} data-story-avatar>{name.slice(0, 1)}</span>
+                    )}
+                  </PresenceAvatar>
                 )
                 const body = (
                   <>
                     {list.length ? <span className={s.ring} data-new={unseen >= 0}>{avatar}</span> : avatar}
-                    <span>{name}</span>
-                    {person.currently_playing_name ? (
+                    <span className={s.storyName} title={name}>{name}</span>
+                    {person.currently_playing_name && (
                       <small title={person.currently_playing_name}>
                         Jugando · {person.currently_playing_name}
                       </small>
-                    ) : (
-                      online.has(person.id) && <small>En línea</small>
                     )}
                   </>
                 )
@@ -241,7 +249,7 @@ export function Stories({ owner }: { owner: string }) {
     <Read
       query={people}
       pending={
-        <section className={s.stack}>
+        <section className={s.stack + ' ' + s.stories}>
           <h2>Historias</h2>
           <StorySkeleton />
         </section>
@@ -249,7 +257,7 @@ export function Stories({ owner }: { owner: string }) {
     >
       {(list) =>
         list.length ? (
-          <section className={s.stack}>
+          <section className={s.stack + ' ' + s.stories}>
             <h2>Historias</h2>
             <Strip owner={owner} people={list} />
           </section>

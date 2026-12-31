@@ -214,6 +214,11 @@ describe('Partidas y biblioteca', () => {
     expect(moveCrop({ ...crop, zoom: 2 }, 1, 300, -150, 1000)).toMatchObject({ x: 1, y: 0 })
     expect(moveCrop({ ...crop, ratio: 1 }, 2, 200, 50, 80)).toMatchObject({ x: .25, y: .5 })
   })
+  it('reduce el avatar después de recortar sin ampliar fotos pequeñas ni cambiar el encuadre', () => {
+    const crop = { ratio: 1, x: .5, y: .5, zoom: 1 }
+    expect(sourceRect(1200, 900, crop, 512)).toEqual({ x: 150, y: 0, w: 900, h: 900, width: 512, height: 512 })
+    expect(sourceRect(240, 240, crop, 512)).toMatchObject({ width: 240, height: 240 })
+  })
   it('recorta con zoom y respeta el formato binario aunque el MIME sea incorrecto', async () => {
     expect(sourceRect(1200, 900, { x: 1, y: 0, ratio: 3, zoom: 2 })).toMatchObject({
       x: 600,

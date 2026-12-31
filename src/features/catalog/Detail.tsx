@@ -783,7 +783,6 @@ function LoadGame({ id }: { id: number }) {
     .flatMap((tier) => tier.items)
     .map(bundleGame)
     .find((g) => g?.id === id)
-  const preconnectIgdb = id > 0 && !String(import.meta.env.VITE_SUPABASE_URL ?? '').includes('.corpus.test')
   const remote = useRead(
     'game-igdb',
     [id],
@@ -816,7 +815,6 @@ function LoadGame({ id }: { id: number }) {
   )
     return (
       <div className={s.stack}>
-        {preconnectIgdb && <link rel="preconnect" href="https://images.igdb.com" crossOrigin="" />}
         <div className={d.sheet} data-bleed data-top-art data-skeleton="detail" role="status" aria-busy="true">
           <span className="srOnly">Cargando ficha…</span>
           <div className={d.scenery} />
@@ -874,7 +872,6 @@ function LoadGame({ id }: { id: number }) {
   const failed = stored.isError || (id > 0 && remote.isError) || bundle.isError
   return (
     <div className={s.stack}>
-      {preconnectIgdb && <link rel="preconnect" href="https://images.igdb.com" crossOrigin="" />}
       {failed && (
         <div className={s.feedback}>
           <p role="alert">No se pudo consultar una fuente de la ficha.</p>

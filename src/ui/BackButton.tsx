@@ -1,4 +1,5 @@
 import { MediaImage } from './MediaImage'
+import { PresenceAvatar } from './PresenceAvatar'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { Link, useNavigate, type To } from 'react-router'
@@ -101,10 +102,11 @@ export function GameTabs({ children }: { children: ReactNode }) {
   return <div ref={ref} className={s.gameTabs} data-game-tabs>{children}</div>
 }
 
-export function ProfileBar({ name, username, avatar, hasBack, children }: {
+export function ProfileBar({ name, username, avatar, online, hasBack, children }: {
   name: string
   username: string
   avatar: string
+  online: boolean
   hasBack: boolean
   children: ReactNode
 }) {
@@ -112,9 +114,10 @@ export function ProfileBar({ name, username, avatar, hasBack, children }: {
   const ref = usePinned(setPinned)
   return (
     <div ref={ref} className={s.profile} data-profile-bar data-public={hasBack || undefined}>
-      {!pinned && <strong aria-hidden className={s.profileLabel}>Perfil</strong>}
       {pinned && <div className={s.identity} data-back={hasBack || undefined}>
-        {avatar ? <MediaImage src={avatar} alt="" /> : <b aria-hidden>{name[0]?.toUpperCase()}</b>}
+        <PresenceAvatar online={online}>
+          {avatar ? <MediaImage src={avatar} alt="" /> : <b aria-hidden>{name[0]?.toUpperCase()}</b>}
+        </PresenceAvatar>
         <div aria-hidden><strong>{name}</strong><small>@{username}</small></div>
       </div>}
       {children}

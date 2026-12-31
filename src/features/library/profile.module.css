@@ -38,16 +38,22 @@
 .hero:before {
   content: '';
   background:
-    linear-gradient(to top, var(--bg), transparent clamp(3.2rem, 5vw, 5.5rem)),
+    linear-gradient(to top, var(--bg), transparent var(--hero-fade, clamp(3.2rem, 5vw, 5.5rem))),
     linear-gradient(0deg, #090912ee 0%, #0c0c14b8 32%, #0c0c1440 68%, transparent 82%);
   z-index: -1;
 }
 @media (max-width: 799px) {
+  .profilePage[data-bleed] { row-gap: .5rem }
+  .profilePage .hero {
+    --hero-fade: .8rem;
+    padding-bottom: 1rem;
+    margin-bottom: -.5rem;
+  }
   /* Sin fotografía basta un fondo opaco. Evita mezclar tres degradados
      a pantalla completa en cada fotograma de la vuelta desde Ajustes. */
   .profilePage .hero:not(:has(.banner))::before { content: none }
   .profilePage .hero:not(:has(.banner))::after {
-    background: linear-gradient(to top, var(--bg), #14121f 2.6rem,
+    background: linear-gradient(to top, var(--bg), #14121f var(--hero-fade),
       color-mix(in srgb, #231f35 55%, var(--action)));
   }
 }
@@ -652,16 +658,11 @@
   gap: clamp(1.25rem, 2.3vw, 2rem);
   overflow-wrap: anywhere;
 }
-.review header,
 .edit header {
   display: flex;
   align-items: center;
   gap: 1rem;
   flex-wrap: wrap;
-}
-.review header time {
-  margin-left: auto;
-  color: var(--muted);
 }
 .edit {
   display: grid;

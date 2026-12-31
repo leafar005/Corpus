@@ -77,6 +77,8 @@ function AccountScope({ user }: { user: User }) {
   const withTabs = Boolean(tabForPath(pathname)) || inSettings(pathname)
   const Container = withTabs ? 'div' : 'main'
   return <QueryClientProvider client={queries}>
+    {withTabs && !String(import.meta.env.VITE_SUPABASE_URL ?? '').includes('.corpus.test') &&
+      <link rel="preconnect" href="https://images.igdb.com" />}
     <SocialSync owner={id} />
     <Presence owner={id} update={setOnline} />
     {awards[0] && <Suspense fallback={null}><Unlock key={awards[0].id} award={awards[0]} dismiss={dismiss} /></Suspense>}

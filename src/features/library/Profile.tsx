@@ -32,6 +32,10 @@ import { hasGroups } from './collections'
 import { HallOfFame } from './HallOfFame'
 import { levelProgress, uuid } from './profileModel'
 import { Person, ProfileActions } from '../social/Friends'
+import { AuthorHeader } from '../social/AuthorHeader'
+import { useQueryClient } from '@tanstack/react-query'
+import { previewImages } from '../social/previewImages'
+import { PresenceAvatar } from '../../ui/PresenceAvatar'
 import { ReviewThread } from '../social/Thread'
 import s from './library.module.css'
 
@@ -299,18 +303,19 @@ export function Profile({ target }: { target?: string }) {
                   target={owner}
                   data={profileStories.data}
                 >
-                  {httpUrl(person.avatar_url) ? (
-                    <MediaImage className={p.avatar} src={httpUrl(person.avatar_url)} alt="" />
-                  ) : (
-                    <span className={p.avatar} aria-hidden>
-                      {(person.display_name || person.username).slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
+                  <PresenceAvatar online={online.has(owner)}>
+                    {httpUrl(person.avatar_url) ? (
+                      <MediaImage className={p.avatar} src={httpUrl(person.avatar_url)} alt="" fetchPriority="high" />
+                    ) : (
+                      <span className={p.avatar} aria-hidden>
+                        {(person.display_name || person.username).slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                  </PresenceAvatar>
                 </StoryAvatar>
                 <div>
                   <h1>{person.display_name || person.username}</h1>
                   <span>@{person.username}</span>
-                  {online.has(owner) && <small> · En línea</small>}
                   {people.data && (
                     <Link to="?vista=amigos">
                       <IconUsers size={16} aria-hidden />
@@ -334,7 +339,7 @@ export function Profile({ target }: { target?: string }) {
               person.currently_playing_name && <p>Jugando en Steam · {person.currently_playing_name}</p>
             )}
             <ProfileBar name={person.display_name || person.username} username={person.username}
-              avatar={httpUrl(person.avatar_url)} hasBack={!mine}>
+              avatar={httpUrl(person.avatar_url)} online={online.has(owner)} hasBack={!mine}>
               <SectionNav label="Secciones del perfil" current={view}>
                   {Object.entries(sections).map(([v, label]) => (
                     <SectionLink
@@ -422,6 +427,7 @@ export function Profile({ target }: { target?: string }) {
   )
 }
 export function ReviewPage() {
+  const client = useQueryClient()
   const { reviewId = '' } = useParams()
   const { user } = useAccount()
   const query = useRead(
@@ -444,6 +450,7 @@ export function ReviewPage() {
       const row = data as Row | null
       const ids = Array.isArray(row?.partner_ids) ? row.partner_ids.filter((id) => uuid.test(id)) : []
       if (!row || !ids.length) return row
+      previewImages(client, [row])
       const companions = await getBackend()
         .from('users')
         .select('id,display_name,username,avatar_url')
@@ -471,10 +478,7 @@ export function ReviewPage() {
             author = row.users as Row | null
           return (
             <article className={s.group + ' ' + p.review}>
-              <header data-review-author>
-                <Person id={str(row.user_id)} person={author ?? {}} />
-                <time>{printedDate(localDay(str(row.created_at)))}</time>
-              </header>
+              <AuthorHeader id={str(row.user_id)} person={author ?? {}} created={str(row.created_at)} />
               <ReviewBody
                 game={game}
                 review={row}

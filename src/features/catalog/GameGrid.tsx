@@ -26,13 +26,14 @@ type Props = {
 // Scrolling changes the visible rows, but most cards stay in the same row.
 const GameCard = memo(function GameCard({
   game,
+  eager,
   tab,
   badges,
   types,
   caption,
   onSelect,
   showStatus = false,
-}: Omit<Props, 'list' | 'loadingMore'> & { game: Game; tab: string }) {
+}: Omit<Props, 'list' | 'loadingMore'> & { game: Game; tab: string; eager: boolean }) {
   const badge = badges?.get(game.id)
   const status = badge && (statusLabels[badge.status] || badge.status)
   const type = types?.get(game.id)
@@ -43,6 +44,7 @@ const GameCard = memo(function GameCard({
       <span className={s.frame}>
         <Art
           src={game.cover}
+          lazy={!eager}
           className={s.cover}
           placeholder={placeholder ? statusIcons[placeholder] : undefined}
         />
@@ -167,9 +169,10 @@ export function GameGrid({ list, badges, types, onSelect, caption, showStatus = 
     windowRows.measure()
     mounted.forEach(windowRows.measureElement)
   }, [ready, geometry.width, columns, titles, hasCaption, hasSelect, windowRows])
-  const card = (game: Game) => (
+  const card = (game: Game, index: number) => (
     <GameCard
       key={game.id}
+      eager={index < columns}
       game={game}
       tab={tab}
       badges={badges ?? personal.badges}
@@ -203,7 +206,7 @@ export function GameGrid({ list, badges, types, onSelect, caption, showStatus = 
               >
                 {Array.from({ length: end - start }, (_, offset) => {
                   const idx = start + offset
-                  return idx < list.length ? card(list[idx]!) : skeletonCard(idx)
+                  return idx < list.length ? card(list[idx]!, idx) : skeletonCard(idx)
                 })}
               </div>
             )

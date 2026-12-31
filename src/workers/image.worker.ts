@@ -1,11 +1,11 @@
 import { encoding, sourceRect } from '../features/library/imageEncoding'
 import type { Crop } from '../features/library/imageEncoding'
 
-self.onmessage = async ({ data }: MessageEvent<{ id: number; file: File; crop?: Crop }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ id: number; file: File; crop?: Crop; maxEdge?: number }>) => {
   let image: ImageBitmap | undefined
   try {
     image = await createImageBitmap(data.file)
-    const area = sourceRect(image.width, image.height, data.crop)
+    const area = sourceRect(image.width, image.height, data.crop, data.maxEdge)
     const canvas = new OffscreenCanvas(area.width, area.height)
     const context = canvas.getContext('2d')
     if (!context) throw new Error()

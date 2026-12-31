@@ -12,10 +12,10 @@ export function moveCrop(crop: Crop, imageRatio: number, width: number, dx: numb
   }
 }
 
-export function sourceRect(width: number, height: number, crop?: Crop) {
+export function sourceRect(width: number, height: number, crop?: Crop, maxEdge = 1600) {
   const w = crop ? Math.min(width, height * crop.ratio) / crop.zoom : width
   const h = crop ? w / crop.ratio : height
-  const scale = Math.min(1, 1600 / Math.max(w, h))
+  const scale = Math.min(1, maxEdge / Math.max(w, h))
   return {
     x: (width - w) * (crop?.x ?? 0.5),
     y: (height - h) * (crop?.y ?? 0.5),

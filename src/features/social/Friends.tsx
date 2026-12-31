@@ -1,4 +1,5 @@
 import { MediaImage } from '../../ui/MediaImage'
+import { PresenceAvatar } from '../../ui/PresenceAvatar'
 import { PageBar } from '../../ui/BackButton'
 import { Bone } from '../../ui/Skeleton'
 import { StoryAvatar, useStories, type StoryData } from './Stories'
@@ -25,18 +26,19 @@ export function Person({ person, id, stories, compact }: { person: Row; id: stri
   const { online } = useAccount()
   const url = httpUrl(person.avatar_url)
   const name = nameOf(person)
-  const avatar = url ? (
-    <MediaImage alt="" className={s.avatar} src={url} loading="lazy" />
-  ) : (
-    <span aria-hidden className={s.avatar}>
-      {name.slice(0, 1).toUpperCase()}
-    </span>
+  const avatar = (
+    <PresenceAvatar online={online.has(id)}>
+      {url ? (
+        <MediaImage alt="" className={s.avatar} src={url} loading="lazy" />
+      ) : (
+        <span aria-hidden className={s.avatar}>{name.slice(0, 1).toUpperCase()}</span>
+      )}
+    </PresenceAvatar>
   )
   const body = compact ? <strong>{name}</strong> : (
     <span>
       <strong>{name}</strong>
       {str(person.username) && name !== person.username && <small> @{str(person.username)}</small>}
-      {online.has(id) && <small> · En línea</small>}
       {str(person.currently_playing_name) && <small> · Jugando a {str(person.currently_playing_name)}</small>}
     </span>
   )

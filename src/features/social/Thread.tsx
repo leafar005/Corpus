@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { CoverLink } from '../../ui/CoverLink'
 import { useQuery } from '@tanstack/react-query'
-import { localDay } from '../library/reviewModel'
 import {
   IconArrowBackUp,
   IconTrash,
@@ -15,7 +14,7 @@ import {
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
-import { Read, useCatalogTab, useRead, printedDate } from '../catalog/CatalogUI'
+import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
 import { httpUrl, object, parseGame, str, type Game, type Row } from '../catalog/model'
 import { allPages } from '../library/data'
@@ -23,7 +22,7 @@ import { uuid } from '../library/profileModel'
 import { splitMentions, threaded } from './model'
 import { statsFor } from './activity'
 import { useAction } from './sync'
-import { Person } from './Friends'
+import { AuthorHeader } from './AuthorHeader'
 import { Composer, type Reply } from './Composer'
 import { matchesPostStatus, like, removeComment, type Target } from './interactions'
 import type { Stats } from './tables'
@@ -92,13 +91,10 @@ function Comments({
               key={key}
               className={s.comment}
               data-reply={depth > 0}
-              style={{ marginInlineStart: Math.min(3, depth) * 0.85 + 'rem' }}
+              style={{ marginInlineStart: `calc(${Math.min(3, depth)} * var(--reply-indent))` }}
             >
-              <div className={s.row}>
-                <Person id={str(c.user_id)} person={person} />
-                {author && c.user_id === author && <small className={s.authorBadge}>Autor</small>}
-                <time dateTime={str(c.created_at)}>{printedDate(localDay(str(c.created_at)))}</time>
-              </div>
+              <AuthorHeader id={str(c.user_id)} person={person} created={str(c.created_at)}
+                isAuthor={!!author && c.user_id === author} />
               {replyTo && <small className={s.replyTo}>En respuesta a @{replyTo}</small>}
               {str(c.content) && (
                 <p className={s.text}>
@@ -118,8 +114,8 @@ function Comments({
                   <IconArrowBackUp size={18} aria-hidden /> Responder
                 </Button>
                 {c.user_id === owner && (
-                  <Button variant="ghost" onClick={() => setConfirm(key)}>
-                    <IconTrash size={16} aria-hidden /> Borrar comentario
+                  <Button variant="ghost" aria-label="Borrar comentario" onClick={() => setConfirm(key)}>
+                    <IconTrash size={16} aria-hidden /> <span>Borrar<span className={s.deleteLabel}> comentario</span></span>
                   </Button>
                 )}
               </div>

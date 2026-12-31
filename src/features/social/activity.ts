@@ -1,4 +1,6 @@
 import { getBackend } from '../../data/backend'
+import type { QueryClient } from '@tanstack/react-query'
+import { previewImages } from './previewImages'
 import { allPages, reviewFields, assertOwner } from '../library/data'
 import { uuid } from '../library/profileModel'
 import { str, rows, type Row } from '../catalog/model'
@@ -140,7 +142,7 @@ async function hydrate(data: unknown, signal: AbortSignal) {
     }
   })
 }
-export async function activityPage(cursor: Cursor | null, signal: AbortSignal) {
+export async function activityPage(cursor: Cursor | null, signal: AbortSignal, client: QueryClient) {
   const run = async (withOrder: boolean) => {
     let query = getBackend()
       .from('activity_feed')
@@ -164,9 +166,10 @@ export async function activityPage(cursor: Cursor | null, signal: AbortSignal) {
     if (!isTestEnv()) legacyEventOrder = true
     data = await run(false)
   }
+  if (!cursor) previewImages(client, rows(data))
   return pageOf(await hydrate(data, signal), 30)
 }
-export async function postById(id: string, signal: AbortSignal) {
+export async function postById(id: string, signal: AbortSignal, client: QueryClient) {
   const load = (withOrder: boolean) =>
     allPages((a, b) =>
       getBackend()
@@ -186,7 +189,10 @@ export async function postById(id: string, signal: AbortSignal) {
     if (!isTestEnv()) legacyEventOrder = true
     data = await load(false)
   }
-  if (data.length) return groupPosts(await hydrate(data, signal), false).find((p) => p.id === id) ?? null
+  if (data.length) {
+    previewImages(client, data)
+    return groupPosts(await hydrate(data, signal), false).find((p) => p.id === id) ?? null
+  }
   // Implicit posts and posts outside the viewer's feed still have a public thread.
   const { data: post } = await getBackend()
     .from('feed_posts')

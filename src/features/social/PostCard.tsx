@@ -8,6 +8,7 @@ import { ReviewBody } from '../library/ReviewSummary'
 import { statusIcons } from '../catalog/CoverMarks'
 import { displayStatus, localDay } from '../library/reviewModel'
 import { Person } from './Friends'
+import { AuthorHeader } from './AuthorHeader'
 import { Like } from './Thread'
 import { activityAge, verbs, groupPreviewSize, statusOfEvent, type Post } from './model'
 import s from './social.module.css'
@@ -45,10 +46,9 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
   const visible = detail ? post.items : post.items.slice(0, groupPreviewSize)
   return (
     <article className={s.panel + ' ' + s.post} data-detail={detail}>
-      {detail ? <div className={s.row}>
-        <Person person={first.users ?? {}} id={first.user_id} />
-        <time dateTime={first.created_at}>{printedDate(localDay(first.created_at))}</time>
-      </div> : <ActivityHeader post={post} />}
+      {detail ? (
+        <AuthorHeader id={first.user_id} person={first.users ?? {}} created={first.created_at} />
+      ) : <ActivityHeader post={post} />}
       {grouped && (
         <h2 data-state={displayStatus(statusOfEvent(first), first.review?.completion_type)}>
           {statusLabels[statusOfEvent(first)] || 'Actividad'} · {post.items.length} juegos

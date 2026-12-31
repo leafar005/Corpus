@@ -9,7 +9,8 @@ import {
   IconHeartFilled, IconMessageCircle, IconPackage, IconUserCheck, IconUserPlus,
 } from '@tabler/icons-react'
 import { allPages, assertOwner } from '../library/data'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, type QueryClient } from '@tanstack/react-query'
+import { previewImages } from './previewImages'
 import { Link, useNavigate } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
@@ -26,7 +27,7 @@ import s from './social.module.css'
 import n from './notices.module.css'
 
 type Item = Notice & { users: Row | null }
-async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal) {
+async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal, client: QueryClient) {
   let query = getBackend()
     .from('notifications')
     .select(
@@ -41,6 +42,7 @@ async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal
     .abortSignal(signal)
     .throwOnError()
   const items = data as unknown as Item[]
+  if (!cursor) previewImages(client, items)
   // El perfil está restringido hasta que se acepte la solicitud. Resolver en
   // lote solo los nombres que se muestran en el directorio de descubrimiento.
   const missing = items.flatMap(item => !item.users && item.actor_id && item.type === 'friend_request'
@@ -157,7 +159,7 @@ export function Inbox() {
     queryKey: catalogKey('notices', owner),
     refetchOnMount: 'always',
     initialPageParam: null as Cursor | null,
-    queryFn: ({ signal, pageParam }) => notices(owner, pageParam, signal),
+    queryFn: ({ signal, pageParam, client }) => notices(owner, pageParam, signal, client),
     getNextPageParam: (page) => page.next,
   })
   const [highlighted, highlight] = useState(new Set<string>())

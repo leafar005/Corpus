@@ -2,6 +2,11 @@
   width: min(100%, 53rem);
   justify-self: center;
 }
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .8rem;
+}
 .header, .header a, .when, .when strong {
   display: flex;
   align-items: center;

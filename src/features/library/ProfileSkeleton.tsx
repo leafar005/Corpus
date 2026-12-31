@@ -53,7 +53,7 @@ export function ProfileSkeleton({
   friends?: boolean
 }) {
   return (
-    <div className={s.page} data-bleed data-skeleton="profile" role="status" aria-busy="true">
+    <div className={s.page + ' ' + p.profilePage} data-bleed data-skeleton="profile" role="status" aria-busy="true">
       <span className="srOnly">Cargando perfil…</span>
       <div className={p.hero} data-top-art aria-hidden>
         <div className={p.actions}>

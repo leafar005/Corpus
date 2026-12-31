@@ -140,7 +140,7 @@ export function ReviewBody({ review, game, partners, view, grouped = false }: {
       <div className={s.game}>
         {game && (
           <CoverLink cover={game.cover} className={s.cover} to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title}>
-            <Art src={game.cover} />
+            <Art src={game.cover} lazy={!detail || grouped} />
           </CoverLink>
         )}
         <div className={s.headline}>
