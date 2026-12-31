@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator } from '@playwright/test'
 import { test, expect } from './browser'
@@ -765,4 +766,102 @@ test('Actividad y Amigos toleran migraciones remotas pendientes, ordenan amigos 
   await expect(page.locator('strong[data-state="playing"]').first()).toHaveCSS('color', 'rgb(24, 81, 171)')
   const a11yDiaryLight = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(a11yDiaryLight.violations).toEqual([])
+})
+
+test('el editor de reseñas respeta los permisos por estado y mejora subestado, fotos, fechas y compañeros', async ({
+  context,
+  page,
+}) => {
+  const { tables } = await libraryFixture(context)
+  const avatar = 'http://127.0.0.1:4173/icons/Icon-192.png'
+  tables.users!.find((u) => u.id === second)!.avatar_url = avatar
+  tables.reviews!.push({
+    id: randomUUID(),
+    user_id: first,
+    game_id: 41,
+    status: 'beaten',
+    rating: 8,
+    comment: 'Reseña inicial',
+    completion_type: 'story',
+    created_at: '2025-05-01T12:00:00Z',
+    updated_at: '2025-05-01T12:00:00Z',
+  })
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/mis-juegos/41?editar=actual')
+  const dialog = page.getByRole('dialog')
+  const stateGroup = dialog.getByRole('group', { name: 'Estado' })
+  await expect(stateGroup.getByRole('radio')).toHaveCount(5)
+  await expect(stateGroup.getByRole('radio', { name: 'En pausa' })).toHaveCount(0)
+
+  // Terminado: muestra Tipo de completado con botones e iconos, comentario alto, fotos proporcionadas, fechas anchas y compañeros con avatar
+  const beatenSub = dialog.getByRole('group', { name: 'Tipo de completado' })
+  await expect(beatenSub.getByRole('radio')).toHaveCount(4)
+  await expect(beatenSub.getByRole('radio', { name: 'Historia', exact: true })).toBeChecked()
+
+  const commentBox = (await dialog.getByLabel('Comentario').boundingBox())!
+  expect(commentBox.height).toBeGreaterThanOrEqual(110)
+
+  const photoBtn = (await dialog.locator('label', { hasText: 'Añadir fotos' }).boundingBox())!
+  expect(photoBtn.width).toBeLessThan(240)
+  expect(photoBtn.height).toBeLessThanOrEqual(52)
+
+  const fromBox = (await dialog.getByLabel('Inicio de partida').boundingBox())!
+  const untilBox = (await dialog.getByLabel('Fin de partida').boundingBox())!
+  expect(fromBox.width).toBeGreaterThanOrEqual(165)
+  expect(untilBox.width).toBeGreaterThanOrEqual(165)
+
+  const search = dialog.getByRole('searchbox', { name: 'Buscar amigos' })
+  const partnerOverflow = await search.evaluate((el) => getComputedStyle(el.parentElement!).overflow)
+  expect(partnerOverflow).toBe('visible')
+
+  const luisCheckbox = dialog.getByRole('checkbox', { name: 'Luis' })
+  await expect(luisCheckbox).toHaveCSS('opacity', '0')
+  const luisChip = dialog.locator('label', { hasText: 'Luis' })
+  await expect(luisChip.locator('img')).toHaveAttribute('src', avatar)
+  const beforeBg = await luisChip.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await luisCheckbox.check()
+  const afterBg = await luisChip.evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(afterBg).not.toBe(beforeBg)
+
+  const a11yBeaten = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yBeaten.violations).toEqual([])
+
+  // Abandonado: oculta subestado
+  await stateGroup.getByRole('radio', { name: 'Abandonado' }).check()
+  await expect(dialog.getByRole('group', { name: /Tipo de completado|Modo de juego/ })).toHaveCount(0)
+
+  // Wishlist y Por jugar: compactos y sin campos editables incluso al editar una reseña previa
+  await stateGroup.getByRole('radio', { name: 'Wishlist' }).check()
+  await expect(dialog.getByText('Guardado en tu Wishlist')).toBeVisible()
+  await expect(dialog.getByLabel('Comentario', { exact: true })).toBeHidden()
+  await expect(dialog.getByLabel('Horas jugadas')).toBeHidden()
+
+  await stateGroup.getByRole('radio', { name: 'Por jugar' }).check()
+  await expect(dialog.getByText('Guardado en Por jugar')).toBeVisible()
+  await expect(dialog.getByLabel('Comentario', { exact: true })).toBeHidden()
+  await expect(dialog.getByLabel('Horas jugadas')).toBeHidden()
+  await expect(dialog.getByRole('group', { name: 'Compañeros' })).toBeHidden()
+
+  // Jugando: oculta puntuación, comentario y fotos; permite Modo de juego (incluido En pausa) y partida
+  await stateGroup.getByRole('radio', { name: 'Jugando' }).check()
+  await expect(dialog.getByLabel('Comentario', { exact: true })).toBeHidden()
+  await expect(dialog.getByRole('spinbutton', { name: 'Nota global' })).toBeHidden()
+  await expect(dialog.locator('label', { hasText: 'Añadir fotos' })).toBeHidden()
+  await expect(dialog.getByLabel('Horas jugadas')).toBeVisible()
+
+  const playingSub = dialog.getByRole('group', { name: 'Modo de juego' })
+  await expect(playingSub.getByRole('radio')).toHaveCount(3)
+  await playingSub.getByRole('radio', { name: 'En pausa' }).check()
+  await dialog.getByRole('checkbox', { name: /Acepto borrar/ }).check()
+  await dialog.getByRole('button', { name: 'Guardar reseña' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  expect(tables.reviews![0]).toMatchObject({
+    status: 'playing',
+    completion_type: 'on_hold',
+    rating: null,
+    comment: null,
+    partner_ids: [second],
+  })
 })

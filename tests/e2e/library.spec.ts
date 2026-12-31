@@ -33,8 +33,10 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await expect(page.getByRole('button', { name: 'Opciones de reseñas' })).toHaveCount(0)
   await manage(page)
   await click(page, 'Nueva reseña')
-  await expect(page.getByRole('radio', { name: 'Platino' })).toHaveCount(0)
-  await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
+  const status = (name: string) => page.getByRole('dialog').getByRole('radio', { name, exact: true })
+  await expect(status('En pausa')).toHaveCount(0)
+  await expect(status('Terminado')).toBeChecked()
+  await expect(status('Sin especificar')).toBeChecked()
   await page.getByRole('spinbutton', { name: 'Nota global' }).fill('7.5')
   await page.getByLabel('Jugabilidad', { exact: true }).fill('8')
   await page.getByLabel('Narrativa', { exact: true }).fill('10')
@@ -42,10 +44,9 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await expect(page.getByRole('slider', { name: 'Ajustar narrativa' })).toHaveValue('10')
   await page.getByLabel('Fecha de la reseña').fill('2023-08-12')
   await page.getByLabel('Comentario').fill('Recorrido compartido')
-  const status = (name: string) => page.getByRole('dialog').getByRole('radio', { name, exact: true })
   await status('Wishlist').check()
   await expect(page.getByLabel('Comentario')).toBeHidden()
-  await status('Jugando').check()
+  await status('Terminado').check()
   await expect(page.getByLabel('Comentario')).toHaveValue('Recorrido compartido')
   await page.getByRole('dialog').getByLabel('Buscar amigos').fill('lui')
   await page.getByRole('checkbox', { name: 'Luis' }).check()
@@ -65,6 +66,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   const review = state.tables.reviews![0]!
   expect(state.tables.reviews).toHaveLength(1)
   expect(review).toMatchObject({
+    status: 'beaten',
     rating: 7.5,
     comment: 'Recorrido compartido',
     partner_ids: [second],
@@ -84,16 +86,13 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   expect(state.tables.activity_feed).toHaveLength(1)
   await reviewOption(page, 'Editar reseña')
   await expect(page.getByLabel('Comentario')).toHaveValue('Texto editado')
-  await status('Terminado').check()
-  await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
-  await page.getByLabel('Tipo de partida').selectOption({ label: 'Platino' })
+  await status('Platino').check()
   await click(page, 'Guardar reseña')
   await closed(page)
   expect(review).toMatchObject({ status: 'beaten', completion_type: '100_percent' })
-  expect(review.created_at).not.toBe(original)
+  expect(review.created_at).toBe(original)
   expect(state.tables.activity_feed!.map((row) => [row.status, row.created_at])).toEqual([
-    ['playing', original],
-    ['beaten', review.created_at],
+    ['beaten', original],
   ])
 
   const other = await browser.newContext({ baseURL: 'http://127.0.0.1:4173', serviceWorkers: 'block' })
@@ -121,7 +120,7 @@ test('partidas con fotos y compañeros, reintento, fechas y retirada de la últi
   await reviewOption(page, 'Añadir reseña')
   await expect(page.getByLabel('Comentario')).toHaveValue('')
   await status('Terminado').check()
-  await expect(page.getByLabel('Tipo de partida')).toHaveValue('none')
+  await expect(status('Sin especificar')).toBeChecked()
   await page.getByLabel('Comentario').fill('Segunda partida')
   await click(page, 'Guardar reseña')
   await closed(page)
@@ -149,7 +148,7 @@ test('la ficha abre la última partida, permite elegir otra y confirma el borrad
   context, page,
 }) => {
   const { tables } = await libraryFixture(context)
-  const game = { user_id: first, game_id: 41, status: 'playing' }
+  const game = { user_id: first, game_id: 41, status: 'beaten' }
   tables.user_games!.push(game)
   const previous = { ...game, id: '00000000-0000-4000-8000-000000000051', created_at: '2023-01-03', comment: 'Primera' }
   const latest = { ...game, id: '00000000-0000-4000-8000-000000000052', created_at: '2025-01-03', comment: 'Última' }
@@ -442,7 +441,7 @@ test('conserva una edición concurrente y avisa al autor del borrador', async ({
     user_id: first,
     game_id: 41,
     id: '00000000-0000-4000-8000-000000000033',
-    status: 'playing',
+    status: 'beaten',
     created_at: '2025-01-03',
     comment: 'Texto inicial',
   }
@@ -535,12 +534,13 @@ test('el acceso a editar desde Inicio recupera la reseña en curso y respeta el 
     game_id: 41,
     user_id: first,
     status: 'playing',
+    play_time_hours: 14,
     created_at: '2025-01-03',
     comment: 'Partida actual',
   })
   await page.goto('/inicio/41?editar=actual')
   const modal = page.getByRole('dialog')
-  await expect(modal.getByLabel('Comentario')).toHaveValue('Partida actual')
+  await expect(modal.getByLabel('Horas jugadas')).toHaveValue('14')
   await modal.getByRole('button', { name: 'Cancelar', exact: true }).click()
   await closed(page)
   await expect(page).toHaveURL(/\/inicio\/41$/)

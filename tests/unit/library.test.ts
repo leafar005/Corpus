@@ -48,13 +48,16 @@ describe('Partidas y biblioteca', () => {
       const payload = reviewPayload('ana', 41, draft, previous, now)
       expect(reviewChanges(previous, payload, new Set())).toEqual({ created_at: payload.created_at })
       expect(reviewChanges(previous, payload, new Set(['platform']))).toEqual({
-        created_at: payload.created_at, ...(status === 'to_play' && { platform: 'Otro' }),
+        created_at: payload.created_at,
       })
       expect(discardsReviewData(previous, status)).toBe(false)
       expect(discardsReviewData(input, status)).toBe(true)
     }
-    expect(discardsReviewData({ status: 'playing', comment: 'Texto' }, 'to_play')).toBe(false)
+    expect(discardsReviewData({ status: 'playing', comment: 'Texto' }, 'to_play')).toBe(true)
+    expect(discardsReviewData({ status: 'playing', play_time_hours: 5 }, 'to_play')).toBe(true)
     expect(discardsReviewData({ status: 'playing', image_urls: ['url'] }, 'wishlist')).toBe(true)
+    expect(discardsReviewData({ status: 'beaten', comment: 'Reseña' }, 'playing')).toBe(true)
+    expect(discardsReviewData({ status: 'beaten', play_time_hours: 12 }, 'playing')).toBe(false)
   })
   it('solo muestra un subestado si corresponde al estado de la partida', () => {
     expect(reviewStatus({ status: 'playing', completion_type: 'on_hold' })).toBe('En pausa')
@@ -68,22 +71,39 @@ describe('Partidas y biblioteca', () => {
     ).toEqual(statuses)
     for (const status of statuses)
       expect(reviewPayload('ana', 41, { ...input, status }).status).toBe(
-        status === 'completed' ? 'beaten' : status,
+        status === 'completed' ? 'beaten' : status === 'on_hold' ? 'playing' : status,
       )
     expect(reviewPayload('ana', 41, { status: 'completed' })).toMatchObject({
       status: 'beaten',
       completion_type: '100_percent',
     })
-    for (const status of ['playing', 'beaten', 'abandoned', 'on_hold'])
+    expect(reviewPayload('ana', 41, { status: 'on_hold' })).toMatchObject({
+      status: 'playing',
+      completion_type: 'on_hold',
+    })
+    for (const status of ['playing', 'beaten', 'abandoned'])
       expect(reviewPayload('ana', 41, { status }).completion_type).toBe('none')
-    expect(reviewPayload('ana', 41, { status: 'playing', rating_gameplay: 9 }).rating).toBeNull()
-    expect(reviewPayload('ana', 41, input)).toMatchObject({
+    expect(reviewPayload('ana', 41, { status: 'beaten', rating_gameplay: 9 }).rating).toBeNull()
+    expect(reviewPayload('ana', 41, { ...input, status: 'beaten' })).toMatchObject({
       rating: 2,
       partner_ids: ['Luis'],
       is_replay: true,
       progress_percent: 80,
     })
-    expect(reviewPayload('ana', 41, { status: 'playing', rating: 0, rating_gameplay: 0 })).toMatchObject({
+    expect(reviewPayload('ana', 41, input)).toMatchObject({
+      status: 'playing',
+      rating: null,
+      rating_gameplay: null,
+      rating_narrative: null,
+      comment: null,
+      image_urls: [],
+      partner_ids: ['Luis'],
+      platform: 'PC',
+      play_time_hours: 23.5,
+      is_replay: true,
+      progress_percent: 80,
+    })
+    expect(reviewPayload('ana', 41, { status: 'beaten', rating: 0, rating_gameplay: 0 })).toMatchObject({
       rating: null,
       rating_gameplay: null,
     })
@@ -92,20 +112,16 @@ describe('Partidas y biblioteca', () => {
       comment: null,
       image_urls: [],
       partner_ids: [],
+      platform: null,
       play_time_hours: null,
       is_replay: false,
       progress_percent: null,
     }
-    for (const status of ['wishlist', 'to_play'])
+    for (const status of ['wishlist', 'to_play']) {
       expect(reviewPayload('ana', 41, { ...input, status })).toMatchObject(clear)
-    expect(reviewPayload('ana', 41, { ...input, status: 'to_play' }, input)).toMatchObject({
-      rating: null,
-      comment: 'Texto',
-      image_urls: ['foto'],
-      play_time_hours: 23.5,
-      is_replay: false,
-    })
-    expect(reviewPayload('ana', 41, { ...input, status: 'wishlist' }, input)).toMatchObject(clear)
+      expect(reviewPayload('ana', 41, { ...input, status }, input)).toMatchObject(clear)
+    }
+    expect(reviewPayload('ana', 41, { ...input, status: 'abandoned', completion_type: 'story' }).completion_type).toBe('none')
   })
   it('conserva la fecha al editar y sella un cambio de estado', () => {
     expect(reviewPayload('ana', 41, input, { ...input, created_at: '2020-01-01' }, now)).not.toHaveProperty(
@@ -162,7 +178,7 @@ describe('Partidas y biblioteca', () => {
       { replay_number: 0 },
       { played_from: '2025-08-01', played_until: '2024-01-01' },
     ])
-      expect(() => reviewPayload('ana', 41, { ...input, ...bad })).toThrow()
+      expect(() => reviewPayload('ana', 41, { ...input, status: 'beaten', ...bad })).toThrow()
     expect(() => reviewPayload('ana', -1, input)).toThrow()
   })
   it('cuenta juegos únicos, géneros con horas, hitos y niveles', () => {

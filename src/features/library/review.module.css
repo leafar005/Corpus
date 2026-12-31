@@ -1,3 +1,7 @@
+dialog:has(.editor),
+dialog:has(.existing) {
+  text-align: left;
+}
 dialog:has(.editor) {
   width: 64rem;
   max-width: calc(100% - 1.5rem);
