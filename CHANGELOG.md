@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0] - 2026-12-31
+
+### Web, PWA y Android
+- La versión web de Corpus reúne el catálogo, el diario, las colecciones y la actividad de amigos. Puedes instalarla desde el navegador o actualizar la aplicación de Android.
+- La biblioteca permite consultar la última copia guardada durante siete días sin conexión. Al cerrar sesión se borra esa copia.
+- El editor de reseñas conserva los campos ocultos al cambiar fechas y avisa cuando otra sesión ha modificado la partida.
+- Los perfiles y las imágenes se comparten con amigos aceptados. Desde Mi cuenta puedes exportar el diario y solicitar la eliminación de tu cuenta.
+- Guarda los borradores y actualiza la aplicación antes de editar partidas o importar juegos de Steam. Las versiones anteriores usan un protocolo de escritura distinto.
+
 ## [1.3.2] - 2026-12-01
 
 ### Añadido
