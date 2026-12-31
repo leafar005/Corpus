@@ -64,12 +64,17 @@ test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada
   await page.getByRole('button',{name:'Aplicar filtros'}).click()
   await expect.poll(()=>state.calls.some(c=>c.query.includes('alternative_names.name ~ *"ii"*') && c.query.includes('platforms = (167)') && c.query.includes('game_type = (0)') && c.query.includes('sort name asc'))).toBe(true)
   await page.goBack()
+  // WebKit can restore native inputs before React applies the history entry.
+  // The summary reflects the filters committed by the router.
+  await expect(page.locator('summary')).toHaveText('Filtros y orden')
   await expect(page.getByLabel('PlayStation 5',{exact:true})).not.toBeChecked()
   await page.goForward()
+  await expect(page.locator('summary')).toHaveText('Filtros y orden · 2')
   await expect(page.getByLabel('Juego Principal',{exact:true})).toBeChecked()
   expect(popular()).toHaveLength(2)
   expect(state.calls.filter(c=>c.query.includes('sort name asc'))).toHaveLength(1)
   await page.getByLabel('Buscar por título').fill('vacio')
+  await expect(page).toHaveURL(/[?&]q=vacio(?:&|$)/)
   await expect(page.getByText('No se encontraron juegos.')).toBeVisible()
 })
 

@@ -1,0 +1,60 @@
+project_id = "corpus"
+
+# El catálogo se puede consultar sin sesión. Las escrituras del proxy verifican
+# el usuario dentro de la función y las consultas públicas tienen cuota.
+[functions.igdb-proxy]
+verify_jwt = false
+
+# Los dos receptores de eventos y las cuatro tareas programadas comprueban
+# x-webhook-secret y x-cron-secret, respectivamente, antes de procesar la petición.
+[functions.notify-comment]
+verify_jwt = false
+
+[functions.notify-friend-activity]
+verify_jwt = false
+
+[functions.steam-presence-poll]
+verify_jwt = false
+
+[functions.notify-bundle-expiring]
+verify_jwt = false
+
+[functions.fetch-stash-feed]
+verify_jwt = false
+
+[functions.sync-bundles]
+verify_jwt = false
+
+# La pasarela exige un JWT y cada función comprueba los permisos del llamante.
+[functions.backfill-covers]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.ensure-catalog]
+verify_jwt = true
+
+[functions.fetch-duracionde-time]
+verify_jwt = true
+
+[functions.fetch-stash-game-stats]
+verify_jwt = true
+
+[functions.fetch-stash-reviews]
+verify_jwt = true
+
+[functions.get-metacritic-score]
+verify_jwt = true
+
+[functions.resolve-steam-id]
+verify_jwt = true
+
+[functions.send-push-notification]
+verify_jwt = true
+
+[functions.send-test-notification]
+verify_jwt = true
+
+[functions.steam-library-import]
+verify_jwt = true

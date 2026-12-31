@@ -7,6 +7,9 @@ import process from 'node:process'
 import { URL } from 'node:url'
 import { Script } from 'node:vm'
 import { gzipSync } from 'node:zlib'
+import { get as httpGet } from 'node:http'
+import { get as httpsGet } from 'node:https'
+import { text } from 'node:stream/consumers'
 import { build } from 'esbuild'
 
 const entries = await readdir('supabase/functions', { recursive: true })
@@ -59,6 +62,17 @@ assert.equal(app.url, 'https://corpus-games.vercel.app/manifest.webmanifest')
 assert.match(app.identifier, /^urn:air:corpus-games\.vercel\.app:[\w-]+(:[\w-]+)?$/)
 assert.ok(app.representativeQueries.length >= 2 && app.representativeQueries.length <= 5)
 
+// Node fetch sends Sec-Fetch-Mode: cors. Vercel deliberately excludes CORS
+// requests from the SPA fallback. Exercise the same path as a browser navigation.
+function requestDocument(url, type) {
+  const get = new URL(url).protocol === 'https:' ? httpsGet : httpGet
+  const headers = { Accept: type }
+  if (type === 'text/html') headers['Sec-Fetch-Mode'] = 'navigate'
+  return new Promise((resolve, reject) => {
+    get(url, { headers, signal: globalThis.AbortSignal.timeout(15000) }, resolve).on('error', reject)
+  })
+}
+
 async function checkOrigin(origin) {
   for (const [path, type] of Object.entries({
     '/': 'text/html',
@@ -71,22 +85,19 @@ async function checkOrigin(origin) {
     '/manifest.webmanifest': 'application/manifest+json',
   })) {
     const url = origin + path
-    const response = await globalThis.fetch(url, {
-      headers: { Accept: type },
-      signal: globalThis.AbortSignal.timeout(15000),
-    })
-    assert.ok(response.status === 200, url + ' devolvió HTTP ' + response.status)
-    const received = response.headers.get('content-type')?.split(';')[0]
+    const response = await requestDocument(url, type)
+    assert.ok(response.statusCode === 200, url + ' devolvió HTTP ' + response.statusCode)
+    const received = response.headers['content-type']?.split(';')[0]
     assert.ok(received === type, url + ' devolvió ' + received + '. Se esperaba ' + type)
-    const body = await response.text()
+    const body = await text(response)
     if (type === 'text/html') {
-      assert.equal(response.headers.get('x-frame-options'), 'DENY', url)
-      assert.equal(response.headers.get('referrer-policy'), 'no-referrer', url)
-      assert.equal(response.headers.get('x-content-type-options'), 'nosniff', url)
-      const policy = response.headers.get('content-security-policy') ?? ''
+      assert.equal(response.headers['x-frame-options'], 'DENY', url)
+      assert.equal(response.headers['referrer-policy'], 'no-referrer', url)
+      assert.equal(response.headers['x-content-type-options'], 'nosniff', url)
+      const policy = response.headers['content-security-policy'] ?? ''
       assert.match(policy, /frame-ancestors 'none'(?:;|$)/, url)
       assert.match(policy, /script-src 'self'(?:;|$)/, url)
-      const directive = response.headers.get('x-robots-tag') ?? ''
+      const directive = response.headers['x-robots-tag'] ?? ''
       assert.doesNotMatch(directive, blocked, url + ' X-Robots-Tag: ' + directive)
       checkIndexing(body, url)
     } else {

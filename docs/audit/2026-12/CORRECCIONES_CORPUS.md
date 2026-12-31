@@ -1,8 +1,16 @@
 # Correcciones de Corpus para web, PWA y Android
 
-30 de diciembre de 2026 · Cambios locales sobre la rama `migration/web-ts-capacitor`.
+30 de diciembre de 2026 · Correcciones preparadas en `migration/web-ts-capacitor`.
 
-**Decisión de publicación.** Ensayar primero la actualización con una copia desechable de Supabase y un APK firmado de prueba. Las comprobaciones locales no acreditan el estado de la instancia compartida. Los cambios de protocolo requieren coordinar el servidor, la web, el worker y la aplicación instalada.
+## Publicación de Corpus 2.0.0 el 31 de diciembre
+
+Se conservó el árbol anterior de Flutter en `dev` (`dc37f8b`) y se publicó la aplicación web de `94d6885` en [el dominio de Corpus](https://corpus-games.vercel.app). La referencia de Git protege el código anterior. Restaurar ese código por sí solo dejaría incompatibilidades con las nuevas escrituras de biblioteca y con Storage privado.
+
+En Supabase se ensayó la actualización dentro de una transacción con reversión. Tras aplicar las ocho migraciones quedaron 81 versiones, hasta `20261229231000`. Se conservaron los recuentos de perfiles, biblioteca, reseñas, actividad y archivos. La copia cifrada previa cubre configuración, funciones SQL, permisos, políticas, XP y recuentos. No incluye una exportación completa de la base ni los archivos de Storage. Se desplegaron y comprobaron las 18 funciones de la rama. El proyecto conserva además una función anterior de mantenimiento de categorías.
+
+En producción se comprobó el inicio de sesión desde el formulario, la lectura de biblioteca, perfil, actividad, ajustes e inicio, el catálogo y una comprobación de versión de reseña sin cambios. La biblioteca volvió a abrirse en modo de lectura tras desconectar la red. Se verificaron la firma y la versión de los paquetes Android, la asociación del dominio con el certificado y el arranque del APK de distribución en un emulador Android 16.
+
+Quedan por contrastar la actualización sobre una instalación física de Flutter, Safari en iPhone, la recepción de avisos y los ciclos completos de las integraciones externas. No se ejecutó una baja de cuenta real. El procedimiento de ensayo y las mediciones previas se conservan a continuación.
 
 ## Qué cambia
 
