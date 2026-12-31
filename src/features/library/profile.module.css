@@ -574,6 +574,9 @@
 .totals svg {
   color: var(--muted);
 }
+.totals a[data-state] svg {
+  color: var(--state-ink);
+}
 .entry h3 a:after {
   content: '';
   position: absolute;
@@ -612,6 +615,9 @@
   font: 700 clamp(1.2rem, 3vw, 2rem) var(--display);
   color: var(--accent-ink);
   padding-right: 0.65rem;
+}
+.entry[data-state] > time {
+  color: var(--state-ink);
 }
 .entry p {
   display: -webkit-box;

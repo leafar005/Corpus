@@ -119,7 +119,7 @@ export function ProfileRows({ list }: { list: Row[] }) {
           const { items, to, title } = rows.find((r) => r.key === key)!
           const Icon = [IconCheck, IconTrophy, IconPlayerPlayFilled, IconBookmarkFilled, IconHeartFilled][i]!
           return (
-            <Link key={key} to={to}>
+            <Link key={key} to={to} data-state={key}>
               <b>
                 <Icon aria-hidden size={21} />
                 {String(items.length).padStart(3, '0')}

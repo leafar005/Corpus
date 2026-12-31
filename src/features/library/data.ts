@@ -113,7 +113,12 @@ export async function friends(owner: string, signal: AbortSignal) {
       .throwOnError()
     profiles.push(...data)
   }
-  return profiles.sort((a, b) => str(a.username).localeCompare(str(b.username), 'es'))
+  return profiles.sort(
+    (a, b) =>
+      (Number(b.xp) || 0) - (Number(a.xp) || 0) ||
+      (str(a.display_name) || str(a.username)).localeCompare(str(b.display_name) || str(b.username), 'es') ||
+      str(a.id).localeCompare(str(b.id)),
+  )
 }
 export function useLibraryAction(owner: string) {
   const client = useQueryClient()

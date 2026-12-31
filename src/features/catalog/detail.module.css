@@ -245,13 +245,71 @@
   padding: 0.95rem 0.4rem;
   color: var(--accent-ink);
 }
-.panels .metrics li:nth-child(2) {
+.panels .metrics li:not([data-stat]):nth-child(2) {
   background: color-mix(in srgb, #ed587a 13%, var(--surface));
   color: var(--ink);
 }
-.panels .metrics li:nth-child(3) {
+.panels .metrics li:not([data-stat]):nth-child(3) {
   background: color-mix(in srgb, #2ab790 14%, var(--surface));
   color: var(--ink);
+}
+.panels .metrics li[data-stat] {
+  --stat-base: var(--seed);
+  --stat-ink: var(--accent-ink);
+  border-radius: var(--medium);
+  background: color-mix(in srgb, var(--stat-base) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--stat-base) 32%, transparent);
+  color: var(--stat-ink);
+}
+.panels .metrics li[data-stat='stash_rating'] {
+  --stat-base: #ffc107;
+  --stat-ink: #8a5a00;
+}
+.panels .metrics li[data-stat='want_count'] {
+  --stat-base: var(--seed);
+  --stat-ink: var(--accent-ink);
+}
+.panels .metrics li[data-stat='playing_count'] {
+  --stat-base: #4caf50;
+  --stat-ink: #1b6e22;
+}
+.panels .metrics li[data-stat='played_count'] {
+  --stat-base: #448aff;
+  --stat-ink: #1756c2;
+}
+.panels .metrics li[data-stat='reviews_count'] {
+  --stat-base: #ab47bc;
+  --stat-ink: #6a1b9a;
+}
+:root[data-theme='dark'] .panels .metrics li[data-stat='stash_rating'],
+:root[data-theme='black'] .panels .metrics li[data-stat='stash_rating'] {
+  --stat-ink: #ffc107;
+}
+:root[data-theme='dark'] .panels .metrics li[data-stat='playing_count'],
+:root[data-theme='black'] .panels .metrics li[data-stat='playing_count'] {
+  --stat-ink: #66bb6a;
+}
+:root[data-theme='dark'] .panels .metrics li[data-stat='played_count'],
+:root[data-theme='black'] .panels .metrics li[data-stat='played_count'] {
+  --stat-ink: #69a1ff;
+}
+:root[data-theme='dark'] .panels .metrics li[data-stat='reviews_count'],
+:root[data-theme='black'] .panels .metrics li[data-stat='reviews_count'] {
+  --stat-ink: #ce93d8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .panels .metrics li[data-stat='stash_rating'] {
+    --stat-ink: #ffc107;
+  }
+  :root:not([data-theme='light']) .panels .metrics li[data-stat='playing_count'] {
+    --stat-ink: #66bb6a;
+  }
+  :root:not([data-theme='light']) .panels .metrics li[data-stat='played_count'] {
+    --stat-ink: #69a1ff;
+  }
+  :root:not([data-theme='light']) .panels .metrics li[data-stat='reviews_count'] {
+    --stat-ink: #ce93d8;
+  }
 }
 .options {
   row-gap: calc(2 * var(--pill-hit-padding));
@@ -396,21 +454,9 @@
   color: white;
   box-shadow: none;
 }
-.sheet :is(button, .indicator)[data-state='wishlist'] { background: var(--action) }
-.sheet :is(button, .indicator)[data-state='playing'] { background: #2364c9 }
-.sheet :is(button, .indicator)[data-state='to_play'] { background: #197247 }
-.sheet :is(button, .indicator)[data-state='abandoned'] { background: #b2263e }
-.sheet :is(button, .indicator)[data-state='beaten'] {
-  background: #e8c456;
-  color: #242012;
-}
-.sheet :is(button, .indicator)[data-state='completed'] {
-  background: #ffcd42;
-  color: #282003;
-}
-.sheet :is(button, .indicator)[data-state='on_hold'] {
-  background: #ffb456;
-  color: #2a1c0c;
+.sheet :is(button, .indicator)[data-state] {
+  background: var(--state-solid);
+  color: var(--state-solid-ink);
 }
 .entry {
   display: grid;
@@ -556,6 +602,15 @@
 }
 .extras:empty {
   display: none;
+}
+.sheet .chips > span[data-platform] {
+  background: var(--platform);
+  color: var(--platform-text, #fff);
+  font-weight: 700;
+}
+.sheet .chips > span[data-platform] > [aria-hidden] {
+  color: currentColor;
+  filter: none;
 }
 .chips span[data-tag='genre'] {
   background: var(--tint);

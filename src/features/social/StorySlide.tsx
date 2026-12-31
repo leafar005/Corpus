@@ -229,7 +229,7 @@ export function StorySlide({
           )}
           <div className={s.meta}>
             {!group && (
-              <span>
+              <span data-state={achievement ? undefined : code}>
                 <Icon size={17} />
                 {label}
               </span>

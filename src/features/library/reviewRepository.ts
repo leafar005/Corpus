@@ -74,7 +74,7 @@ export async function saveReview(
   const added = await uploadImages(
     owner,
     'user_uploads',
-    payload.status === 'wishlist' || (payload.status === 'to_play' && !previous)
+    payload.status === 'wishlist' || payload.status === 'to_play' || payload.status === 'playing'
       ? []
       : files.map((file) => ({ file })),
   )

@@ -1,4 +1,5 @@
 import { getBackend } from '../../data/backend'
+import { missingEventOrder } from './activity'
 import { gameId, httpUrl, object, rows, str, type Row } from '../catalog/model'
 import type { Notice } from './tables'
 
@@ -21,9 +22,20 @@ export async function noticeContext<T extends Notice>(items: T[], signal: AbortS
   if (!posts.size && !reviews.size && !games.size && !comments.size) return items
   const db = getBackend()
   const [events, entries, titles, replies] = await Promise.all([
-    posts.size ? db.from('activity_feed').select('post_id,games!activity_feed_game_id_fkey(igdb_id,title,cover_url)')
-      .in('post_id', [...posts]).order('created_at', { ascending: false })
-      .order('event_order', { ascending: false }).abortSignal(signal) : null,
+    posts.size
+      ? (async () => {
+          const read = (column: 'event_order' | 'id') =>
+            db
+              .from('activity_feed')
+              .select('post_id,games!activity_feed_game_id_fkey(igdb_id,title,cover_url)')
+              .in('post_id', [...posts])
+              .order('created_at', { ascending: false })
+              .order(column, { ascending: false })
+              .abortSignal(signal)
+          const first = await read('event_order')
+          return first.error && missingEventOrder(first.error) ? read('id') : first
+        })()
+      : null,
     reviews.size ? db.from('reviews').select('id,games(igdb_id,title,cover_url)').in('id', [...reviews]).abortSignal(signal) : null,
     games.size ? db.from('games').select('igdb_id,title,cover_url').in('igdb_id', [...games]).abortSignal(signal) : null,
     comments.size ? db.from('review_comments').select('id,content,image_url,attached_game').in('id', [...comments]).abortSignal(signal) : null,

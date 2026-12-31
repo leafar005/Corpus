@@ -16,7 +16,8 @@ import { AppBar } from '../../app/AppBar'
 import { useSessionUser } from '../../app/SessionLayout'
 import { tabForPath, inSettings } from '../../app/navigation'
 import { useSettings } from './useSettings'
-import {refreshLibrary} from '../library/cache'
+import { refreshLibrary } from '../library/cache'
+import { friendIds } from '../catalog/detailRepository'
 import { SocialSync } from '../social/sync'
 import styles from './account.module.css'
 
@@ -91,11 +92,7 @@ type SetPresence = Dispatch<SetStateAction<Set<string>>>
 function Presence({ owner, update }: { owner: string; update: SetPresence }) {
   const { data: friends } = useQuery({
     queryKey: ['catalog', 'presence', owner],
-    queryFn: async ({ signal }) => {
-      const { data } = await getBackend().from('v_friend_pairs').select('friend_id')
-        .eq('user_id', owner).order('friend_id').abortSignal(signal).throwOnError()
-      return data.map(row => row.friend_id)
-    },
+    queryFn: ({ signal }) => friendIds(owner, signal),
   })
   return Array.from(new Set([owner, ...(friends ?? [])]), id =>
     <PresenceChannel key={id} id={id} mine={id === owner} update={update} />)

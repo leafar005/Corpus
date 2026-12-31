@@ -12,8 +12,9 @@ import { Dialog } from '../../ui/Dialog'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useCatalogTab, useRead } from '../catalog/CatalogUI'
 import { httpUrl, str, type Row } from '../catalog/model'
-import { uuid } from '../library/profileModel'
+import { uuid, levelProgress } from '../library/profileModel'
 import { allPages, friends } from '../library/data'
+import { directoryByIds, directorySearch } from './activity'
 import { nameOf, relationships } from './model'
 import { useAction } from './sync'
 import type { Pair } from './tables'
@@ -230,15 +231,8 @@ export function Friends() {
     [ids],
     async (signal) => {
       const profiles = new Map<string, Row>()
-      for (let i = 0; i < ids.length; i += 100) {
-        const { data } = await getBackend()
-          .from('member_directory')
-          .select('id,username,display_name')
-          .in('id', ids.slice(i, i + 100))
-          .abortSignal(signal)
-          .throwOnError()
-        data.forEach((p) => profiles.set(p.id, p))
-      }
+      const data = await directoryByIds(ids, signal)
+      data.forEach((p) => profiles.set(str(p.id), p))
       return ids.map((id) => profiles.get(id) ?? { id })
     },
     ['recibidas', 'enviadas'].includes(view),
@@ -246,18 +240,7 @@ export function Friends() {
   const search = useRead(
     'people-search',
     [query],
-    async (signal) => {
-      const { data } = await getBackend()
-        .from('member_directory')
-        .select('id,display_name,username')
-        .ilike('username', '%' + query.replace(/[\\%_]/g, '\\$&') + '%')
-        .neq('id', owner)
-        .order('username')
-        .limit(20)
-        .abortSignal(signal)
-        .throwOnError()
-      return data
-    },
+    (signal) => directorySearch(owner, query, signal),
     !!query && view === 'buscar',
   )
   return (
@@ -330,6 +313,11 @@ export function Friends() {
                             <article key={str(person.id)} className={s.panel}>
                               <div className={s.row}>
                                 <Person stories={stories.data} person={person} id={str(person.id)} />
+                                {view === 'lista' && (
+                                  <small className={s.xpTag}>
+                                    Nivel {levelProgress(Number(person.xp) || 0).level} · {Number(person.xp) || 0} XP
+                                  </small>
+                                )}
                                 <Actions owner={owner} id={str(person.id)} pair={pairs.get(str(person.id))} />
                               </div>
                             </article>

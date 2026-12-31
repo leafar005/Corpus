@@ -1,13 +1,14 @@
 import {
   IconBookmarkFilled,
-  IconClock,
-  IconDeviceGamepad2,
-  IconX,
   IconCircleCheck,
+  IconCircleX,
+  IconDeviceGamepadFilled,
+  IconHeartFilled,
   IconTrophyFilled,
   IconBook,
   IconPuzzleFilled,
   IconInfinity,
+  IconPlayerPause,
   IconPlayerPauseFilled,
 } from '@tabler/icons-react'
 import { completionTypes, statusOf } from '../library/reviewModel'
@@ -16,13 +17,13 @@ import { statusLabels } from './model'
 import s from './marks.module.css'
 
 export const statusIcons = {
-  playing: IconDeviceGamepad2,
-  wishlist: IconBookmarkFilled,
-  to_play: IconClock,
-  abandoned: IconX,
+  playing: IconDeviceGamepadFilled,
+  wishlist: IconHeartFilled,
+  to_play: IconBookmarkFilled,
+  abandoned: IconCircleX,
   beaten: IconCircleCheck,
   completed: IconTrophyFilled,
-  on_hold: IconPlayerPauseFilled,
+  on_hold: IconPlayerPause,
 }
 export const subIcons = {
   story: IconBook,
@@ -77,7 +78,7 @@ export function CoverMarks({
         <span className={s.marks} aria-hidden>
           {score && <b title={String(score)}>{score}</b>}
           {State && code && (
-            <span title={statusLabels[code]}>
+            <span data-state={code} title={statusLabels[code]}>
               <State size={15} stroke={2.25} />
             </span>
           )}

@@ -18,6 +18,7 @@ import { Art, Read, useRead, printedDate, useCatalogTab } from '../catalog/Catal
 import { catalogKey } from '../catalog/api'
 import { str, object, httpUrl, type Row } from '../catalog/model'
 import { activityAge, destination, nameOf, before, pageOf } from './model'
+import { directoryByIds } from './activity'
 import { noticeContext } from './noticeContext'
 import { useAction } from './sync'
 import { options, type Preferences, type Notice, type Cursor } from './tables'
@@ -45,11 +46,14 @@ async function notices(owner: string, cursor: Cursor | null, signal: AbortSignal
   const missing = items.flatMap(item => !item.users && item.actor_id && item.type === 'friend_request'
     ? [item.actor_id] : [])
   if (missing.length) {
-    const { data: people } = await getBackend().from('member_directory')
-      .select('id,username,display_name').in('id', [...new Set(missing)]).abortSignal(signal)
-    const directory = new Map(people?.map(person => [person.id, person]))
-    for (const item of items) {
-      if (item.type === 'friend_request' && item.actor_id) item.users ??= directory.get(item.actor_id) ?? null
+    try {
+      const people = await directoryByIds([...new Set(missing)], signal)
+      const directory = new Map(people.map((person) => [str(person.id), person]))
+      for (const item of items) {
+        if (item.type === 'friend_request' && item.actor_id) item.users ??= directory.get(item.actor_id) ?? null
+      }
+    } catch {
+      // Keep notifications visible even if the directory lookup fails.
     }
   }
   return pageOf(await noticeContext(items, signal), 30)

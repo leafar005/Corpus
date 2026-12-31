@@ -10,11 +10,22 @@ export const statuses = [
   'abandoned',
   'on_hold',
 ] as const
-export const reviewStatuses = statuses.filter((s) => s !== 'completed')
+export const reviewStatuses = statuses.filter((s) => s !== 'completed' && s !== 'on_hold')
 export type Status = (typeof statuses)[number]
 export function statusOf(value: unknown): Status | undefined {
   const name = statusLabels[str(value).toLowerCase()]
   return statuses.find((key) => statusLabels[key] === name)
+}
+export function normalizedReviewStatus(value: unknown): Status | undefined {
+  const raw = statusOf(value)
+  if (raw === 'completed') return 'beaten'
+  if (raw === 'on_hold') return 'playing'
+  return raw
+}
+export function completionOptionsFor(status: Status): readonly string[] {
+  if (status === 'playing') return ['none', 'endless', 'on_hold']
+  if (status === 'beaten') return ['none', 'story', 'story_extras', '100_percent']
+  return []
 }
 export const subratings = {
   rating_gameplay: 'Jugabilidad',
@@ -147,20 +158,22 @@ function validateReview(
   now: Date,
   importing: boolean,
 ) {
-  const legacy = statusOf(input.status) === 'completed'
-  const status = legacy ? 'beaten' : statusOf(input.status)
+  const raw = statusOf(input.status)
+  const legacyCompleted = raw === 'completed'
+  const legacyPaused = raw === 'on_hold'
+  const status = normalizedReviewStatus(input.status)
   if (!owner || !Number.isSafeInteger(gameId) || gameId === 0 || !status)
     throw new Error('Juego, estado o cuenta no válido.')
-  const skip = !importing && (status === 'wishlist' || status === 'to_play')
-  const clear = !importing && (status === 'wishlist' || (!previous && status === 'to_play'))
+  const collectionOnly = !importing && (status === 'wishlist' || status === 'to_play')
+  const noReviewContent = !importing && (collectionOnly || status === 'playing')
   const score = (value: unknown) => {
-    if (skip) return null
+    if (noReviewContent) return null
     const n = bounded(value, 'Puntuación', 0, 10)
     return n != null && n >= 1 ? n : null
   }
   const ratings = Object.fromEntries(Object.keys(subratings).map((key) => [key, score(input[key])]))
-  const playedFrom = skip ? null : str(input.played_from) || null
-  const playedUntil = skip ? null : str(input.played_until) || null
+  const playedFrom = collectionOnly ? null : str(input.played_from) || null
+  const playedUntil = collectionOnly ? null : str(input.played_until) || null
   if (playedFrom && playedUntil && playedFrom > playedUntil)
     throw new Error('La fecha de inicio es posterior a la de fin.')
   const manual = str(input.review_date)
@@ -168,8 +181,7 @@ function validateReview(
     for (const day of [playedFrom, playedUntil]) if (day) checkDate(day, '2000-01-01', dateLimit(365, now))
     if (manual) checkDate(manual, '1970-01-01', dateLimit(1, now))
   }
-  const old = statusOf(previous?.status)
-  const changed = previous && (old === 'completed' ? 'beaten' : old) !== status
+  const changed = previous && normalizedReviewStatus(previous.status) !== status
   const keepTime = manual && manual === localDay(str(previous?.created_at))
   const stamp = keepTime
     ? null
@@ -178,35 +190,41 @@ function validateReview(
       : changed || (!previous && status === 'beaten')
         ? now.toISOString()
         : null
-  const replay = !skip && input.is_replay === true
-  const hours = clear ? null : bounded(input.play_time_hours, 'Horas', 0, Number.MAX_SAFE_INTEGER)
+  const replay = !collectionOnly && input.is_replay === true
+  const hours = collectionOnly ? null : bounded(input.play_time_hours, 'Horas', 0, Number.MAX_SAFE_INTEGER)
   const imageUrls =
-    clear || !Array.isArray(input.image_urls) ? [] : input.image_urls.map(str).filter(Boolean)
+    noReviewContent || !Array.isArray(input.image_urls) ? [] : input.image_urls.map(str).filter(Boolean)
   if (!importing && imageUrls.length > maxReviewPhotos) {
     throw new Error('Puedes adjuntar hasta ' + maxReviewPhotos + ' fotos por reseña.')
   }
+  const rawCompletion = legacyCompleted
+    ? '100_percent'
+    : legacyPaused
+      ? (str(input.completion_type) && str(input.completion_type) !== 'none' ? str(input.completion_type) : 'on_hold')
+      : str(input.completion_type) || 'none'
+  const allowed = completionOptionsFor(status)
+  const completionType = importing
+    ? rawCompletion
+    : allowed.includes(rawCompletion)
+      ? rawCompletion
+      : 'none'
   return {
     user_id: owner,
     game_id: gameId,
     status,
     ...ratings,
     rating: score(input.rating),
-    comment: clear ? null : str(input.comment) || null,
-    platform: clear ? null : str(input.platform) || null,
-    completion_type:
-      skip || (!importing && status !== 'beaten' && input.completion_type === '100_percent')
-        ? 'none'
-        : legacy
-          ? '100_percent'
-          : str(input.completion_type) || 'none',
-    progress_percent: skip ? null : bounded(input.progress_percent, 'Progreso', 0, 100, true),
+    comment: noReviewContent ? null : str(input.comment) || null,
+    platform: collectionOnly ? null : str(input.platform) || null,
+    completion_type: completionType,
+    progress_percent: collectionOnly ? null : bounded(input.progress_percent, 'Progreso', 0, 100, true),
     play_time_hours: hours || null,
     is_replay: replay,
     replay_number: replay ? bounded(input.replay_number ?? 1, 'Número de rejugada', 1, 100000, true) : null,
     played_from: playedFrom,
     played_until: playedUntil,
     partner_ids:
-      clear || !Array.isArray(input.partner_ids)
+      collectionOnly || !Array.isArray(input.partner_ids)
         ? []
         : [...new Set(input.partner_ids.map(str).filter(Boolean))],
     image_urls: imageUrls,
@@ -219,22 +237,41 @@ export const maxReviewPhotos = 4
 // En los estados sin puntuación solo se escriben los controles visibles.
 export function reviewChanges(previous: Row, payload: Row, touched: ReadonlySet<string>) {
   const unchanged = statusOf(previous.status) === payload.status
-  const wishlist = unchanged && payload.status === 'wishlist'
-  const pending = unchanged && payload.status === 'to_play'
+  const collectionOnly = unchanged && (payload.status === 'wishlist' || payload.status === 'to_play')
+  const playingOnly = unchanged && payload.status === 'playing'
+  const reviewHidden = new Set(['rating', ...Object.keys(subratings), 'comment', 'image_urls'])
   return Object.fromEntries(Object.entries(payload).filter(([key, value]) => {
     if (key === 'user_id' || key === 'game_id') return false
     if (key !== 'created_at') {
-      if (wishlist) return false
-      if (pending && !touched.has(key)) return false
+      if (collectionOnly) return false
+      if (playingOnly && reviewHidden.has(key) && !touched.has(key)) return false
     }
     return JSON.stringify(previous[key]) !== JSON.stringify(value)
   }))
 }
 
 export function discardsReviewData(previous: Row | undefined, next: Status) {
-  if (!previous || statusOf(previous.status) === next || !['wishlist', 'to_play'].includes(next)) return false
-  const hidden = ['rating', ...Object.keys(subratings), 'progress_percent', 'played_from', 'played_until', 'replay_number']
-  if (next === 'wishlist') hidden.push('comment', 'platform', 'play_time_hours', 'partner_ids', 'image_urls')
-  return Boolean(previous.is_replay || (previous.completion_type && previous.completion_type !== 'none')) ||
-    hidden.some(key => Array.isArray(previous[key]) ? previous[key].length > 0 : previous[key] != null)
+  const target = normalizedReviewStatus(next)
+  if (!previous || !target || normalizedReviewStatus(previous.status) === target) return false
+  const reviewOnly = ['rating', ...Object.keys(subratings), 'comment', 'image_urls']
+  const hasValue = (keys: string[]) =>
+    keys.some((key) => (Array.isArray(previous[key]) ? previous[key].length > 0 : previous[key] != null && previous[key] !== ''))
+  if (target === 'playing') return hasValue(reviewOnly)
+  if (target === 'wishlist' || target === 'to_play') {
+    const allFields = [
+      ...reviewOnly,
+      'progress_percent',
+      'played_from',
+      'played_until',
+      'replay_number',
+      'platform',
+      'play_time_hours',
+      'partner_ids',
+    ]
+    return (
+      Boolean(previous.is_replay || (previous.completion_type && previous.completion_type !== 'none')) ||
+      hasValue(allFields)
+    )
+  }
+  return false
 }

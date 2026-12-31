@@ -104,6 +104,75 @@ button[data-variant], button[aria-pressed], button[aria-haspopup] {
   background: color-mix(in srgb, var(--platform) 15%, var(--surface));
   color: var(--ink);
 }
+[data-state] {
+  --state-bg: color-mix(in srgb, var(--state-accent, var(--seed)) 13%, var(--surface));
+  --state-border: color-mix(in srgb, var(--state-accent, var(--seed)) 34%, transparent);
+}
+[data-state='wishlist'] {
+  --state-solid: #643ad5;
+  --state-solid-ink: #fff;
+  --state-accent: #7c4dff;
+  --state-ink: #562dc7;
+}
+[data-state='to_play'] {
+  --state-solid: #197247;
+  --state-solid-ink: #fff;
+  --state-accent: #197247;
+  --state-ink: #12613b;
+}
+[data-state='playing'] {
+  --state-solid: #2364c9;
+  --state-solid-ink: #fff;
+  --state-accent: #2364c9;
+  --state-ink: #1851ab;
+}
+[data-state='abandoned'] {
+  --state-solid: #b2263e;
+  --state-solid-ink: #fff;
+  --state-accent: #b2263e;
+  --state-ink: #9e1c33;
+}
+[data-state='on_hold'] {
+  --state-solid: #ffb456;
+  --state-solid-ink: #2a1c0c;
+  --state-accent: #ffb456;
+  --state-ink: #8f4e00;
+}
+[data-state='beaten'] {
+  --state-solid: #e8c456;
+  --state-solid-ink: #242012;
+  --state-accent: #e8c456;
+  --state-ink: #785b00;
+}
+[data-state='completed'] {
+  --state-solid: #ffcd42;
+  --state-solid-ink: #282003;
+  --state-accent: #ffcd42;
+  --state-ink: #755600;
+}
+:root[data-theme="dark"] [data-state='wishlist'],
+:root[data-theme="black"] [data-state='wishlist'] { --state-ink: #b398ff }
+:root[data-theme="dark"] [data-state='to_play'],
+:root[data-theme="black"] [data-state='to_play'] { --state-ink: #4cd392 }
+:root[data-theme="dark"] [data-state='playing'],
+:root[data-theme="black"] [data-state='playing'] { --state-ink: #6ba8ff }
+:root[data-theme="dark"] [data-state='abandoned'],
+:root[data-theme="black"] [data-state='abandoned'] { --state-ink: #ff8096 }
+:root[data-theme="dark"] [data-state='on_hold'],
+:root[data-theme="black"] [data-state='on_hold'] { --state-ink: #ffb456 }
+:root[data-theme="dark"] [data-state='beaten'],
+:root[data-theme="black"] [data-state='beaten'] { --state-ink: #ecd06f }
+:root[data-theme="dark"] [data-state='completed'],
+:root[data-theme="black"] [data-state='completed'] { --state-ink: #ffd44d }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-state='wishlist'] { --state-ink: #b398ff }
+  :root:not([data-theme="light"]) [data-state='to_play'] { --state-ink: #4cd392 }
+  :root:not([data-theme="light"]) [data-state='playing'] { --state-ink: #6ba8ff }
+  :root:not([data-theme="light"]) [data-state='abandoned'] { --state-ink: #ff8096 }
+  :root:not([data-theme="light"]) [data-state='on_hold'] { --state-ink: #ffb456 }
+  :root:not([data-theme="light"]) [data-state='beaten'] { --state-ink: #ecd06f }
+  :root:not([data-theme="light"]) [data-state='completed'] { --state-ink: #ffd44d }
+}
 button:disabled, input:disabled { cursor: default }
 :focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px }
 :where(h1,h2,h3,p,figure,fieldset) { margin: 0 }

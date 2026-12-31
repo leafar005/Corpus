@@ -1,4 +1,5 @@
 import { platforms as systems } from '../library/platforms'
+import { platformId } from '../library/shelfModel'
 import type { ReactNode, CSSProperties } from 'react'
 import { IconDeviceDesktop, IconDeviceGamepad2 } from '@tabler/icons-react'
 import s from './filters.module.css'
@@ -28,22 +29,47 @@ function brand(name: string): [string, string] {
                   ? 'switch'
                   : '',
     ]
-  if (/steam|windows|linux|mac|^pc\b/i.test(name))
+  if (/steam|windows|linux|mac|macos|^pc\b/i.test(name))
     return [
       'Ordenador',
       /mac/i.test(name) ? 'mac' : /linux/i.test(name) ? 'linux' : /steam/i.test(name) ? 'steam' : 'windows',
     ]
-  if (/ios|android/i.test(name)) return ['Móvil', /android/i.test(name) ? 'android' : '']
+  if (/ios|iphone|ipad|android/i.test(name)) return ['Móvil', /android/i.test(name) ? 'android' : 'mac']
   if (/sega|dreamcast|saturn|mega ?drive|genesis|master system|game gear/i.test(name)) return ['SEGA', '']
   return ['Otras plataformas', '']
 }
+const darkPlatformText = new Set(['Wii', 'Nintendo DS', 'Game Boy', 'Android', 'VR', 'Dreamcast', 'Battle.net'])
+const chipColorOverrides: Record<string, string> = {
+  'Wii U': '#007da3',
+  Linux: '#cc4700',
+  'EA App': '#d92626',
+}
+
 export function platformStyle(name: string) {
-  const key = name.toLowerCase()
-  const family = brand(name)[0].toLowerCase()
+  const trimmed = name.trim()
+  if (/google|stadia/i.test(trimmed)) {
+    return { '--platform': '#d84315', '--platform-text': '#fff' } as CSSProperties
+  }
+  if (/fire ?tv|amazon|luna/i.test(trimmed)) {
+    return { '--platform': '#ff9800', '--platform-text': '#212121' } as CSSProperties
+  }
+  const id = platformId(trimmed)
   const platform =
-    systems.find((p) => [p.id, p.label, p.short].some((n) => n.toLowerCase() === key)) ??
-    systems.find((p) => p.family.toLowerCase() === family || (p.id === 'PC' && /windows|^pc\b/i.test(name)))
-  return { '--platform': platform?.color ?? 'var(--seed)' } as CSSProperties
+    (id ? systems.find((p) => p.id === id) : undefined) ??
+    (/playstation|^ps[1-5pv]/i.test(trimmed)
+      ? systems.find((p) => p.id === 'PS4')
+      : /xbox/i.test(trimmed)
+        ? systems.find((p) => p.id === 'Xbox')
+        : /sega|saturn|game gear/i.test(trimmed)
+          ? systems.find((p) => p.id === 'Mega Drive')
+          : /nintendo|famicom/i.test(trimmed)
+            ? systems.find((p) => p.id === 'Nintendo Switch')
+            : undefined)
+  const color = (platform && chipColorOverrides[platform.id]) ?? platform?.color ?? '#455a64'
+  return {
+    '--platform': color,
+    '--platform-text': platform && darkPlatformText.has(platform.id) ? '#212121' : '#fff',
+  } as CSSProperties
 }
 const neutralMosaicKeys = new Set([
   'pc',

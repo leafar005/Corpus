@@ -4,20 +4,30 @@ import { useSearchParams } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
-import { str } from '../catalog/model'
+import { httpUrl, statusLabels, str } from '../catalog/model'
 import type { Game, Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
+import { MediaImage } from '../../ui/MediaImage'
 import { usePhotoPaste } from '../../ui/PhotoPaste'
 import { friends, useLibraryAction } from './data'
 import { removeReview, saveReview } from './reviewRepository'
 import { ReviewMenu } from './ReviewMenu'
-import { ReviewSummary } from './ReviewSummary'
-import { StartReview, StatePicker, Ratings, Photos, maxReviewPhotos } from './ReviewFields'
+import { ReviewSummary, ReviewState } from './ReviewSummary'
+import { StartReview, StatePicker, SubstatePicker, Ratings, Photos, maxReviewPhotos } from './ReviewFields'
 import r from './review.module.css'
 import { IconPencil, IconPlus, IconCalendar } from '@tabler/icons-react'
 import { platforms } from './platforms'
-import { completionTypes, displayStatus, statusOf, localDay, dateLimit, reviewStatus, discardsReviewData } from './reviewModel'
+import {
+  completionOptionsFor,
+  displayStatus,
+  normalizedReviewStatus,
+  statusOf,
+  localDay,
+  dateLimit,
+  reviewStatus,
+  discardsReviewData,
+} from './reviewModel'
 import type { Status } from './reviewModel'
 import s from './library.module.css'
 
@@ -53,22 +63,35 @@ function Companions({
           )
           return (
             <>
-              {[...picked, ...matches.slice(0, 8)].map((friend) => (
-                <label key={friend.id}>
-                  <input
-                    type="checkbox"
-                    checked={partners.includes(friend.id)}
-                    onChange={(e) =>
-                      setPartners(
-                        e.target.checked
-                          ? [...partners, friend.id]
-                          : partners.filter((id) => id !== friend.id),
-                      )
-                    }
-                  />{' '}
-                  {friend.display_name || friend.username}
-                </label>
-              ))}
+              <div className={r.partnerList}>
+                {[...picked, ...matches.slice(0, 8)].map((friend) => {
+                  const name = friend.display_name || friend.username || 'Amigo'
+                  const avatar = httpUrl(friend.avatar_url)
+                  return (
+                    <label key={friend.id} className={r.partnerChip}>
+                      <input
+                        type="checkbox"
+                        checked={partners.includes(friend.id)}
+                        onChange={(e) =>
+                          setPartners(
+                            e.target.checked
+                              ? [...partners, friend.id]
+                              : partners.filter((id) => id !== friend.id),
+                          )
+                        }
+                      />
+                      {avatar ? (
+                        <MediaImage src={avatar} alt="" className={r.partnerAvatar} loading="lazy" />
+                      ) : (
+                        <span className={r.partnerInitial} aria-hidden>
+                          {(name[0] ?? '?').toUpperCase()}
+                        </span>
+                      )}
+                      <span className={r.partnerName}>{name}</span>
+                    </label>
+                  )
+                })}
+              </div>
               {matches.length > 8 && <p>Hay más resultados. Escribe el nombre para acotar la búsqueda.</p>}
               {!matches.length && search.trim() && <p>Sin más coincidencias.</p>}
             </>
@@ -98,8 +121,8 @@ export function Form({
   const [previous] = useState(initial)
   const touched = useRef(new Set<string>())
   const [id] = useState(() => str(previous?.id) || crypto.randomUUID())
-  const original = statusOf(previous?.status) ?? initialStatus ?? 'playing'
-  const initialState = original === 'completed' ? 'beaten' : original
+  const original = statusOf(previous?.status) ?? initialStatus ?? 'beaten'
+  const initialState = normalizedReviewStatus(original) ?? 'beaten'
   const [status, setStatus] = useState<Status>(initialState)
   const [manual, setManual] = useState(str(previous?.review_date))
   const saved = localDay(str(previous?.created_at))
@@ -137,29 +160,43 @@ export function Form({
     Array.isArray(previous?.partner_ids) ? previous.partner_ids : [],
   )
   const [completion, setCompletion] = useState(
-    original === 'completed' ? '100_percent' : str(previous?.completion_type) || 'none',
+    original === 'completed'
+      ? '100_percent'
+      : original === 'on_hold'
+        ? 'on_hold'
+        : str(previous?.completion_type) || 'none',
   )
   const action = useLibraryAction(owner)
-  const rated = !!onDraft || (status !== 'wishlist' && status !== 'to_play')
-  const details = rated || (status === 'to_play' && Boolean(previous))
+  const minimal = !onDraft && (status === 'wishlist' || status === 'to_play')
+  const hasPlay = Boolean(onDraft) || !minimal
+  const hasReview = Boolean(onDraft) || status === 'beaten' || status === 'abandoned'
   const confirmDiscard = !onDraft && discardsReviewData(previous, status)
   const paste = usePhotoPaste(photos => {
     touched.current.add('image_urls')
     setFiles(current => [...current, ...photos].slice(0, Math.max(0, maxReviewPhotos - images.length)))
-  }, !!onDraft || !details || action.busy)
-  const scoreKeys =
-    status === 'playing'
-      ? ['none', 'endless', 'on_hold']
-      : status === 'beaten'
-        ? ['none', 'story', 'story_extras', '100_percent']
-        : ['none']
-  if (completion && !scoreKeys.includes(completion)) scoreKeys.push(completion)
+  }, !!onDraft || !hasReview || action.busy)
+  const subOptions = [...completionOptionsFor(status)]
+  if (onDraft && subOptions.length > 0 && completion && !subOptions.includes(completion)) {
+    subOptions.push(completion)
+  }
+  const markTouched = (event: React.FormEvent<HTMLFieldSetElement>) => {
+    const target = event.target
+    if (
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLInputElement
+    ) {
+      if (target.name) touched.current.add(target.name)
+    }
+  }
   function field(key: string) {
     return previous?.[key] == null ? '' : String(previous[key])
   }
   return (
     <form
       className={s.form + ' ' + r.editor}
+      data-minimal={minimal || undefined}
+      data-status={status}
       onPaste={paste.onPaste}
       onChange={paste.clearMessage}
       onSubmit={(event) => {
@@ -196,130 +233,148 @@ export function Form({
           setCompletion('none')
         }}
       />
-      {rated && (
-        <label className={r.substate}>
-          Tipo de partida
-          <select value={completion} onChange={(e) => setCompletion(e.target.value)}>
-            {scoreKeys.map((k) => (
-              <option key={k} value={k}>{completionTypes[k] ?? k}</option>
-            ))}
-          </select>
-        </label>
+      {subOptions.length > 0 && (
+        <SubstatePicker
+          legend={status === 'playing' ? 'Modo de juego' : 'Tipo de completado'}
+          options={subOptions}
+          current={completion}
+          choose={setCompletion}
+        />
+      )}
+      {minimal && (
+        <div className={r.collectionCard} data-state={status}>
+          {game.cover && <MediaImage src={game.cover} alt="" className={r.collectionCover} />}
+          <div className={r.collectionBody}>
+            <strong>
+              {status === 'wishlist' ? 'Guardado en tu Wishlist' : 'Guardado en Por jugar'}
+            </strong>
+            <p>
+              {status === 'wishlist'
+                ? 'Este estado solo añade el juego a tu lista de deseos. Cambia a Jugando, Terminado o Abandonado para registrar tu partida o escribir una reseña.'
+                : 'Este estado guarda el juego en tu cola pendiente. Cambia a Jugando para registrar progreso o a Terminado o Abandonado para puntuarlo y reseñarlo.'}
+            </p>
+          </div>
+        </div>
       )}
       <div className={r.columns}>
-        <fieldset className={s.part} disabled={!rated} hidden={!rated} aria-label="Datos de la partida">
-          <Ratings scores={scores} change={setScores} />
-          <div className={r.heading}>
-            <strong>Partida</strong>
-          </div>
-          <div className={s.fields}>
+        <div className={r.column}>
+          <fieldset className={s.part} disabled={!hasReview} hidden={!hasReview} aria-label="Puntuación de la reseña">
+            <Ratings scores={scores} change={setScores} />
+          </fieldset>
+          <fieldset className={s.part} disabled={!hasPlay} hidden={!hasPlay} aria-label="Datos de la partida" onChange={markTouched}>
+            <div className={r.heading}>
+              <strong>Partida</strong>
+            </div>
+            <div className={s.fields}>
+              <label>
+                Plataforma
+                <select name="platform" defaultValue={initialPlatform}>
+                  <option value="">Sin especificar</option>
+                  {options.map((p) => (
+                    <option key={p}>{p}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Horas jugadas
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  name="play_time_hours"
+                  defaultValue={field('play_time_hours')}
+                />
+              </label>
+              <label>
+                Progreso (%)
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  name="progress_percent"
+                  defaultValue={field('progress_percent')}
+                />
+              </label>
+            </div>
+            <div className={r.dateFields}>
+              <label>
+                Inicio de partida
+                <input
+                  type="date"
+                  min="2000-01-01"
+                  max={dateLimit(365)}
+                  name="played_from"
+                  defaultValue={field('played_from')}
+                />
+              </label>
+              <label>
+                Fin de partida
+                <input
+                  type="date"
+                  min="2000-01-01"
+                  max={dateLimit(365)}
+                  name="played_until"
+                  defaultValue={field('played_until')}
+                />
+              </label>
+            </div>
             <label>
-              Progreso (%)
-              <input
-                type="number"
-                min="0"
-                max="100"
-                name="progress_percent"
-                defaultValue={field('progress_percent')}
+              <input type="checkbox" checked={replay} onChange={(e) => setReplay(e.target.checked)} /> Rejugada
+            </label>
+            {replay && (
+              <label>
+                Número de rejugada
+                <input
+                  type="number"
+                  min="1"
+                  name="replay_number"
+                  required
+                  defaultValue={field('replay_number') || 1}
+                />
+              </label>
+            )}
+          </fieldset>
+        </div>
+        <div className={r.column}>
+          <fieldset className={s.part} disabled={!hasReview} hidden={!hasReview} aria-label="Detalles de la reseña" onChange={markTouched}>
+            <label>
+              <span>
+                <IconPencil size={18} aria-hidden /> Comentario
+              </span>
+              <textarea
+                name="comment"
+                rows={5}
+                placeholder="¿Qué te llevas de esta partida?"
+                defaultValue={field('comment')}
+                ref={(el) => {
+                  if (!el) return
+                  el.style.height = '0px'
+                  el.style.height = Math.min(Math.max(el.scrollHeight, 120), 256) + 'px'
+                }}
+                onInput={(e) => {
+                  const el = e.currentTarget
+                  el.style.height = '0px'
+                  el.style.height = Math.min(Math.max(el.scrollHeight, 120), 256) + 'px'
+                }}
               />
             </label>
-            <label>
-              Inicio de partida
-              <input
-                type="date"
-                min="2000-01-01"
-                max={dateLimit(365)}
-                name="played_from"
-                defaultValue={field('played_from')}
-              />
-            </label>
-            <label>
-              Fin de partida
-              <input
-                type="date"
-                min="2000-01-01"
-                max={dateLimit(365)}
-                name="played_until"
-                defaultValue={field('played_until')}
-              />
-            </label>
-          </div>
-          <label>
-            <input type="checkbox" checked={replay} onChange={(e) => setReplay(e.target.checked)} /> Rejugada
-          </label>
-          {replay && (
-            <label>
-              Número de rejugada
-              <input
-                type="number"
-                min="1"
-                name="replay_number"
-                required
-                defaultValue={field('replay_number') || 1}
-              />
-            </label>
-          )}
-        </fieldset>
-        <fieldset className={s.part} disabled={!details} hidden={!details} aria-label="Detalles de la reseña"
-          onChange={event => {
-            const field = event.target
-            if (field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement || field instanceof HTMLInputElement)
-              touched.current.add(field.name)
-          }}>
-          <label>
-            <span>
-              <IconPencil size={18} aria-hidden /> Comentario
-            </span>
-            <textarea
-              name="comment"
-              rows={2}
-              placeholder="¿Qué te llevas de esta partida?"
-              defaultValue={field('comment')}
-              ref={(el) => {
-                if (!el) return
-                el.style.height = '0px'
-                el.style.height = Math.min(Math.max(el.scrollHeight, 50), 224) + 'px'
-              }}
-              onInput={(e) => {
-                const el = e.currentTarget
-                el.style.height = '0px'
-                el.style.height = Math.min(Math.max(el.scrollHeight, 50), 224) + 'px'
-              }}
-            />
-          </label>
-          <div className={s.fields}>
-            <label>
-              Plataforma
-              <select name="platform" defaultValue={initialPlatform}>
-                <option value="">Sin especificar</option>
-                {options.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Horas jugadas
-              <input
-                type="number"
-                min="0"
-                step="any"
-                name="play_time_hours"
-                defaultValue={field('play_time_hours')}
-              />
-            </label>
-          </div>
+            {!onDraft && (
+              <>
+                <Photos images={images} files={files}
+                  setImages={next => { touched.current.add('image_urls'); setImages(next) }}
+                  setFiles={next => { touched.current.add('image_urls'); setFiles(next) }}
+                  paste={paste.button} />
+                {paste.message}
+              </>
+            )}
+          </fieldset>
           {!onDraft && (
-            <>
-              <Photos images={images} files={files}
-                setImages={next => { touched.current.add('image_urls'); setImages(next) }}
-                setFiles={next => { touched.current.add('image_urls'); setFiles(next) }}
-                paste={paste.button} />
-              {paste.message}
+            <fieldset className={s.part} disabled={!hasPlay} hidden={!hasPlay} aria-label="Compañeros de partida">
               <Companions owner={owner} partners={partners}
                 setPartners={next => { touched.current.add('partner_ids'); setPartners(next) }} />
-            </>
+            </fieldset>
           )}
-        </fieldset>
+        </div>
       </div>
       <footer className={r.footer}>
         <label>
@@ -346,9 +401,9 @@ export function Form({
           {confirmDiscard && (
             <label key={status}>
               <input type="checkbox" required />
-              {status === 'wishlist'
-                ? 'Acepto borrar los datos de la partida, el comentario, las fotos y los compañeros al pasar a Wishlist.'
-                : 'Acepto borrar la puntuación, el progreso, el tipo de partida, la rejugada y las fechas de juego al pasar a Por jugar.'}
+              {status === 'playing'
+                ? 'Acepto borrar la puntuación, el comentario y las fotos al pasar a Jugando.'
+                : `Acepto borrar los datos de la partida, la puntuación, el comentario, las fotos y los compañeros al pasar a ${statusLabels[status]}.`}
             </label>
           )}
           {draftError && <p role="alert">{draftError}</p>}
@@ -461,7 +516,7 @@ function Manage({
           reviews.map((review) => (
             <section className={s.card + ' ' + r.existing} key={str(review.id)}>
               <strong>
-                {reviewStatus(review)} · {localDay(str(review.created_at))}
+                <ReviewState review={review} /> · {localDay(str(review.created_at))}
               </strong>
               <ReviewSummary review={review} variant="compact" />
               {str(review.comment) && <p>{str(review.comment)}</p>}

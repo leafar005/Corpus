@@ -262,6 +262,13 @@ body:has(.viewer) {
 .meta span + span svg {
   color: #ffd668;
 }
+.meta span[data-state] {
+  background: var(--state-solid);
+  color: var(--state-solid-ink);
+}
+.meta span[data-state] svg {
+  color: currentColor;
+}
 .viewer p {
   margin: 0;
 }

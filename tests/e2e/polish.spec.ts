@@ -591,3 +591,178 @@ test('Colecciones, juegos de una colección clasificada y Estantería tienen dra
   const a11yShelf = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(a11yShelf.violations).toEqual([])
 })
+
+test('la ficha usa los colores de marca de Flutter en Plataformas y la paleta de cuatro colores en Estadísticas de la comunidad', async ({
+  context,
+  page,
+}) => {
+  await catalogFixture(context, true)
+  await context.route('**/functions/v1/igdb-proxy', async (route) => {
+    const query = String(route.request().postDataJSON()?.query ?? '')
+    if (query.includes('where id = 41;')) {
+      return route.fulfill({
+        json: [
+          {
+            id: 41,
+            name: 'Horizonte II',
+            game_type: 0,
+            cover: { image_id: 'co41' },
+            summary: 'Un mundo por descubrir.',
+            platforms: [
+              { name: 'Xbox Series X|S' },
+              { name: 'PlayStation 5' },
+              { name: 'Nintendo Switch' },
+              { name: 'Android' },
+              { name: 'Wii' },
+            ],
+          },
+        ],
+      })
+    }
+    return route.fallback()
+  })
+  await context.route('**/rest/v1/stash_game_stats?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          stash_rating: 8.3,
+          want_count: 2566,
+          playing_count: 3962,
+          played_count: 7064,
+          last_stats_checked_at: new Date().toISOString(),
+        },
+      ],
+    }),
+  )
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/buscar/41')
+  const platformsSection = page.locator('section[data-field="platforms"]')
+  const xbox = platformsSection.locator('[data-platform]').filter({ hasText: 'Xbox Series X|S' })
+  const ps5 = platformsSection.locator('[data-platform]').filter({ hasText: 'PlayStation 5' })
+  const sw = platformsSection.locator('[data-platform]').filter({ hasText: 'Nintendo Switch' })
+  const android = platformsSection.locator('[data-platform]').filter({ hasText: 'Android' })
+  const wii = platformsSection.locator('[data-platform]').filter({ hasText: 'Wii' })
+  await expect(xbox).toHaveCSS('background-color', 'rgb(16, 124, 16)')
+  await expect(xbox).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(ps5).toHaveCSS('background-color', 'rgb(0, 55, 145)')
+  await expect(ps5).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(sw).toHaveCSS('background-color', 'rgb(230, 0, 18)')
+  await expect(sw).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(android).toHaveCSS('background-color', 'rgb(61, 220, 132)')
+  await expect(android).toHaveCSS('color', 'rgb(33, 33, 33)')
+  await expect(android.locator('> [aria-hidden]')).toHaveCSS('color', 'rgb(33, 33, 33)')
+  await expect(wii).toHaveCSS('background-color', 'rgb(158, 158, 158)')
+  await expect(wii).toHaveCSS('color', 'rgb(33, 33, 33)')
+
+  const stats = page.locator('section[data-field="stash_stats"] li[data-stat]')
+  await expect(stats).toHaveCount(4)
+  const colors = await stats.evaluateAll((els) =>
+    els.map((el) => {
+      const cs = getComputedStyle(el)
+      return { key: el.getAttribute('data-stat'), color: cs.color, border: cs.borderTopWidth }
+    }),
+  )
+  expect(colors.every((c) => c.border === '1px')).toBe(true)
+  expect(new Set(colors.map((c) => c.color)).size).toBe(4)
+  await expect(page.locator('li[data-stat="stash_rating"]')).toHaveCSS('color', 'rgb(255, 193, 7)')
+  await expect(page.locator('li[data-stat="playing_count"]')).toHaveCSS('color', 'rgb(102, 187, 106)')
+  await expect(page.locator('li[data-stat="played_count"]')).toHaveCSS('color', 'rgb(105, 161, 255)')
+
+  const a11yDark = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yDark.violations).toEqual([])
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  const a11yLight = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yLight.violations).toEqual([])
+})
+
+test('Actividad y Amigos toleran migraciones remotas pendientes, ordenan amigos por XP y aplican colores de estado', async ({
+  context,
+  page,
+}) => {
+  const { tables } = await socialFixture(context, first)
+  const lowId = crypto.randomUUID()
+  const highId = crypto.randomUUID()
+  tables.users!.find((u) => u.id === second)!.xp = 400
+  tables.users!.push(
+    { id: lowId, username: 'bajo', display_name: 'Bajo', xp: 120 },
+    { id: highId, username: 'alto', display_name: 'Alto', xp: 950 },
+  )
+  tables.v_friend_pairs!.push(
+    { user_id: first, friend_id: lowId },
+    { user_id: first, friend_id: highId },
+  )
+  tables.friendships!.push(
+    { requester_id: first, addressee_id: lowId, status: 'accepted' },
+    { requester_id: first, addressee_id: highId, status: 'accepted' },
+  )
+  tables.reviews!.push({
+    id: crypto.randomUUID(),
+    game_id: 43,
+    user_id: first,
+    status: 'playing',
+    comment: 'Jugando en curso',
+    created_at: new Date().toISOString(),
+  })
+
+  await context.route('**/rest/v1/activity_feed?*', (route) => {
+    const url = new URL(route.request().url())
+    if (
+      url.searchParams.get('select')?.includes('event_order') ||
+      url.searchParams.get('order')?.includes('event_order')
+    ) {
+      return route.fulfill({
+        status: 400,
+        json: { code: '42703', message: 'column activity_feed.event_order does not exist' },
+      })
+    }
+    return route.fallback()
+  })
+  await context.route('**/rest/v1/member_directory?*', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { code: 'PGRST205', message: 'Could not find the table public.member_directory' },
+    }),
+  )
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/actividad')
+  await expect(page.getByText('Partida en equipo')).toBeVisible()
+  const beatenBadge = page.locator('[data-state="beaten"]').first()
+  await expect(beatenBadge).toBeVisible()
+  await expect(beatenBadge).toHaveCSS('color', 'rgb(236, 208, 111)')
+  const a11yFeedDark = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yFeedDark.violations).toEqual([])
+
+  await page.goto('/actividad/amigos')
+  const friendArticles = page.locator('[data-section-panel] article')
+  await expect(friendArticles).toHaveCount(3)
+  await expect(friendArticles.nth(0)).toContainText('Alto')
+  await expect(friendArticles.nth(0)).toContainText('950 XP')
+  await expect(friendArticles.nth(1)).toContainText('Luis')
+  await expect(friendArticles.nth(1)).toContainText('400 XP')
+  await expect(friendArticles.nth(2)).toContainText('Bajo')
+  await expect(friendArticles.nth(2)).toContainText('120 XP')
+
+  await page.getByRole('searchbox', { name: 'Buscar usuario' }).fill('mar')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByText('Mar', { exact: true }).first()).toBeVisible()
+
+  await page.goto('/perfil?vista=amigos')
+  const profileFriends = page.locator('section ul li')
+  await expect(profileFriends).toHaveCount(3)
+  await expect(profileFriends.nth(0)).toContainText('Alto')
+  await expect(profileFriends.nth(1)).toContainText('Luis')
+  await expect(profileFriends.nth(2)).toContainText('Bajo')
+
+  await page.goto('/perfil?vista=resenas')
+  await expect(page.locator('article[data-state="playing"]').first()).toBeVisible()
+  await expect(page.locator('strong[data-state="playing"]').first()).toHaveCSS('color', 'rgb(107, 168, 255)')
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/perfil?vista=diario')
+  await expect(page.locator('article[data-state="playing"]').first()).toBeVisible()
+  await expect(page.locator('strong[data-state="playing"]').first()).toHaveCSS('color', 'rgb(24, 81, 171)')
+  const a11yDiaryLight = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(a11yDiaryLight.violations).toEqual([])
+})

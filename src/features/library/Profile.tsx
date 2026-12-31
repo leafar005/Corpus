@@ -23,7 +23,7 @@ import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
 import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { library, reviews, readProfile, friends } from './data'
-import { localDay, effectiveRating, journalDate, statusOf } from './reviewModel'
+import { localDay, effectiveRating, journalDate, statusOf, displayStatus } from './reviewModel'
 import { LibraryGrid } from './Library'
 import { ProfileEdit } from './ProfileEdit'
 import { ReviewBody, ReviewState } from './ReviewSummary'
@@ -131,7 +131,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
                 })}
               </h3>
             )}
-            <article className={p.entry}>
+            <article className={p.entry} data-state={displayStatus(row.status, row.completion_type)}>
               {diary && date && (
                 <time dateTime={date} aria-label={printedDate(date)}>
                   {date.slice(8, 10)}

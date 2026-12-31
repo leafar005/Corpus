@@ -161,13 +161,15 @@ export async function friendsWithGame(id: number, owner: string, signal: AbortSi
   if (!ids.length) return []
   const { data } = await getBackend()
     .from('user_games')
-    .select('status,rating,users!user_games_user_id_fkey(id,username,display_name,avatar_url)')
+    .select('status,rating,users!user_games_user_id_fkey(id,username,display_name,avatar_url,xp)')
     .eq('game_id', id)
     .in('user_id', ids)
     .limit(500)
     .abortSignal(signal)
     .throwOnError()
-  const owners = rows(data).filter((row) => str(object(row.users).id))
+  const owners = rows(data)
+    .filter((row) => str(object(row.users).id))
+    .sort((a, b) => (Number(object(b.users).xp) || 0) - (Number(object(a.users).xp) || 0))
   const latest = new Map<string, Row>()
   for (let offset = 0; offset < owners.length; offset += 75) {
     const batch = owners.slice(offset, offset + 75).map((row) => str(object(row.users).id)).filter(Boolean)

@@ -136,7 +136,7 @@ function Stats({ id }: { id: number }) {
                     ? Number(raw).toLocaleString('es-ES', { maximumFractionDigits: 1 })
                     : String(raw)
                 return (
-                  <li key={key}>
+                  <li key={key} data-stat={key}>
                     <Icon size={23} aria-hidden />
                     {label} · {formatted}
                   </li>

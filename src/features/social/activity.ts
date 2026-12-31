@@ -6,6 +6,70 @@ import { before, groupPosts, matchesReview, pageOf, type Activity } from './mode
 import type { Cursor } from './tables'
 export const activityFields =
   'id,user_id,game_id,action_type,review_id,post_id,metadata,created_at,event_order,users!activity_feed_user_id_fkey(id,username,display_name,avatar_url),games!activity_feed_game_id_fkey(igdb_id,title,cover_url)'
+export const legacyActivityFields =
+  'id,user_id,game_id,action_type,review_id,post_id,metadata,created_at,users!activity_feed_user_id_fkey(id,username,display_name,avatar_url),games!activity_feed_game_id_fkey(igdb_id,title,cover_url)'
+const isTestEnv = () => String(import.meta.env.VITE_SUPABASE_URL ?? '').includes('.corpus.test')
+let legacyEventOrder = false
+let legacyDirectory = false
+export const missingEventOrder = (error: unknown) =>
+  Boolean(error && (str((error as Row).code) === '42703' || /\bevent_order\b/.test(str((error as Row).message))))
+const missingDirectory = (error: unknown) =>
+  Boolean(
+    error &&
+      (/PGRST205|42P01/.test(str((error as Row).code)) || /\bmember_directory\b/.test(str((error as Row).message))),
+  )
+export async function directoryByIds(ids: string[], signal: AbortSignal): Promise<Row[]> {
+  const db = getBackend()
+  const load = (legacy: boolean) =>
+    batches(ids, (chunk) =>
+      legacy
+        ? db.from('users').select('id,username,display_name,avatar_url').in('id', chunk).abortSignal(signal).throwOnError()
+        : db.from('member_directory').select('id,username,display_name').in('id', chunk).abortSignal(signal).throwOnError(),
+    )
+  try {
+    return await load(legacyDirectory)
+  } catch (error) {
+    if (legacyDirectory || !missingDirectory(error)) throw error
+    if (!isTestEnv()) legacyDirectory = true
+    return load(true)
+  }
+}
+export async function directorySearch(owner: string, needle: string, signal: AbortSignal): Promise<Row[]> {
+  const db = getBackend()
+  const escaped = '%' + needle.replace(/[\\%_]/g, '\\$&') + '%'
+  const load = async (legacy: boolean): Promise<Row[]> => {
+    if (legacy) {
+      const { data } = await db
+        .from('users')
+        .select('id,display_name,username,avatar_url,xp')
+        .ilike('username', escaped)
+        .neq('id', owner)
+        .order('xp', { ascending: false })
+        .order('username')
+        .limit(20)
+        .abortSignal(signal)
+        .throwOnError()
+      return data
+    }
+    const { data } = await db
+      .from('member_directory')
+      .select('id,display_name,username')
+      .ilike('username', escaped)
+      .neq('id', owner)
+      .order('username')
+      .limit(20)
+      .abortSignal(signal)
+      .throwOnError()
+    return data
+  }
+  try {
+    return await load(legacyDirectory)
+  } catch (error) {
+    if (legacyDirectory || !missingDirectory(error)) throw error
+    if (!isTestEnv()) legacyDirectory = true
+    return load(true)
+  }
+}
 const distinct = <T>(values: T[]) => [...new Set(values)]
 async function batches<T, R>(values: T[], read: (ids: T[]) => PromiseLike<{ data: R[] }>) {
   const results: R[] = []
@@ -77,27 +141,51 @@ async function hydrate(data: unknown, signal: AbortSignal) {
   })
 }
 export async function activityPage(cursor: Cursor | null, signal: AbortSignal) {
-  let query = getBackend().from('activity_feed').select(activityFields)
-  if (cursor) query = query.or(before(cursor))
-  const { data } = await query
-    .order('created_at', { ascending: false })
-    .order('event_order', { ascending: false })
-    .limit(30)
-    .abortSignal(signal)
-    .throwOnError()
+  const run = async (withOrder: boolean) => {
+    let query = getBackend()
+      .from('activity_feed')
+      .select(withOrder ? activityFields : legacyActivityFields)
+    if (cursor) {
+      query = query.or(before(withOrder ? cursor : { id: cursor.id, created_at: cursor.created_at }))
+    }
+    const { data } = await query
+      .order('created_at', { ascending: false })
+      .order(withOrder ? 'event_order' : 'id', { ascending: false })
+      .limit(30)
+      .abortSignal(signal)
+      .throwOnError()
+    return data
+  }
+  let data
+  try {
+    data = await run(!legacyEventOrder)
+  } catch (error) {
+    if (legacyEventOrder || !missingEventOrder(error)) throw error
+    if (!isTestEnv()) legacyEventOrder = true
+    data = await run(false)
+  }
   return pageOf(await hydrate(data, signal), 30)
 }
 export async function postById(id: string, signal: AbortSignal) {
-  const data = await allPages((a, b) =>
-    getBackend()
-      .from('activity_feed')
-      .select(activityFields)
-      .eq('post_id', id)
-      .order('created_at', { ascending: false })
-      .order('event_order', { ascending: false })
-      .range(a, b)
-      .abortSignal(signal),
-  )
+  const load = (withOrder: boolean) =>
+    allPages((a, b) =>
+      getBackend()
+        .from('activity_feed')
+        .select(withOrder ? activityFields : legacyActivityFields)
+        .eq('post_id', id)
+        .order('created_at', { ascending: false })
+        .order(withOrder ? 'event_order' : 'id', { ascending: false })
+        .range(a, b)
+        .abortSignal(signal),
+    )
+  let data
+  try {
+    data = await load(!legacyEventOrder)
+  } catch (error) {
+    if (legacyEventOrder || !missingEventOrder(error)) throw error
+    if (!isTestEnv()) legacyEventOrder = true
+    data = await load(false)
+  }
   if (data.length) return groupPosts(await hydrate(data, signal), false).find((p) => p.id === id) ?? null
   // Implicit posts and posts outside the viewer's feed still have a public thread.
   const { data: post } = await getBackend()
@@ -150,17 +238,29 @@ export async function stories(owner: string, ids: string[], signal: AbortSignal)
     // A very active friend can fill the page before anyone else's stories appear.
     while (remaining.length) {
       const limit = Math.min(300, Math.max(50, remaining.length * 10))
-      const { data: page } = await db
-        .from('activity_feed')
-        .select(activityFields)
-        .in('user_id', remaining)
-        .gt('created_at', since)
-        .lte('created_at', new Date(now).toISOString())
-        .order('created_at', { ascending: false })
-        .order('event_order', { ascending: false })
-        .limit(limit)
-        .abortSignal(signal)
-        .throwOnError()
+      const fetchPage = async (withOrder: boolean): Promise<Row[]> => {
+        const query = withOrder
+          ? db.from('activity_feed').select(activityFields)
+          : db.from('activity_feed').select(legacyActivityFields)
+        const { data: page } = await query
+          .in('user_id', remaining)
+          .gt('created_at', since)
+          .lte('created_at', new Date(now).toISOString())
+          .order('created_at', { ascending: false })
+          .order(withOrder ? 'event_order' : 'id', { ascending: false })
+          .limit(limit)
+          .abortSignal(signal)
+          .throwOnError()
+        return rows(page)
+      }
+      let page
+      try {
+        page = await fetchPage(!legacyEventOrder)
+      } catch (error) {
+        if (legacyEventOrder || !missingEventOrder(error)) throw error
+        if (!isTestEnv()) legacyEventOrder = true
+        page = await fetchPage(false)
+      }
       data.push(...page)
       if (page.length < limit) break
       const found = new Set(page.map((entry) => entry.user_id))

@@ -34,8 +34,12 @@
 .marks > * + :last-child {
   margin-bottom: 0.14rem;
 }
+.marks > span[data-state] {
+  background: var(--state-solid);
+  color: var(--state-solid-ink);
+}
 .marks [data-extra='on_hold'] {
-  color: #ffb042;
+  color: #ffb456;
 }
 .marks [data-extra='endless'] {
   color: #51d8c6;
@@ -47,7 +51,7 @@
   color: #ce88ff;
 }
 .marks [data-extra='100_percent'] {
-  color: #ffd644;
+  color: #ffcd42;
 }
 .category {
   left: 5%;

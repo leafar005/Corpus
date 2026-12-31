@@ -1,20 +1,25 @@
 import { MediaImage } from '../../ui/MediaImage'
 import { useEffect, useRef, type CSSProperties } from 'react'
 import {
+  IconBan,
   IconDeviceGamepad2,
   IconPlayerPause,
+  IconPlayerPauseFilled,
   IconChecks,
   IconX,
   IconBookmark,
   IconHeart,
+  IconInfinity,
   IconPhotoPlus,
+  IconPuzzleFilled,
   IconStarFilled,
+  IconTrophyFilled,
   IconMusic,
   IconPhoto,
   IconBook,
 } from '@tabler/icons-react'
 import { number, statusLabels, type Row } from '../catalog/model'
-import { reviewStatuses, subratings, type Status } from './reviewModel'
+import { completionTypes, reviewStatuses, subratings, type Status } from './reviewModel'
 import r from './review.module.css'
 
 const icons = {
@@ -31,7 +36,7 @@ export function StartReview({ choose }: { choose: (s: Status) => void }) {
       {reviewStatuses.map((status) => {
         const Icon = icons[status]
         return (
-          <button type="button" key={status} onClick={() => choose(status)}>
+          <button type="button" key={status} data-state={status} onClick={() => choose(status)}>
             <Icon aria-hidden size={20} />
             {statusLabels[status]}
           </button>
@@ -48,7 +53,7 @@ export function StatePicker({ current, choose }: { current: Status; choose: (s: 
       {reviewStatuses.map((status) => {
         const Icon = icons[status]
         return (
-          <label key={status}>
+          <label key={status} data-state={status}>
             <input
               type="radio"
               name="status"
@@ -56,8 +61,52 @@ export function StatePicker({ current, choose }: { current: Status; choose: (s: 
               checked={current === status}
               onChange={() => choose(status)}
             />
-            <Icon size={16} aria-hidden />
+            <Icon size={17} aria-hidden />
             {statusLabels[status]}
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+const completionIcons: Record<string, typeof IconBook> = {
+  none: IconBan,
+  story: IconBook,
+  story_extras: IconPuzzleFilled,
+  '100_percent': IconTrophyFilled,
+  endless: IconInfinity,
+  on_hold: IconPlayerPauseFilled,
+}
+
+export function SubstatePicker({
+  legend,
+  options,
+  current,
+  choose,
+}: {
+  legend: string
+  options: readonly string[]
+  current: string
+  choose: (next: string) => void
+}) {
+  return (
+    <fieldset className={r.states}>
+      <legend>{legend}</legend>
+      {options.map((key) => {
+        const Icon = completionIcons[key] ?? IconBan
+        const state = key === 'on_hold' ? 'on_hold' : key === '100_percent' ? 'completed' : undefined
+        return (
+          <label key={key} data-state={state}>
+            <input
+              type="radio"
+              name="completion_type"
+              value={key}
+              checked={current === key}
+              onChange={() => choose(key)}
+            />
+            <Icon size={17} aria-hidden />
+            {completionTypes[key] ?? key}
           </label>
         )
       })}
@@ -171,7 +220,7 @@ export function Photos({
       ))}
       {remaining > 0 ? (
         <label title="Añadir fotos o pegarlas en la reseña">
-          <IconPhotoPlus size={22} aria-hidden /> Añadir fotos
+          <IconPhotoPlus size={18} aria-hidden /> Añadir fotos
           <input
             type="file"
             accept="image/*"

@@ -25,11 +25,11 @@ function ActivityHeader({ post }: { post: Post }) {
     <header className={s.activityHeader}>
       <div className={s.eventText}>
         <Person person={first.users ?? {}} id={first.user_id} compact />
-        {' '}{verb}{' '}
+        {' '}<span className={s.eventVerb} data-state={award ? undefined : code}>{verb}</span>{' '}
         {!award && (count > 1 ? count + ' juegos' : game &&
           <Link to={tab + '/' + game.id} aria-label={'Ver en el catálogo · ' + game.title}>{game.title}</Link>)}
       </div>
-      <time data-event={code} dateTime={first.created_at} title={printedDate(localDay(first.created_at))}>
+      <time data-event={code} data-state={award ? undefined : code} dateTime={first.created_at} title={printedDate(localDay(first.created_at))}>
         <Icon size={18} aria-label={award ? 'Logro' : code ? statusLabels[code] : 'Reseña'} />
         {activityAge(first.created_at)}
       </time>
@@ -50,7 +50,7 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
         <time dateTime={first.created_at}>{printedDate(localDay(first.created_at))}</time>
       </div> : <ActivityHeader post={post} />}
       {grouped && (
-        <h2>
+        <h2 data-state={displayStatus(statusOfEvent(first), first.review?.completion_type)}>
           {statusLabels[statusOfEvent(first)] || 'Actividad'} · {post.items.length} juegos
         </h2>
       )}
@@ -86,9 +86,14 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
                       {str(event.metadata?.achievement_name) || str(event.metadata?.name) || 'Publicación'}
                     </strong>
                   )}
-                  {!grouped && <strong className={s.status}>
-                    {achievement ? 'Logro desbloqueado' : statusLabels[statusOfEvent(event)] || 'Reseña'}
-                  </strong>}
+                  {!grouped && (
+                    <strong
+                      className={s.status}
+                      data-state={achievement ? undefined : displayStatus(statusOfEvent(event), undefined)}
+                    >
+                      {achievement ? 'Logro desbloqueado' : statusLabels[statusOfEvent(event)] || 'Reseña'}
+                    </strong>
+                  )}
                 </div>
               </div>
             )}
