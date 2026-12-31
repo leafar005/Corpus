@@ -146,3 +146,64 @@ test('la bandeja pospone fotos lejanas hasta acercarse a ellas', async ({ contex
   await expect(avatars.last()).toHaveAttribute('src', /^blob:/)
   expect(photos.some(url => url.includes('/foto-27.png'))).toBe(true)
 })
+
+test('los posts en actividad encuadran avatar, carátula y fotos y aprovechan el espacio en móvil', async ({ context, page }) => {
+  const { tables } = await socialFixture(context)
+  const thumbCover = 'https://images.igdb.com/igdb/image/upload/t_thumb/co41.jpg'
+  tables.games![0]!.cover_url = thumbCover
+  tables.games![1]!.cover_url = cover
+  tables.users![1]!.avatar_url = 'https://supabase.corpus.test/storage/v1/object/public/' + avatar
+  tables.reviews![0]!.game_id = 43
+  tables.reviews![0]!.image_urls = [cover]
+  tables.activity_feed = [
+    {
+      id: randomUUID(),
+      user_id: second,
+      game_id: 41,
+      post_id: randomUUID(),
+      review_id: null,
+      action_type: 'status_change',
+      metadata: { status: 'playing' },
+      created_at: now,
+    },
+    {
+      id: randomUUID(),
+      user_id: second,
+      game_id: 43,
+      post_id: current,
+      review_id: review,
+      action_type: 'status_change',
+      metadata: { status: 'beaten' },
+      created_at: now,
+    },
+  ]
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/actividad')
+  const cards = page.locator('article[data-detail="false"]')
+  await expect(cards).toHaveCount(2)
+
+  const statusCard = cards.filter({ hasText: 'Horizonte II' })
+  const header = statusCard.locator('header')
+  const headerAvatar = header.locator('a[aria-label^="Perfil de "]')
+  const cardCover = statusCard.locator('a[aria-label^="Abrir ficha de "] img')
+  await expect(cardCover).toHaveAttribute('src', /\/t_cover_big\/co41\.jpg$/)
+
+  const [cardBox, headerBox, avatarBox, coverBox] = await Promise.all([
+    statusCard.boundingBox(),
+    header.boundingBox(),
+    headerAvatar.boundingBox(),
+    cardCover.boundingBox(),
+  ])
+  expect(avatarBox!.y).toBeGreaterThanOrEqual(cardBox!.y + 8)
+  expect(Math.abs((avatarBox!.y + avatarBox!.height / 2) - (headerBox!.y + headerBox!.height / 2))).toBeLessThanOrEqual(4)
+  await expect(cardCover).toHaveCSS('object-position', '50% 50%')
+  expect(coverBox!.height / coverBox!.width).toBeGreaterThan(1.38)
+  expect(await statusCard.locator('a[aria-label^="Abrir ficha de "]').locator('..').evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
+
+  const photoCard = cards.filter({ hasText: 'Final Fantasy VII' })
+  const photo = photoCard.getByAltText('Foto de la reseña')
+  await expect(photo).toBeVisible()
+  const [photoCardBox, photoBox] = await Promise.all([photoCard.boundingBox(), photo.boundingBox()])
+  expect(photoBox!.width).toBeGreaterThan(photoCardBox!.width * 0.75)
+  expect(Math.abs((photoBox!.x + photoBox!.width / 2) - (photoCardBox!.x + photoCardBox!.width / 2))).toBeLessThanOrEqual(4)
+})

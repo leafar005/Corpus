@@ -67,8 +67,9 @@
 .cover > * {
   display: block;
   width: 100%;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 264 / 374;
   object-fit: cover;
+  object-position: center;
   border-radius: var(--small);
 }
 .headline {
@@ -104,17 +105,38 @@
 .photos {
   position: relative;
   z-index: 2;
-  display: flex;
-  gap: .7rem;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
 }
-.photos button { flex: 0 0 min(18rem, (100% - 2.1rem) / 4); scroll-snap-align: start }
-@container workspace (max-width: 809px) {
-  .photos button { flex-basis: min(18rem, (100% - .7rem) / 2) }
+.photos[data-count='1'] { grid-template-columns: minmax(0, 1fr) }
+.body:not([data-review='feed']) .photos[data-count='1'] { max-width: 34rem; margin-inline: auto }
+.photos button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--small);
+  background: var(--control);
 }
-.photos img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--small) }
+.photos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: center;
+  border-radius: var(--small);
+}
+.photos[data-count='1'] img { aspect-ratio: 16 / 9; max-height: 19rem }
+.photos[data-count='3'] button:first-child { grid-row: span 2 }
+.photos[data-count='3'] button:first-child img { aspect-ratio: auto }
+@container workspace (min-width: 810px) {
+  .body:not([data-review='feed']) .photos[data-count='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .parts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));

@@ -22,6 +22,29 @@ import { useAction } from './sync'
 import type { Pair } from './tables'
 import s from './social.module.css'
 
+export function PersonAvatar({ person, id }: { person: Row; id: string }) {
+  const tab = useCatalogTab()
+  const { online } = useAccount()
+  const url = httpUrl(person.avatar_url)
+  const name = nameOf(person)
+  const avatar = (
+    <PresenceAvatar online={online.has(id)}>
+      {url ? (
+        <MediaImage alt="" className={s.avatar} src={url} loading="lazy" />
+      ) : (
+        <span aria-hidden className={s.avatar}>{name.slice(0, 1).toUpperCase()}</span>
+      )}
+    </PresenceAvatar>
+  )
+  return uuid.test(id) ? (
+    <Link className={s.headerAvatar} to={tab + '/' + id} tabIndex={-1} aria-label={'Perfil de ' + name}>
+      {avatar}
+    </Link>
+  ) : (
+    <span className={s.headerAvatar}>{avatar}</span>
+  )
+}
+
 export function Person({ person, id, stories, compact }: { person: Row; id: string; stories?: StoryData; compact?: boolean }) {
   const tab = useCatalogTab()
   const { online } = useAccount()

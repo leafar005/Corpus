@@ -214,6 +214,7 @@
   background: var(--tint);
   color: var(--accent-ink);
   object-fit: cover;
+  object-position: center;
   font-weight: 800;
 }
 .strip {
@@ -256,10 +257,12 @@
   gap: 1rem;
 }
 .cover {
+  display: block;
   width: clamp(4.5rem, 22%, 7.5rem);
   flex: none;
-  aspect-ratio: 3/4;
+  aspect-ratio: 264 / 374;
   object-fit: cover;
+  object-position: center;
   border-radius: var(--small);
 }
 .title {
@@ -323,10 +326,13 @@
   color: var(--accent-ink);
 }
 .photo {
+  display: block;
+  margin-inline: auto;
   max-width: 100%;
   max-height: 18rem;
   width: auto;
   object-fit: contain;
+  object-position: center;
   border-radius: var(--small);
 }
 
@@ -407,38 +413,46 @@ html:has([data-refresh]) {
   font-weight: 600;
 }
 .activityHeader {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .45rem 1rem;
+  gap: 0.65rem;
+}
+.headerAvatar {
+  display: inline-grid;
+  flex: none;
+  position: relative;
+  z-index: 2;
+}
+.headerAvatar .avatar {
+  width: 2.45rem;
+  height: 2.45rem;
 }
 .eventText {
-  text-wrap: balance;
-  position: relative;
-  padding-inline-start: 3.25rem;
-  flex: 1 1 13rem;
   min-width: 0;
-  align-content: center;
-  min-height: 2.6rem;
   color: var(--muted);
-  line-height: 1.55;
+  font-size: 0.94rem;
+  line-height: 1.35;
 }
-.eventText .person { display: inline; position: relative }
-.eventText .person [data-avatar] {
-  position: absolute;
-  left: -3.25rem;
-  top: 50%;
-  transform: translateY(-50%);
+.actorLink {
+  color: var(--ink);
+  text-decoration: none;
 }
-.eventText > a:last-child { text-decoration: none; font-weight: 600 }
-.eventText > a:hover { text-decoration: underline }
+.actorLink:hover {
+  text-decoration: underline;
+}
+.eventText > a:last-child {
+  text-decoration: none;
+  font-weight: 650;
+}
+.eventText > a:last-child:hover {
+  text-decoration: underline;
+}
 .activityHeader time {
   display: inline-flex;
   align-items: center;
-  gap: .4rem;
-  font-size: .85rem;
-  margin-left: auto;
+  gap: 0.3rem;
+  font-size: 0.8rem;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -447,11 +461,10 @@ html:has([data-refresh]) {
 .eventVerb[data-state] { color: var(--state-ink); font-weight: 650 }
 .post > h2[data-state] { color: var(--state-ink) }
 @container workspace (max-width: 530px) {
-  .eventText { flex-basis: 9.5rem; font-size: .92rem; padding-inline-start: 2.85rem }
-  .activityHeader { column-gap: .5rem; align-items: flex-start }
-  .eventText .person [data-avatar] { left: -2.85rem }
-  .eventText .person .avatar { width: 2.25rem; height: 2.25rem }
-  .activityHeader time { margin-top: .2rem; font-size: .78rem; gap: .25rem }
+  .activityHeader { gap: 0.5rem }
+  .headerAvatar .avatar { width: 2.25rem; height: 2.25rem }
+  .eventText { font-size: 0.92rem; line-height: 1.35 }
+  .activityHeader time { font-size: 0.78rem; gap: 0.25rem }
 }
 .panel.post {
   gap: 1rem;
@@ -459,11 +472,13 @@ html:has([data-refresh]) {
 .post > .row:first-child time {
   font-size: 0.84rem;
 }
-.post .cover img {
+.post .cover > * {
   width: 100%;
   height: 100%;
   display: block;
+  aspect-ratio: 264 / 374;
   object-fit: cover;
+  object-position: center;
   border-radius: inherit;
 }
 .post .game {

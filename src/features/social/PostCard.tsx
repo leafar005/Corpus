@@ -2,20 +2,23 @@ import { ReviewToolbar } from '../library/ReviewToolbar'
 import { Link } from 'react-router'
 import { CoverLink } from '../../ui/CoverLink'
 import { IconMessageCircle, IconTrophy, IconDeviceGamepad2 } from '@tabler/icons-react'
-import { printedDate, useCatalogTab } from '../catalog/CatalogUI'
+import { Art, printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { parseGame, statusLabels, str } from '../catalog/model'
 import { ReviewBody } from '../library/ReviewSummary'
 import { statusIcons } from '../catalog/CoverMarks'
+import { uuid } from '../library/profileModel'
 import { displayStatus, localDay } from '../library/reviewModel'
-import { Person } from './Friends'
+import { PersonAvatar } from './Friends'
 import { AuthorHeader } from './AuthorHeader'
 import { Like } from './Thread'
-import { activityAge, verbs, groupPreviewSize, statusOfEvent, type Post } from './model'
+import { activityAge, nameOf, verbs, groupPreviewSize, statusOfEvent, type Post } from './model'
 import s from './social.module.css'
 
 function ActivityHeader({ post }: { post: Post }) {
   const tab = useCatalogTab()
   const first = post.items[0]!
+  const actor = first.users ?? {}
+  const actorName = nameOf(actor)
   const game = parseGame(first.games)
   const code = displayStatus(statusOfEvent(first), first.review?.completion_type)
   const award = first.action_type === 'achievement'
@@ -24,14 +27,21 @@ function ActivityHeader({ post }: { post: Post }) {
   const count = post.items.length
   return (
     <header className={s.activityHeader}>
+      <PersonAvatar person={actor} id={first.user_id} />
       <div className={s.eventText}>
-        <Person person={first.users ?? {}} id={first.user_id} compact />
+        {uuid.test(first.user_id) ? (
+          <Link className={s.actorLink} to={tab + '/' + first.user_id}>
+            <strong>{actorName}</strong>
+          </Link>
+        ) : (
+          <strong>{actorName}</strong>
+        )}
         {' '}<span className={s.eventVerb} data-state={award ? undefined : code}>{verb}</span>{' '}
         {!award && (count > 1 ? count + ' juegos' : game &&
           <Link to={tab + '/' + game.id} aria-label={'Ver en el catálogo · ' + game.title}>{game.title}</Link>)}
       </div>
       <time data-event={code} data-state={award ? undefined : code} dateTime={first.created_at} title={printedDate(localDay(first.created_at))}>
-        <Icon size={18} aria-label={award ? 'Logro' : code ? statusLabels[code] : 'Reseña'} />
+        <Icon size={16} aria-label={award ? 'Logro' : code ? statusLabels[code] : 'Reseña'} />
         {activityAge(first.created_at)}
       </time>
     </header>
@@ -71,9 +81,9 @@ export function PostCard({ post, owner, detail = false }: { post: Post; owner: s
               </>
             ) : (
               <div className={s.game}>
-                {game?.cover && (
+                {game && (
                   <CoverLink cover={game.cover} to={tab + '/' + game.id} aria-label={'Abrir ficha de ' + game.title} className={s.cover}>
-                    <img loading="lazy" src={game.cover} alt="" />
+                    <Art src={game.cover} />
                   </CoverLink>
                 )}
                 <div className={s.stack}>

@@ -156,7 +156,7 @@ export function ReviewBody({ review, game, partners, view, grouped = false }: {
       {!!partners?.length && <Partners people={partners} />}
       {str(review.comment) && <p className={s.copy}>{str(review.comment)}</p>}
       {!!urls.length && (
-        <div className={s.photos}>
+        <div className={s.photos} data-count={Math.min(urls.length, 4)}>
           <Gallery urls={urls} title="Foto de la reseña" />
         </div>
       )}

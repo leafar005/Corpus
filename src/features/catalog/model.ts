@@ -27,6 +27,13 @@ export function igdbImageSize(url: string, size: 'original' | '1080p' | 'cover_b
   if (size === 'cover_big_2x' && !/\/t_(?:thumb|micro|cover_small(?:_2x)?|cover_big)\//.test(url)) return url
   return url.replace(/^(https?:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_\w+\//, '$1t_' + size + '/')
 }
+export function normalizeCoverUrl(url: string) {
+  if (!url) return ''
+  return url.replace(
+    /^(https?:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_(?:thumb|micro|cover_small(?:_2x)?)\//,
+    '$1t_cover_big/',
+  )
+}
 // Clientes anteriores guardaban algunos campos JSON como texto dentro de la fila.
 function fieldItems(value: unknown): unknown[] {
   let parsed = value
@@ -139,7 +146,7 @@ export function parseGame(value: unknown) {
     }
   }
   const artworks = parseArtworks(raw.artworks)
-  return { id, title, raw, cover: httpUrl(raw.cover_url) || imageUrl(raw.cover, 'cover_big'),
+  return { id, title, raw, cover: normalizeCoverUrl(httpUrl(raw.cover_url)) || imageUrl(raw.cover, 'cover_big'),
     release: releaseAt.slice(0,10), releaseAt,
     summary: str(raw.summary), category: category(raw, title), developer: company('developer'), publisher: company('publisher'),
     genres: names(raw.genres), platforms: names(raw.platforms), themes: names(raw.themes), modes: names(raw.game_modes),
