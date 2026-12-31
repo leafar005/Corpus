@@ -53,6 +53,9 @@ test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada
   await expect(page.getByRole('heading',{name:'Inicio',exact:true})).toBeVisible()
   await page.getByRole('link',{name:'Explorar',exact:true}).click()
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(700)
+  // Measure the search controls once the panel has finished sliding in.
+  await expect(page.locator('[data-tab-exit]')).toHaveCount(0)
+  expect(await page.evaluate(()=>scrollY)).toBe(700)
   await expect(page.getByRole('button',{name:'Buscar',exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Borrar texto',exact:true})).toHaveCount(0)
   const searchInput = page.getByLabel('Buscar por título')
@@ -72,7 +75,9 @@ test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada
   expect(clearBox!.x + clearBox!.width).toBeLessThanOrEqual(filledBox!.x + filledBox!.width)
   expect(clearBox!.x).toBeGreaterThan(filledBox!.x + filledBox!.width - 56)
   expect(await page.evaluate(() => window.scrollY)).toBe(48)
-  await clearText.click()
+  // Click where the user sees the button. Locator.click can scroll the page
+  // itself before pointerdown, which would mask what the clear handler does.
+  await page.mouse.click(clearBox!.x + clearBox!.width / 2, clearBox!.y + clearBox!.height / 2)
   await expect(searchInput).toHaveValue('')
   expect(await page.evaluate(() => window.scrollY)).toBe(48)
   await expect(page.getByRole('button',{name:'Buscar',exact:true})).toHaveCount(0)
