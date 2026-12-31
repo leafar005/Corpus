@@ -61,13 +61,17 @@ test('búsqueda, filtros, historial, límite de solicitudes y lista virtualizada
   expect(summaryBox!.y).toBeGreaterThanOrEqual(searchBox!.y + searchBox!.height)
   expect(Math.abs(summaryBox!.x - searchBox!.x)).toBeLessThanOrEqual(2)
   expect(summaryBox!.height).toBeLessThan(searchBox!.height)
+  // Focus the search field in view. Chromium can otherwise finish scrolling
+  // it into view from 700px while the clear button is being measured.
+  await page.evaluate(() => window.scrollTo(0, 48))
+  await expect(searchInput).toBeInViewport()
   await searchInput.fill('Prueba')
   const clearText = page.getByRole('button',{name:'Borrar texto',exact:true})
   await expect(clearText).toBeVisible()
   const [filledBox, clearBox] = await Promise.all([searchInput.boundingBox(), clearText.boundingBox()])
   expect(clearBox!.x + clearBox!.width).toBeLessThanOrEqual(filledBox!.x + filledBox!.width)
   expect(clearBox!.x).toBeGreaterThan(filledBox!.x + filledBox!.width - 56)
-  await page.evaluate(() => window.scrollTo(0, 48))
+  expect(await page.evaluate(() => window.scrollY)).toBe(48)
   await clearText.click()
   await expect(searchInput).toHaveValue('')
   expect(await page.evaluate(() => window.scrollY)).toBe(48)

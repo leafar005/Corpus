@@ -183,7 +183,7 @@ function Strip({ owner, people }: { owner: string; people: Awaited<ReturnType<ty
         const sequence = viewer?.order.flatMap((id) => lookup.get(id) ?? []) ?? []
         return (
           <>
-            <div className={s.strip}>
+            <div className={s.strip} data-stories>
               {ordered.map(({ person, list, unseen }) => {
                 const name = nameOf(person)
                 const url = httpUrl(person.avatar_url)

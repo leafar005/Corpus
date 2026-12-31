@@ -233,6 +233,7 @@ test('la portada sigue al juego mientras carga y vuelve a la fila correcta si es
     await expect(root).toHaveAttribute('data-test-motion', 'game-cover')
     await expect(root).toHaveAttribute('data-test-start', /translate.*scale/)
     await expect(root).toHaveAttribute('data-test-target', 'detail')
+    await expect(page.locator('[data-page-layer]')).toHaveCount(0)
     await expect(page.locator('[data-cover-flight]')).toHaveCount(0)
   } finally { release() }
   await page.getByRole('button', { name: 'Volver', exact: true }).click()

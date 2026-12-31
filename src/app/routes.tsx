@@ -2,6 +2,7 @@ import { PageBar } from '../ui/BackButton'
 import { Navigate, replace, useLocation } from 'react-router'
 import type { RouteObject } from 'react-router'
 import { bundleDestination, corpusTabs, preferredTab } from './navigation'
+import { onTabTraversal } from './tabTraversal'
 import type { TabPath } from './navigation'
 import { catalogRoutes } from '../features/catalog/routes'
 import { guideSections } from '../features/design/sections'
@@ -38,6 +39,7 @@ export function MissingPage() {
 }
 
 export function corpusRoutes(features: Record<TabPath, RouteObject[]> = catalogRoutes): RouteObject[] {
+  window.addEventListener('popstate', onTabTraversal, true)
   return [{
     lazy: publicStart()
       ? async () => ({ Component: (await import('./GuestEntry')).GuestEntry })

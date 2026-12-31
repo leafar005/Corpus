@@ -18,6 +18,7 @@ export function BackButton({ fallback, to, historyBack, label = 'Volver', overla
   const navigate = useNavigate()
   const props = {
     className: s.back,
+    'data-back-button': '',
     'data-overlay': overlay || undefined,
     'aria-label': label,
     title: label,
@@ -46,25 +47,31 @@ function usePinned(onPin?: (pinned: boolean) => void) {
     let top = 0
     let pinned = false
     const node = bar.querySelector<HTMLElement>('[data-caption]')
+    let heading: HTMLElement | null = null
     function update() {
       const rect = bar.getBoundingClientRect()
       // The first row already aligns with the sidebar at rest. Only paint
       // the sticky background once content starts scrolling underneath it.
       const stuck = window.scrollY > 0 && rect.top <= top + 0.5
+      // Read both positions before changing styles to avoid a second layout
+      // on scroll. Async content can replace the heading while pinned.
+      if (node && stuck && !heading?.isConnected) {
+        heading = parent.querySelector<HTMLElement>('[data-page-title]') ?? parent.querySelector('h1')
+      }
+      const compact = stuck && (!heading || heading.getBoundingClientRect().top <= rect.bottom)
       if (stuck !== pinned) {
         pinned = stuck
         bar.toggleAttribute('data-pinned', stuck)
         onPin?.(stuck)
       }
       if (!node) return
-      const heading = parent.querySelector<HTMLElement>('[data-page-title]') ?? parent.querySelector('h1')
-      const compact = stuck && (!heading || heading.getBoundingClientRect().top <= rect.bottom)
       bar.toggleAttribute('data-compact', compact)
       const title = compact ? node.dataset.caption || heading?.textContent || '' : ''
       if (node.textContent !== title) node.textContent = title
     }
     function measure() {
       top = parseFloat(getComputedStyle(bar).top) || 0
+      heading = null
       update()
     }
     const observer = new ResizeObserver(measure)

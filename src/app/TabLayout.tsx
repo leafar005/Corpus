@@ -1,5 +1,5 @@
 import { PullRefresh } from '../features/social/PullRefresh'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Link, Outlet, useLocation, useMatches } from 'react-router'
 import { NavigationStage } from './NavigationStage'
 import {
@@ -11,7 +11,7 @@ import {
 } from '@tabler/icons-react'
 import { corpusTabs, inSettings, tabForPath } from './navigation'
 import { useAccount } from '../features/account/AccountLayout'
-import type { TabPath } from './navigation'
+import { useTabHistory } from './tabHistory'
 import { useCounts } from '../features/social/sync'
 import { PageBar } from '../ui/BackButton'
 import { useTabIndicator } from '../ui/SectionNav'
@@ -118,10 +118,7 @@ export function TabLayout() {
       window.removeEventListener('scroll', scroll)
     }
   }, [screen, active, floating, pathname, search, nav])
-  const lastLocation = useRef(new Map<TabPath, string>())
-  useLayoutEffect(() => {
-    if (active) lastLocation.current.set(active, pathname + search + hash)
-  }, [active, pathname, search, hash])
+  const history = useTabHistory(screen === 'mobile')
 
   const tabs = corpusTabs.map(({ path, label }) => {
     const Icon = icons[path]
@@ -131,9 +128,11 @@ export function TabLayout() {
       path,
       label,
       active: active === path,
-      to: here ? pathname + search + hash : active === path ? path : (lastLocation.current.get(path) ?? path),
+      to: here ? pathname + search + hash : active === path ? path : history.last(path),
       onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-        if (here && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) event.preventDefault()
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        if (here || history.select) event.preventDefault()
+        if (!here) history.select?.(path)
       },
       icon: (
         <span className={styles.tabIcon}>

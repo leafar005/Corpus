@@ -27,7 +27,7 @@ test('historial nativo, contexto por pestaña, scroll, recarga y alias de bundle
   await expect(page.getByRole('heading')).toHaveText('/buscar/1942')
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(400)
   await page.goBack()
-  await expect(page.getByRole('heading')).toHaveText('/perfil')
+  await expect(page.getByRole('heading')).toHaveText(page.viewportSize()!.width < 800 ? '/buscar' : '/perfil')
   await page.goForward()
   await expect(page.getByRole('heading')).toHaveText('/buscar/1942')
   await page.reload()

@@ -8,6 +8,10 @@ const strips = '[data-carousel], [data-segments]'
 export function captureTab(panel: HTMLElement, shared?: HTMLImageElement) {
   const box = panel.getBoundingClientRect()
   if (!box.width || box.bottom <= 0 || box.top >= innerHeight) return null
+  // WebKit has to lay out and composite both trees for the duration of a
+  // slide. Skip the copy for long pages, even if most cards are offscreen.
+  if (!shared && matchMedia('(max-width: 799px)').matches &&
+    (box.height > innerHeight * 3 || panel.getElementsByTagName('*').item(450))) return null
   const copy = document.createElement('div')
   copy.className = panel.className
   for (const child of panel.childNodes) copy.append(child.cloneNode(true))
@@ -48,9 +52,10 @@ export function mountSnapshot(panel: HTMLElement, { copy, box, scroll }: NonNull
 }
 
 export function slideTab(panel: HTMLElement, snapshot: TabSnapshot, fromRight: boolean, id: string) {
+  if (!snapshot) return
   const timing = { duration: 280, easing: slideEasing }
-  const layer = snapshot && mountSnapshot(panel, snapshot)
-  let exit = snapshot?.copy.animate([
+  const layer = mountSnapshot(panel, snapshot)
+  let exit: Animation | undefined = snapshot.copy.animate([
     { transform: 'translateX(0)' },
     { transform: `translateX(${fromRight ? -100 : 100}%)` },
   ], { ...timing, id: 'tab-exit', fill: 'forwards' })
@@ -65,9 +70,9 @@ export function slideTab(panel: HTMLElement, snapshot: TabSnapshot, fromRight: b
     enter.cancel()
     exit?.cancel()
     exit = undefined
-    layer?.remove()
-    layer?.replaceChildren()
-    snapshot?.releaseImages()
+    layer.remove()
+    layer.replaceChildren()
+    snapshot.releaseImages()
     window.removeEventListener('resize', stop)
   }
   enter.onfinish = enter.oncancel = stop

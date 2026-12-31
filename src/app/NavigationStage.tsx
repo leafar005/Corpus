@@ -10,7 +10,7 @@ type Origin = { key: string; href: string; strip?: string; scrollLeft?: number; 
 type Flight = { origin: Origin; opening: boolean; src: string; box: DOMRect }
 type PageMotion = { page: 'forward' | 'back'; snapshot: NonNullable<TabSnapshot>; flight?: Flight }
 type HeadingMotion = { heading: 'forward' | 'back'; keyboard: boolean; animate: boolean }
-type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion | HeadingMotion
+type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion | HeadingMotion | { flight: Flight }
 
 function direction(from: Location, to: Location, back: boolean) {
   const a = from.pathname
@@ -54,15 +54,15 @@ function visible(box: DOMRect) {
     box.top < innerHeight && box.left < innerWidth
 }
 
-function animateCover(stage: HTMLElement, flight: Flight, snapshot: PageMotion['snapshot']) {
+function animateCover(stage: HTMLElement, flight: Flight, snapshot?: PageMotion['snapshot']) {
   const { origin, opening, src, box } = flight
   const target = opening ? stage.querySelector<HTMLElement>('[data-detail-cover]') : thumbnail(origin, true)
   if (!target) return
   const end = target.getBoundingClientRect()
   // The destination is already moving. Aim at its final position in the workspace.
-  if (opening) end.x -= stage.getBoundingClientRect().left - snapshot.box.left
+  if (opening && snapshot) end.x -= stage.getBoundingClientRect().left - snapshot.box.left
   if (!visible(end)) return
-  if (snapshot.poster) snapshot.poster.style.visibility = 'hidden'
+  if (snapshot?.poster) snapshot.poster.style.visibility = 'hidden'
   const image = new Image()
   image.src = src
   image.alt = ''
@@ -86,7 +86,7 @@ function animateCover(stage: HTMLElement, flight: Flight, snapshot: PageMotion['
     image.remove()
     delete stage.dataset.coverFlight
     if (card) delete card.dataset.coverTarget
-    if (snapshot.poster) snapshot.poster.style.visibility = ''
+    if (snapshot?.poster) snapshot.poster.style.visibility = ''
     move.cancel()
     window.removeEventListener('scroll', finish)
     window.removeEventListener('resize', finish)
@@ -183,7 +183,12 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     const flight = origin && image && box && visible(box)
       ? { origin, opening, box, src: image.currentSrc || image.src }
       : undefined
-    const snapshot = captureTab(stage, image ?? undefined)
+    // On a phone the cover provides the transition. Sliding the entire detail
+    // view underneath it also repaints the banner and every offscreen row.
+    if (flight && !flight.src.startsWith('blob:') && matchMedia('(max-width: 799px)').matches) {
+      return { flight }
+    }
+    const snapshot = captureTab(stage, flight ? image ?? undefined : undefined)
     return snapshot && { page: move, snapshot, flight }
   }
 
@@ -218,7 +223,13 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
       this.origins.set(key, motion.flight.origin)
       if (this.origins.size > 32) this.origins.delete(this.origins.keys().next().value!)
     }
-    this.stop = slidePage(stage, motion, () => { this.stop = undefined })
+    if ('page' in motion) {
+      this.stop = slidePage(stage, motion, () => { this.stop = undefined })
+    } else {
+      // Wait for ScrollRestoration and the virtual grid to commit the target.
+      const frame = requestAnimationFrame(() => { this.stop = animateCover(stage, motion.flight) })
+      this.stop = () => cancelAnimationFrame(frame)
+    }
   }
 
   componentWillUnmount() {

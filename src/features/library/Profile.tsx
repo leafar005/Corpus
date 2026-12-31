@@ -323,7 +323,7 @@ export function Profile({ target }: { target?: string }) {
                     </Link>
                   )}
                 </div>
-                <Link className={p.level} to={awardsPath}>
+                <Link className={p.level} to={awardsPath} state={{ fromProfile: true }}>
                   <strong>
                     Nivel {progress.level} · {xp} XP
                   </strong>

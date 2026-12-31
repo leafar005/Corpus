@@ -20,15 +20,24 @@ export function PullRefresh({ section }: { section?: string }) {
     if (!root || pending) return
     let origin: Touch | undefined
     let delta = 0
+    let frame = 0
+    const stop = () => {
+      root.removeEventListener('touchmove', move)
+      cancelAnimationFrame(frame)
+      frame = 0
+    }
     const reset = () => {
+      stop()
       origin = undefined
       delta = 0
       setDistance(0)
     }
     function start(e: TouchEvent) {
       reset()
-      if (window.scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]'))
+      if (window.scrollY <= 0 && e.touches.length === 1 && !document.querySelector('dialog[open]')) {
         origin = e.touches[0]
+        root!.addEventListener('touchmove', move, { passive: false })
+      }
     }
     function move(e: TouchEvent) {
       if (!origin) return
@@ -38,7 +47,10 @@ export function PullRefresh({ section }: { section?: string }) {
       if (dy <= 0 || Math.abs(current.clientX - origin.clientX) > dy) return reset()
       if (e.cancelable) e.preventDefault()
       delta = Math.min(110, dy * 0.65)
-      setDistance(delta)
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0
+        setDistance(delta)
+      })
     }
     function end() {
       if (delta >= 64) {
@@ -55,12 +67,11 @@ export function PullRefresh({ section }: { section?: string }) {
       reset()
     }
     root.addEventListener('touchstart', start, { passive: true })
-    root.addEventListener('touchmove', move, { passive: false })
     root.addEventListener('touchcancel', reset)
     root.addEventListener('touchend', end)
     return () => {
       root.removeEventListener('touchstart', start)
-      root.removeEventListener('touchmove', move)
+      stop()
       root.removeEventListener('touchcancel', reset)
       root.removeEventListener('touchend', end)
     }
