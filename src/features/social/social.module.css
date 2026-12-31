@@ -50,12 +50,57 @@
   flex-wrap: wrap;
 }
 .row.find {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  --find-gap: 0.65rem;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: var(--find-gap);
 }
 .row.find + .stack { margin-top: 1rem }
-.row.find label:not(.file) { min-width: 0 }
+.row.find > :is(label:not(.file), .findField) { flex: 1; min-width: 0 }
+.findField { display: grid; gap: 0.35rem }
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.searchField input[type='search'] {
+  width: 100%;
+  min-width: 0;
+}
+.searchField:has(.searchClear) input[type='search'] {
+  padding-right: 2.45rem;
+}
+.searchField input[type='search']::-webkit-search-cancel-button,
+.searchField input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.row .searchClear {
+  position: absolute;
+  right: 0.375rem;
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--pill-radius);
+  background: transparent;
+  color: var(--muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.row .searchClear::after {
+  content: '';
+  position: absolute;
+  inset: -0.35rem;
+}
+.row .searchClear:hover {
+  background: var(--control);
+  color: var(--ink);
+}
 .row.find input[type=search] { height: var(--button-height) }
 .row > * {
   min-width: 0;
@@ -290,6 +335,9 @@
   accent-color: var(--accent-ink);
 }
 @media (max-width: 480px) {
+  .row.find {
+    --find-gap: 0.4rem;
+  }
   .panel {
     padding: 0.75rem;
   }
@@ -422,10 +470,6 @@ html:has([data-refresh]) {
   justify-content: flex-start;
   align-items: center;
 }
-.comment .text {
-  padding-inline: 0.25rem;
-  line-height: 1.55;
-}
 .composer .row button[type='submit'] {
   margin-left: auto;
 }
@@ -543,6 +587,12 @@ html:has([data-refresh]) {
   color: var(--muted);
 }
 .post .reactions :is(button[aria-pressed='true'], button:hover, a:hover) { color: var(--accent-ink) }
+.authorLead {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
 .byline {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -550,8 +600,9 @@ html:has([data-refresh]) {
   gap: .65rem;
   line-height: 1.3;
 }
-.byline .person { width: fit-content; max-width: 100%; min-height: var(--button-height) }
-.byline .person strong, .byline .person small { display: block }
+.byline .person { width: fit-content; max-width: 100%; min-width: 0; min-height: var(--button-height) }
+.byline .person > span { min-width: 0 }
+.byline .person strong, .byline .person small { display: block; overflow: hidden; text-overflow: ellipsis }
 .byline .person small { font-size: .83rem }
 .byline .avatar { width: 3rem; height: 3rem }
 .metadata {
@@ -560,11 +611,75 @@ html:has([data-refresh]) {
   gap: .6rem;
   color: var(--muted);
   font-size: .86rem;
+  white-space: nowrap;
 }
-.metadata time span:last-child { display: none }
-.comment .metadata { font-size: .81rem }
-.byline .authorBadge { font-size: .76rem }
-.comment .byline .avatar { width: 2.1rem; height: 2.1rem }
+.commentHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  min-width: 0;
+  line-height: 1.25;
+}
+.commentHeader .authorLead {
+  flex: 1;
+}
+.commentHeader .person {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 0.65rem;
+}
+.commentHeader .person strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commentHeader .avatar {
+  width: var(--comment-avatar);
+  height: var(--comment-avatar);
+}
+.commentHeader time {
+  flex: none;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.81rem;
+}
+.commentActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+}
+.iconAction {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  border-radius: var(--pill-radius);
+  background: transparent;
+  color: var(--muted);
+}
+.iconAction::after {
+  content: '';
+  position: absolute;
+  inset: -0.15rem 0;
+}
+.iconAction:is(:hover, :focus-visible) {
+  background: var(--control);
+  color: var(--ink);
+}
+.iconAction[data-danger] {
+  color: var(--error);
+}
+.iconAction[data-danger]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--error) 15%, var(--surface));
+  color: var(--error);
+}
 .thread {
   gap: 1rem;
 }
@@ -576,59 +691,100 @@ html:has([data-refresh]) {
   color: var(--accent-ink);
 }
 .comment {
-  --reply-indent: .85rem;
+  --reply-indent: 2.35rem;
+  --comment-avatar: 2.25rem;
+  --comment-offset: calc(var(--comment-avatar) + 0.65rem);
+  position: relative;
   scroll-margin-block: 6rem;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 1rem;
   background: var(--surface);
+  border: 1px solid var(--edge);
   border-radius: var(--large);
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
-.comment .text {
-  padding-left: 2.8rem;
+.comment[data-linked='true'] {
+  background: var(--tint);
 }
-.comment .authorBadge {
-  border-radius: 1rem;
-  padding: .12rem .5rem;
+.comment[data-reply='true'] {
+  --comment-avatar: 2rem;
+}
+.comment[data-reply='true']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(-0.5 * var(--reply-indent));
+  top: 0.25rem;
+  bottom: 0.25rem;
+  width: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-ink) 36%, var(--edge));
+}
+.authorBadge {
+  flex: none;
+  border-radius: var(--pill-radius);
+  padding: 0.1rem 0.5rem;
   background: var(--tint);
   color: var(--accent-ink);
-  font-weight: 650;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
 }
 .comment .replyTo {
-  color: var(--muted);
-  padding-inline-start: 2.8rem;
+  color: var(--accent-ink);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding-inline-start: var(--comment-offset);
   overflow-wrap: anywhere;
 }
-.comment .row:last-child {
-  justify-content: flex-end;
-  gap: 0.35rem;
+.comment .text {
+  padding-inline: var(--comment-offset) 0.25rem;
+  line-height: 1.5;
 }
-.comment .row:last-child button {
-  font-size: 0.85rem;
-  min-height: 36px;
-  padding: 0.3rem 0.55rem;
-}
-.comment[data-reply='true']:not([data-linked='true']) {
-  background: color-mix(in srgb, var(--tint) 42%, var(--surface));
+.comment :is(.quoted, .photo) {
+  margin-inline-start: var(--comment-offset);
 }
 @container workspace (max-width: 600px) {
   .byline, .byline .person { gap: .5rem }
   .byline .person small { font-size: .78rem }
-  .byline .metadata {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: .2rem;
-    font-size: .76rem;
-  }
-  .metadata time span:first-child { display: none }
-  .metadata time span:last-child { display: inline }
+  .byline .metadata { font-size: .76rem }
   .comment {
-    --reply-indent: .5rem;
-    padding: .65rem .8rem .35rem;
-    gap: .35rem;
+    --reply-indent: 1.35rem;
+    padding: 0.7rem 0.8rem;
   }
-  .comment .replyTo { padding: 0; font-size: .78rem }
-  .comment .row:last-child button { min-height: 44px }
-  .comment .deleteLabel { display: none }
+  .commentHeader,
+  .commentHeader .authorLead {
+    gap: 0.35rem;
+  }
+  .commentHeader .person {
+    gap: 0.45rem;
+  }
+  .commentHeader time {
+    font-size: 0.75rem;
+  }
+  .authorBadge {
+    font-size: 0.71rem;
+    padding: 0.08rem 0.42rem;
+  }
+}
+@media (max-width: 440px) {
+  .comment,
+  .comment[data-reply='true'] {
+    --reply-indent: 1.25rem;
+    --comment-avatar: 1.75rem;
+    --comment-offset: 0px;
+    padding: 0.65rem 0.7rem;
+  }
+  .commentHeader,
+  .commentHeader .authorLead {
+    gap: 0.28rem;
+  }
+  .commentActions {
+    gap: 0.1rem;
+  }
+  .iconAction {
+    width: 1.75rem;
+    height: 1.75rem;
+    min-height: 1.75rem;
+  }
 }
 .quoted {
   display: flex;
@@ -685,9 +841,6 @@ html:has([data-refresh]) {
   }
   .post .game .cover {
     width: 24%;
-  }
-  .comment .text {
-    padding: .15rem 0;
   }
   .composer .tools {
     gap: 0.35rem;

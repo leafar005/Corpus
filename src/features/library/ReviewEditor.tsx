@@ -198,7 +198,6 @@ export function Form({
       data-minimal={minimal || undefined}
       data-status={status}
       onPaste={paste.onPaste}
-      onChange={paste.clearMessage}
       onSubmit={(event) => {
         event.preventDefault()
         const draft: Row = {
@@ -359,13 +358,9 @@ export function Form({
               />
             </label>
             {!onDraft && (
-              <>
-                <Photos images={images} files={files}
-                  setImages={next => { touched.current.add('image_urls'); setImages(next) }}
-                  setFiles={next => { touched.current.add('image_urls'); setFiles(next) }}
-                  paste={paste.button} />
-                {paste.message}
-              </>
+              <Photos images={images} files={files}
+                setImages={next => { touched.current.add('image_urls'); setImages(next) }}
+                setFiles={next => { touched.current.add('image_urls'); setFiles(next) }} />
             )}
           </fieldset>
           {!onDraft && (

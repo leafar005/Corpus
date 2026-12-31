@@ -103,11 +103,18 @@ export const verbs = {
 const relativeTime = new Intl.RelativeTimeFormat('es', { numeric: 'always' })
 
 export function activityAge(value: string, now = Date.now()) {
-  const minutes = Math.floor((now - Date.parse(value)) / 60000)
-  if (!Number.isFinite(minutes) || minutes < 1) return 'ahora'
+  const parsed = Date.parse(value)
+  if (!Number.isFinite(parsed)) return ''
+  const minutes = Math.floor((now - parsed) / 60000)
+  if (minutes < 1) return 'ahora'
   if (minutes < 60) return relativeTime.format(-minutes, 'minute')
-  if (minutes < 1440) return relativeTime.format(-Math.floor(minutes / 60), 'hour')
-  return relativeTime.format(-Math.floor(minutes / 1440), 'day')
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return relativeTime.format(-hours, 'hour')
+  const days = Math.floor(hours / 24)
+  if (days < 7) return relativeTime.format(-days, 'day')
+  if (days < 30) return relativeTime.format(-Math.floor(days / 7), 'week')
+  if (days < 365) return relativeTime.format(-Math.floor(days / 30), 'month')
+  return relativeTime.format(-Math.floor(days / 365), 'year')
 }
 
 export const statusOfEvent = (row: Activity) => str(row.metadata?.status) || str(row.review?.status)

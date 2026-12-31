@@ -4,7 +4,8 @@ import { PageBar } from '../../ui/BackButton'
 import { Bone } from '../../ui/Skeleton'
 import { StoryAvatar, useStories, type StoryData } from './Stories'
 import { WindowList } from './WindowList'
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { IconX } from '@tabler/icons-react'
 import { Link, useSearchParams } from 'react-router'
 import { SectionLink, SectionPanel } from '../../ui/SectionNav'
 import { getBackend } from '../../data/backend'
@@ -210,7 +211,17 @@ export function Friends() {
   const owner = useAccount().user.id
   const [params, update] = useSearchParams()
   const tab = useCatalogTab()
-  const [input, setInput] = useState(params.get('q') ?? '')
+  const urlQ = params.get('q') ?? ''
+  const [prevQ, setPrevQ] = useState(urlQ)
+  const [input, setInput] = useState(urlQ)
+  if (prevQ !== urlQ) {
+    setPrevQ(urlQ)
+    setInput(urlQ)
+  }
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const searchId = useId()
+  const searchInput = useRef<HTMLInputElement>(null)
   const requested = params.get('ver') ?? ''
   const view = ['recibidas', 'enviadas', 'buscar'].includes(requested) ? requested : 'lista'
   const query = (params.get('q') ?? '').trim().slice(0, 60)
@@ -252,23 +263,53 @@ export function Friends() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (input.trim()) update({ ver: 'buscar', q: input.trim() })
+          clearTimeout(timer.current)
+          const next = input.trim().slice(0, 60)
+          if (next) update({ ver: 'buscar', q: next }, { replace: view === 'buscar', preventScrollReset: true })
+          else if (view === 'buscar') update({}, { replace: true, preventScrollReset: true })
         }}
         className={s.row + ' ' + s.find}
       >
-        <label>
-          Buscar usuario
-          <input
-            type="search"
-            placeholder="Buscar por nombre de usuario…"
-            value={input}
-            maxLength={60}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </label>
-        <Button type="submit" disabled={!input.trim()}>
-          Buscar
-        </Button>
+        <div className={s.findField}>
+          <label htmlFor={searchId}>Buscar usuario</label>
+          <div className={s.searchField}>
+            <input
+              ref={searchInput}
+              id={searchId}
+              type="search"
+              placeholder="Buscar por nombre de usuario…"
+              value={input}
+              maxLength={60}
+              onChange={(e) => {
+                const value = e.target.value
+                setInput(value)
+                clearTimeout(timer.current)
+                const next = value.trim().slice(0, 60)
+                timer.current = setTimeout(() => {
+                  if (next) update({ ver: 'buscar', q: next }, { replace: view === 'buscar', preventScrollReset: true })
+                  else if (view === 'buscar') update({}, { replace: true, preventScrollReset: true })
+                }, 250)
+              }}
+            />
+            {input.length > 0 && (
+              <button
+                type="button"
+                className={s.searchClear}
+                aria-label="Borrar texto"
+                title="Borrar texto"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  clearTimeout(timer.current)
+                  setInput('')
+                  if (view === 'buscar') update({}, { replace: true, preventScrollReset: true })
+                  searchInput.current?.focus({ preventScroll: true })
+                }}
+              >
+                <IconX size={16} stroke={2.2} aria-hidden />
+              </button>
+            )}
+          </div>
+        </div>
       </form>
       <Read query={links} pending={<PendingFriends tabs />}>
         {(pairs) => {

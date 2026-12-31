@@ -39,6 +39,7 @@ test('tarjetas sin bordes, píldoras de selección y acciones de reseña redonde
   await checkButton(page.locator('[data-segments] a[aria-current]'), 'pill')
   await page.goto('/buscar')
   await page.locator('main summary').first().click()
+  await page.getByRole('button', { name: /^Plataformas/ }).click()
   const platform = page.getByLabel('PlayStation 5', { exact: true })
   await checkButton(page.locator('label').filter({ has: platform }), 'pill')
   expect((await platform.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -746,7 +747,6 @@ test('Actividad y Amigos toleran migraciones remotas pendientes, ordenan amigos 
   await expect(friendArticles.nth(2)).toContainText('120 XP')
 
   await page.getByRole('searchbox', { name: 'Buscar usuario' }).fill('mar')
-  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
   await expect(page.getByText('Mar', { exact: true }).first()).toBeVisible()
 
   await page.goto('/perfil?vista=amigos')

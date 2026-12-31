@@ -91,7 +91,7 @@ test('biblioteca, búsquedas, actividad e importación con datos locales', async
   expect(hiddenFilters).toBe(0)
   await page.getByLabel('Buscar por título').fill('Horizonte 2')
   const searchStart = await now(page)
-  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await page.getByLabel('Buscar por título').press('Enter')
   await page.getByRole('heading', { name: 'Resultados' }).waitFor()
   await page.getByRole('link', { name: 'Horizonte II', exact: true }).waitFor()
   const search = Math.round((await ready(page)) - searchStart)

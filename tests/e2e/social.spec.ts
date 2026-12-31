@@ -74,7 +74,6 @@ test('un aviso conserva post y comentario históricos, incluso si la reseña ha 
   await page.getByLabel('Comentario', { exact: true }).fill('¡Qué partida!')
   await button(page, 'Citar juego').click()
   await page.getByLabel('Nombre del juego').fill('Horizonte')
-  await button(page, 'Buscar').click()
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /Horizonte II/ })
@@ -106,6 +105,25 @@ test('un aviso conserva post y comentario históricos, incluso si la reseña ha 
   expect(state.tables.review_comments![2]!.post_id).toBe(current)
   await page.goto('/actividad/post/' + historical)
   await expect(page.getByText('Hilo nuevo')).toHaveCount(0)
+  const rootComment = page.locator('#comment-' + comment)
+  const replyComment = page.locator('article[data-reply="true"]').first()
+  const rootBg = await rootComment.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const replyBg = await replyComment.evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(replyBg).toBe(rootBg)
+  const rootBox = (await rootComment.boundingBox())!
+  const replyBox = (await replyComment.boundingBox())!
+  expect(replyBox.x - rootBox.x).toBeGreaterThanOrEqual(20)
+  const rootHeader = rootComment.locator('header')
+  const authorLinkBox = (await rootHeader.locator('a').first().boundingBox())!
+  const autorBox = (await rootHeader.getByText('Autor', { exact: true }).boundingBox())!
+  const timeBox = (await rootHeader.locator('time').boundingBox())!
+  expect(autorBox.x).toBeGreaterThanOrEqual(authorLinkBox.x + authorLinkBox.width - 2)
+  expect(autorBox.x + autorBox.width).toBeLessThanOrEqual(timeBox.x + 2)
+  await expect(rootHeader.locator('time')).toHaveText(/^(ahora|hace \d+ )/)
+  const replyBtn = replyComment.getByRole('button', { name: 'Responder', exact: true })
+  const replyBtnBox = (await replyBtn.boundingBox())!
+  expect(replyBtnBox.x).toBeGreaterThan(replyBox.x + replyBox.width * 0.6)
+  expect(Math.abs(replyBtnBox.y - (await replyComment.locator('header').boundingBox())!.y)).toBeLessThan(16)
   await button(page, 'Me gusta · 1').click()
   await expect(button(page, 'Me gusta · 0')).toBeVisible()
   await button(page, 'Borrar comentario').click()
@@ -132,7 +150,6 @@ test('dos cuentas reciben, rechazan, cancelan y aceptan solicitudes en vivo', as
     const friend = await other.newPage()
     await Promise.all([page.goto('/actividad/amigos'), friend.goto('/actividad/amigos?ver=recibidas')])
     await page.getByLabel('Buscar usuario').fill('luis')
-    await button(page, 'Buscar').click()
     await button(page, 'Enviar solicitud').click()
     await expect(button(friend, 'Aceptar')).toBeVisible()
     await button(friend, 'Rechazar').click()

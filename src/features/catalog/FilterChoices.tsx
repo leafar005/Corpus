@@ -1,7 +1,7 @@
 import { platforms as systems } from '../library/platforms'
 import { platformId } from '../library/shelfModel'
-import type { ReactNode, CSSProperties } from 'react'
-import { IconDeviceDesktop, IconDeviceGamepad2 } from '@tabler/icons-react'
+import { useState, type ReactNode, type CSSProperties } from 'react'
+import { IconChevronDown, IconDeviceDesktop, IconDeviceGamepad2 } from '@tabler/icons-react'
 import s from './filters.module.css'
 
 const assets = import.meta.glob<string>(
@@ -169,16 +169,19 @@ export function PlatformLogo({ name }: { name: string }) {
 export function Choices({
   platforms,
   title,
+  count = 0,
   items,
   input,
   clear,
 }: {
   platforms: boolean
   title: string
+  count?: number
   items: readonly string[]
   input: (name: string) => ReactNode
   clear: (fieldset: HTMLFieldSetElement) => void
 }) {
+  const [open, setOpen] = useState(false)
   const groups = new Map<string, string[]>()
   for (const name of items) {
     const group = platforms ? brand(name)[0] : ''
@@ -186,33 +189,58 @@ export function Choices({
     groups.get(group)!.push(name)
   }
   return (
-    <fieldset className={s.section} aria-label={title}>
-      <legend>{title}
-        <button type="button" className={s.clear} aria-label={'Borrar filtro de ' + title}
-          onClick={(event) => {
-            const fieldset = event.currentTarget.closest('fieldset')!
-            clear(fieldset)
-            fieldset.dispatchEvent(new Event('change', { bubbles: true }))
-          }}>Borrar</button>
-      </legend>
-      {[...groups].map(([group, names]) => (
-        <div className={s.line} key={group}>
-          {group && <strong>{group}</strong>}
-          <div className={s.choices}>
-            {names.map((name) => (
-              <label
-                key={name}
-                data-platform={platforms || undefined}
-                style={platforms ? platformStyle(name) : undefined}
-              >
-                {input(name)}
-                {platforms && <PlatformLogo name={name} />}
-                {name}
-              </label>
+    <fieldset className={s.section} aria-label={title} data-open={open || undefined}>
+      <legend className="srOnly">{title}</legend>
+      <div className={s.header}>
+        <button
+          type="button"
+          className={s.trigger}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className={s.title}>{title}</span>
+          {count > 0 && <span className={s.count}>{count}</span>}
+          <IconChevronDown size={18} aria-hidden className={s.chevron} />
+        </button>
+        {count > 0 && (
+          <button
+            type="button"
+            className={s.clear}
+            aria-label={'Borrar filtro de ' + title}
+            onClick={(event) => {
+              const fieldset = event.currentTarget.closest('fieldset')!
+              clear(fieldset)
+              fieldset.dispatchEvent(new Event('change', { bubbles: true }))
+            }}
+          >
+            Borrar
+          </button>
+        )}
+      </div>
+      <div className={s.dropdown} data-open={open || undefined} inert={!open || undefined}>
+        <div className={s.dropdownInner}>
+          <div className={s.dropdownContent}>
+            {[...groups].map(([group, names]) => (
+              <div className={s.line} key={group}>
+                {group && <strong>{group}</strong>}
+                <div className={s.choices}>
+                  {names.map((name) => (
+                    <label
+                      key={name}
+                      data-platform={platforms || undefined}
+                      style={platforms ? platformStyle(name) : undefined}
+                    >
+                      {input(name)}
+                      {platforms && <PlatformLogo name={name} />}
+                      {name}
+                    </label>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         </div>
-      ))}
+      </div>
     </fieldset>
   )
 }

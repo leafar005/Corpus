@@ -44,12 +44,13 @@ test('Explorar conserva los filtros del enlace al buscar y permite borrar una fa
   await expect(page).toHaveURL(/q=Horizonte/)
   await expect(page.locator('details input[type=checkbox]')).toHaveCount(0)
   await page.locator('summary').click()
+  await page.getByRole('button', { name: /^Plataformas/ }).click()
+  await page.getByRole('button', { name: /^Categoría/ }).click()
   const ps5 = page.getByLabel('PlayStation 5', { exact: true })
   await expect(ps5).toBeChecked()
   await page.getByRole('button', { name: 'Borrar filtro de Plataformas' }).click()
   await expect(ps5).not.toBeChecked()
   await expect(page.getByLabel('Juego Principal', { exact: true })).toBeChecked()
-  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
   await expect(page).not.toHaveURL(/platforms=/)
   const params = new URL(page.url()).searchParams
   expect(Object.fromEntries(params)).toMatchObject({ game_type: '0', dir: 'asc', orden: 'name', q: 'Horizonte' })
@@ -103,8 +104,8 @@ test('una búsqueda escrita justo al volver en el historial sobrevive a la resta
   await page.goto('/buscar?q=Horizonte')
   const search = page.getByLabel('Buscar por título')
   await page.locator('summary').click()
+  await page.getByRole('button', { name: /^Plataformas/ }).click()
   await page.getByLabel('PlayStation 5', { exact: true }).check()
-  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
   await expect(page).toHaveURL(/platforms=167/)
   // Type between the history commit and the browser's next animation frame.
   await search.evaluate((field: HTMLInputElement) => {
@@ -260,6 +261,8 @@ test('Platino sin historial pendiente muestra el juego y permite limpiar un filt
   await page.getByRole('combobox', { name: 'Estado', exact: true }).selectOption('completed')
   await expect(page.getByRole('link', { name: /Final Fantasy VII/ })).toBeVisible()
   await page.locator('summary').click()
+  await page.getByRole('button', { name: /^Género/ }).click()
+  await page.getByRole('button', { name: /^Plataforma/ }).click()
   await page.getByRole('checkbox', { name: 'Aventura', exact: true }).check()
   const platform = page.getByLabel('PC', { exact: true })
   await platform.check()

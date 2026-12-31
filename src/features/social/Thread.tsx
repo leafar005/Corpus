@@ -91,10 +91,40 @@ function Comments({
               key={key}
               className={s.comment}
               data-reply={depth > 0}
-              style={{ marginInlineStart: `calc(${Math.min(3, depth)} * var(--reply-indent))` }}
+              style={depth > 0 ? { marginInlineStart: `calc(${Math.min(3, depth)} * var(--reply-indent))` } : undefined}
             >
-              <AuthorHeader id={str(c.user_id)} person={person} created={str(c.created_at)}
-                isAuthor={!!author && c.user_id === author} />
+              <AuthorHeader
+                id={str(c.user_id)}
+                person={person}
+                created={str(c.created_at)}
+                isAuthor={!!author && c.user_id === author}
+                compact
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      className={s.iconAction}
+                      aria-label="Responder"
+                      title="Responder"
+                      onClick={() => answer({ id: key, username: str(person.username) })}
+                    >
+                      <IconArrowBackUp size={18} aria-hidden />
+                    </button>
+                    {c.user_id === owner && (
+                      <button
+                        type="button"
+                        className={s.iconAction}
+                        data-danger=""
+                        aria-label="Borrar comentario"
+                        title="Borrar comentario"
+                        onClick={() => setConfirm(key)}
+                      >
+                        <IconTrash size={18} aria-hidden />
+                      </button>
+                    )}
+                  </>
+                }
+              />
               {replyTo && <small className={s.replyTo}>En respuesta a @{replyTo}</small>}
               {str(c.content) && (
                 <p className={s.text}>
@@ -109,16 +139,6 @@ function Comments({
                 </CoverLink>
               )}
               {url && <Gallery urls={[url]} photo={s.photo} title="Foto del comentario" />}
-              <div className={s.row}>
-                <Button variant="ghost" onClick={() => answer({ id: key, username: str(person.username) })}>
-                  <IconArrowBackUp size={18} aria-hidden /> Responder
-                </Button>
-                {c.user_id === owner && (
-                  <Button variant="ghost" aria-label="Borrar comentario" onClick={() => setConfirm(key)}>
-                    <IconTrash size={16} aria-hidden /> <span>Borrar<span className={s.deleteLabel}> comentario</span></span>
-                  </Button>
-                )}
-              </div>
             </article>
           )
         }}

@@ -41,7 +41,6 @@ test('formularios, selección, teclado y galería', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('correo válido')
   await page.getByRole('link', { name: 'Selección' }).click()
   await page.getByLabel('Wishlist').check()
-  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Wishlist' })).toBeVisible()
   await page.getByRole('link', { name: 'Navegación' }).click()
   await page.getByRole('tab', { name: 'Info' }).focus()

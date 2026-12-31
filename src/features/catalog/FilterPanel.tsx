@@ -44,7 +44,7 @@ export function FilterPanel({ ref, count, children }: Props) {
         event.preventDefault()
         setPhase(phase !== 'open' ? 'open' : reduceMotion() || !body.current?.animate ? 'closed' : 'closing')
       }}>
-        <IconAdjustmentsHorizontal size={20} aria-hidden />
+        <IconAdjustmentsHorizontal size={17} aria-hidden />
         <span>Filtros y orden</span>{count > 0 && ' · ' + count}
       </summary>
       {phase !== 'closed' && (

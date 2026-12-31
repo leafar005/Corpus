@@ -191,13 +191,11 @@ export function Photos({
   images,
   setFiles,
   setImages,
-  paste,
 }: {
   files: File[]
   images: string[]
   setFiles: (next: File[]) => void
   setImages: (next: string[]) => void
-  paste: React.ReactNode
 }) {
   const remaining = Math.max(0, maxReviewPhotos - images.length - files.length)
   return (
@@ -235,7 +233,6 @@ export function Photos({
       ) : (
         <small>Máximo {maxReviewPhotos} fotos por reseña</small>
       )}
-      {remaining > 0 && paste}
     </div>
   )
 }

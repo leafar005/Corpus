@@ -1,7 +1,7 @@
 import { Bone, Skeleton } from '../../ui/Skeleton'
 import { Choices } from '../catalog/FilterChoices'
 import { FilterPanel } from '../catalog/FilterPanel'
-import { IconSearch } from '@tabler/icons-react'
+import { IconSearch, IconX } from '@tabler/icons-react'
 import catalog from '../catalog/catalog.module.css'
 import { Button } from '../../ui/Primitives'
 import {
@@ -12,7 +12,7 @@ import {
 } from '@tabler/icons-react'
 import { OfflineLibrary, useOffline } from './OfflineLibrary'
 import { saveSnapshot } from '../../data/offlineLibrary'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { useAccount } from '../account/AccountLayout'
@@ -109,6 +109,7 @@ export function LibraryGrid({
   const defaultStatus = active ? initialStatus : initialStatus || 'beaten'
   const defaultSort = active ? 'recent' : 'played'
   const [needle, setNeedle] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState(defaultStatus)
   const [sort, setSort] = useState(defaultSort)
   const [reverse, setReverse] = useState(false)
@@ -175,14 +176,32 @@ export function LibraryGrid({
     <div className={s.group}>
       <div className={catalog.form}>
         <div className={catalog.search}>
-          <IconSearch size={20} aria-hidden />
-          <input
-            type="search"
-            aria-label="Filtrar por título"
-            placeholder="Título…"
-            value={needle}
-            onChange={(e) => setNeedle(e.target.value)}
-          />
+          <div className={catalog.searchField}>
+            <IconSearch size={20} aria-hidden />
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label="Filtrar por título"
+              placeholder="Título…"
+              value={needle}
+              onChange={(e) => setNeedle(e.target.value)}
+            />
+            {needle.length > 0 && (
+              <button
+                type="button"
+                className={catalog.searchClear}
+                aria-label="Borrar texto"
+                title="Borrar texto"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setNeedle('')
+                  searchInput.current?.focus({ preventScroll: true })
+                }}
+              >
+                <IconX size={16} stroke={2.2} aria-hidden />
+              </button>
+            )}
+          </div>
           <select aria-label="Estado" value={status} onChange={(e) => setStatus(e.target.value)}>
             {active && <option value="">Todos</option>}
             {(active ? ['playing', 'to_play', 'wishlist'] : statuses).map((k) => (
@@ -218,6 +237,7 @@ export function LibraryGrid({
                     key={key}
                     platforms={key === 'platforms'}
                     title={filters[key]}
+                    count={selected[key]?.length ?? 0}
                     clear={() => setSelected({ ...selected, [key]: [] })}
                     items={items}
                     input={(item) => (
@@ -302,11 +322,11 @@ export function Library() {
               <div className={s.group}>
                 <div className={catalog.form} aria-hidden>
                   <div className={catalog.search}>
-                    <Bone height="45px" />
-                    <Bone height="45px" />
+                    <Bone height="44px" />
+                    <Bone height="44px" />
                   </div>
                   <div className={catalog.filters}>
-                    <Bone height="46px" />
+                    <Bone height="34px" />
                   </div>
                 </div>
                 {view === 'activos' && <Bone width="7rem" height="1.4rem" />}

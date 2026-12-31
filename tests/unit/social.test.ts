@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  activityAge,
   before,
   commentText,
   pageOf,
@@ -175,5 +176,17 @@ describe('Identidad y orden de las publicaciones', () => {
       { text: '@ana.garcia-1', mention: true },
       { text: '. Escribe a user@domain.com', mention: false },
     ])
+  })
+  it('formatea fechas relativas en español hasta semanas, meses y años', () => {
+    const base = Date.parse('2026-12-31T12:00:00Z')
+    const ago = (ms: number) => new Date(base - ms).toISOString()
+    expect(activityAge(ago(30 * 1000), base)).toBe('ahora')
+    expect(activityAge(ago(29 * 60 * 1000), base)).toBe('hace 29 minutos')
+    expect(activityAge(ago(3 * 3600 * 1000), base)).toBe('hace 3 horas')
+    expect(activityAge(ago(5 * 86400 * 1000), base)).toBe('hace 5 días')
+    expect(activityAge(ago(14 * 86400 * 1000), base)).toBe('hace 2 semanas')
+    expect(activityAge(ago(65 * 86400 * 1000), base)).toBe('hace 2 meses')
+    expect(activityAge(ago(400 * 86400 * 1000), base)).toBe('hace 1 año')
+    expect(activityAge('no-es-fecha', base)).toBe('')
   })
 })

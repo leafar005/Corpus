@@ -38,25 +38,17 @@ test('pegar una foto en un comentario conserva el texto y solo sube al publicar'
   expect(state.tables.review_comments!.at(-1)?.content).toBe('Una captura')
 })
 
-test('el botón Pegar foto solicita la imagen al pulsar y tolera un portapapeles sin fotos', async ({ context, page }) => {
+test('no muestra botón de Pegar en pantalla y conserva el pegado directo con teclado', async ({ context, page }) => {
   await socialFixture(context)
-  await page.addInitScript(() => {
-    let reads = 0
-    Object.defineProperty(navigator, 'clipboard', { value: {
-      read: async () => ++reads === 1 ? [] : [{
-        types: ['image/png'],
-        getType: async () => (await fetch('/icons/Icon-192.png')).blob(),
-      }],
-    } })
-  })
   await page.goto('/actividad/post/' + current)
-  const pasteButton = page.getByRole('button', { name: 'Pegar foto' })
-  await pasteButton.click()
-  await expect(page.getByText('No hay fotos en el portapapeles.')).toBeVisible()
-  await pasteButton.click()
+  await expect(page.getByRole('button', { name: /Pegar/i })).toHaveCount(0)
+  const field = page.getByRole('textbox', { name: 'Comentario', exact: true })
+  expect(await paste(field, 1)).toBe(true)
   await expect(page.getByAltText('Vista previa de la foto')).toBeVisible()
-  await expect(page.getByText('No hay fotos en el portapapeles.')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Publicar', exact: true })).toBeEnabled()
+  await page.goto('/mis-juegos/41')
+  await page.getByRole('button', { name: /Registrar o editar partida/ }).click()
+  await page.getByRole('button', { name: 'Nueva reseña' }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: /Pegar/i })).toHaveCount(0)
 })
 
 test('una reseña combina fotos pegadas y elegidas hasta cuatro, también al editar', async ({ context, page }) => {

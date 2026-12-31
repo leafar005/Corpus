@@ -1,6 +1,6 @@
-import { IconPhoto, IconSend, IconDeviceGamepad2 } from '@tabler/icons-react'
+import { IconPhoto, IconSend, IconDeviceGamepad2, IconX } from '@tabler/icons-react'
 import { usePhotoPaste } from '../../ui/PhotoPaste'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '../../ui/Primitives'
 import { Dialog } from '../../ui/Dialog'
 import { Read, useRead } from '../catalog/CatalogUI'
@@ -32,6 +32,10 @@ function GamePicker({
 }) {
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const searchId = useId()
+  const searchInput = useRef<HTMLInputElement>(null)
   const result = useRead(
     'quote',
     [query],
@@ -44,22 +48,47 @@ function GamePicker({
         className={s.row + ' ' + s.find}
         onSubmit={(e) => {
           e.preventDefault()
+          clearTimeout(timer.current)
           setQuery(input.trim())
         }}
       >
-        <label>
-          Nombre del juego
-          <input
-            type="search"
-            placeholder="Título del juego…"
-            maxLength={120}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-          />
-        </label>
-        <Button type="submit" disabled={!input.trim()}>
-          Buscar
-        </Button>
+        <div className={s.findField}>
+          <label htmlFor={searchId}>Nombre del juego</label>
+          <div className={s.searchField}>
+            <input
+              ref={searchInput}
+              id={searchId}
+              type="search"
+              placeholder="Título del juego…"
+              maxLength={120}
+              value={input}
+              onChange={(e) => {
+                const value = e.target.value
+                setInput(value)
+                clearTimeout(timer.current)
+                if (!value.trim()) setQuery('')
+                else timer.current = setTimeout(() => setQuery(value.trim()), 250)
+              }}
+            />
+            {input.length > 0 && (
+              <button
+                type="button"
+                className={s.searchClear}
+                aria-label="Borrar texto"
+                title="Borrar texto"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  clearTimeout(timer.current)
+                  setInput('')
+                  setQuery('')
+                  searchInput.current?.focus({ preventScroll: true })
+                }}
+              >
+                <IconX size={16} stroke={2.2} aria-hidden />
+              </button>
+            )}
+          </div>
+        </div>
       </form>
       {!query && !!suggested?.length && (
         <div className={s.stack}>
@@ -127,7 +156,6 @@ export function Composer({
       <form
         className={s.stack + ' ' + s.composer}
         onPaste={paste.onPaste}
-        onChange={paste.clearMessage}
         onSubmit={(e) => {
           e.preventDefault()
           if (disabled) return
@@ -137,7 +165,6 @@ export function Composer({
               setText('')
               setGame(null)
               setPhoto(null)
-              paste.clearMessage?.()
               cancel()
             },
           )
@@ -213,13 +240,11 @@ export function Composer({
               }}
             />
           </label>
-          {paste.button}
           <Button type="submit" disabled={disabled}>
             <IconSend size={17} aria-hidden />
             {busy ? 'Publicando…' : 'Publicar'}
           </Button>
         </div>
-        {paste.message}
         {error && <p role="alert">{error}</p>}
       </form>
       {picker && (

@@ -1,10 +1,10 @@
 import { PageBar } from '../../ui/BackButton'
 import { Choices } from './FilterChoices'
 import { FilterPanel } from './FilterPanel'
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams, type SetURLSearchParams } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { IconSearch } from '@tabler/icons-react'
+import { IconSearch, IconX } from '@tabler/icons-react'
 import { Button } from '../../ui/Primitives'
 import { tabForPath } from '../../app/navigation'
 import { Bundles, Read } from './CatalogUI'
@@ -17,31 +17,47 @@ import { gameId, games } from './model'
 import type { Game } from './model'
 import s from './catalog.module.css'
 
-function SearchForm({ params, group, update }: { params: URLSearchParams; group?: Group; update: (params: URLSearchParams) => void }) {
+function syncControls(form: HTMLFormElement, current: ReturnType<typeof catalogFilters>) {
+  const orden = form.elements.namedItem('orden')
+  if (orden instanceof HTMLSelectElement && orden.value !== current.sort) orden.value = current.sort
+  const dirValue = current.ascending ? 'asc' : 'desc'
+  const dir = form.elements.namedItem('dir')
+  if (dir instanceof HTMLSelectElement && dir.value !== dirValue) dir.value = dirValue
+  const active = new Set(current.filters.flatMap(f => f.ids.map(id => f.key + ':' + id)))
+  form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(box => {
+    const checked = active.has(box.name + ':' + box.value)
+    if (box.checked !== checked) box.checked = checked
+  })
+}
+
+function SearchForm({ params, group, update }: { params: URLSearchParams; group?: Group; update: SetURLSearchParams }) {
   const values = catalogFilters(params, group)
   const initial = catalogFilters(new URLSearchParams(), group)
   const input = useRef<HTMLInputElement>(null)
-  const details = useRef<HTMLDetailsElement>(null)
   const navigation = useNavigationType()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const q = params.get('q') ?? ''
-  const facetParams = new URLSearchParams(params)
-  facetParams.delete('q')
-  facetParams.delete('oferta')
-  const facetKey = facetParams.toString()
+  const [prevQ, setPrevQ] = useState(q)
+  const [text, setText] = useState(q)
+  if (prevQ !== q) {
+    setPrevQ(q)
+    setText(q)
+  }
   // Restore history before the first paint so it cannot overwrite a quick search.
   useLayoutEffect(() => {
     if (input.current && input.current.value !== q) input.current.value = q
     // WebKit can restore old control values after popstate, even on a newly
     // mounted fieldset. The URL, including removal of a category, wins.
     const form = input.current?.form
+    if (form) syncControls(form, catalogFilters(params, group))
     // A user can already be typing or changing filters before the next frame.
     // A late reset must never discard that input.
     const frame = navigation === 'POP' && form
       ? requestAnimationFrame(() => {
           form.removeEventListener('input', cancelRestore)
           form.removeEventListener('change', cancelRestore)
-          form.reset()
+          if (input.current && input.current.value !== q) input.current.value = q
+          syncControls(form, catalogFilters(params, group))
         })
       : undefined
     function cancelRestore() {
@@ -57,14 +73,12 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
       form?.removeEventListener('change', cancelRestore)
       clearTimeout(timer.current)
     }
-  }, [q, params, navigation])
+  }, [q, params, navigation, group])
   function apply(form: HTMLFormElement, includeFilters: boolean) {
     clearTimeout(timer.current)
     const next = new URLSearchParams(params)
     next.delete('oferta')
     const data = new FormData(form)
-    // Until the first expansion the URL owns the filters, including deep links.
-    // Debounced query input updates only `q` so unapplied facet edits never leak.
     for (const key of includeFilters && data.has('orden') ? ['q', 'orden', 'dir', ...filterKeys] : ['q']) {
       next.delete(key)
       for (const item of data.getAll(key)) {
@@ -74,37 +88,95 @@ function SearchForm({ params, group, update }: { params: URLSearchParams; group?
         if (value) next.append(key, value)
       }
     }
-    if (next.toString() !== params.toString()) update(next)
+    if (next.toString() !== params.toString()) update(next, { preventScrollReset: true })
   }
   return <form className={s.form} role="search" onSubmit={event => {
     event.preventDefault()
-    const submitter = (event.nativeEvent as SubmitEvent).submitter
-    const fromFilters = Boolean(
-      (submitter && details.current?.contains(submitter)) ||
-      details.current?.contains(document.activeElement),
-    )
-    apply(event.currentTarget, fromFilters)
+    apply(event.currentTarget, false)
   }}>
-    <div className={s.search}><IconSearch size={20} aria-hidden /><input ref={input} name="q" type="search" aria-label="Buscar por título" placeholder="Busca un juego…" defaultValue={q} maxLength={180}
-      onChange={event => { const form = event.currentTarget.form; clearTimeout(timer.current); if (form) timer.current = setTimeout(() => apply(form, false), 450) }} />
-      <Button type="submit">Buscar</Button></div>
-    <FilterPanel ref={details} count={values.filters.reduce((sum, f) => sum + f.ids.length, 0)}>
+    <div className={s.search}>
+      <div className={s.searchField}>
+        <IconSearch size={20} aria-hidden />
+        <input
+          ref={input}
+          name="q"
+          type="search"
+          aria-label="Buscar por título"
+          placeholder="Busca un juego…"
+          defaultValue={q}
+          maxLength={180}
+          onChange={event => {
+            const form = event.currentTarget.form
+            setText(event.currentTarget.value)
+            clearTimeout(timer.current)
+            if (form) timer.current = setTimeout(() => apply(form, false), 450)
+          }}
+        />
+        {text.length > 0 && (
+          <button
+            type="button"
+            className={s.searchClear}
+            aria-label="Borrar texto"
+            title="Borrar texto"
+            onMouseDown={e => e.preventDefault()}
+            onClick={event => {
+              const form = event.currentTarget.form
+              clearTimeout(timer.current)
+              if (input.current) {
+                input.current.value = ''
+                input.current.focus({ preventScroll: true })
+              }
+              setText('')
+              if (form) apply(form, false)
+            }}
+          >
+            <IconX size={16} stroke={2.2} aria-hidden />
+          </button>
+        )}
+      </div>
+    </div>
+    <FilterPanel count={values.filters.reduce((sum, f) => sum + f.ids.length, 0)}>
       {() => <>
-      <div key={facetKey} className={s.facets}><div className={s.row}><label>Ordenar por <select name="orden" defaultValue={values.sort}>
-        {Object.entries(sorts).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label>
-        <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'}><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></label></div>
-      {values.filters.map(({key,ids}) => <Choices key={key} platforms={key==='platforms'} title={filterLabels[key]}
-        clear={fieldset=>fieldset.querySelectorAll<HTMLInputElement>('input:checked').forEach(box=>{ box.checked = false })}
-        items={filterOptions[key].map(([,label])=>label)} input={label=>{
-          const id=filterOptions[key].find(([,name])=>name===label)![0]
-          return <input type="checkbox" name={key} value={id} defaultChecked={ids.includes(id)}/>
-        }}/>)}</div>
-      <div className={s.row}><Button type="submit">Aplicar filtros</Button><Button variant="outline" onClick={event => {
-        const form = event.currentTarget.form
-        if (!form) return
-        form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box=>{ box.checked = false })
-        apply(form, true)
-      }}>Limpiar filtros</Button></div>
+      <div className={s.facets}>
+        <div className={s.row}>
+          <label>Ordenar por <select name="orden" defaultValue={values.sort} onChange={e => { if (e.currentTarget.form) apply(e.currentTarget.form, true) }}>
+            {Object.entries(sorts).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+          </select></label>
+          <label>Dirección <select name="dir" defaultValue={values.ascending ? 'asc' : 'desc'} onChange={e => { if (e.currentTarget.form) apply(e.currentTarget.form, true) }}>
+            <option value="desc">Descendente</option>
+            <option value="asc">Ascendente</option>
+          </select></label>
+        </div>
+        {values.filters.map(({ key, ids }) => (
+          <Choices
+            key={key}
+            platforms={key === 'platforms'}
+            title={filterLabels[key]}
+            count={ids.length}
+            clear={fieldset => {
+              fieldset.querySelectorAll<HTMLInputElement>('input:checked').forEach(box => { box.checked = false })
+              if (fieldset.form) apply(fieldset.form, true)
+            }}
+            items={filterOptions[key].map(([, label]) => label)}
+            input={label => {
+              const id = filterOptions[key].find(([, name]) => name === label)![0]
+              return <input type="checkbox" name={key} value={id} defaultChecked={ids.includes(id)} onChange={e => { if (e.currentTarget.form) apply(e.currentTarget.form, true) }} />
+            }}
+          />
+        ))}
+      </div>
+      <div className={s.row}>
+        <Button variant="outline" onClick={event => {
+          const form = event.currentTarget.form
+          if (!form) return
+          form.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box => { box.checked = false })
+          const orden = form.elements.namedItem('orden')
+          if (orden instanceof HTMLSelectElement) orden.value = initial.sort
+          const dir = form.elements.namedItem('dir')
+          if (dir instanceof HTMLSelectElement) dir.value = initial.ascending ? 'asc' : 'desc'
+          apply(form, true)
+        }}>Limpiar filtros</Button>
+      </div>
       </>}
     </FilterPanel>
   </form>

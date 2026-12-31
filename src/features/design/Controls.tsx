@@ -59,23 +59,32 @@ export function Inputs() {
 
 export function Selection() {
   const [rating, setRating] = useState('7.5')
-  const [applied, setApplied] = useState('')
+  const [status, setStatus] = useState('Jugando')
+  const [filters, setFilters] = useState<string[]>(['Metacritic'])
+  const applied = [status, ...filters].join(' · ')
   return <>
-    <Section title="Chips"><form onSubmit={event => {
-      event.preventDefault()
-      const data = new FormData(event.currentTarget)
-      setApplied([data.get('status'), ...data.getAll('filter')].join(' · '))
-    }}>
+    <Section title="Chips"><div>
       <fieldset><legend>Estado</legend><div className={s.row}>
-        {['Jugando', 'Completado', 'Wishlist', 'Abandonado'].map((status, i) => <label className={s.choice} key={status}>
-          <input name="status" value={status} type="radio" defaultChecked={i === 0} />{status}
+        {['Jugando', 'Completado', 'Wishlist', 'Abandonado'].map(item => <label className={s.choice} key={item}>
+          <input name="status" value={item} type="radio" checked={status === item} onChange={() => setStatus(item)} />{item}
         </label>)}
       </div></fieldset>
-      <fieldset><legend>Filtros</legend><div className={s.row}>{['Metacritic', 'Co-op'].map((filter, i) =>
-        <label className={s.choice} key={filter}><input type="checkbox" name="filter" value={filter} defaultChecked={i === 0} />{filter}</label>)}
+      <fieldset><legend>Filtros</legend><div className={s.row}>{['Metacritic', 'Co-op'].map(filter =>
+        <label className={s.choice} key={filter}>
+          <input
+            type="checkbox"
+            name="filter"
+            value={filter}
+            checked={filters.includes(filter)}
+            onChange={event =>
+              setFilters(current => event.target.checked ? [...current, filter] : current.filter(v => v !== filter))
+            }
+          />
+          {filter}
+        </label>)}
       </div></fieldset>
-      <Button type="submit">Aplicar filtros</Button><p role="status">{applied}</p>
-    </form></Section>
+      <p role="status">{applied}</p>
+    </div></Section>
     <Section title="Desplegables"><div className={s.row}>
       <label className={s.field}>Año<select>{['Todos', '2026', '2025', '2024', '2023'].map(year => <option key={year}>{year}</option>)}</select></label>
       <label className={s.field}>Orden<select>{['Por valoración', 'Por fecha', 'Por título'].map(sort => <option key={sort}>{sort}</option>)}</select></label>
