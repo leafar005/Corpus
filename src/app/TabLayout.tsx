@@ -1,6 +1,6 @@
 import { PullRefresh } from '../features/social/PullRefresh'
 import { useLayoutEffect, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Link, Outlet, useLocation, useMatches } from 'react-router'
+import { Link, useLocation, useMatches, useOutlet } from 'react-router'
 import { NavigationStage } from './NavigationStage'
 import {
   IconUsers,
@@ -54,6 +54,9 @@ function storedPreference() {
 export function TabLayout() {
   const location = useLocation()
   const account = useAccount()
+  // Capture the matched element. A retained <Outlet> would follow the new
+  // route and render a second copy of the post instead of the timeline.
+  const outlet = useOutlet(account)
   const { activity, notices, requests } = useCounts(account.user.id)
   const screen = useSyncExternalStore(subscribe, mode)
   const [preference, setPreference] = useState(storedPreference)
@@ -166,11 +169,11 @@ export function TabLayout() {
           toggle={toggle}
         />
       )}
-      <NavigationStage location={location}>
+      <NavigationStage key={account.user.id} location={location} mobile={screen === 'mobile'}>
         {refresh && <PullRefresh key={refresh} section={refresh} />}
         <div className={styles.tabContent} data-settings={settings} data-layout={route?.layout}>
           {settings && <PageBar historyBack to={returnTo} label={returnLabel} />}
-          <Outlet context={account} />
+          {outlet}
         </div>
       </NavigationStage>
     </div>

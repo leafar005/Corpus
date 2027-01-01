@@ -16,6 +16,25 @@
 .pageTitle { font-size: clamp(2.15rem, 5vw, 3.75rem); letter-spacing: -.065em; margin-bottom: 1.5rem }
 .shell { overflow-x: clip }
 .stage { isolation: isolate; min-width: 0; container: workspace / inline-size; overflow-x: clip }
+/* The post scrolls in the document. Its parent has a separate, fixed viewport
+   so scrolling the post can never move the previous list out of view. */
+.stage[data-feed-behind] {
+  display: block;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  background: var(--bg);
+}
+.stage[data-feed-behind]:is([data-page-layer], [data-preview]) { visibility: visible }
+.stage[data-back-swipe] {
+  position: relative;
+  z-index: 2;
+  background: var(--bg);
+  min-height: 100dvh;
+  will-change: transform;
+}
 .movingCover {
   position: fixed;
   pointer-events: none;

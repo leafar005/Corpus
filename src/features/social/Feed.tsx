@@ -3,7 +3,7 @@ import { FeedSkeleton } from './FeedSkeleton'
 import { PullRefresh } from './PullRefresh'
 import { WindowList } from './WindowList'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useMatch, useParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { IconBell, IconUsers } from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
@@ -24,17 +24,19 @@ import type { Cursor } from './tables'
 import s from './social.module.css'
 
 function Timeline({ owner }: { owner: string }) {
+  const covered = !useMatch('/actividad')
   const { activity, notices, requests } = useCounts(owner)
   const client = useQueryClient()
   const [failed, setFailed] = useState(false)
   const feed = useInfiniteQuery({
+    enabled: !covered,
     queryKey: catalogKey('activity', owner),
     initialPageParam: null as Cursor | null,
     queryFn: ({ signal, pageParam }) => activityPage(pageParam, signal, client),
     getNextPageParam: (page) => page.next,
   })
   const posts = useMemo(() => groupPosts(feed.data?.pages.flatMap((page) => page.items) ?? []), [feed.data])
-  const loaded = feed.isSuccess && !feed.isFetching
+  const loaded = !covered && feed.isSuccess && !feed.isFetching
   useEffect(() => {
     if (!activity || !loaded || document.hidden) return
     let active = true
@@ -57,7 +59,7 @@ function Timeline({ owner }: { owner: string }) {
   }, [owner, client, activity, loaded, feed.dataUpdatedAt])
   return (
     <div className={s.page}>
-      <PullRefresh />
+      {!covered && <PullRefresh />}
       <div className={s.top}>
         <h1>Actividad</h1>
         <nav className={s.row} aria-label="Comunidad">
@@ -91,7 +93,7 @@ function Timeline({ owner }: { owner: string }) {
                   Todavía no hay actividad. <Link to="/actividad/amigos">Buscar amigos</Link>
                 </p>
               )}
-              <WindowList items={posts} id={(post) => post.id} estimate={310}>
+              <WindowList items={posts} id={(post) => post.id} estimate={310} paused={covered}>
                 {(post) => <PostCard owner={owner} key={post.id} post={post} />}
               </WindowList>
               {feed.isError && <p role="alert">No se pudo actualizar la actividad.</p>}

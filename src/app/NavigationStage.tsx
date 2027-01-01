@@ -5,12 +5,13 @@ import { captureTab, mountSnapshot, slideTab, type TabSnapshot } from '../ui/tab
 import { corpusTabs, tabForPath } from './navigation'
 import styles from './layout.module.css'
 
-type Props = { location: Location; children: ReactNode }
+type Props = { location: Location; children: ReactNode; mobile: boolean }
+type State = { feed: ReactNode; reader?: string }
 type Origin = { key: string; href: string; strip?: string; scrollLeft?: number; index: number }
 type Flight = { origin: Origin; opening: boolean; src: string; box: DOMRect }
 type PageMotion = { page: 'forward' | 'back'; snapshot: NonNullable<TabSnapshot>; flight?: Flight }
 type HeadingMotion = { heading: 'forward' | 'back'; keyboard: boolean; animate: boolean }
-type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion | HeadingMotion | { flight: Flight }
+type Motion = { tab: 'next' | 'previous'; snapshot: TabSnapshot } | PageMotion | HeadingMotion | { flight: Flight } | { feedOffset: number }
 
 function direction(from: Location, to: Location, back: boolean) {
   const a = from.pathname
@@ -132,8 +133,22 @@ function slidePage(stage: HTMLElement, { page, snapshot, flight }: PageMotion, r
 
 // React calls getSnapshotBeforeUpdate while the outgoing route still exists.
 // In particular this works for the system Back button, with no click to measure.
-export class NavigationStage extends Component<Props, object, Motion | null> {
+export class NavigationStage extends Component<Props, State, Motion | null> {
+  state: State = { feed: null }
+  // Retain exactly one parent, only for the reader opened from that feed.
+  // Deep links, other tabs and a change of account never inherit this layer.
+  static getDerivedStateFromProps({ location, children, mobile }: Props, state: State): State | null {
+    if (mobile && /^\/actividad\/?$/.test(location.pathname)) return { feed: children, reader: undefined }
+    if (!state.feed) return null
+    if (mobile && /^\/actividad\/(post|resena)\/[^/]+\/?$/.test(location.pathname) &&
+      (!state.reader || state.reader === location.pathname)) {
+      return { feed: state.feed, reader: location.pathname }
+    }
+    return { feed: null, reader: undefined }
+  }
+
   private stage = createRef<HTMLElement>()
+  private feed = createRef<HTMLElement>()
   private index = window.history.state?.idx ?? 0
   private picked?: Origin
   private origins = new Map<string, Origin>()
@@ -151,12 +166,14 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     }
   }
 
-  getSnapshotBeforeUpdate({ location: from }: Props): Motion | null {
+  getSnapshotBeforeUpdate({ location: from }: Props, previous: State): Motion | null {
     const to = this.props.location
-    const stage = this.stage.current
+    const stage = this.stage.current ?? this.feed.current
     if (from.key === to.key || !stage) return null
     this.stop?.()
     this.stop = undefined
+    if (this.state.reader && !previous.reader) return { feedOffset: window.scrollY }
+    if (previous.reader && this.state.feed && !this.state.reader && stage.hasAttribute('data-back-swipe')) return null
     // On small screens the profile and settings pages are expensive to composite
     // together. Keep the direction cue on the new heading and avoid a second DOM.
     const openingSettings = from.pathname === '/perfil' && to.pathname === '/ajustes'
@@ -192,7 +209,7 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     return snapshot && { page: move, snapshot, flight }
   }
 
-  componentDidUpdate(previous: Props, _: object, motion: Motion | null) {
+  componentDidUpdate(previous: Props, _: State, motion: Motion | null) {
     const { key } = this.props.location
     if (previous.location.key === key) return
     this.stop?.()
@@ -200,7 +217,26 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
     this.index = window.history.state?.idx ?? 0
     this.picked = undefined
     if (!motion) return
-    const stage = this.stage.current!
+    const stage = (this.stage.current ?? this.feed.current)!
+    if ('feedOffset' in motion) {
+      const feed = this.feed.current!
+      feed.scrollTop = motion.feedOffset
+      if (reduceMotion() || !stage.animate) return
+      feed.dataset.pageLayer = 'forward'
+      stage.dataset.pageEnter = ''
+      const animation = stage.animate([
+        { transform: 'translateX(100%)' }, { transform: 'translateX(0)' },
+      ], { id: 'page-forward', duration: 320, easing })
+      const stop = () => {
+        animation.onfinish = animation.oncancel = null
+        animation.cancel()
+        delete stage.dataset.pageEnter
+        delete feed.dataset.pageLayer
+        this.stop = undefined
+      }
+      this.stop = animation.onfinish = animation.oncancel = stop
+      return
+    }
     if ('heading' in motion) {
       if (motion.keyboard) {
         const selector = motion.heading === 'forward' ? '[data-page-bar] a' : 'a[href="/ajustes"]'
@@ -237,8 +273,17 @@ export class NavigationStage extends Component<Props, object, Motion | null> {
   }
 
   render() {
-    return <main ref={this.stage} id="contenido" tabIndex={-1} className={styles.stage} onClickCapture={this.capture}>
-      {this.props.children}
-    </main>
+    const { feed, reader } = this.state
+    const covered = !!reader
+    return <>
+      {feed && <main ref={this.feed} id={covered ? undefined : 'contenido'} tabIndex={-1}
+        inert={covered} hidden={covered} aria-hidden={covered || undefined} data-feed-behind={covered || undefined}
+        className={styles.stage} onClickCapture={this.capture}>
+        {feed}
+      </main>}
+      {(!feed || covered) && <main ref={this.stage} id="contenido" tabIndex={-1} className={styles.stage} onClickCapture={this.capture}>
+        {this.props.children}
+      </main>}
+    </>
   }
 }

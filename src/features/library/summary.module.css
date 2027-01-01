@@ -110,7 +110,7 @@
   gap: .5rem;
 }
 .photos[data-count='1'] { grid-template-columns: minmax(0, 1fr) }
-.body:not([data-review='feed']) .photos[data-count='1'] { max-width: 34rem; margin-inline: auto }
+.body:not([data-review='feed']) .photos[data-count='1'] { width: min(100%, 34rem); margin-inline: auto }
 .photos button {
   display: block;
   width: 100%;

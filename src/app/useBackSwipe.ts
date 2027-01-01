@@ -1,23 +1,76 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
+import { reduceMotion, slideEasing } from '../ui/motion'
+import { appleMobile } from '../platform/pwa'
+
+// Keep the document at the reader's scroll offset. The previous page lives
+// in its own viewport and is already laid out when the first move arrives.
+function readerPreview(reader: HTMLElement, feed: HTMLElement) {
+  let animation: Animation | undefined
+  let timeout: number | undefined
+  let distance = 0
+  function reset() {
+    window.clearTimeout(timeout)
+    if (animation) {
+      animation.onfinish = null
+      animation.cancel()
+      animation = undefined
+    }
+    if (!distance) return
+    distance = 0
+    delete feed.dataset.preview
+    delete reader.dataset.backSwipe
+    reader.style.removeProperty('transform')
+  }
+  function drag(dx: number) {
+    if (!distance) {
+      reader.getAnimations().find(a => a.id === 'page-forward')?.finish()
+      feed.dataset.preview = ''
+      reader.dataset.backSwipe = ''
+    }
+    distance = Math.min(innerWidth, dx)
+    reader.style.transform = 'translate3d(' + distance + 'px,0,0)'
+  }
+  function finish(back: () => void) {
+    const remaining = innerWidth - distance
+    animation = reader.animate([
+      { transform: reader.style.transform }, { transform: 'translate3d(100%,0,0)' },
+    ], { duration: Math.min(165, remaining * .55), easing: slideEasing, fill: 'forwards' })
+    animation.onfinish = () => {
+      // Leave the feed visible until React commits the POP. Recover if the
+      // browser declines to navigate, for example after an interrupted swipe.
+      timeout = window.setTimeout(reset, 1000)
+      back()
+    }
+  }
+  return { drag, finish, reset, busy: () => !!animation }
+}
 
 // Keep native scrolling passive until a single finger starts near the left
 // edge. A cancelled gesture (including Safari taking over) must never go back.
 export function useBackSwipe(mobile: boolean, key: string, hasParent: () => boolean) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.getElementById('contenido')
     if (!mobile || !root) return
+    const feed = document.querySelector<HTMLElement>('[data-feed-behind]')
+    const preview = feed && !reduceMotion() && typeof root.animate === 'function' ? readerPreview(root, feed) : undefined
+    const reserveEdge = !!preview && appleMobile()
     let start: Pick<Touch, 'identifier' | 'clientX' | 'clientY'> | undefined
     let button: HTMLElement | null = null
     let horizontal = false
     let scroll = 0
-    function cancel() {
+    function detach() {
       start = undefined
       horizontal = false
       button = null
       root?.removeEventListener('touchmove', move)
       root?.removeEventListener('touchend', end)
     }
+    function cancel() {
+      detach()
+      preview?.reset()
+    }
     function begin(event: TouchEvent) {
+      if (preview?.busy()) return
       cancel()
       const finger = event.touches[0]
       if (!finger || event.touches.length !== 1 || finger.clientX > Math.min(innerWidth * .25, 96) ||
@@ -27,6 +80,11 @@ export function useBackSwipe(mobile: boolean, key: string, hasParent: () => bool
       button = root!.querySelector<HTMLElement>('[data-back-button]:not([inert] *)')
       if (!button && !hasParent()) return
       const { identifier, clientX, clientY } = finger
+      // Safari can take the screen edge before the first touchmove. Only
+      // reserve that narrow edge when we can show the actual parent.
+      if (reserveEdge && clientX < 20 && event.cancelable && !event.target.closest('a,button')) {
+        event.preventDefault()
+      }
       start = { identifier, clientX, clientY }
       scroll = window.scrollY
       root!.addEventListener('touchmove', move, { passive: false })
@@ -41,30 +99,38 @@ export function useBackSwipe(mobile: boolean, key: string, hasParent: () => bool
       if (dx <= 0 || dy > dx || Math.abs(window.scrollY - scroll) > 6) return cancel()
       horizontal = true
       if (event.cancelable) event.preventDefault()
+      preview?.drag(dx)
     }
     function end(event: TouchEvent) {
       const touch = event.changedTouches[0]
       const origin = start
       const control = button
       const claimed = horizontal
-      cancel()
+      detach()
       if (!origin || !touch || touch.identifier !== origin.identifier || event.touches.length ||
-        !claimed || event.defaultPrevented || document.querySelector('dialog[open]')) return
+        !claimed || event.defaultPrevented || document.querySelector('dialog[open]')) return cancel()
       const dx = touch.clientX - origin.clientX
-      if (dx < Math.max(50, Math.min(84, innerWidth * .16)) || dx < 1.6 * Math.abs(touch.clientY - origin.clientY)) return
+      if (dx < Math.max(50, Math.min(84, innerWidth * .16)) || dx < 1.6 * Math.abs(touch.clientY - origin.clientY)) return cancel()
       if (event.cancelable) event.preventDefault()
       // Respect page-specific returns, e.g. closing an editor or a collection.
-      if (control?.isConnected) control.click()
-      else if (hasParent() && history.state?.idx > 0) history.back()
+      const back = () => {
+        if (control?.isConnected) control.click()
+        else if (hasParent() && history.state?.idx > 0) history.back()
+      }
+      if (preview) preview.finish(back)
+      else back()
     }
-    root.addEventListener('touchstart', begin, { passive: true })
+    function onPop() {
+      if (!preview?.busy()) cancel()
+    }
+    root.addEventListener('touchstart', begin, { passive: !reserveEdge })
     root.addEventListener('touchcancel', cancel)
-    window.addEventListener('popstate', cancel)
+    window.addEventListener('popstate', onPop)
     return () => {
       cancel()
       root.removeEventListener('touchstart', begin)
       root.removeEventListener('touchcancel', cancel)
-      window.removeEventListener('popstate', cancel)
+      window.removeEventListener('popstate', onPop)
     }
   }, [mobile, key, hasParent])
 }

@@ -8,28 +8,36 @@ type Props<T> = {
   id: (item: T) => string
   estimate: number
   focusId?: string
+  paused?: boolean
   children: (item: T) => ReactNode
 }
 export function WindowList<T>(props: Props<T>) {
   if (props.items.length < 45) return <>{props.items.map(props.children)}</>
   return <LongList {...props} />
 }
-function LongList<T>({ items, id, estimate, children, focusId }: Props<T>) {
+function LongList<T>({ items, id, estimate, children, focusId, paused }: Props<T>) {
   const root = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState(0)
   const [focused, setFocused] = useState('')
+  const frozen = useRef(paused)
   useLayoutEffect(() => {
+    frozen.current = paused
+    if (paused) return
     const measure = () => setTop(Math.round(root.current!.getBoundingClientRect().top + window.scrollY))
     const observer = new ResizeObserver(measure)
     observer.observe(document.body)
     observer.observe(root.current!)
     measure()
     return () => observer.disconnect()
-  }, [])
+  }, [paused])
   const linked = focusId ? items.findIndex((item) => id(item) === focusId) : -1
   const active = focused ? items.findIndex((item) => id(item) === focused) : -1
   const rows = useWindowVirtualizer({
-    observeElementOffset: windowOffset,
+    // A covered feed keeps its measured rows. Scroll events now come from
+    // the reader, and must not recycle images behind it.
+    observeElementOffset: (instance, update) => windowOffset(instance, (offset, scrolling) => {
+      if (!frozen.current) update(offset, scrolling)
+    }),
     count: items.length,
     estimateSize: () => estimate,
     getItemKey: (i) => id(items[i]!),
