@@ -36,7 +36,7 @@ function ActivityHeader({ post }: { post: Post }) {
         ) : (
           <strong>{actorName}</strong>
         )}
-        {' '}<span className={s.eventVerb} data-state={award ? undefined : code}>{verb}</span>{' '}
+        {' '}{verb}{' '}
         {!award && (count > 1 ? count + ' juegos' : game &&
           <Link to={tab + '/' + game.id} aria-label={'Ver en el catálogo · ' + game.title}>{game.title}</Link>)}
       </div>

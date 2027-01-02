@@ -730,9 +730,11 @@ test('Actividad y Amigos toleran migraciones remotas pendientes, ordenan amigos 
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/actividad')
   await expect(page.getByText('Partida en equipo')).toBeVisible()
-  const beatenBadge = page.locator('[data-state="beaten"]').first()
+  const beatenBadge = page.locator('strong[data-state="beaten"]').first()
   await expect(beatenBadge).toBeVisible()
   await expect(beatenBadge).toHaveCSS('color', 'rgb(236, 208, 111)')
+  await expect(page.locator('article header span[data-state]')).toHaveCount(0)
+  await expect(page.locator('article header div').filter({ hasText: 'ha completado' }).first()).toHaveCSS('color', 'rgb(193, 192, 200)')
   const a11yFeedDark = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(a11yFeedDark.violations).toEqual([])
 
@@ -758,11 +760,14 @@ test('Actividad y Amigos toleran migraciones remotas pendientes, ordenan amigos 
 
   await page.goto('/perfil?vista=resenas')
   await expect(page.locator('article[data-state="playing"]').first()).toBeVisible()
+  await expect(page.getByText('Jugando en curso')).toBeVisible()
   await expect(page.locator('strong[data-state="playing"]').first()).toHaveCSS('color', 'rgb(107, 168, 255)')
 
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/perfil?vista=diario')
   await expect(page.locator('article[data-state="playing"]').first()).toBeVisible()
+  await expect(page.getByText('Jugando en curso')).toHaveCount(0)
+  await expect(page.locator('article[data-state="playing"] > time').first()).not.toHaveCSS('color', 'rgb(24, 81, 171)')
   await expect(page.locator('strong[data-state="playing"]').first()).toHaveCSS('color', 'rgb(24, 81, 171)')
   const a11yDiaryLight = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(a11yDiaryLight.violations).toEqual([])

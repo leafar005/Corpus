@@ -375,18 +375,32 @@ test('deslizar hacia abajo vuelve a consultar Mis juegos', async ({ context, pag
   await expect.poll(() => state.pages.length).toBeGreaterThan(before)
 })
 
-test('el diario muestra la plataforma y la rejugada y las reseñas incluyen reacciones', async ({
+test('el diario muestra solo juego, estado y nota y las reseñas incluyen texto, fotos y reacciones', async ({
   context,
   page,
 }) => {
   const state = await socialFixture(context)
-  Object.assign(state.tables.reviews![0]!, { platform: 'PS5', is_replay: true, replay_number: 3 })
+  Object.assign(state.tables.reviews![0]!, {
+    rating: 9,
+    platform: 'PS5',
+    is_replay: true,
+    replay_number: 3,
+    image_urls: ['https://images.igdb.com/igdb/image/upload/t_cover_big/co41.jpg'],
+  })
   await context.route('**/rest/v1/rpc/get_review_post_stats', (route) =>
     route.fulfill({ json: [{ review_id: review, likes_count: 7, comments_count: 4 }] }),
   )
   await page.goto('/perfil/' + second + '?vista=diario')
-  await expect(page.getByText(/PS5.*Rejugada 3/)).toBeVisible()
+  await expect(page.getByText('Horizonte II', { exact: true })).toBeVisible()
+  await expect(page.getByText('Terminado', { exact: true })).toBeVisible()
+  await expect(page.getByText('9', { exact: true })).toBeVisible()
+  await expect(page.getByText('Partida en equipo')).toHaveCount(0)
+  await expect(page.getByText('PS5', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Rejugada/)).toHaveCount(0)
+  await expect(page.getByAltText('Foto de la reseña')).toHaveCount(0)
   await page.getByRole('link', { name: 'Reseñas', exact: true }).last().click()
+  await expect(page.getByText('Partida en equipo')).toBeVisible()
+  await expect(page.getByAltText('Foto de la reseña')).toBeVisible()
   const reaction = page.locator('small').filter({ has: page.getByLabel('Me gusta', { exact: true }) })
   await expect(reaction).toHaveText(/7\s*4/)
 })

@@ -2,8 +2,7 @@ import { MediaImage } from '../../ui/MediaImage'
 import { PageBar, ProfileBar } from '../../ui/BackButton'
 import { SettingsLink } from '../../ui/SettingsLink'
 import { Playing, usePlayingSync } from './Playing'
-import { PlatformLogo, platformStyle } from '../catalog/FilterChoices'
-import { IconHeart, IconMessageCircle, IconRepeat, IconSearch } from '@tabler/icons-react'
+import { IconHeart, IconMessageCircle, IconSearch } from '@tabler/icons-react'
 import { Gallery } from '../../ui/Gallery'
 import { FeedSkeleton } from '../social/FeedSkeleton'
 import { ReviewToolbar } from './ReviewToolbar'
@@ -122,7 +121,7 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
         const stats = counts.data?.get(str(row.id))
         const date = diary ? journalDate(row) : localDay(str(row.created_at))
         const month = date.slice(0, 7)
-        const photos = Array.isArray(row.image_urls)
+        const photos = !diary && Array.isArray(row.image_urls)
           ? row.image_urls.map((u) => httpUrl(u)).filter(Boolean)
           : []
         return (
@@ -154,25 +153,11 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
                 <h3>
                   <Link to={tab + '/resena/' + row.id}>{game?.title ?? 'Ver reseña'}</Link>
                 </h3>
-                {str(row.comment) && <p>{str(row.comment)}</p>}
+                {!diary && str(row.comment) && <p>{str(row.comment)}</p>}
                 {!!photos.length && (
                   <div className={p.thumbnails}>
                     <Gallery urls={photos} title="Foto de la reseña" />
                   </div>
-                )}
-                {diary && (
-                  <small className={p.details}>
-                    {str(row.platform) && (
-                      <span className={p.platform} data-platform style={platformStyle(str(row.platform))}>
-                        <PlatformLogo name={str(row.platform)} /> {str(row.platform)}
-                      </span>
-                    )}
-                    {!!row.is_replay && (
-                      <>
-                        <IconRepeat size={16} aria-hidden /> Rejugada {Number(row.replay_number) || ''}
-                      </>
-                    )}
-                  </small>
                 )}
                 {!diary && counts.data && (
                   <small className={p.details}>

@@ -455,7 +455,6 @@
 }
 .activityHeader time svg { color: var(--accent-ink) }
 .activityHeader time[data-state] svg { color: var(--state-ink) }
-.eventVerb[data-state] { color: var(--state-ink); font-weight: 650 }
 .post > h2[data-state] { color: var(--state-ink) }
 @container workspace (max-width: 530px) {
   .activityHeader { gap: 0.5rem }

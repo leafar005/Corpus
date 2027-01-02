@@ -37,7 +37,8 @@ test('las pestañas del perfil evitan el título duplicado y dejan espacio al bo
     await expect(title).toHaveCSS('position', 'absolute')
     await expect(title).toHaveCSS('clip-path', 'inset(50%)')
     if (view !== 'resenas' && view !== 'diario') continue
-    const entry = page.locator('[data-section-panel] article').filter({ hasText: 'Una aventura' })
+    const entry = page.locator('[data-section-panel] article').filter({ hasText: 'Final Fantasy VII' })
+    if (view === 'diario') await expect(entry).not.toContainText('Una aventura')
     await entry.getByRole('link', { name: 'Final Fantasy VII', exact: true }).hover()
     const margins = await entry.evaluate(row => {
       const box = row.getBoundingClientRect()

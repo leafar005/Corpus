@@ -194,7 +194,7 @@
 .tags {
   flex-wrap: wrap;
 }
-.tags > span, .entry .platform {
+.tags > span {
   display: inline-flex;
   align-items: center;
   gap: .4rem;
@@ -621,9 +621,6 @@
   font: 700 clamp(1.2rem, 3vw, 2rem) var(--display);
   color: var(--accent-ink);
   padding-right: 0.65rem;
-}
-.entry[data-state] > time {
-  color: var(--state-ink);
 }
 .entry p {
   display: -webkit-box;
