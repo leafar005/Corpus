@@ -11,10 +11,10 @@ on:
         required: false
         default: true
         type: boolean
-        release_tag:
-          description: 'Etiqueta existente que se desea volver a compilar y publicar desde main. Requiere desactivar dry_run.'
-          required: false
-          type: string
+      release_tag:
+        description: 'Etiqueta existente que se desea volver a compilar y publicar desde main. Requiere desactivar dry_run.'
+        required: false
+        type: string
 
 permissions:
   contents: write
