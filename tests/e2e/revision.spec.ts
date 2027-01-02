@@ -170,6 +170,12 @@ test('en curso, por jugar y wishlist mantienen las columnas de la biblioteca', a
       .locator('a[href="/mis-juegos/450"]')
       .locator('..')
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+  // Let the first ResizeObserver pass replace the initial mobile column
+  // count before comparing the overview with the filtered library.
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise(requestAnimationFrame)
+  })
   const before = await columns()
   expect(before).toBeGreaterThan(1)
   await page.getByRole('link', { name: 'Mi biblioteca' }).click()

@@ -520,6 +520,8 @@ test('perfil, formulario y estantería accesibles a 320 píxeles', async ({ cont
   await page.goto('/mis-juegos/41')
   await manage(page)
   await click(page, 'Nueva reseña')
+  await expect(page.getByRole('checkbox', { name: 'Luis' })).toHaveCount(0)
+  await page.getByRole('dialog').getByLabel('Buscar amigos').fill('lui')
   await expect(page.getByRole('checkbox', { name: 'Luis' })).toBeVisible()
   await accessible(page)
 })

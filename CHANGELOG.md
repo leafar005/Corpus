@@ -2,14 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
-## [2.0.0] - 2026-12-31
+## [2.0.0] - 2027-01-02
 
-### Web, PWA y Android
-- La versión web de Corpus reúne el catálogo, el diario, las colecciones y la actividad de amigos. Puedes instalarla desde el navegador o actualizar la aplicación de Android.
-- La biblioteca permite consultar la última copia guardada durante siete días sin conexión. Al cerrar sesión se borra esa copia.
-- El editor de reseñas conserva los campos ocultos al cambiar fechas y avisa cuando otra sesión ha modificado la partida.
-- Los perfiles y las imágenes se comparten con amigos aceptados. Desde Mi cuenta puedes exportar el diario y solicitar la eliminación de tu cuenta.
-- Guarda los borradores y actualiza la aplicación antes de editar partidas o importar juegos de Steam. Las versiones anteriores usan un protocolo de escritura distinto.
+### Añadido
+- **Corpus en la web** reúne el catálogo, el diario, las colecciones y la actividad de amigos. Puedes instalarlo como PWA desde el navegador o actualizar la aplicación de Android.
+- **Biblioteca sin conexión** para consultar la última copia guardada durante siete días. Al cerrar sesión se borra la copia del dispositivo.
+- **Navegación en escritorio** con barra lateral y atajos de teclado. En móvil puedes personalizar la barra flotante y reducir las animaciones.
+- **Respuestas y menciones** en los comentarios, con avisos que muestran la portada del juego, un extracto y un enlace a la conversación. Puedes pegar imágenes en reseñas y comentarios.
+- **Mi cuenta** permite exportar el diario y solicitar la eliminación de tu cuenta.
+
+### Cambiado
+- **Antes de actualizar**, guarda los borradores. Actualiza Corpus antes de editar partidas o importar juegos de Steam porque las versiones anteriores usan un protocolo de escritura distinto.
+- **La web, la PWA y Android** comparten la nueva aplicación en React y TypeScript. Android usa Capacitor y conserva el identificador de la aplicación anterior. La PWA y Android recuperan la sesión y las preferencias anteriores.
+- **Inicio y las fichas de juegos** estrenan galerías y portadas destacadas. La búsqueda incorpora filtros plegables y muestra el estado de cada juego en tu biblioteca.
+- **Actividad, notificaciones y perfil** cargan más resultados al desplazarte. Se han reorganizado las historias, las pestañas de perfil, el progreso de nivel y los logros.
+- **El diario y las reseñas** unifican las tarjetas y las notas de Stash. Para añadir compañeros de partida, empieza a escribir su nombre en el buscador.
+- **Las importaciones desde CSV, Stash y Steam** permiten revisar la selección antes de guardarla. Las descargas de Steam se pueden reanudar con el filtro original.
+- **Los perfiles y las imágenes** se comparten con amigos aceptados. Un punto azul sobre el avatar indica quién está en línea.
+
+### Arreglado
+- **Volver atrás** respeta el historial de cada pestaña. Al deslizar para volver se conserva la posición de lectura y se evita que la pantalla anterior quede en negro o que parpadeen los avatares y las portadas.
+- **La interfaz móvil** mantiene estables las barras de la PWA durante el gesto de volver. Se han corregido los espacios en el perfil y las notificaciones, y el ajuste de nombres y fechas en reseñas y comentarios.
+- **El editor de reseñas** conserva los campos ocultos al cambiar fechas, respeta la fecha local y avisa si otra sesión ha modificado la partida.
+- **Las actualizaciones de la PWA** esperan a que termine la navegación o salgas de una importación para evitar interrumpir el trabajo en curso.
 
 ## [1.3.2] - 2026-12-01
 

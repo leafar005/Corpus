@@ -26,7 +26,11 @@ function pagePreview(reader: HTMLElement, show: () => () => void) {
   }
   function drag(dx: number) {
     if (!distance) {
-      reader.getAnimations().find(a => a.id === 'page-forward')?.finish()
+      // A restored tab can still be entering from either side. Its animation
+      // would override the inline transform until the next animation frame.
+      for (const motion of reader.getAnimations()) {
+        if (['page-forward', 'page-next', 'page-previous'].includes(motion.id)) motion.finish()
+      }
       hide = show()
       reader.dataset.backSwipe = ''
     }

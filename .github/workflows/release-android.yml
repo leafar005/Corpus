@@ -189,7 +189,7 @@ jobs:
       - name: Package artifacts & checksums
         run: |
           mkdir -p artifacts
-          cp android/app/build/outputs/apk/release/app-release.apk "artifacts/Corpus-${{ steps.meta.outputs.version_tag }}-release.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "artifacts/Corpus_${{ steps.meta.outputs.version_tag }}.apk"
           cp android/app/build/outputs/bundle/release/app-release.aab "artifacts/Corpus-${{ steps.meta.outputs.version_tag }}-release.aab"
           (cd artifacts && sha256sum *.apk *.aab > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
 
@@ -242,14 +242,18 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*
+          name: ${{ steps.meta.outputs.version_tag }}
+          files: artifacts/Corpus_${{ steps.meta.outputs.version_tag }}.apk
+          fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release_notes.md
 
       - name: Publish GitHub Release (auto-generated notes)
         if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*
+          name: ${{ steps.meta.outputs.version_tag }}
+          files: artifacts/Corpus_${{ steps.meta.outputs.version_tag }}.apk
+          fail_on_unmatched_files: true
           generate_release_notes: true
 
       - name: Cleanup temporary credentials & configs
