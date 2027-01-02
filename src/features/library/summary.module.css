@@ -12,7 +12,6 @@
   border-radius: var(--pill-radius);
   color: var(--state-ink, var(--accent-ink));
   background: var(--state-bg, var(--tint));
-  border: 1px solid var(--state-border, transparent);
 }
 .state svg { color: currentColor }
 .data strong svg { color: #e2a41f }

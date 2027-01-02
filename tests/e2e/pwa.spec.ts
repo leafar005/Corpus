@@ -132,17 +132,23 @@ test('una ruta profunda y el cierre de sesión mantienen fuera de la caché los 
     ),
   ).toBe(true)
 })
-test('actualizar espera al salir de la importación y conserva un solo registro', async ({ page, context }) => {
-  await socialFixture(context)
-  await page.goto('/ajustes/integraciones')
+async function offerUpdate(page: Page) {
   await ready(page)
   // clientsClaim puede dar el control mientras el primer worker aún se está activando.
   // Simula una actualización sobre una instalación que ya ha terminado de arrancar.
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+  // The first controller replays the route's untracked JS and CSS. Complete
+  // that installation before replacing the worker with a second revision.
+  await cachedRoute(page)
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/firebase-messaging-sw.js?revision=2', { scope: '/' })
   })
   await expect(page.getByText(/Hay una actualización/)).toBeVisible()
+}
+test('actualizar espera al salir de la importación y conserva un solo registro', async ({ page, context }) => {
+  await socialFixture(context)
+  await page.goto('/ajustes/integraciones')
+  await offerUpdate(page)
   await expect(page.getByRole('button', { name: 'Actualizar ahora' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Volver a ajustes' }).click()
   await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
@@ -150,6 +156,33 @@ test('actualizar espera al salir de la importación y conserva un solo registro'
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Actualizar ahora' }).click()])
   expect(await ready(page)).toEqual(['/'])
   await expect(page.getByRole('heading', { name: 'Preferencias' })).toBeVisible()
+})
+test('la PWA recupera una activación perdida y respeta un editor abierto después del clic', async ({ page, context }) => {
+  await socialFixture(context)
+  await page.goto('/ajustes')
+  await offerUpdate(page)
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+  await page.evaluate(() => {
+    const send = ServiceWorker.prototype.postMessage
+    ServiceWorker.prototype.postMessage = function (message, options?: StructuredSerializeOptions | Transferable[]) {
+      if (message?.type === 'CORPUS_ACTIVATE') {
+        const count = Number(sessionStorage.getItem('attempts')) + 1
+        sessionStorage.setItem('attempts', String(count))
+        if (count < 3) return
+      }
+      Reflect.apply(send, this, [message, options])
+    }
+  })
+  const update = page.getByRole('button', { name: 'Actualizar ahora' })
+  await update.click()
+  await page.evaluate(() => document.body.appendChild(document.createElement('dialog')).showModal())
+  // Keep the dialog open past the automatic retry window.
+  await page.waitForTimeout(950)
+  expect(await page.evaluate(() => sessionStorage.getItem('attempts'))).toBe('1')
+  await page.evaluate(() => document.querySelector('dialog[open]')?.remove())
+  await Promise.all([page.waitForEvent('load'), update.click()])
+  expect(await ready(page)).toEqual(['/'])
+  expect(await page.evaluate(() => sessionStorage.getItem('attempts'))).toBe('3')
 })
 test('un push produce una sola notificación y un clic abre el comentario en la pestaña existente', async ({
   context,

@@ -3,7 +3,7 @@ import { useLocation } from 'react-router'
 import { SettingsLink } from '../ui/SettingsLink'
 import { Capacitor } from '@capacitor/core'
 import { Button } from '../ui/Primitives'
-import { installation, promptInstall, activateUpdate } from './pwa'
+import { installation, promptInstall, activateUpdate, updateBlocked } from './pwa'
 import s from './install.module.css'
 
 function useInstall() {
@@ -82,7 +82,7 @@ export function SystemNotice() {
       {safe ? (
         <Button
           onClick={() => {
-            if (document.querySelector('dialog[open], [aria-busy="true"], form:focus-within')) setDeferred(true)
+            if (updateBlocked()) setDeferred(true)
             else activateUpdate()
           }}
         >

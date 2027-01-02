@@ -120,16 +120,18 @@ test('el desplazamiento del post no recicla las filas visibles de una actividad 
   await page.evaluate(() => scrollTo(0, 4800))
   const row = page.locator('[data-index]').filter({ has: page.locator('article') })
   await expect.poll(() => row.first().getAttribute('data-index').then(Number)).toBeGreaterThan(0)
-  const visible = await row.evaluateAll(nodes => nodes.findIndex(node => {
-    const box = node.getBoundingClientRect()
-    return box.top >= 0 && box.top < innerHeight
-  }))
-  expect(visible).toBeGreaterThanOrEqual(0)
-  const link = row.nth(visible).locator('a[aria-label="Abrir publicación"]').first()
-  const original = await link.elementHandle()
+  // The virtualizer can advance the first index before measuring the new
+  // rows. Pick the actual visible link, not an index it can recycle.
+  const original = (await page.waitForFunction(() => {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-index] article a[aria-label="Abrir publicación"]')) {
+      const box = link.closest('[data-index]')!.getBoundingClientRect()
+      if (box.height && box.top >= 0 && box.top < innerHeight) return link
+    }
+    return null
+  })).asElement()!
   const y = await page.evaluate(() => scrollY)
   const top = (await original.boundingBox())!.y
-  await original.evaluate(node => (node as HTMLElement).click())
+  await original.evaluate(node => (node as HTMLAnchorElement).click())
   await expect(page.locator('#contenido [data-back-button]')).toBeVisible()
   await expect(page.locator('[data-page-layer]')).toHaveCount(0)
   await finger(page, 'touchstart', 35)

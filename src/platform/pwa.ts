@@ -4,7 +4,7 @@ import { pushTarget } from './targets'
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 let install: InstallPrompt | undefined
 let waiting: ServiceWorker | undefined
-let applying = false
+let applying: ServiceWorker | undefined
 let registration: Promise<ServiceWorkerRegistration> | undefined
 const change = () => window.dispatchEvent(new Event('corpus:install'))
 export const standalone = () =>
@@ -23,10 +23,28 @@ export async function promptInstall() {
   await prompt.prompt()
   await prompt.userChoice
 }
+export function updateBlocked() {
+  return !!document.querySelector('dialog[open], [aria-busy="true"], form:focus-within')
+}
 export function activateUpdate() {
-  if (!waiting || applying) return
-  applying = true
-  waiting.postMessage({ type: 'CORPUS_ACTIVATE' })
+  if (!waiting || applying === waiting) return
+  const worker = waiting
+  const url = location.href
+  applying = worker
+  worker.postMessage({ type: 'CORPUS_ACTIVATE' })
+  // An installed worker can remain waiting after the first message. Retry
+  // once on the same safe screen, then allow an explicit retry if needed.
+  window.setTimeout(() => {
+    if (waiting !== worker || worker.state !== 'installed') return
+    if (location.href !== url || updateBlocked()) {
+      applying = undefined
+      return
+    }
+    worker.postMessage({ type: 'CORPUS_ACTIVATE' })
+    window.setTimeout(() => {
+      if (waiting === worker && worker.state === 'installed') applying = undefined
+    }, 1500)
+  }, 650)
 }
 export function webRegistration() {
   if (!registration) {
@@ -96,13 +114,17 @@ export function startWeb(navigate: (url: string) => void) {
             /^\/assets\/[\w.-]+-[\w-]{8,}\.(?:js|css)$/.test(url.pathname)
           ) {
             if (await caches.match(url.href, { ignoreVary: true }).catch(() => undefined)) continue
-            void fetch(url, { cache: 'force-cache', credentials: 'omit' }).catch(() => {})
+            // Consume the response too. An unread stream can keep the
+            // outgoing worker busy when a new version requests activation.
+            void fetch(url, { cache: 'force-cache', credentials: 'omit' })
+              .then(response => response.arrayBuffer())
+              .catch(() => {})
           }
         }
       })()
     }
     waiting = undefined
-    if (applying) location.reload()
+    if (applying && navigator.serviceWorker.controller === applying) location.reload()
     else change()
   })
   const register = () => {

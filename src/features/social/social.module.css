@@ -563,7 +563,6 @@
   border-radius: var(--pill-radius);
   color: var(--state-ink);
   background: var(--state-bg);
-  border: 1px solid var(--state-border);
 }
 .post > .row:first-child time {
   margin-left: auto;
