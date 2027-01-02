@@ -11,6 +11,10 @@ on:
         required: false
         default: true
         type: boolean
+        release_tag:
+          description: 'Etiqueta existente que se desea volver a compilar y publicar desde main. Requiere desactivar dry_run.'
+          required: false
+          type: string
 
 permissions:
   contents: write
@@ -22,8 +26,21 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      - name: Validate release retry
+        if: inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$DRY_RUN" == false && "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Selecciona main, una etiqueta vX.Y.Z existente y desactiva dry_run."
+            exit 1
+          }
+
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
 
       - name: Setup Java 21
         uses: actions/setup-java@v6
@@ -56,10 +73,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
 
-          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+          if [[ -n "$RELEASE_TAG" ]]; then
+            VERSION_TAG="$RELEASE_TAG"
+            IS_TAG="true"
+          elif [[ "${GITHUB_REF:-}" == refs/tags/v* && "$DRY_RUN" != true ]]; then
             VERSION_TAG="${GITHUB_REF_NAME}"
             IS_TAG="true"
           else
@@ -73,6 +94,7 @@ jobs:
           fi
           echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "publish=${IS_TAG}" >> "$GITHUB_OUTPUT"
 
           MISSING=()
           if [[ -z "${ENV_JSON}" ]]; then MISSING+=("ENV_JSON"); fi
@@ -171,17 +193,36 @@ jobs:
         run: npm run android:release -- ${{ steps.meta.outputs.fixture }}
 
       - name: Verify the signatures and application version before packaging
+        env:
+          PUBLISH: ${{ steps.meta.outputs.publish }}
         run: |
           set -euo pipefail
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           apk=android/app/build/outputs/apk/release/app-release.apk
           aab=android/app/build/outputs/bundle/release/app-release.aab
-          apk_cert=$("$tools/apksigner" verify --print-certs "$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print toupper($NF)}')
+          "$tools/apksigner" verify --print-certs-pem "$apk" > "$RUNNER_TEMP/apk.pem"
           jarsigner -verify "$aab"
-          aab_cert=$(keytool -J-Duser.language=en -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/:/,"",$NF);print $NF;exit}')
-          expected=$(node -p "require('./android/app/build/outputs/links/assetlinks.json')[0].target.sha256_cert_fingerprints[0].replaceAll(':','')")
-          test -n "$expected" && test "$apk_cert" = "$expected"
-          test "$aab_cert" = "$expected"
+          keytool -printcert -rfc -jarfile "$aab" > "$RUNNER_TEMP/aab.pem"
+          node --input-type=commonjs <<'NODE'
+          const { X509Certificate } = require('node:crypto')
+          const { readFileSync } = require('node:fs')
+          const expected = require('./android/app/build/outputs/links/assetlinks.json')[0].target.sha256_cert_fingerprints[0]
+          // Public signing certificate of Corpus v1.3.2 and the production App Links.
+          const releaseCert = '51:B3:63:EF:E0:60:A8:60:A3:C6:98:FD:71:06:7A:15:56:BC:95:3A:8C:14:35:A8:1C:A6:21:46:13:48:FF:0E'
+          if (process.env.PUBLISH === 'true' && expected !== releaseCert) {
+            throw Error('La clave de distribución ha cambiado desde v1.3.2')
+          }
+          for (const kind of ['apk', 'aab']) {
+            const output = readFileSync(process.env.RUNNER_TEMP + '/' + kind + '.pem', 'utf8')
+            const certs = output.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || []
+            if (!certs.length) throw Error('No se encontró el certificado del ' + kind)
+            for (const cert of certs) {
+              const { fingerprint256 } = new X509Certificate(cert)
+              if (fingerprint256 !== expected) throw Error('La firma del ' + kind + ' no coincide con App Links')
+              console.log(kind, fingerprint256)
+            }
+          }
+          NODE
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
           grep -F "package: name='com.rafaelcasado.corpus.corpus'" "$RUNNER_TEMP/apk-badging.txt"
           grep -F "versionName='${{ steps.meta.outputs.version_name }}'" "$RUNNER_TEMP/apk-badging.txt"
@@ -239,18 +280,20 @@ jobs:
           retention-days: 14
 
       - name: Publish GitHub Release (from CHANGELOG.md)
-        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes == 'true'
+        if: steps.meta.outputs.publish == 'true' && steps.notes.outputs.has_notes == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.version_tag }}
           name: ${{ steps.meta.outputs.version_tag }}
           files: artifacts/Corpus_${{ steps.meta.outputs.version_tag }}.apk
           fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release_notes.md
 
       - name: Publish GitHub Release (auto-generated notes)
-        if: startsWith(github.ref, 'refs/tags/v') && steps.notes.outputs.has_notes != 'true'
+        if: steps.meta.outputs.publish == 'true' && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.version_tag }}
           name: ${{ steps.meta.outputs.version_tag }}
           files: artifacts/Corpus_${{ steps.meta.outputs.version_tag }}.apk
           fail_on_unmatched_files: true
