@@ -31,20 +31,25 @@ export function activateUpdate() {
   const worker = waiting
   const url = location.href
   applying = worker
-  worker.postMessage({ type: 'CORPUS_ACTIVATE' })
-  // An installed worker can remain waiting after the first message. Retry
-  // once on the same safe screen, then allow an explicit retry if needed.
-  window.setTimeout(() => {
-    if (waiting !== worker || worker.state !== 'installed') return
+  function activate(retry: boolean) {
+    if (waiting !== worker || applying !== worker || worker.state !== 'installed') return
     if (location.href !== url || updateBlocked()) {
       applying = undefined
       return
     }
     worker.postMessage({ type: 'CORPUS_ACTIVATE' })
-    window.setTimeout(() => {
+    // Retry once on the same safe screen, then allow a manual retry.
+    if (!retry) window.setTimeout(() => activate(true), 650)
+    else window.setTimeout(() => {
       if (waiting === worker && worker.state === 'installed') applying = undefined
     }, 1500)
-  }, 650)
+  }
+  // The update notice can be tapped while Settings is still replacing the
+  // previous route. Let the outgoing view finish before changing controllers.
+  const transition = document.getAnimations().find(a => a.id.startsWith('page-') && a.playState === 'running')
+  if (!transition) return activate(false)
+  const resume = () => requestAnimationFrame(() => activate(false))
+  void transition.finished.then(resume, resume)
 }
 export function webRegistration() {
   if (!registration) {
