@@ -14,6 +14,7 @@ import { previewImages } from './previewImages'
 import { Link, useNavigate } from 'react-router'
 import { getBackend } from '../../data/backend'
 import { Button } from '../../ui/Primitives'
+import { LoadMore } from '../../ui/LoadMore'
 import { useAccount } from '../account/AccountLayout'
 import { Art, Read, useRead, printedDate, useCatalogTab } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
@@ -242,15 +243,14 @@ export function Inbox() {
                 </WindowList>
               </div>}
               {query.isError && <p role="alert">No se pudo actualizar la bandeja.</p>}
-              {query.hasNextPage && (
-                <Button
-                  disabled={busy || query.isFetching}
-                  variant="outline"
-                  onClick={() => void query.fetchNextPage()}
-                >
-                  Mostrar más avisos
-                </Button>
-              )}
+              <LoadMore
+                hasMore={query.hasNextPage}
+                loading={query.isFetchingNextPage}
+                blocked={busy || query.isFetching}
+                failed={query.isFetchNextPageError}
+                count={query.data?.pages.length ?? 0}
+                onLoadMore={() => void query.fetchNextPage({ cancelRefetch: false })}
+              />
             </>
           )
         }}

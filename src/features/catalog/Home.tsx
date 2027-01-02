@@ -209,10 +209,10 @@ function StashNote({
             <strong>{str(row.stash_user_display_name)}</strong>
           </span>
           {row.rating != null && (
-            <span className={s.ratingBadge}>
-              <IconStarFilled size={12} aria-hidden />
-              {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 1 })}
-            </span>
+            <strong className={s.ratingBadge}>
+              <IconStarFilled size={16} aria-hidden />
+              {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+            </strong>
           )}
         </div>
         {id && <Link to={'/inicio/' + id}>{str(game.title) || 'Ver juego'}</Link>}
@@ -243,16 +243,22 @@ function StashNote({
                 <strong>{str(row.stash_user_display_name) || 'Usuario de Stash'}</strong>
               </span>
               {row.rating != null && (
-                <span className={s.ratingBadge}>
-                  <IconStarFilled size={12} aria-hidden />
-                  {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 1 })}
-                </span>
+                <strong className={s.ratingBadge}>
+                  <IconStarFilled size={16} aria-hidden />
+                  {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                </strong>
               )}
             </div>
             <time className={s.reviewDate}>{printedDate(str(row.stash_created_at))}</time>
             <div className={s.fullNote}>{comment}</div>
-            {id && <Link to={'/inicio/' + id}>Ver ficha</Link>}
-            <Button variant="outline" onClick={onClose}>Cerrar</Button>
+            <div className={s.noteActions}>
+              {id && (
+                <Link className={s.noteLink} to={'/inicio/' + id}>
+                  Ver ficha
+                </Link>
+              )}
+              <Button variant="outline" onClick={onClose}>Cerrar</Button>
+            </div>
           </Dialog>
         )}
       </div>

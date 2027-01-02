@@ -271,8 +271,10 @@ test('la bandeja reconoce avisos antiguos sin leer aunque la primera página ya 
   await expect
     .poll(() => state.calls.filter((name) => name === 'mark_all_notifications_read'))
     .toHaveLength(1)
-  await page.getByRole('button', { name: 'Mostrar más avisos' }).click()
-  await expect(page.getByText('Nueva', { exact: true })).toHaveCount(1)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.getByText('Nueva', { exact: true }).count()
+  }).toBe(1)
 })
 
 test('Comentarios enfoca el editor y las fotos de la reseña se ven en el mismo visor', async ({
@@ -390,6 +392,15 @@ test('el diario muestra solo juego, estado y nota y las reseñas incluyen texto,
   await context.route('**/rest/v1/rpc/get_review_post_stats', (route) =>
     route.fulfill({ json: [{ review_id: review, likes_count: 7, comments_count: 4 }] }),
   )
+  for (let i = 0; i < 34; i++) {
+    state.tables.reviews!.push({
+      id: randomUUID(),
+      game_id: 43,
+      user_id: second,
+      status: 'playing',
+      created_at: new Date(Date.now() - (i + 2) * 86400000).toISOString(),
+    })
+  }
   await page.goto('/perfil/' + second + '?vista=diario')
   await expect(page.getByText('Horizonte II', { exact: true })).toBeVisible()
   await expect(page.getByText('Terminado', { exact: true })).toBeVisible()
@@ -398,6 +409,11 @@ test('el diario muestra solo juego, estado y nota y las reseñas incluyen texto,
   await expect(page.getByText('PS5', { exact: true })).toHaveCount(0)
   await expect(page.getByText(/Rejugada/)).toHaveCount(0)
   await expect(page.getByAltText('Foto de la reseña')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Mostrar más' })).toHaveCount(0)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.locator('[data-section-panel] article').count()
+  }).toBe(35)
   await page.getByRole('link', { name: 'Reseñas', exact: true }).last().click()
   await expect(page.getByText('Partida en equipo')).toBeVisible()
   await expect(page.getByAltText('Foto de la reseña')).toBeVisible()

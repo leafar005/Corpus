@@ -445,10 +445,16 @@
   align-items: flex-start;
   gap: 0.9rem;
   flex: 0 0 min(90%, 23rem);
+  width: min(90%, 23rem);
+  max-width: min(90%, 23rem);
+  min-width: 0;
   padding: 0.85rem 0.95rem;
   scroll-snap-align: start;
   border-radius: var(--medium);
   background: var(--surface);
+}
+.notes li > a {
+  flex: none;
 }
 .notes img {
   width: 4rem;
@@ -492,6 +498,35 @@
   color: var(--accent-ink);
 }
 .fullNote { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 1rem; text-align: start }
+.noteActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.15rem;
+}
+.noteLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--button-height);
+  padding: 0.55rem 1.1rem;
+  border-radius: var(--button-radius);
+  background: var(--action);
+  color: #fff;
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+@media (hover: hover) {
+  .noteLink:hover {
+    background: var(--action-hover);
+    text-decoration: none;
+  }
+}
 .author {
   display: flex;
   gap: 0.6rem;
@@ -503,6 +538,11 @@
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
+}
+.authorName strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .author .authorAvatar {
   width: 1.5rem;
@@ -520,19 +560,17 @@
 .author .ratingBadge {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.18rem 0.5rem;
-  border-radius: 99px;
-  background: var(--tint);
-  color: var(--accent-ink);
-  font-size: 0.82rem;
-  font-weight: 750;
-  line-height: 1.2;
+  gap: 0.38rem;
+  color: var(--ink);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
   flex: none;
 }
-.author .ratingBadge small {
-  font-weight: 550;
-  opacity: 0.78;
+.author .ratingBadge svg {
+  color: #e89b12;
+  flex: none;
 }
 .reviewDate {
   display: block;

@@ -820,14 +820,28 @@ test('el editor de reseñas respeta los permisos por estado y mejora subestado, 
   const partnerOverflow = await search.evaluate((el) => getComputedStyle(el.parentElement!).overflow)
   expect(partnerOverflow).toBe('visible')
 
+  await expect(dialog.getByRole('checkbox', { name: 'Luis' })).toHaveCount(0)
+  await search.fill('lu')
+
   const luisCheckbox = dialog.getByRole('checkbox', { name: 'Luis' })
   await expect(luisCheckbox).toHaveCSS('opacity', '0')
   const luisChip = dialog.locator('label', { hasText: 'Luis' })
+  await expect(luisChip).toHaveCSS('border-top-width', '0px')
   await expect(luisChip.locator('img')).toHaveAttribute('src', avatar)
+  const [chipBox, imgBox, nameBox] = await Promise.all([
+    luisChip.boundingBox(),
+    luisChip.locator('img').boundingBox(),
+    luisChip.locator('span').last().boundingBox(),
+  ])
+  expect(imgBox!.x - chipBox!.x).toBeGreaterThanOrEqual(7)
+  expect((chipBox!.x + chipBox!.width) - (nameBox!.x + nameBox!.width)).toBeGreaterThanOrEqual(15)
   const beforeBg = await luisChip.evaluate((el) => getComputedStyle(el).backgroundColor)
   await luisCheckbox.check()
   const afterBg = await luisChip.evaluate((el) => getComputedStyle(el).backgroundColor)
   expect(afterBg).not.toBe(beforeBg)
+  await search.fill('')
+  await expect(luisCheckbox).toBeVisible()
+  await expect(luisCheckbox).toBeChecked()
 
   const a11yBeaten = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
   expect(a11yBeaten.violations).toEqual([])

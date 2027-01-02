@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { IconCheck } from '@tabler/icons-react'
 import { Art } from '../catalog/CatalogUI'
 import type { Game } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
+import { LoadMore } from '../../ui/LoadMore'
 import s from './library.module.css'
 
 export function LibraryPicker({
@@ -21,6 +22,7 @@ export function LibraryPicker({
   hint?: (id: number) => string
 }) {
   const hintId = useId()
+  const picker = useRef<HTMLFieldSetElement>(null)
   const [needle, setNeedle] = useState('')
   const [limit, setLimit] = useState(40)
   const term = needle.trim().toLowerCase()
@@ -55,7 +57,7 @@ export function LibraryPicker({
           </Button>
         </div>
       )}
-      <fieldset className={s.picker}>
+      <fieldset ref={picker} className={s.picker}>
         <legend>
           {multiple
             ? selected.length + (selected.length === 1 ? ' juego seleccionado' : ' juegos seleccionados')
@@ -88,11 +90,12 @@ export function LibraryPicker({
             <span data-cover-title={g.cover ? '' : undefined}>{g.title}</span>
           </label>
         ))}
-        {matches.length > limit && (
-          <Button variant="outline" onClick={() => setLimit(limit + 40)}>
-            Mostrar más
-          </Button>
-        )}
+        <LoadMore
+          hasMore={matches.length > limit}
+          count={limit}
+          root={picker}
+          onLoadMore={() => setLimit((prev) => prev + 40)}
+        />
       </fieldset>
     </>
   )

@@ -20,6 +20,7 @@ import { Art, Read, printedDate, useCatalogTab, useRead } from '../catalog/Catal
 import { httpUrl, names, parseGame, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
 import { Button } from '../../ui/Primitives'
+import { LoadMore } from '../../ui/LoadMore'
 import { SectionLink, SectionNav, SectionPanel } from '../../ui/SectionNav'
 import { library, reviews, readProfile, friends } from './data'
 import { localDay, effectiveRating, journalDate, statusOf, displayStatus } from './reviewModel'
@@ -176,7 +177,11 @@ function Journal({ entries, diary }: { entries: Row[]; diary: boolean }) {
           </Fragment>
         )
       })}
-      {filtered.length > limit && <Button onClick={() => setLimit(limit + 30)}>Mostrar más</Button>}
+      <LoadMore
+        hasMore={filtered.length > limit}
+        count={limit}
+        onLoadMore={() => setLimit((prev) => prev + 30)}
+      />
     </section>
   )
 }

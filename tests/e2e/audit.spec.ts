@@ -68,27 +68,43 @@ test('Stash se lee completo en Inicio y por bloques de cinco en Comunidad', asyn
   const longNote = Array.from({ length: 8 }, (_, i) => 'Reseña de Stash línea ' + (i + 1)).join('\n')
   await context.route('**/rest/v1/stash_community_reviews?*', (route) => route.fulfill({
     json: [
-      { id: 'short', game_id: 41, stash_user_display_name: 'Ana', comment: 'Corta y directa', rating: 9, games: { title: 'Horizonte II' } },
+      { id: 'short', game_id: 41, stash_user_display_name: 'Ana', comment: 'Corta y directa', rating: 9, games: { title: 'Middle-earth: Shadow of Mordor - Lord of the Hunt - Edición Completa' } },
       { id: 'long', game_id: 41, stash_user_display_name: 'Luna', comment: longNote, rating: 7.5, games: { title: 'Horizonte II' } },
     ],
   }))
   await page.goto('/inicio')
   await expect(page.getByRole('link', { name: /Abrir tienda · Humble Bundle/ }).first())
     .toHaveAttribute('href', 'https://www.humblebundle.com/')
+  const cards = page.locator('ul[data-carousel="Actividad de Stash"] > li')
+  await expect(cards).toHaveCount(2)
+  const [firstBox, secondBox] = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()])
+  expect(Math.abs(firstBox!.width - secondBox!.width)).toBeLessThanOrEqual(1)
+  const homeRating = cards.nth(0).locator('strong', { hasText: /^9$/ })
+  await expect(homeRating).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(homeRating.locator('svg')).toHaveCSS('color', 'rgb(232, 155, 18)')
   const readMore = page.getByRole('button', { name: 'Leer reseña completa' })
   await expect(readMore).toHaveCount(1)
   await readMore.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText(longNote)).toBeVisible()
-  await expect(dialog.getByRole('link', { name: 'Ver ficha' })).toHaveAttribute('href', '/inicio/41')
+  const viewLink = dialog.getByRole('link', { name: 'Ver ficha' })
+  const closeBtn = dialog.getByRole('button', { name: 'Cerrar' })
+  await expect(viewLink).toHaveAttribute('href', '/inicio/41')
+  const [viewBox, closeBox] = await Promise.all([viewLink.boundingBox(), closeBtn.boundingBox()])
+  expect(closeBox!.x - (viewBox!.x + viewBox!.width)).toBeGreaterThanOrEqual(8)
+  expect(Math.abs((viewBox!.y + viewBox!.height / 2) - (closeBox!.y + closeBox!.height / 2))).toBeLessThanOrEqual(1)
+  expect(Math.abs(viewBox!.height - closeBox!.height)).toBeLessThanOrEqual(1)
   await page.mouse.click(8, 8)
   await expect(dialog).toHaveCount(0)
   await context.route('**/rest/v1/stash_community_reviews?*', (route) => route.fulfill({
     json: Array.from({ length: 11 }, (_, i) => ({
-      id: 'stash' + i, game_id: 41, stash_user_display_name: 'Luna', comment: 'Texto de prueba ' + i,
+      id: 'stash' + i, game_id: 41, stash_user_display_name: 'Luna', rating: 8.5, comment: 'Texto de prueba ' + i,
     })),
   }))
   await page.goto('/buscar/41?vista=comunidad')
+  const detailRating = page.locator('strong', { hasText: /^8,5$/ }).first()
+  await expect(detailRating).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(detailRating.locator('svg')).toHaveCSS('color', 'rgb(232, 155, 18)')
   const comments = page.getByText(/^Texto de prueba \d+$/)
   const more = page.getByRole('button', { name: 'Ver más reseñas' })
   await expect(comments).toHaveCount(5)

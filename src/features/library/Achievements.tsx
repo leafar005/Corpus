@@ -19,7 +19,7 @@ import { catalogKey, igdb } from '../catalog/api'
 import { cardFields, bucketNow, pageSize } from '../catalog/queries'
 import { games, str } from '../catalog/model'
 import type { Row } from '../catalog/model'
-import { Button } from '../../ui/Primitives'
+import { LoadMore } from '../../ui/LoadMore'
 import { readProfile, library, reviews } from './data'
 import { levelProgress, finishedGames, milestone, uuid } from './profileModel'
 import { awardProgress, awardTier, groupMilestones, slugOf } from './awardModel'
@@ -124,13 +124,19 @@ function SagaCatalog({ slug, completed }: { slug: string; completed: ReadonlySet
             <>
               <GameGrid
                 list={list.sort((a, b) => Number(completed.has(b.id)) - Number(completed.has(a.id)))}
+                loadingMore={query.isFetchingNextPage}
               />
               {!list.length && <p>No hay juegos asociados.</p>}
-              {query.hasNextPage && (
-                <Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                  Cargar más juegos
-                </Button>
-              )}
+              {query.isFetchNextPageError && <p role="alert">No se pudo cargar la siguiente página.</p>}
+              <LoadMore
+                hasMore={query.hasNextPage}
+                loading={query.isFetchingNextPage}
+                blocked={query.isFetching}
+                failed={query.isFetchNextPageError}
+                hideSpinner
+                count={data.pages.length}
+                onLoadMore={() => void query.fetchNextPage({ cancelRefetch: false })}
+              />
             </>
           )
         }}

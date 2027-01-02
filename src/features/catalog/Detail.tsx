@@ -372,10 +372,10 @@ function Reviews({ list }: { list: Row[] }) {
                 <span>{author}</span>
               </strong>
               {row.rating != null && (
-                <span className={d.stashRating}>
-                  <IconStarFilled size={13} aria-hidden />
-                  {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 1 })}
-                </span>
+                <strong className={d.stashRating}>
+                  <IconStarFilled size={16} aria-hidden />
+                  {Number(row.rating).toLocaleString('es-ES', { maximumFractionDigits: 2 })}
+                </strong>
               )}
               {date && (
                 <time className={d.stashDate} dateTime={rawDate}>

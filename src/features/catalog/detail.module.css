@@ -30,18 +30,16 @@
 .stashRating {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 99px;
-  background: var(--tint);
-  color: var(--accent-ink);
-  font-size: 0.82rem;
-  font-weight: 750;
-  line-height: 1.2;
+  gap: 0.38rem;
+  color: var(--ink);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
 }
-.stashRating small {
-  font-weight: 550;
-  opacity: 0.78;
+.stashRating svg {
+  color: #e89b12;
+  flex: none;
 }
 .stashDate {
   margin-left: auto;

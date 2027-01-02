@@ -41,6 +41,7 @@ function Companions({
   setPartners: (selected: string[]) => void
 }) {
   const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
   const people = useRead('friend-list', [owner], (signal) => friends(owner, signal))
   return (
     <fieldset className={r.partners}>
@@ -52,48 +53,53 @@ function Companions({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <Read query={people} shape="lines">
+      <Read query={people} shape="lines" pending={query || partners.length ? undefined : <></>}>
         {(list) => {
-          if (!list.length) return <p>No hay amistades disponibles.</p>
+          if (!list.length) return query ? <p>No hay amistades disponibles.</p> : null
           const picked = list.filter((f) => partners.includes(f.id))
-          const matches = list.filter(
-            (f) =>
-              !partners.includes(f.id) &&
-              [f.display_name, f.username].join(' ').toLowerCase().includes(search.trim().toLowerCase()),
-          )
+          const matches = query
+            ? list.filter(
+                (f) =>
+                  !partners.includes(f.id) &&
+                  [f.display_name, f.username].join(' ').toLowerCase().includes(query),
+              )
+            : []
+          const visible = [...picked, ...matches.slice(0, 8)]
           return (
             <>
-              <div className={r.partnerList}>
-                {[...picked, ...matches.slice(0, 8)].map((friend) => {
-                  const name = friend.display_name || friend.username || 'Amigo'
-                  const avatar = httpUrl(friend.avatar_url)
-                  return (
-                    <label key={friend.id} className={r.partnerChip}>
-                      <input
-                        type="checkbox"
-                        checked={partners.includes(friend.id)}
-                        onChange={(e) =>
-                          setPartners(
-                            e.target.checked
-                              ? [...partners, friend.id]
-                              : partners.filter((id) => id !== friend.id),
-                          )
-                        }
-                      />
-                      {avatar ? (
-                        <MediaImage src={avatar} alt="" className={r.partnerAvatar} loading="lazy" />
-                      ) : (
-                        <span className={r.partnerInitial} aria-hidden>
-                          {(name[0] ?? '?').toUpperCase()}
-                        </span>
-                      )}
-                      <span className={r.partnerName}>{name}</span>
-                    </label>
-                  )
-                })}
-              </div>
+              {visible.length > 0 && (
+                <div className={r.partnerList}>
+                  {visible.map((friend) => {
+                    const name = friend.display_name || friend.username || 'Amigo'
+                    const avatar = httpUrl(friend.avatar_url)
+                    return (
+                      <label key={friend.id} className={r.partnerChip}>
+                        <input
+                          type="checkbox"
+                          checked={partners.includes(friend.id)}
+                          onChange={(e) =>
+                            setPartners(
+                              e.target.checked
+                                ? [...partners, friend.id]
+                                : partners.filter((id) => id !== friend.id),
+                            )
+                          }
+                        />
+                        {avatar ? (
+                          <MediaImage src={avatar} alt="" className={r.partnerAvatar} loading="lazy" />
+                        ) : (
+                          <span className={r.partnerInitial} aria-hidden>
+                            {(name[0] ?? '?').toUpperCase()}
+                          </span>
+                        )}
+                        <span className={r.partnerName}>{name}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
               {matches.length > 8 && <p>Hay más resultados. Escribe el nombre para acotar la búsqueda.</p>}
-              {!matches.length && search.trim() && <p>Sin más coincidencias.</p>}
+              {!matches.length && query && <p>Sin más coincidencias.</p>}
             </>
           )
         }}

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { CoverLink } from '../../ui/CoverLink'
 import { IconChevronRight } from '@tabler/icons-react'
 import { Dialog } from '../../ui/Dialog'
 import { Button } from '../../ui/Primitives'
+import { LoadMore } from '../../ui/LoadMore'
 import { Art, useCatalogTab } from '../catalog/CatalogUI'
 import { translateGenre } from '../catalog/filterOptions'
 import { number, str, type Game } from '../catalog/model'
@@ -43,6 +44,7 @@ export function ProfileGenres({ data }: { data: Entries }) {
   const [year, setYear] = useState('')
   const [selected, setSelected] = useState('')
   const [limit, setLimit] = useState(12)
+  const list = useRef<HTMLDivElement>(null)
   const tab = useCatalogTab()
   const { years, top } = useMemo(() => favorites(data, year), [data, year])
   const games = useMemo(() => {
@@ -74,7 +76,7 @@ export function ProfileGenres({ data }: { data: Entries }) {
       ))}
       {games && (
         <Dialog title={selected + (year ? ' · ' + year : '')} onCancel={() => setSelected('')}>
-          <div className={p.genreGames}>
+          <div ref={list} className={p.genreGames}>
             {games.slice(0, limit).map(({ game, hours }) => (
               <CoverLink cover={game.cover} key={game.id} to={tab + '/' + game.id} title={game.title} aria-label={game.title}>
                 <Art src={game.cover} />
@@ -82,11 +84,14 @@ export function ProfileGenres({ data }: { data: Entries }) {
                 {hours > 0 && <small>{hours.toLocaleString('es-ES')} h</small>}
               </CoverLink>
             ))}
+            <LoadMore
+              hasMore={games.length > limit}
+              count={limit}
+              root={list}
+              onLoadMore={() => setLimit((prev) => prev + 12)}
+            />
           </div>
           <div className={p.genreActions}>
-            {games.length > limit && (
-              <Button variant="outline" onClick={() => setLimit(limit + 12)}>Mostrar más</Button>
-            )}
             <Button onClick={() => setSelected('')}>Cerrar</Button>
           </div>
         </Dialog>

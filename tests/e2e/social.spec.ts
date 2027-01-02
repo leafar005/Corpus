@@ -186,8 +186,10 @@ test('paginación estable de avisos y preferencias de la cuenta', async ({ page,
   await page.goto('/actividad/notificaciones')
   await expect(page.getByText('Nueva', { exact: true })).toHaveCount(30)
   expect(state.tables.notifications!.every((item) => !!item.read_at)).toBe(true)
-  await button(page, 'Mostrar más avisos').click()
-  await expect(page.getByText('Nueva', { exact: true })).toHaveCount(31)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.getByText('Nueva', { exact: true }).count()
+  }).toBe(31)
   await page.reload()
   await expect(button(page, 'Abrir').first()).toBeVisible()
   await expect(page.getByText('Nueva', { exact: true })).toHaveCount(0)
@@ -219,8 +221,10 @@ test('el cursor usa filas originales y recompone grupos en el límite de página
       metadata: { status: 'playing' },
     })
   await page.goto('/actividad')
-  await button(page, 'Mostrar más actividad').click()
-  await expect(page.getByText('Jugando · 2 juegos')).toHaveCount(1)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.getByText('Jugando · 2 juegos').count()
+  }).toBe(1)
   await expect(button(page, 'Mostrar más actividad')).toHaveCount(0)
   expect(state.tables.activity_feed![1]!.created_at).toBe(earlier)
 })
@@ -298,17 +302,21 @@ test('listas largas de actividad y avisos mantienen un número acotado de elemen
     })
   }
   await page.goto('/actividad')
-  await button(page, 'Mostrar más actividad').click()
-  await expect.poll(() => page.locator('[data-index]').count()).toBeGreaterThan(0)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.locator('[data-index]').count()
+  }).toBeGreaterThan(0)
   expect(await page.getByRole('article').count()).toBeLessThan(35)
-  await button(page, 'Mostrar más actividad').click()
-  await button(page, 'Mostrar más actividad').click()
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.getByText('Jugando · 2 juegos').count()
+  }).toBe(1)
   await expect(button(page, 'Mostrar más actividad')).toHaveCount(0)
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  await expect(page.getByText('Jugando · 2 juegos')).toBeVisible()
   await page.goto('/actividad/notificaciones')
-  await button(page, 'Mostrar más avisos').click()
-  await expect.poll(() => page.locator('[data-index]').count()).toBeGreaterThan(0)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.locator('[data-index]').count()
+  }).toBeGreaterThan(0)
   expect(await page.getByRole('article').count()).toBeLessThan(35)
 })
 test('un empate de fecha entre estados no permite reaccionar sobre el hilo equivocado', async ({

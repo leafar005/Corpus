@@ -7,7 +7,7 @@ import { Link, useMatch, useParams } from 'react-router'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { IconBell, IconUsers } from '@tabler/icons-react'
 import { getBackend } from '../../data/backend'
-import { Button } from '../../ui/Primitives'
+import { LoadMore } from '../../ui/LoadMore'
 import { useAccount } from '../account/AccountLayout'
 import { Read, useRead } from '../catalog/CatalogUI'
 import { catalogKey } from '../catalog/api'
@@ -97,15 +97,14 @@ function Timeline({ owner }: { owner: string }) {
                 {(post) => <PostCard owner={owner} key={post.id} post={post} />}
               </WindowList>
               {feed.isError && <p role="alert">No se pudo actualizar la actividad.</p>}
-              {feed.hasNextPage && (
-                <Button
-                  disabled={feed.isFetching}
-                  variant="outline"
-                  onClick={() => void feed.fetchNextPage()}
-                >
-                  Mostrar más actividad
-                </Button>
-              )}
+              <LoadMore
+                hasMore={feed.hasNextPage}
+                loading={feed.isFetchingNextPage}
+                blocked={covered || feed.isFetching}
+                failed={feed.isFetchNextPageError}
+                count={feed.data?.pages.length ?? 0}
+                onLoadMore={() => void feed.fetchNextPage({ cancelRefetch: false })}
+              />
             </>
           )}
         </Read>

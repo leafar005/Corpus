@@ -146,17 +146,19 @@ test('el marcado automático de avisos termina antes de pedir la página siguien
     await pending
     await route.fallback()
   })
-  const next = page.getByRole('button', { name: 'Mostrar más avisos' })
   try {
     const marking = page.waitForRequest('**/rest/v1/rpc/mark_all_notifications_read')
     await page.goto('/actividad/notificaciones')
     await marking
-    await expect(next).toBeDisabled()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(page.locator('[data-index]')).toHaveCount(0)
   } finally {
     release()
   }
-  await next.click()
-  await expect(page.locator('[data-index]').first()).toBeAttached()
-  await expect(next).toHaveCount(0)
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    return page.locator('[data-index]').count()
+  }).toBeGreaterThan(0)
+  await expect(page.getByRole('button', { name: 'Mostrar más avisos' })).toHaveCount(0)
   await expect(page.getByText('Nueva', { exact: true }).first()).toBeVisible()
 })

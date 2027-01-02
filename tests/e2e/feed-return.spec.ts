@@ -115,8 +115,11 @@ test('el desplazamiento del post no recicla las filas visibles de una actividad 
     created_at: new Date(Date.now() - i * 2 * 86400000).toISOString(),
   }))
   await page.goto('/actividad')
-  await page.getByRole('button', { name: 'Mostrar más actividad' }).click()
-  await expect(page.locator('[data-index]').first()).toBeAttached()
+  await expect(page.getByRole('article').first()).toBeVisible()
+  await expect.poll(async () => {
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+    return page.locator('[data-index]').count()
+  }).toBeGreaterThan(0)
   await page.evaluate(() => scrollTo(0, 4800))
   const row = page.locator('[data-index]').filter({ has: page.locator('article') })
   await expect.poll(() => row.first().getAttribute('data-index').then(Number)).toBeGreaterThan(0)

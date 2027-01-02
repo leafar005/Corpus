@@ -42,8 +42,10 @@ test('la bandeja separa los avisos antes y después de virtualizar la lista', as
   const items = page.locator('article[data-kind]')
   for (const more of [false, true]) {
     if (more) {
-      await page.getByRole('button', { name: 'Mostrar más avisos' }).click()
-      await expect(page.locator('[data-index] article[data-kind]').first()).toBeVisible()
+      await expect.poll(async () => {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+        return page.locator('[data-index] article[data-kind]').count()
+      }).toBeGreaterThan(0)
     }
     await expect(items.nth(1)).toBeVisible()
     await expect.poll(async () => items.evaluateAll(nodes => {
