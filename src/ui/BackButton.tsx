@@ -52,13 +52,13 @@ function usePinned(onPin?: (pinned: boolean) => void) {
       const rect = bar.getBoundingClientRect()
       // The first row already aligns with the sidebar at rest. Only paint
       // the sticky background once content starts scrolling underneath it.
-      const stuck = window.scrollY > 0 && rect.top <= top + 0.5
+      const stuck = window.scrollY > 0 && rect.top <= top + (pinned ? 2 : 0.5)
       // Read both positions before changing styles to avoid a second layout
       // on scroll. Async content can replace the heading while pinned.
       if (node && stuck && !heading?.isConnected) {
         heading = parent.querySelector<HTMLElement>('[data-page-title]') ?? parent.querySelector('h1')
       }
-      const compact = stuck && (!heading || heading.getBoundingClientRect().top <= rect.bottom)
+      const compact = stuck && (!heading || heading.getBoundingClientRect().top <= rect.bottom + (bar.hasAttribute('data-compact') ? 2 : 0))
       if (stuck !== pinned) {
         pinned = stuck
         bar.toggleAttribute('data-pinned', stuck)

@@ -16,6 +16,7 @@ import { useCounts } from '../features/social/sync'
 import { PageBar } from '../ui/BackButton'
 import { useTabIndicator } from '../ui/SectionNav'
 import { Sidebar } from './Sidebar'
+import { standalone } from '../platform/pwa'
 import styles from './layout.module.css'
 
 const icons = {
@@ -151,7 +152,7 @@ export function TabLayout() {
   })
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-standalone={standalone() || undefined}>
       {screen === 'mobile' ? (
         <nav ref={nav} aria-label="Pestañas de Corpus" className={styles.tabNav} data-floating={floating}>
           {tabs.map(({ path, label, active, icon, to, onClick }) => (
@@ -169,7 +170,7 @@ export function TabLayout() {
           toggle={toggle}
         />
       )}
-      <NavigationStage key={account.user.id} location={location} mobile={screen === 'mobile'}>
+      <NavigationStage key={account.user.id} location={location} mobile={screen === 'mobile'} previews={history.previews}>
         {refresh && <PullRefresh key={refresh} section={refresh} />}
         <div className={styles.tabContent} data-settings={settings} data-layout={route?.layout}>
           {settings && <PageBar historyBack to={returnTo} label={returnLabel} />}

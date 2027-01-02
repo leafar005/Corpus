@@ -24,7 +24,8 @@ export class SectionPanel extends Component<PanelProps, object, PanelSnapshot> {
     if (previous.current === this.props.current || !panel) return null
     this.stop?.()
     const y = window.scrollY
-    const snapshot = typeof panel.animate === 'function' && !reduceMotion() ? captureTab(panel) : null
+    const snapshot = typeof panel.animate === 'function' && !reduceMotion() && !panel.closest('[data-back-swipe]')
+      ? captureTab(panel) : null
     // Reserve the visible part of the old panel before React removes its rows.
     // Otherwise a short or still-loading section clamps the window's scroll.
     const top = snapshot?.box.top ?? panel.getBoundingClientRect().top

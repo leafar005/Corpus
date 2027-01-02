@@ -28,11 +28,12 @@ export function attachBlob(element: HTMLImageElement, blob: Blob) {
   }
 }
 
-export function retainSnapshotImages(panel: HTMLElement) {
+export function retainSnapshotImages(panel: HTMLElement, copy: HTMLElement = panel) {
   const releases: (() => void)[] = []
+  const urls = new Set(Array.from(copy.querySelectorAll<HTMLImageElement>('img[src^="blob:"]'), image => image.src))
   for (const element of panel.querySelectorAll<HTMLImageElement>('img[src^="blob:"]')) {
     const blob = sources.get(element)
-    if (blob) releases.push(retain(blob).release)
+    if (blob && urls.delete(element.src)) releases.push(retain(blob).release)
   }
   // Puede haber tanto un fin de animación como una interrupción al navegar.
   return () => releases.splice(0).forEach(release => release())

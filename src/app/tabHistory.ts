@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useBackSwipe } from './useBackSwipe'
+import { BackPreviews } from './backPreviews'
 import { collapseTab } from './tabTraversal'
 import { createPath, useLocation, useNavigate, type Location } from 'react-router'
 import { inSettings, tabForPath, type TabPath } from './navigation'
@@ -13,6 +14,7 @@ function root(path: TabPath): Entry {
 // Each tab remembers its route stack. On mobile the browser history below
 // the current screen should contain only the parents of the selected tab.
 export function useTabHistory(mobile: boolean) {
+  const [previews] = useState(() => new BackPreviews())
   const location = useLocation()
   const navigate = useNavigate()
   const stacks = useRef(new Map<TabPath, Entry[]>())
@@ -42,8 +44,8 @@ export function useTabHistory(mobile: boolean) {
   }, [active, location, mobile])
 
   useLayoutEffect(() => () => pending.current?.(), [])
-  const canGoBack = useCallback(() => !!active && (stacks.current.get(active)?.length ?? 0) > 1, [active])
-  useBackSwipe(mobile, location.key, canGoBack)
+  const parentKey = useCallback(() => active && stacks.current.get(active)?.at(-2)?.key, [active])
+  useBackSwipe(mobile, location.key, parentKey, previews)
 
   function select(path: TabPath) {
     if (pending.current) return
@@ -87,6 +89,7 @@ export function useTabHistory(mobile: boolean) {
   }
 
   return {
+    previews,
     last: (path: TabPath) => {
       const last = stacks.current.get(path)?.at(-1)
       return last ? createPath(last) : path

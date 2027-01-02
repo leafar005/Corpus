@@ -87,6 +87,10 @@ html:has([data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--pag
 html:has([data-profile-bar], [data-game-tabs]) { scroll-padding-top: calc(var(--safe-top) + var(--profile-bar-height) + 4px) }
 html:has([data-profile-bar] ~ * [data-page-bar]) { scroll-padding-top: calc(var(--safe-top) + var(--profile-bar-height) + var(--page-bar-height) + 4px) }
 body { margin: 0; min-height: 100vh; min-height: 100dvh }
+/* The installed app provides its own pull-to-refresh. Keep the viewport and
+   the fixed navigation on the same baseline at both limits of a scroll. */
+html:has([data-refresh]) { overscroll-behavior-y: contain }
+html:has([data-standalone]), body:has([data-standalone]) { overscroll-behavior-y: none }
 /* Keep the document flush with the viewport, including while routes change.
    The first row of controls consumes the inset inside its own background. */
 #root { --page-top: var(--safe-top) }

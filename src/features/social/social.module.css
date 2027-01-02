@@ -395,9 +395,6 @@
   white-space: nowrap;
   gap: 0.4rem;
 }
-html:has([data-refresh]) {
-  overscroll-behavior-y: contain;
-}
 .pull:empty { display: none }
 .pull {
   position: fixed;

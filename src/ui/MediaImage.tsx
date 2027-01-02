@@ -1,4 +1,4 @@
-import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useState, type ComponentProps } from 'react'
 import { getBackend } from '../data/backend'
 import { attachBlob } from './blobImages'
@@ -44,7 +44,12 @@ export function prefetchAvatar(client: QueryClient, src: string) {
 function PrivateImage({ bucket, path, alt, ...props }: Props & { bucket: string; path: string }) {
   // El navegador solo puede diferir la URL blob. Difiere también la descarga
   // autenticada para las filas y las historias alejadas de la pantalla.
-  const [near, setNear] = useState(props.loading !== 'lazy' || bucket !== 'avatars' || !globalThis.IntersectionObserver)
+  const client = useQueryClient()
+  const query = mediaQuery(bucket, path)
+  // Al volver, reutiliza la foto en memoria desde el primer render sin
+  // esperar un nuevo aviso de visibilidad para una descarga ya resuelta.
+  const [near, setNear] = useState(() => props.loading !== 'lazy' || bucket !== 'avatars' ||
+    !globalThis.IntersectionObserver || !!client.getQueryData(query.queryKey))
   const observe = useCallback((element: HTMLImageElement | null) => {
     if (!element) return
     const observer = new IntersectionObserver(entries => {
@@ -56,7 +61,7 @@ function PrivateImage({ bucket, path, alt, ...props }: Props & { bucket: string;
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const image = useQuery({ ...mediaQuery(bucket, path), enabled: near })
+  const image = useQuery({ ...query, enabled: near })
   if (!near) return <img {...props} alt={alt} ref={observe} />
   if (!image.data || image.isError) return <img {...props} alt={alt} />
   return <BlobImage {...props} loading={bucket === 'avatars' ? 'eager' : props.loading} alt={alt} blob={image.data} />

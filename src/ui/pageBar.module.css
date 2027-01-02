@@ -92,6 +92,7 @@
   }
 }
 @media (max-width: 799px) {
+  .bar, .profile, .gameTabs { transform: translateZ(0) }
   .profile, .profile[data-public] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(2, var(--page-bar-height));

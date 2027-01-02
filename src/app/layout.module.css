@@ -28,7 +28,10 @@
   background: var(--bg);
 }
 .stage[data-feed-behind]:is([data-page-layer], [data-preview]) { visibility: visible }
+[data-back-preview] { background: var(--bg) }
+[data-tab-exit][data-page-layer="back"] { z-index: 2 }
 .stage[data-back-swipe] {
+  overflow-anchor: none;
   position: relative;
   z-index: 2;
   background: var(--bg);
@@ -100,6 +103,8 @@
   .tabContent { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) }
   .tabNav {
     position: fixed;
+    transform: translateZ(0);
+    transform-origin: center bottom;
     z-index: 3;
     bottom: 0;
     inset-inline: 0;
@@ -112,7 +117,7 @@
     inset-inline: max(.7rem,env(safe-area-inset-left)) max(.7rem,env(safe-area-inset-right));
     max-width: 28rem;
     margin-inline: auto;
-    padding: .3rem;
+    padding: 5px;
     border-radius: var(--pill-radius);
     box-shadow: var(--float);
   }
@@ -137,12 +142,19 @@
 }
 .tabContent[data-settings] > [data-page-bar] { margin-bottom: 1rem }
 @media (max-width:799px) {
-  .tabNav[data-floating=true] a > span:last-child { overflow: hidden; max-height: 2.5rem }
-  .tabNav[data-compact] { max-width: 21rem; padding: .12rem }
-  .tabNav[data-compact] a { gap: 0 }
-  .tabNav[data-compact] a > span:last-child { opacity: 0; max-height: 0 }
+  /* Keep the same layout and bottom anchor throughout a scroll. Only the
+     composited layer changes size, with at least 44px per compact target. */
+  .tabNav[data-floating=true] a { min-height: 50px; position: relative; padding-top: calc(22px + .55rem) }
+  .tabNav[data-floating=true] .tabIcon {
+    position: absolute;
+    top: 50%;
+    transform: translate3d(0, calc(-50% - .575em - .1rem), 0);
+  }
+  .tabNav[data-compact] { transform: translateZ(0) scale(.9, .88) }
+  .tabNav[data-compact] .tabIcon { transform: translate3d(0, -50%, 0) scale(1.111, 1.136) }
+  .tabNav[data-compact] a > span:last-child { opacity: 0 }
 }
 @media (max-width:799px) and (prefers-reduced-motion:no-preference) {
-  .tabNav { transition: max-width .2s, padding .2s }
-  .tabNav a > span:last-child { transition: max-height .2s, opacity .15s }
+  .tabNav, .tabIcon { transition: transform .18s ease-out }
+  .tabNav a > span:last-child { transition: opacity .12s }
 }
